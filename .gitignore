@@ -1,0 +1,17 @@
+# Nothing taken out of the ROM goes into git
+/extracted/
+/pictures/
+*.nds
+*.sav
+*.uasset
+*.umap
+# Unreal's own output
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Build/
+.vs/
+*.sln
+*.slnx
+__pycache__/
