@@ -14,6 +14,7 @@
 #include "Engine/World.h"
 #include "GameFramework/InputDeviceSubsystem.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerInput.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
@@ -32,7 +33,7 @@ namespace
 constexpr float TILE = 100;                                  // Unreal units (cm) to a tile
 constexpr float WALK = 4, RUN = 8;                           // tiles a second
 constexpr float TURN = 0.09f;                                // a shorter press only turns
-constexpr float PITCH = 50, VIEW = 26, DISTANCE = 2350;      // the camera: down, upright angle of view, away
+constexpr float PITCH = 50, VIEW = 34.5f, DISTANCE = 2350;      // the camera: down, upright angle of view, away
 const FIntPoint STEP[4] = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
 using FObj = TSharedPtr<FJsonObject>;
 
@@ -65,6 +66,7 @@ void ARemasterGame::BeginPlay()
 		const auto& V = Pair.Value->AsArray();
 		Font.Add((TCHAR)FCString::Atoi(*FString(Pair.Key)), { (int)V[0]->AsNumber(), (int)V[1]->AsNumber(), (int)V[2]->AsNumber() });
 	}
+	GAreScreenMessagesEnabled = false;
 	GConfig->GetBool(TEXT("Remaster"), TEXT("PlayStationLayout"), bPlayStationLayout, GGameUserSettingsIni);
 
 	Eye = GetWorld()->SpawnActor<ACameraActor>(); Camera = Cast<ACameraActor>(Eye)->GetCameraComponent(); Camera->bConstrainAspectRatio = false;
@@ -124,15 +126,15 @@ void ARemasterGame::Light()
 	FPostProcessSettings& P = Camera->PostProcessSettings; P = FPostProcessSettings();
 	if (bOutside)
 	{
-		Sun->SetRelativeRotation(FRotator(-48, -62, 0)); Sun->SetIntensity(5); Sun->SetLightColor(FLinearColor(1, 0.93f, 0.8f)); Sun->SetAtmosphereSunLight(true);
+		Sun->SetRelativeRotation(FRotator(-48, -62, 0)); Sun->SetIntensity(3.2f); Sun->SetLightColor(FLinearColor(1, 0.93f, 0.8f)); Sun->SetAtmosphereSunLight(true);
 		Sun->DynamicShadowDistanceMovableLight = 9000; Sun->LightSourceAngle = 0.8f; Sun->RegisterComponent();
 		Add<USkyAtmosphereComponent>(Stage)->RegisterComponent();
-		Sky->bRealTimeCapture = true; Sky->SetIntensity(1.6f); Sky->RegisterComponent();
+		Sky->bRealTimeCapture = true; Sky->SetIntensity(3); Sky->RegisterComponent();
 		UExponentialHeightFogComponent* Fog = Add<UExponentialHeightFogComponent>(Stage); Fog->SetFogDensity(0.012f); Fog->SetStartDistance(3200); Fog->SetFogMaxOpacity(0.85f); Fog->RegisterComponent();
 	}
 	else
 	{
-		Sun->SetRelativeRotation(FRotator(-58, -50, 0)); Sun->SetIntensity(2.2f); Sun->SetLightColor(FLinearColor(1, 0.95f, 0.88f)); Sun->LightSourceAngle = 3; Sun->RegisterComponent();
+		Sun->SetRelativeRotation(FRotator(-72, -50, 0)); Sun->SetIntensity(2.2f); Sun->SetLightColor(FLinearColor(1, 0.95f, 0.88f)); Sun->LightSourceAngle = 3; Sun->RegisterComponent();
 		UPointLightComponent* Lamp = Add<UPointLightComponent>(Stage); Lamp->SetRelativeLocation(FVector(7, 12, 6) * TILE); Lamp->SetIntensityUnits(ELightUnits::Unitless);
 		Lamp->SetIntensity(12000); Lamp->SetAttenuationRadius(1800); Lamp->SetLightColor(FLinearColor(1, 0.9f, 0.75f)); Lamp->SetCastShadows(false); Lamp->RegisterComponent();
 		UStaticMeshComponent* Floor = Add<UStaticMeshComponent>(Stage); Floor->SetStaticMesh(Plane); Floor->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boundless/M_Around.M_Around")));
@@ -303,6 +305,7 @@ void ARemasterGame::Look(float Seconds)
 	};
 	Straighten(Hero); for (FFigure& F : People) Straighten(F);
 	// the same height of world on every screen: a wider one only sees more to the sides
+	Camera->SetAspectRatio(Aspect); // Unreal takes the angle below as this shape's
 	Camera->SetFieldOfView(2 * FMath::RadiansToDegrees(FMath::Atan(FMath::Tan(FMath::DegreesToRadians(VIEW / 2)) * Aspect)));
 	Camera->PostProcessSettings.DepthOfFieldFocalDistance = Away; Camera->PostProcessSettings.DepthOfFieldSensorWidth = 150 * Aspect;
 }
@@ -378,6 +381,10 @@ void ARemasterGame::RunScript(float Seconds)
 	{
 		const double Now = FPlatformTime::Seconds(); UE_LOG(LogRemaster, Display, TEXT("frames: %.1f a second, slowest %.1f ms"), Counted / (Now - CountedFrom), Slowest * 1000);
 		Counted = 0; CountedFrom = Now; Slowest = 0;
+		TArray<FInputDeviceId> Pads; IPlatformInputDeviceMapper::Get().GetAllConnectedInputDevices(Pads);
+		for (const FInputDeviceId& Id : Pads) UE_LOG(LogRemaster, Display, TEXT("device %d: %s"), Id.GetId(), *UInputDeviceSubsystem::Get()->GetInputDeviceHardwareIdentifier(Id).ToString());
+		const APlayerController* P = GetWorld()->GetFirstPlayerController(); const FVector X = P->PlayerInput->GetRawVectorKeyValue(EKeys::Gamepad_LeftX), Y = P->PlayerInput->GetRawVectorKeyValue(EKeys::Gamepad_LeftY);
+		UE_LOG(LogRemaster, Display, TEXT("last used: %s, left stick %f %f"), *UInputDeviceSubsystem::Get()->GetMostRecentlyUsedHardwareDevice(P->GetPlatformUserId()).HardwareDeviceIdentifier.ToString(), X.X, Y.X);
 	}
 	else if (T.StartsWith(TEXT("S:"))) { FScreenshotRequest::RequestScreenshot(FPaths::ProjectDir() / TEXT("pictures") / T.Mid(2) + TEXT(".png"), true, false); ScriptWait = 0.5f; }
 	else if (T[0] == 'Q') UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);

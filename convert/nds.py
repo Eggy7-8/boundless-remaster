@@ -43,7 +43,11 @@ def text(d):
     for i in range(n):
         o, c, _ = struct.unpack_from('<IHH', d, at + 4 + i*8); v = list(struct.unpack_from('<%dH' % c, d, at + o)); k = v[-1] ^ 0xFFFF
         for j in reversed(range(c)): v[j] ^= k; k = (k >> 3 | k << 13) & 0xFFFF
-        out.append(v[:-1])
+        v = v[:-1]
+        if v[:1] == [0xF100]:           # packed: 9 bits a letter, 15 bits used of each number
+            bits = sum(w << 15*j for j, w in enumerate(v[1:])); v = []
+            while (c := bits & 0x1FF) not in (0, 0x1FF): v.append(c); bits >>= 9
+        out.append(v)
     return out
 
 def overlays(rom):

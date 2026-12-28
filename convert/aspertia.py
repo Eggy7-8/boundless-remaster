@@ -16,6 +16,7 @@ CITY, CENTER = 427, 435
 ROOMS = [428, 429, 430, 431, 432, 433, 434, CENTER, 436, 489, 438]    # homes, Center, school, Gym, gate
 HERO = 231
 SEE = [(1, 21), (2, 21), (3, 21), (3, 20)]      # pieces of the world only seen from the city
+BACKDROPS = (442, 443)                           # the lookout's painted night sky and clouds, for a scene of the DS: here they would stand in the land
 UNIT = 16                                        # DS units to a tile; a tile is a metre in the .glb files
 
 rom = Rom(sys.argv[1]); N = {k: rom.narc(v) for k, v in dict(zones='a/0/1/2', land='a/0/0/8', matrix='a/0/0/9', sets='a/0/1/4', people='a/1/2/6',
@@ -84,6 +85,7 @@ def piece(file, zone, ox, oz):
     models = [dict(mesh=save_model('map%d' % file, model, outdoor, T, B.tex), at=[cx, 0, cz], yaw=0)]
     for i in range(U32(placed, 0)):
         x, y, z = (v/4096/UNIT for v in struct.unpack_from('<3i', placed, 4 + i*16)); yaw = U16(placed, 16 + i*16)*360/65536; n = struct.unpack_from('>H', placed, 18 + i*16)[0]
+        if outdoor and n in BACKDROPS: continue
         if n in B.info: models += B.place(n, cx + x, y, cz - z, yaw, T)    # north is plus here, unlike everywhere else
         else: print('  prop', n, 'is not in bundle', B.tag)
     w, h = struct.unpack_from('<HH', ground); splits = 4 + w*h*8; tiles = []
@@ -107,18 +109,49 @@ def pages(v):
         out += '\n' if v[i] == 0xFFFE else chr(v[i]); i += 1
     return [BUTTON.sub(lambda m: '{btn:%s}' % m[0], p.strip()) for p in out.split('\f') if p.strip()]
 
+# The script commands that only talk, wait or choose what comes next: number -> its operands. Any other ends the reading.
+# Checked against the ROM; from notes/chatgpt/scripts.md and github.com/fuddlesworth/pokebw2 (tools/script/field_commands.json)
+TALK = {0x03: 'H', 0x04: 'I', 0x05: '', 0x08: 'H', 0x09: 'H', 0x0A: 'H', 0x10: 'H', 0x11: 'H', 0x19: 'HH', 0x1A: 'HH', 0x1E: 'I', 0x1F: 'BI', 0x20: 'BI', 0x25: 'HH', 0x28: 'HH', 0x2A: 'HH',
+        0x2E: '', 0x2F: '', 0x30: '', 0x31: '', 0x32: '', 0x34: 'HH', 0x36: '', 0x38: 'HB', 0x39: '', 0x3C: '5H', 0x3D: '4H', 0x3E: '', 0x3F: '', 0x43: 'HH', 0x44: '', 0x48: '6H', 0x4B: '',
+        0x4C: 'B', 0x74: '', 0x8B: 'H', 0x97: 'HH', 0xA6: 'H', 0xA8: '', 0xAB: 'HH', 0xAC: '', 0xD5: 'HH', 0x276: 'HH', 0x290: 'B'}
+ASKS = (0x47, 0xAF, 0xB2)       # yes or no, and lists to choose from
+COMPARE = [lambda x, y: x < y, lambda x, y: x == y, lambda x, y: x > y, lambda x, y: x <= y, lambda x, y: x >= y, lambda x, y: x != y, lambda x, y: 1 in (x, y), lambda x, y: x == y == 1]
+
 def said(zone, script):
-    """What a plain script of the zone says first (its first message command), or nothing."""
+    """What a script of the zone says at the very start of the story (no flag set, every variable 0), up to where it does more than talk."""
     if not script: return []
     d = N['scripts'][header(zone)[3]]; at = 0
     for _ in range(script):
         if U16(d, at) == 0xFD13: return []
         p = at + 4 + U32(d, at); at += 4
-    for q in range(p, min(p + 40, len(d) - 6)):
-        if d[q:q+2] == b'\x3d\0' and d[q+3] == 4: n = U16(d, q + 4); break
-        if d[q:q+2] == b'\x43\0' and d[q+3] == 0: n = U16(d, q + 2); break
-    else: return []
-    bank = text(N['story'][header(zone)[5]]); return pages(bank[n]) if n < len(bank) else []
+    bank = text(N['story'][header(zone)[5]]); out = []; var = {}; stack = []; back = []; last = (0, 0)
+    value = lambda v: var.get(v, 0) if v >= 0x4000 else v
+    for _ in range(400):            # a script can go round and round until something changes
+        op = U16(d, p)
+        if op in ASKS: out = out[:-1]       # nothing can be answered yet, so the question is left out
+        if op not in TALK: break
+        form = '<' + TALK[op]; a = struct.unpack_from(form, d, p + 2); p += 2 + struct.calcsize(form); n = None
+        if op in (0x04, 0x1E, 0x1F, 0x20):
+            if op < 0x1F or (stack.pop() != 1 if a[0] == 0xFF else COMPARE[a[0]](*last)):
+                if op in (0x04, 0x20): back.append(p)
+                p = p + a[-1] & 0xFFFFFFFF
+        elif op == 0x05:
+            if not back: break
+            p = back.pop()
+        elif op in (0x08, 0x09): stack.append(value(a[0]) if op == 0x09 else a[0])
+        elif op == 0x0A: var[a[0]] = stack.pop()
+        elif op == 0x10: stack.append(0)
+        elif op == 0x11: y = stack.pop(); stack.append(int(COMPARE[a[0]](stack.pop(), y)))
+        elif op in (0x19, 0x1A): last = var.get(a[0], 0), a[1] if op == 0x19 else var.get(a[1], 0)
+        elif op in (0x28, 0x2A): var[a[0]] = value(a[1]) if op == 0x2A else a[1]
+        elif op in (0x25, 0x97): var[a[1]] = 0
+        elif op == 0xD5: var[a[0]] = 0
+        elif op in (0x34, 0x38, 0x43): n = value(a[0])
+        elif op in (0x3C, 0x3D, 0x48):
+            if a[0] != 0x400: break         # a text file of another place
+            n = value(a[1])                 # 0x48 has a second one, for a girl
+        if n is not None: out.append(pages(bank[n]))
+    return [q for m in out for q in m]
 
 def sprite(code):
     if code in sprites: return code
@@ -162,6 +195,7 @@ def scene(zone, more=()):
         if (cx, cz) in mine: grid.update({(cx*32 - x0 + i % w, cz*32 - z0 + i//w): t for i, t in enumerate(tiles)})
     if zone == CITY:    # nothing lies east and west of it: the woods at its edge go on as in a mirror. A piece reaches 8 tiles past its 32
         models += [dict(m, at=[edge*2 - m['at'][0], *m['at'][1:]], mirror=1) for m in models if m['mesh'] in ['map%d' % cells[cz*mw + cx] for cx, cz in mine] for edge in (-8, 40)]
+        models += [dict(m, at=[-25*2 - m['at'][0], *m['at'][1:]], mirror=1) for m in models if m['mesh'] == 'map%d' % cells[21*mw + 1]]    # the hills north-west of it end at -25
     W, D = max(k[0] for k in grid) + 1, max(k[1] for k in grid) + 1; e = N['people'][H[11]]; a, b, c, d = e[4:8]; p = 8
     signs = []; people = []; doors = []
     for i in range(a):
@@ -190,7 +224,7 @@ if __name__ == '__main__':
     door = scenes[str(CITY)]['doors'][5]; assert door['to'] == CENTER and scenes[str(CENTER)]['doors'][0]['to'] == CITY
     city = scenes[str(CITY)]; own = [m['at'] for m in city['models'] if m.get('door')]    # doors stand where they are walked into (the school's has no model)
     assert sum(any(abs(x - q['x']) < 1.6 and abs(z - q['z'] - .5) < 1.1 for x, _, z in own) for q in city['doors']) == 5
-    assert any(p['says'] for p in scenes[str(CITY)]['people'])
+    assert all(p['says'] for z in (CITY, 429, 489) for p in scenes[str(z)]['people'])
     (OUT / 'materials.json').write_text(json.dumps(materials, indent=1)); (OUT / 'game' / 'scenes.json').write_text(json.dumps(dict(hero=HERO, font=font(rom.narc('a/0/2/3')[0]), sprites=sprites, scenes=scenes), ensure_ascii=False), 'utf8')
     for z, s in scenes.items(): print(z, s['w'], 'x', s['h'], len(s['models']), 'models', len(s['people']), 'people', len(s['signs']), 'signs', len(s['doors']), 'doors')
     print(len(done), 'meshes', len(materials), 'materials', len(sprites), 'sprites')
