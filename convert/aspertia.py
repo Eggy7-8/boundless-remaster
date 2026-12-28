@@ -57,7 +57,7 @@ def save_model(name, data, outdoor, *banks):
         if M['tex'] and 'kage' in M['tex']: continue       # painted shadows: the new game casts real ones
         wrap = M['wrap']; key += '_%d%s' % (wrap, kind[0])
         im.save(OUT / 'textures' / (key + '.png'))
-        materials[key] = dict(kind=kind, alpha=M['alpha']/31 if M['alpha'] else 1, wrap=[('clamp', 'mirror' if wrap >> 2 + i & 1 else 'wrap')[wrap >> i & 1] for i in (0, 1)],
+        materials[key] = dict(kind=kind, sides=M['cull'], alpha=M['alpha']/31 if M['alpha'] else 1, wrap=[('clamp', 'mirror' if wrap >> 2 + i & 1 else 'wrap')[wrap >> i & 1] for i in (0, 1)],
                               glow=float(outdoor and not M['lights']), billboard=bill, size=im.size)
         parts.setdefault(key, []).extend(tris)
     glb(OUT / 'meshes' / (name + '.glb'), sorted(parts.items()), UNIT); done[name] = 1; return name
@@ -149,6 +149,9 @@ def box():
     for edge, r, c in ((0, 150, (90, 90, 99, 255)), (16, 134, (165, 165, 173, 255)), (32, 118, (250, 250, 252, 255))): d.rounded_rectangle((edge, edge, 511 - edge, 511 - edge), r, c)
     big.resize((128, 128), Image.LANCZOS).save(OUT / 'ui' / 'box.png')
 
+WAYS = {2: '0123', 3: '0123', 4: '01', 5: '23', 6: '02', 7: '03', 8: '12', 9: '13', 10: '012', 11: '013', 12: '023', 13: '123', 45: '01', 46: '23'}   # movement code -> where they turn at random (up down left right); 3 to 5 also walk
+MOVED = {(CITY, 6): (8, 36)}     # shortcut: he blocks the school's door until the story moves him, back when there is a story
+
 def scene(zone, more=()):
     H = header(zone); m = N['matrix'][H[2]]; zoned, mw, mh = struct.unpack_from('<IHH', m); cells = struct.unpack_from('<%dI' % (mw*mh), m, 8)
     owner = struct.unpack_from('<%dI' % (mw*mh), m, 8 + 4*mw*mh) if zoned else [zone]*(mw*mh)
@@ -167,7 +170,9 @@ def scene(zone, more=()):
     for i in range(b):
         v = struct.unpack_from('<18H', e, p); p += 36
         if v[4]: continue                                # only there at some point of the story
-        people.append(dict(sprite=sprite(v[1]), x=v[14] - x0, z=v[15] - z0, facing=v[6], says=said(zone, v[5]) if v[5] < 1000 else []))
+        x, z = MOVED.get((zone, v[0]), (v[14] - x0, v[15] - z0))
+        people.append(dict(sprite=sprite(v[1]), x=x, z=z, facing=v[6], ways=[int(w) for w in WAYS.get(v[2], '')], walks=v[2] in (3, 4, 5), area=[99 if r == 0xFFFF else r for r in v[10:12]],
+                           says=said(zone, v[5]) if v[5] < 1000 else []))
     for i in range(c):
         v = struct.unpack_from('<4H3H3H', e, p); p += 20
         doors.append(dict(to=v[0], door=v[1], way=v[2] & 255,   # walked through going 1 down, 2 up, 3 or 4 sideways

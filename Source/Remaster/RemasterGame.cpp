@@ -101,8 +101,10 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing)
 	}
 	for (const auto& V : S->GetArrayField(TEXT("people")))
 	{
-		const FObj O = V->AsObject(); FFigure& F = People.AddDefaulted_GetRef();
-		F.At = F.From = Tile(O); F.Facing = F.Home = O->GetIntegerField(TEXT("facing")); if (F.Facing > EAST) F.Facing = F.Home = SOUTH; F.Says = Strings(O, TEXT("says")); Dress(F, O->GetIntegerField(TEXT("sprite")));
+		const FObj O = V->AsObject(); FFigure& F = People.AddDefaulted_GetRef(); F.Nudge = People.Num();
+		for (const auto& W : O->GetArrayField(TEXT("ways"))) F.Ways.Add((int)W->AsNumber());
+		const auto& Area = O->GetArrayField(TEXT("area")); F.Area = { (int)Area[0]->AsNumber(), (int)Area[1]->AsNumber() }; F.bWalks = O->GetBoolField(TEXT("walks"));
+		F.Start = F.At = F.From = Tile(O); F.Facing = F.Home = O->GetIntegerField(TEXT("facing")); F.Says = Strings(O, TEXT("says")); Dress(F, O->GetIntegerField(TEXT("sprite")));
 	}
 	for (const auto& V : S->GetArrayField(TEXT("signs"))) Signs.Add({ Tile(V->AsObject()), Strings(V->AsObject(), TEXT("says")) });
 	for (const auto& V : S->GetArrayField(TEXT("doors")))
@@ -163,7 +165,7 @@ void ARemasterGame::Pose(FFigure& F, bool bRunning)
 		bFlip = F.Facing == EAST || (F.Facing < WEST && bStep && bOther);
 	}
 	F.Look->SetScalarParameterValue(TEXT("Frame"), Frame); F.Look->SetScalarParameterValue(TEXT("Flip"), bFlip);
-	F.Quad->SetRelativeLocation(Place(F) + FVector(0, 0, F.Quad->GetRelativeScale3D().Y * TILE * (0.5f - 1 / (16 * F.Size.Y))));
+	F.Quad->SetRelativeLocation(Place(F) + FVector(0, F.Nudge, F.Quad->GetRelativeScale3D().Y * TILE * (0.5f - 1 / (16 * F.Size.Y))));
 }
 
 float ARemasterGame::Height(FIntPoint T) const { return Heights.IsValidIndex(T.Y) && Heights[T.Y].IsValidIndex(T.X) ? Heights[T.Y][T.X] : 0; }
@@ -272,6 +274,16 @@ void ARemasterGame::Walk(float Seconds)
 	Pose(Hero, Hero.Moving > 0 && Hero.Speed > WALK);
 }
 
+void ARemasterGame::Live(FFigure& F, float Seconds, bool bFree)
+{
+	if (F.Moving > 0) { F.Moving -= Seconds * F.Speed; if (F.Moving <= 0) { F.Moving = 0; F.From = F.At; F.Steps++; } return Pose(F, false); }
+	if (!bFree || !F.Ways.Num() || (F.Wait -= Seconds) > 0) return;
+	F.Wait = FMath::RandRange(1, 4) * 16 / 30.f; F.Facing = F.Home = F.Ways[FMath::RandHelper(F.Ways.Num())];
+	const FIntPoint To = F.At + STEP[F.Facing], Away = To - F.Start;
+	if (F.bWalks && FMath::Abs(Away.X) <= F.Area.X && FMath::Abs(Away.Y) <= F.Area.Y && Free(To) && Hero.At != To && (Hero.Moving <= 0 || Hero.From != To)) { F.From = F.At; F.At = To; F.Speed = WALK; F.Moving = 1; }
+	Pose(F, false);
+}
+
 void ARemasterGame::Look(float Seconds)
 {
 	FVector At = Place(Hero); CameraHeight = FMath::FInterpTo(CameraHeight, At.Z / TILE, Seconds, 8); At.Z = CameraHeight * TILE + 90;
@@ -283,7 +295,13 @@ void ARemasterGame::Look(float Seconds)
 		const auto Within = [](float V, float Low, float High) { return Low > High ? (Low + High) / 2 : FMath::Clamp(V, Low, High); };
 		At.X = Within(At.X, Room.Min.X + Half.X - TILE, Room.Max.X - Half.X + TILE); At.Y = Within(At.Y, Room.Min.Y + Half.Y - TILE, Room.Max.Y - Half.Y + TILE);
 	}
-	Camera->SetWorldLocationAndRotation(At - Turn.Vector() * Away, Turn);
+	const FVector Lens = At - Turn.Vector() * Away; Camera->SetWorldLocationAndRotation(Lens, Turn);
+	const auto Straighten = [&](FFigure& F) // the higher end is nearer to the camera: moved so much inwards that it stays above the feet
+	{
+		const FVector From = Place(F) - Lens; const float Tall = F.Quad->GetRelativeScale3D().Y * TILE;
+		F.Look->SetScalarParameterValue(TEXT("Lean"), -From.X * Tall * FMath::Sin(FMath::DegreesToRadians(PITCH)) / (From | Turn.Vector()));
+	};
+	Straighten(Hero); for (FFigure& F : People) Straighten(F);
 	// the same height of world on every screen: a wider one only sees more to the sides
 	Camera->SetFieldOfView(2 * FMath::RadiansToDegrees(FMath::Atan(FMath::Tan(FMath::DegreesToRadians(VIEW / 2)) * Aspect)));
 	Camera->PostProcessSettings.DepthOfFieldFocalDistance = Away; Camera->PostProcessSettings.DepthOfFieldSensorWidth = 150 * Aspect;
@@ -318,6 +336,7 @@ void ARemasterGame::Tick(float Seconds)
 	else if (Pressed(TEXT("Gamepad_Special_Right"), TEXT("Escape")) && Hero.Moving <= 0) { bMenu = true; Row = 0; }
 	else if (Confirm() && Hero.Moving <= 0) Talk();
 	else Walk(Seconds);
+	for (FFigure& F : People) Live(F, Seconds, !bMenu && !Pages.Num());
 	Look(Seconds);
 }
 
@@ -337,7 +356,7 @@ void ARemasterGame::RunScript(float Seconds)
 	if (!ScriptKey.IsNone())
 	{
 		const bool bWalk = ScriptSteps > 0; // walking ends at the goal, or on giving up in front of something
-		if (bWalk && Hero.At != ScriptGoal && Going < 0 && !Pages.Num() && (ScriptSteps -= 1) > 1) return;
+		if (bWalk && Hero.At != ScriptGoal && Going < 0 && !Pages.Num() && (ScriptSteps = Hero.Moving > 0 ? 60 : ScriptSteps - 1) > 1) return;
 		Press(ScriptKey, false); if (bWalk) { Press(Runs, false); UE_LOG(LogRemaster, Display, TEXT("script: zone %d, at %d,%d, height %.2f%s"), Zone, Hero.At.X, Hero.At.Y, Height(Hero.At), Hero.At == ScriptGoal ? TEXT("") : TEXT(", stopped")); }
 		ScriptKey = NAME_None; ScriptSteps = 0; ScriptWait = 0.35f; return;
 	}
@@ -346,7 +365,7 @@ void ARemasterGame::RunScript(float Seconds)
 	if (T.Len() > 1 && FString(TEXT("UDLR")).FindChar(T[0], Way))
 	{
 		const FName Keys[] = { TEXT("Gamepad_DPad_Up"), TEXT("Gamepad_DPad_Down"), TEXT("Gamepad_DPad_Left"), TEXT("Gamepad_DPad_Right") };
-		ScriptKey = Keys[Way]; ScriptGoal = Hero.At + STEP[Way] * N; ScriptSteps = 200 + N * 200; if (bRun) Press(Runs, true); Press(ScriptKey, true); ScriptWait = 0;
+		ScriptKey = Keys[Way]; ScriptGoal = Hero.At + STEP[Way] * N; ScriptSteps = 60; if (bRun) Press(Runs, true); Press(ScriptKey, true); ScriptWait = 0;
 	}
 	else if (T == TEXT("A") || T == TEXT("B") || T == TEXT("M") || T == TEXT("U") || T == TEXT("D"))
 	{

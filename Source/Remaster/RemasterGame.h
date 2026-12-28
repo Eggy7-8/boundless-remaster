@@ -14,9 +14,11 @@ struct FFigure
 {
 	FIntPoint At = FIntPoint::ZeroValue, From = FIntPoint::ZeroValue;
 	int Facing = SOUTH, Home = SOUTH, Frames = 0, Steps = 0;
+	float Nudge = 0; // cm nearer: two in one plane would paint their empty pixels over each other
 	float Moving = 0, Speed = 0; // tiles left in this step, tiles a second
 	FVector2D Size = FVector2D(2, 2); // in tiles
 	TArray<FString> Says;
+	TArray<int> Ways; bool bWalks = false; FIntPoint Start = FIntPoint::ZeroValue, Area = FIntPoint::ZeroValue; float Wait = 1; // turns or walks by itself
 	UStaticMeshComponent* Quad = nullptr; UMaterialInstanceDynamic* Look = nullptr;
 };
 struct FDoor { int To, Door, Way, X, Z, W, H; };
@@ -62,6 +64,7 @@ private:
 	void Say(const TArray<FString>& What);
 	void Talk();
 	void Walk(float Seconds);
+	void Live(FFigure& F, float Seconds, bool bFree);
 	void Look(float Seconds);
 	int Wanted() const;
 	bool Down(FName A, FName B, FName C = NAME_None) const;

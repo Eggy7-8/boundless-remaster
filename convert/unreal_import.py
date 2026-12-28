@@ -41,6 +41,10 @@ def master(name, blend, sprite=False):
         base = new(u.MaterialExpressionMultiply, -300, 0); join(tex, 'RGB', base, 'A'); join(new(u.MaterialExpressionVertexColor, -600, 300), '', base, 'B'); out = ''
     glow = new(u.MaterialExpressionMultiply, -100, 200); own = scalar('Glow', 0, -300, 300); join(base, out, glow, 'A'); join(own, '', glow, 'B'); mel.connect_material_property(glow, '', P.MP_EMISSIVE_COLOR)
     rest = new(u.MaterialExpressionSubtract, -50, 0); join(base, out, rest, 'A'); join(glow, '', rest, 'B'); mel.connect_material_property(rest, '', P.MP_BASE_COLOR)    # what glows is not lit as well
+    if sprite:      # pushes the top sideways, so that people at the screen's sides don't lean with the perspective
+        up = new(u.MaterialExpressionCustom, -600, 700); up.set_editor_property('code', 'return float3(Lean * (1 - UV.y), 0, 0);'); up.set_editor_property('output_type', u.CustomMaterialOutputType.CMOT_FLOAT3); ins = []
+        for n in ('UV', 'Lean'): i = u.CustomInput(); i.set_editor_property('input_name', n); ins.append(i)
+        up.set_editor_property('inputs', ins); join(new(u.MaterialExpressionTextureCoordinate, -900, 700), '', up, 'UV'); join(scalar('Lean', 0, -900, 800), '', up, 'Lean'); mel.connect_material_property(up, '', P.MP_WORLD_POSITION_OFFSET)
     for n, v, p in (('Rough', 1, P.MP_ROUGHNESS), ('Shine', 0, P.MP_SPECULAR)): mel.connect_material_property(scalar(n, v, -300, 400), '', p)
     if blend == u.BlendMode.BLEND_MASKED: mel.connect_material_property(tex, 'A', P.MP_OPACITY_MASK)
     if blend == u.BlendMode.BLEND_TRANSLUCENT:
@@ -62,12 +66,13 @@ def around():
 
 around(); T = textures('textures'); S = textures('sprites'); textures('ui')
 B = u.BlendMode; base = dict(opaque=master('M_Opaque', B.BLEND_OPAQUE), cutout=master('M_Cutout', B.BLEND_MASKED), glass=master('M_Glass', B.BLEND_TRANSLUCENT)); figure = master('M_Sprite', B.BLEND_MASKED, True)
-def instance(name, parent, tex, **values):
+def instance(name, parent, tex, sides=3, **values):
     path = f'{TO}/materials/{name}'; i = u.load_asset(path) if lib.does_asset_exist(path) else tools.create_asset(name, TO + '/materials', u.MaterialInstanceConstant, u.MaterialInstanceConstantFactoryNew())
     mel.set_material_instance_parent(i, parent); mel.set_material_instance_texture_parameter_value(i, 'Tex', tex)
+    o = i.get_editor_property('base_property_overrides'); o.set_editor_property('override_two_sided', sides != 3); o.set_editor_property('two_sided', sides == 3); i.set_editor_property('base_property_overrides', o)    # the DS hides backs too
     for k, v in values.items(): mel.set_material_instance_scalar_parameter_value(i, k, v)
     mel.update_material_instance(i); return i
-I = {k: instance('MI_' + k, base[m['kind']], T[k], Glow=m['glow'], **({'Alpha': m['alpha']} if m['kind'] == 'glass' else {})) for k, m in mats.items()}
+I = {k: instance('MI_' + k, base[m['kind']], T[k], m['sides'], Glow=m['glow'], **({'Alpha': m['alpha']} if m['kind'] == 'glass' else {})) for k, m in mats.items()}
 frames = {k: v['frames'] for k, v in json.load(open(SRC + '/game/scenes.json', encoding='utf8'))['sprites'].items()}
 for k, x in S.items(): instance('MI_sprite_' + k, figure, x, Frames=frames[k])
 
