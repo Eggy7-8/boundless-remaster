@@ -1,10 +1,10 @@
-"""Reads Aspertia City and its Pokemon Center out of the Boundless ROM into extracted/ (never into git).
+"""Reads Aspertia City and its rooms out of the Boundless ROM into extracted/ (never into git).
 
     python aspertia.py ROM
 
 meshes/*.glb, textures/*.png, sprites/*.png, ui/*.png,
 materials.json (how each texture is drawn), game/scenes.json (what the game itself reads)."""
-import json, re, struct, sys
+import json, re, shutil, struct, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from nds import Rom, narc, overlays, text
@@ -13,7 +13,8 @@ from PIL import Image, ImageDraw
 
 OUT = Path(__file__).parent.parent / 'extracted'
 CITY, CENTER = 427, 435
-HERO = 239
+ROOMS = [428, 429, 430, 431, 432, 433, 434, CENTER, 436, 489, 438]    # homes, Center, school, Gym, gate
+HERO = 231
 SEE = [(1, 21), (2, 21), (3, 21), (3, 20)]      # pieces of the world only seen from the city
 UNIT = 16                                        # DS units to a tile; a tile is a metre in the .glb files
 
@@ -72,6 +73,7 @@ class Bundle:
         model, door, at = s.info[i]
         out = [dict(mesh=save_model('%s_%d' % (s.tag, i), model, s.outdoor, s.tex, area_tex), at=[x, y, z], yaw=yaw)]
         if door != 0xFFFF and door in s.info:
+            assert yaw == 0, 'shortcut: the door of a turned building is not turned with it'
             out += [dict(p, door=True) for p in s.place(door, x + at[0]/UNIT, y + at[1]/UNIT, z + at[2]/UNIT, yaw, area_tex)]
         return out
 
@@ -82,7 +84,7 @@ def piece(file, zone, ox, oz):
     models = [dict(mesh=save_model('map%d' % file, model, outdoor, T, B.tex), at=[cx, 0, cz], yaw=0)]
     for i in range(U32(placed, 0)):
         x, y, z = (v/4096/UNIT for v in struct.unpack_from('<3i', placed, 4 + i*16)); yaw = U16(placed, 16 + i*16)*360/65536; n = struct.unpack_from('>H', placed, 18 + i*16)[0]
-        if n in B.info: models += B.place(n, cx + x, y, cz + z, yaw, T)
+        if n in B.info: models += B.place(n, cx + x, y, cz - z, yaw, T)    # north is plus here, unlike everywhere else
         else: print('  prop', n, 'is not in bundle', B.tag)
     w, h = struct.unpack_from('<HH', ground); splits = 4 + w*h*8; tiles = []
     for i in range(w*h):
@@ -155,6 +157,8 @@ def scene(zone, more=()):
     for cx, cz in mine + list(more):
         ms, w, h, tiles = piece(cells[cz*mw + cx], zone, cx*32 - x0, cz*32 - z0); models += ms
         if (cx, cz) in mine: grid.update({(cx*32 - x0 + i % w, cz*32 - z0 + i//w): t for i, t in enumerate(tiles)})
+    if zone == CITY:    # nothing lies east and west of it: the woods at its edge go on as in a mirror. A piece reaches 8 tiles past its 32
+        models += [dict(m, at=[edge*2 - m['at'][0], *m['at'][1:]], mirror=1) for m in models if m['mesh'] in ['map%d' % cells[cz*mw + cx] for cx, cz in mine] for edge in (-8, 40)]
     W, D = max(k[0] for k in grid) + 1, max(k[1] for k in grid) + 1; e = N['people'][H[11]]; a, b, c, d = e[4:8]; p = 8
     signs = []; people = []; doors = []
     for i in range(a):
@@ -166,18 +170,21 @@ def scene(zone, more=()):
         people.append(dict(sprite=sprite(v[1]), x=v[14] - x0, z=v[15] - z0, facing=v[6], says=said(zone, v[5]) if v[5] < 1000 else []))
     for i in range(c):
         v = struct.unpack_from('<4H3H3H', e, p); p += 20
-        doors.append(dict(to=v[0], door=v[1], x=v[4]//16 - x0, z=v[6]//16 - z0, w=v[7], h=v[8]))
+        doors.append(dict(to=v[0], door=v[1], way=v[2] & 255,   # walked through going 1 down, 2 up, 3 or 4 sideways
+                           x=v[4]//16 - x0, z=v[6]//16 - z0, w=v[7], h=v[8]))
     get = lambda x, z: grid.get((x, z), (1, 0))
-    return dict(zone=zone, music=H[6], w=W, h=D, blocked=[''.join('#' if get(x, z)[0] else '.' for x in range(W)) for z in range(D)],
+    return dict(zone=zone, outside=area(zone)[2], music=H[6], w=W, h=D, blocked=[''.join('#' if get(x, z)[0] else '.' for x in range(W)) for z in range(D)],
                 height=[[get(x, z)[1] for x in range(W)] for z in range(D)], models=models, people=people, signs=signs, doors=doors)
 
 if __name__ == '__main__':
-    for d in ('meshes', 'textures', 'sprites', 'ui', 'game'): (OUT / d).mkdir(parents=True, exist_ok=True)
-    scenes = {str(CITY): scene(CITY, SEE), str(CENTER): scene(CENTER)}; sprite(HERO); box()
+    for d in ('meshes', 'textures', 'sprites', 'ui', 'game'): shutil.rmtree(OUT / d, ignore_errors=True); (OUT / d).mkdir(parents=True)
+    scenes = {str(CITY): scene(CITY, SEE), **{str(z): scene(z) for z in ROOMS}}; sprite(HERO); box()
     # what the game shows must hold together, or the conversion is wrong
     for z, s in scenes.items():
         for q in s['people'] + s['doors']: assert 0 <= q['x'] < s['w'] and 0 <= q['z'] < s['h'], (z, q)
     door = scenes[str(CITY)]['doors'][5]; assert door['to'] == CENTER and scenes[str(CENTER)]['doors'][0]['to'] == CITY
+    city = scenes[str(CITY)]; own = [m['at'] for m in city['models'] if m.get('door')]    # doors stand where they are walked into (the school's has no model)
+    assert sum(any(abs(x - q['x']) < 1.6 and abs(z - q['z'] - .5) < 1.1 for x, _, z in own) for q in city['doors']) == 5
     assert any(p['says'] for p in scenes[str(CITY)]['people'])
     (OUT / 'materials.json').write_text(json.dumps(materials, indent=1)); (OUT / 'game' / 'scenes.json').write_text(json.dumps(dict(hero=HERO, font=font(rom.narc('a/0/2/3')[0]), sprites=sprites, scenes=scenes), ensure_ascii=False), 'utf8')
     for z, s in scenes.items(): print(z, s['w'], 'x', s['h'], len(s['models']), 'models', len(s['people']), 'people', len(s['signs']), 'signs', len(s['doors']), 'doors')

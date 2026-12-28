@@ -4,6 +4,8 @@
 	"Modules": [ { "Name": "Remaster", "Type": "Runtime", "LoadingPhase": "Default" } ],
 	"Plugins": [
 		{ "Name": "PythonScriptPlugin", "Enabled": true },
-		{ "Name": "EditorScriptingUtilities", "Enabled": true }
+		{ "Name": "EditorScriptingUtilities", "Enabled": true },
+		{ "Name": "GameInput", "Enabled": true },
+		{ "Name": "GameInputWindows", "Enabled": true }
 	]
 }

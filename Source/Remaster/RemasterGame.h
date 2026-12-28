@@ -19,7 +19,7 @@ struct FFigure
 	TArray<FString> Says;
 	UStaticMeshComponent* Quad = nullptr; UMaterialInstanceDynamic* Look = nullptr;
 };
-struct FDoor { int To, Door, X, Z, W, H; };
+struct FDoor { int To, Door, Way, X, Z, W, H; };
 struct FSign { FIntPoint At; TArray<FString> Says; };
 
 UCLASS()
@@ -47,7 +47,7 @@ private:
 	UPROPERTY() TObjectPtr<AActor> Eye;
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	TSharedPtr<FJsonObject> Data;
-	int Zone = 0, Width = 0, Depth = 0; bool bOutside = true;
+	int Zone = 0, Width = 0, Depth = 0; FBox2D Room; bool bOutside = true;
 	TArray<FString> Blocked; TArray<TArray<float>> Heights; TArray<FFigure> People; TArray<FSign> Signs; TArray<FDoor> Doors;
 	FFigure Hero; FFigure* Talking = nullptr; float Held = 0, CameraHeight = 0; int Going = -1; FIntPoint Arrive; int ArriveFacing = SOUTH;
 

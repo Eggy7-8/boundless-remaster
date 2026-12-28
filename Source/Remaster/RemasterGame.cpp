@@ -32,7 +32,7 @@ namespace
 constexpr float TILE = 100;                                  // Unreal units (cm) to a tile
 constexpr float WALK = 4, RUN = 8;                           // tiles a second
 constexpr float TURN = 0.09f;                                // a shorter press only turns
-constexpr float PITCH = 40, VIEW = 26, DISTANCE = 2350;      // the camera: down, upright angle of view, away
+constexpr float PITCH = 50, VIEW = 26, DISTANCE = 2350;      // the camera: down, upright angle of view, away
 const FIntPoint STEP[4] = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
 using FObj = TSharedPtr<FJsonObject>;
 
@@ -85,7 +85,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing)
 	const FObj S = Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(NewZone));
 	if (Stage) Stage->Destroy();
 	Stage = GetWorld()->SpawnActor<AActor>(); Stage->SetRootComponent(NewObject<USceneComponent>(Stage, TEXT("Root"))); Stage->GetRootComponent()->RegisterComponent();
-	Zone = NewZone; bOutside = Zone == 427; Width = S->GetIntegerField(TEXT("w")); Depth = S->GetIntegerField(TEXT("h"));
+	Zone = NewZone; bOutside = S->GetBoolField(TEXT("outside")); Width = S->GetIntegerField(TEXT("w")); Depth = S->GetIntegerField(TEXT("h"));
 	Blocked = Strings(S, TEXT("blocked")); Heights.Reset(); People.Reset(); Signs.Reset(); Doors.Reset(); Talking = nullptr;
 	for (const auto& R : S->GetArrayField(TEXT("height"))) { auto& Line = Heights.AddDefaulted_GetRef(); for (const auto& V : R->AsArray()) Line.Add(V->AsNumber()); }
 
@@ -96,22 +96,24 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing)
 		if (!Mesh) { UE_LOG(LogRemaster, Error, TEXT("no model %s"), *Name); continue; }
 		UStaticMeshComponent* C = Add<UStaticMeshComponent>(Stage); C->SetStaticMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetRelativeLocation(FVector(P[0]->AsNumber(), P[2]->AsNumber(), P[1]->AsNumber()) * TILE);
+		if (M->HasField(TEXT("mirror"))) C->SetRelativeScale3D(FVector(-1, 1, 1));
 		C->SetRelativeRotation(FRotator(0, -M->GetNumberField(TEXT("yaw")), 0)); C->bCastShadowAsTwoSided = true; C->RegisterComponent();
 	}
 	for (const auto& V : S->GetArrayField(TEXT("people")))
 	{
 		const FObj O = V->AsObject(); FFigure& F = People.AddDefaulted_GetRef();
-		F.At = F.From = Tile(O); F.Facing = F.Home = O->GetIntegerField(TEXT("facing")); F.Says = Strings(O, TEXT("says")); Dress(F, O->GetIntegerField(TEXT("sprite")));
+		F.At = F.From = Tile(O); F.Facing = F.Home = O->GetIntegerField(TEXT("facing")); if (F.Facing > EAST) F.Facing = F.Home = SOUTH; F.Says = Strings(O, TEXT("says")); Dress(F, O->GetIntegerField(TEXT("sprite")));
 	}
 	for (const auto& V : S->GetArrayField(TEXT("signs"))) Signs.Add({ Tile(V->AsObject()), Strings(V->AsObject(), TEXT("says")) });
 	for (const auto& V : S->GetArrayField(TEXT("doors")))
 	{
 		const FObj O = V->AsObject(); const FIntPoint T = Tile(O);
-		Doors.Add({ O->GetIntegerField(TEXT("to")), O->GetIntegerField(TEXT("door")), T.X, T.Y, O->GetIntegerField(TEXT("w")), O->GetIntegerField(TEXT("h")) });
+		Doors.Add({ O->GetIntegerField(TEXT("to")), O->GetIntegerField(TEXT("door")), O->GetIntegerField(TEXT("way")), T.X, T.Y, O->GetIntegerField(TEXT("w")), O->GetIntegerField(TEXT("h")) });
 	}
+	const FBox Box = Stage->GetComponentsBoundingBox(true); Room = FBox2D(FVector2D(Box.Min), FVector2D(Box.Max));
 	Hero = FFigure(); Hero.At = Hero.From = At; Hero.Facing = Facing; Dress(Hero, Data->GetIntegerField(TEXT("hero")));
 	CameraHeight = Height(At); Light();
-	UE_LOG(LogRemaster, Display, TEXT("zone %d: %d people, at %d,%d"), Zone, People.Num(), At.X, At.Y);
+	UE_LOG(LogRemaster, Display, TEXT("zone %d: %d people, at %d,%d, %s"), Zone, People.Num(), At.X, At.Y, *Room.ToString());
 }
 
 void ARemasterGame::Light()
@@ -120,7 +122,7 @@ void ARemasterGame::Light()
 	FPostProcessSettings& P = Camera->PostProcessSettings; P = FPostProcessSettings();
 	if (bOutside)
 	{
-		Sun->SetRelativeRotation(FRotator(-48, -62, 0)); Sun->SetIntensity(6.5f); Sun->SetLightColor(FLinearColor(1, 0.93f, 0.8f)); Sun->SetAtmosphereSunLight(true);
+		Sun->SetRelativeRotation(FRotator(-48, -62, 0)); Sun->SetIntensity(5); Sun->SetLightColor(FLinearColor(1, 0.93f, 0.8f)); Sun->SetAtmosphereSunLight(true);
 		Sun->DynamicShadowDistanceMovableLight = 9000; Sun->LightSourceAngle = 0.8f; Sun->RegisterComponent();
 		Add<USkyAtmosphereComponent>(Stage)->RegisterComponent();
 		Sky->bRealTimeCapture = true; Sky->SetIntensity(1.6f); Sky->RegisterComponent();
@@ -131,10 +133,12 @@ void ARemasterGame::Light()
 		Sun->SetRelativeRotation(FRotator(-58, -50, 0)); Sun->SetIntensity(2.2f); Sun->SetLightColor(FLinearColor(1, 0.95f, 0.88f)); Sun->LightSourceAngle = 3; Sun->RegisterComponent();
 		UPointLightComponent* Lamp = Add<UPointLightComponent>(Stage); Lamp->SetRelativeLocation(FVector(7, 12, 6) * TILE); Lamp->SetIntensityUnits(ELightUnits::Unitless);
 		Lamp->SetIntensity(12000); Lamp->SetAttenuationRadius(1800); Lamp->SetLightColor(FLinearColor(1, 0.9f, 0.75f)); Lamp->SetCastShadows(false); Lamp->RegisterComponent();
+		UStaticMeshComponent* Floor = Add<UStaticMeshComponent>(Stage); Floor->SetStaticMesh(Plane); Floor->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boundless/M_Around.M_Around")));
+		Floor->SetRelativeLocation(FVector(Room.GetCenter(), -400)); Floor->SetRelativeScale3D(FVector(100, 100, 1)); Floor->SetCastShadow(false); Floor->SetCollisionEnabled(ECollisionEnabled::NoCollision); Floor->RegisterComponent();
 	}
 	P.bOverride_DepthOfFieldFstop = P.bOverride_DepthOfFieldSensorWidth = P.bOverride_DepthOfFieldFocalDistance = true; P.DepthOfFieldFstop = 2.2f;
 	P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.5f; P.bOverride_VignetteIntensity = true; P.VignetteIntensity = 0.35f;
-	P.bOverride_ColorSaturation = true; P.ColorSaturation = FVector4(1.1, 1.1, 1.1, 1);
+	P.bOverride_ExpandGamut = P.bOverride_ToneCurveAmount = true; P.ExpandGamut = 0; P.ToneCurveAmount = 0.75f; // the pixel art keeps its own colours
 }
 
 void ARemasterGame::Dress(FFigure& F, int Sprite)
@@ -159,7 +163,7 @@ void ARemasterGame::Pose(FFigure& F, bool bRunning)
 		bFlip = F.Facing == EAST || (F.Facing < WEST && bStep && bOther);
 	}
 	F.Look->SetScalarParameterValue(TEXT("Frame"), Frame); F.Look->SetScalarParameterValue(TEXT("Flip"), bFlip);
-	F.Quad->SetRelativeLocation(Place(F) + FVector(0, 0, F.Quad->GetRelativeScale3D().Y * TILE / 2));
+	F.Quad->SetRelativeLocation(Place(F) + FVector(0, 0, F.Quad->GetRelativeScale3D().Y * TILE * (0.5f - 1 / (16 * F.Size.Y))));
 }
 
 float ARemasterGame::Height(FIntPoint T) const { return Heights.IsValidIndex(T.Y) && Heights[T.Y].IsValidIndex(T.X) ? Heights[T.Y][T.X] : 0; }
@@ -235,12 +239,17 @@ void ARemasterGame::Talk()
 
 bool ARemasterGame::Enter(FIntPoint T)
 {
-	for (const FDoor& D : Doors) if (T.X >= D.X && T.X < D.X + D.W && T.Y >= D.Z && T.Y < D.Z + D.H)
+	for (const FDoor& D : Doors) if (T.X >= D.X && T.X < D.X + D.W && T.Y >= D.Z && T.Y < D.Z + D.H
+		&& (D.Way == 1 ? Hero.Facing == SOUTH : D.Way == 2 ? Hero.Facing == NORTH : Hero.Facing >= WEST))
 	{
 		const FObj* There; if (!Data->GetObjectField(TEXT("scenes"))->TryGetObjectField(FString::FromInt(D.To), There)) { Say({ TEXT("This way isn't part of the first piece yet.") }); return true; }
 		const FObj O = (*There)->GetArrayField(TEXT("doors"))[D.Door]->AsObject(); Arrive = Tile(O) + FIntPoint(O->GetIntegerField(TEXT("w")) / 2, 0);
-		const bool bWall = Strings(*There, TEXT("blocked"))[Arrive.Y][Arrive.X] == '#'; // a door in a wall is come out of; a mat is stood on
-		ArriveFacing = bWall ? SOUTH : NORTH; Arrive.Y += bWall; Going = D.To; return true;
+		const TArray<FString> Walls = Strings(*There, TEXT("blocked")); const int Way = O->GetIntegerField(TEXT("way"));
+		const auto Open = [&](FIntPoint P) { return Walls.IsValidIndex(P.Y) && Walls[P.Y].IsValidIndex(P.X) && Walls[P.Y][P.X] != '#'; };
+		// out of it the other way than it is gone into; off its tile where that is inside a wall
+		ArriveFacing = Way == 1 ? NORTH : Way == 2 ? SOUTH : Open(Arrive + STEP[WEST]) ? WEST : EAST;
+		if (!Open(Arrive)) Arrive += STEP[ArriveFacing];
+		Going = D.To; return true;
 	}
 	return false;
 }
@@ -266,8 +275,15 @@ void ARemasterGame::Walk(float Seconds)
 void ARemasterGame::Look(float Seconds)
 {
 	FVector At = Place(Hero); CameraHeight = FMath::FInterpTo(CameraHeight, At.Z / TILE, Seconds, 8); At.Z = CameraHeight * TILE + 90;
-	const FRotator Turn(-PITCH, -90, 0); const float Away = bOutside ? DISTANCE : DISTANCE * 0.8f; Camera->SetWorldLocationAndRotation(At - Turn.Vector() * Away, Turn);
+	const FRotator Turn(-PITCH, -90, 0); const float Away = bOutside ? DISTANCE : DISTANCE * 0.8f;
 	FVector2D Screen(16, 9); if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Screen); const float Aspect = Screen.X / FMath::Max(Screen.Y, 1.);
+	if (!bOutside) // a room stays in the middle of the screen, a bigger one than that scrolls up to its walls
+	{
+		const float Tall = Away * FMath::Tan(FMath::DegreesToRadians(VIEW / 2)); const FVector2D Half(Tall * Aspect, Tall / FMath::Sin(FMath::DegreesToRadians(PITCH)));
+		const auto Within = [](float V, float Low, float High) { return Low > High ? (Low + High) / 2 : FMath::Clamp(V, Low, High); };
+		At.X = Within(At.X, Room.Min.X + Half.X - TILE, Room.Max.X - Half.X + TILE); At.Y = Within(At.Y, Room.Min.Y + Half.Y - TILE, Room.Max.Y - Half.Y + TILE);
+	}
+	Camera->SetWorldLocationAndRotation(At - Turn.Vector() * Away, Turn);
 	// the same height of world on every screen: a wider one only sees more to the sides
 	Camera->SetFieldOfView(2 * FMath::RadiansToDegrees(FMath::Atan(FMath::Tan(FMath::DegreesToRadians(VIEW / 2)) * Aspect)));
 	Camera->PostProcessSettings.DepthOfFieldFocalDistance = Away; Camera->PostProcessSettings.DepthOfFieldSensorWidth = 150 * Aspect;

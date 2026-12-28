@@ -1,5 +1,5 @@
 """Turns extracted/ into Unreal assets under /Game/Boundless. Run inside Unreal: see notes/HOW-TO.md."""
-import json, os
+import hashlib, json, os
 import unreal as u
 SRC = os.path.join(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()), 'extracted'); TO = '/Game/Boundless'
 tools = u.AssetToolsHelpers.get_asset_tools(); mel = u.MaterialEditingLibrary; lib = u.EditorAssetLibrary
@@ -39,8 +39,8 @@ def master(name, blend, sprite=False):
         join(c, '', tex, 'UVs'); base, out = tex, 'RGB'
     else:
         base = new(u.MaterialExpressionMultiply, -300, 0); join(tex, 'RGB', base, 'A'); join(new(u.MaterialExpressionVertexColor, -600, 300), '', base, 'B'); out = ''
-    mel.connect_material_property(base, out, P.MP_BASE_COLOR)
-    glow = new(u.MaterialExpressionMultiply, -100, 200); join(base, out, glow, 'A'); join(scalar('Glow', 0, -300, 300), '', glow, 'B'); mel.connect_material_property(glow, '', P.MP_EMISSIVE_COLOR)
+    glow = new(u.MaterialExpressionMultiply, -100, 200); own = scalar('Glow', 0, -300, 300); join(base, out, glow, 'A'); join(own, '', glow, 'B'); mel.connect_material_property(glow, '', P.MP_EMISSIVE_COLOR)
+    rest = new(u.MaterialExpressionSubtract, -50, 0); join(base, out, rest, 'A'); join(glow, '', rest, 'B'); mel.connect_material_property(rest, '', P.MP_BASE_COLOR)    # what glows is not lit as well
     for n, v, p in (('Rough', 1, P.MP_ROUGHNESS), ('Shine', 0, P.MP_SPECULAR)): mel.connect_material_property(scalar(n, v, -300, 400), '', p)
     if blend == u.BlendMode.BLEND_MASKED: mel.connect_material_property(tex, 'A', P.MP_OPACITY_MASK)
     if blend == u.BlendMode.BLEND_TRANSLUCENT:
@@ -48,7 +48,19 @@ def master(name, blend, sprite=False):
         m.set_editor_property('translucency_lighting_mode', u.TranslucencyLightingMode.TLM_SURFACE)
     mel.recompile_material(m); return m
 
-T = textures('textures'); S = textures('sprites'); textures('ui')
+def around():
+    """What lies around a room: dusk blue with slow, faint slanting bands."""
+    path = TO + '/M_Around'
+    if lib.does_asset_exist(path): lib.delete_asset(path)
+    m = tools.create_asset('M_Around', TO, u.Material, u.MaterialFactoryNew()); m.set_editor_property('shading_model', u.MaterialShadingModel.MSM_UNLIT); c = mel.create_material_expression(m, u.MaterialExpressionCustom, -300, 0)
+    c.set_editor_property('code', 'float band = smoothstep(0.46, 0.54, abs(frac((UV.x + UV.y) * 14 + T * 0.02) * 2 - 1)); return lerp(float3(0.010, 0.016, 0.034), float3(0.014, 0.023, 0.046), band);')
+    c.set_editor_property('output_type', u.CustomMaterialOutputType.CMOT_FLOAT3); ins = []
+    for n in ('UV', 'T'): i = u.CustomInput(); i.set_editor_property('input_name', n); ins.append(i)
+    c.set_editor_property('inputs', ins)
+    for n, k in (('UV', u.MaterialExpressionTextureCoordinate), ('T', u.MaterialExpressionTime)): mel.connect_material_expressions(mel.create_material_expression(m, k, -600, 0), '', c, n)
+    mel.connect_material_property(c, '', u.MaterialProperty.MP_EMISSIVE_COLOR); mel.recompile_material(m)
+
+around(); T = textures('textures'); S = textures('sprites'); textures('ui')
 B = u.BlendMode; base = dict(opaque=master('M_Opaque', B.BLEND_OPAQUE), cutout=master('M_Cutout', B.BLEND_MASKED), glass=master('M_Glass', B.BLEND_TRANSLUCENT)); figure = master('M_Sprite', B.BLEND_MASKED, True)
 def instance(name, parent, tex, **values):
     path = f'{TO}/materials/{name}'; i = u.load_asset(path) if lib.does_asset_exist(path) else tools.create_asset(name, TO + '/materials', u.MaterialInstanceConstant, u.MaterialInstanceConstantFactoryNew())
@@ -63,12 +75,17 @@ pipe = u.InterchangeGenericAssetsPipeline(); pipe.material_pipeline.set_editor_p
 pipe.mesh_pipeline.set_editor_property('collision', False); pipe.mesh_pipeline.set_editor_property('build_nanite', False)
 manager = u.InterchangeManager.get_interchange_manager_scripted(); bad = 0
 for f in sorted(os.listdir(SRC + '/meshes')):
+    path = f'{TO}/meshes/{f[:-4]}'; mark = hashlib.md5(open(f'{SRC}/meshes/{f}', 'rb').read()).hexdigest()
+    if lib.does_asset_exist(path) and lib.get_metadata_tag(u.load_asset(path), 'Source') == mark: continue    # as it was
     p = u.ImportAssetParameters(); p.is_automated = True; p.replace_existing = True; p.override_pipelines = [u.SoftObjectPath(pipe.get_path_name())]
-    manager.import_asset(f'{TO}/meshes', u.InterchangeManager.create_source_data(f'{SRC}/meshes/{f}'), p); mesh = u.load_asset(f'{TO}/meshes/{f[:-4]}')
+    manager.import_asset(f'{TO}/meshes', u.InterchangeManager.create_source_data(f'{SRC}/meshes/{f}'), p); mesh = u.load_asset(path)
     if not mesh: u.log_error('REMASTER no mesh from ' + f); bad += 1; continue
-    for i, s in enumerate(mesh.static_materials):
+    slots = []                      # all at once: Unreal rebuilds the model's light data at every change
+    for s in mesh.static_materials:
         k = str(s.material_slot_name)
-        if k in I: mesh.set_material(i, I[k])
+        if k in I: s.set_editor_property('material_interface', I[k])
         else: u.log_error(f'REMASTER {f}: no material {k}'); bad += 1
+        slots.append(s)
+    mesh.set_editor_property('static_materials', slots); lib.set_metadata_tag(mesh, 'Source', mark)
 lib.save_directory(TO, only_if_is_dirty=False, recursive=True)
 b = u.load_asset(TO + '/meshes/map279').get_bounding_box(); u.log(f'REMASTER done, {bad} problems, map279 {b.min} {b.max}')
