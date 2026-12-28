@@ -1,0 +1,250 @@
+#include "Story.h"
+#include "RemasterGame.h"
+#include "Dom/JsonObject.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogStory, Log, All);
+
+namespace
+{
+constexpr int HERO = 255, FRIEND = 254;                     // the scripts' numbers for the player and who walks along
+constexpr int OWN_TEXT = 0x400;                             // "the text file that belongs to this script"
+constexpr int CANCELLED = 0xFFFE;
+constexpr int ACCOMPANIED = 2406;                           // the flag the game itself keeps up while someone walks along
+constexpr float FRAME = 1 / 30.f;
+}
+
+int& FRunner::Var(int Number) { return (Number >= 0x8000 ? Local : Game.Story.Vars).FindOrAdd(Number); }
+
+bool FRunner::Compare(int How, int A, int B)
+{
+	switch (How)
+	{
+	case 0: return A < B; case 1: return A == B; case 2: return A > B; case 3: return A <= B; case 4: return A >= B; case 5: return A != B;
+	case 6: return A == 1 || B == 1; case 7: return A == 1 && B == 1; default: return false;
+	}
+}
+
+bool FRunner::Find(int Script, FPlace& Out) const
+{
+	int N = Script - 1; Out = FPlace();
+	if (Script < 1000) { Out.File = Game.ScriptFile; Out.Text = Game.TextFile; }
+	else for (const auto& V : Game.Tale->GetArrayField(TEXT("shared")))
+	{
+		const auto& R = V->AsArray(); const int First = R[0]->AsNumber(); if (Script < First || Script > R[1]->AsNumber()) continue;
+		N = Script - First; Out.File = R[2]->AsNumber(); Out.Text = R[3]->AsNumber(); break;
+	}
+	const FStoryFile* F = Game.StoryFiles.Find(Out.File); if (!F || N < 0) return false;
+	const TArray<uint8>& D = F->Code; int P = 0;
+	for (;; P += 4, N--)
+	{
+		if (P + 4 > D.Num() || (D[P] == 0x13 && D[P + 1] == 0xFD)) return false;
+		if (N == 0) break;
+	}
+	Out.At = P + 4 + int32(D[P] | D[P + 1] << 8 | D[P + 2] << 16 | uint32(D[P + 3]) << 24); return D.IsValidIndex(Out.At);
+}
+
+bool FRunner::Start(int Script, int WithPerson)
+{
+	FPlace P; if (!Find(Script, P)) { UE_LOG(LogStory, Warning, TEXT("no script %d in zone %d"), Script, Game.Zone); return false; }
+	Places = { P }; Stack.Reset(); Local.Reset(); Words.Reset(); Person = WithPerson; Next = 0; Wait = EWait::No; bOn = true;
+	if (!bNow) UE_LOG(LogStory, Display, TEXT("script %d in zone %d starts"), Script, Game.Zone);
+	return true;
+}
+
+void FRunner::End()
+{
+	bOn = false; Places.Reset(); if (bNow) return;
+	Game.FadeTo = 0; Game.bAway = false; Game.Rows.Reset(); Game.bHold = false; Game.Pages.Reset();
+	if (FFigure* F = Game.Who(Person)) { F->Facing = F->Home; Game.Pose(*F, false); }
+	UE_LOG(LogStory, Display, TEXT("the script ends in zone %d, player at %d,%d"), Game.Zone, Game.Hero.At.X, Game.Hero.At.Y);
+	if (Next) { const int N = Next; Next = 0; Start(N); }
+}
+
+bool FRunner::Ready(float Seconds)
+{
+	if (bNow) return true;
+	switch (Wait)
+	{
+	case EWait::Time: case EWait::Camera: Left -= Seconds; return Left <= 0;
+	case EWait::Message: return !Game.Pages.Num() || (Game.bHold && Game.Page == Game.Pages.Num() - 1 && Game.Shown >= Game.Letters(Game.Pages.Last()));
+	case EWait::Choice: if (Game.Rows.Num()) return false; Var(Answer) = Game.Chosen; UE_LOG(LogStory, Display, TEXT("answer: %d"), Game.Chosen); return true;
+	case EWait::Walk: return !Game.Hero.Busy() && !Game.People.ContainsByPredicate([](const FFigure& F) { return F.Queue.Num() || (F.Moving > 0) || F.Pause > 0; });
+	case EWait::Fade: return FMath::IsNearlyEqual(Game.Fade, Game.FadeTo, 0.01f);
+	case EWait::Zone: return Game.Going < 0;
+	default: return true;
+	}
+}
+
+void FRunner::Run(float Seconds)
+{
+	for (int Budget = 20000; bOn; Seconds = 0)
+	{
+		if (!Ready(Seconds)) return;
+		Wait = EWait::No;
+		if (!Budget--) { UE_LOG(LogStory, Error, TEXT("a script goes round for ever; stopped")); return End(); }
+		Step();
+	}
+}
+
+FString FRunner::Name(const TCHAR* Kind, int Number) const
+{
+	const auto& List = Game.Tale->GetObjectField(TEXT("names"))->GetArrayField(Kind); return List.IsValidIndex(Number) ? List[Number]->AsString() : FString(TEXT("?"));
+}
+
+TArray<FString> FRunner::Pages(int Text, int Number) const
+{
+	TArray<FString> Out; const TArray<TSharedPtr<FJsonValue>>* All;
+	if (!Game.Tale->GetObjectField(TEXT("texts"))->TryGetArrayField(FString::FromInt(Text), All) || !All->IsValidIndex(Number)) { UE_LOG(LogStory, Warning, TEXT("no text %d in file %d"), Number, Text); return Out; }
+	for (const auto& V : (*All)[Number]->AsArray())
+	{
+		FString& S = Out.Add_GetRef(V->AsString()); for (const auto& W : Words) S.ReplaceInline(*FString::Printf(TEXT("{w%d}"), W.Key), *W.Value);
+	}
+	return Out;
+}
+
+void FRunner::Message(int Text, int Number)
+{
+	if (bNow) return;
+	const TArray<FString> What = Pages(Text == OWN_TEXT ? Places.Last().Text : Text, Number); if (!What.Num()) return;
+	// with a question right after it, the last page stays until that is answered
+	const TArray<uint8>& D = Game.StoryFiles[Places.Last().File].Code; const int At = Places.Last().At, Op = At + 1 < D.Num() ? D[At] | D[At + 1] << 8 : 0;
+	Game.Say(What); Game.bHold = Op == 0x47 || Op == 0xAD || Op == 0xAE || Op == 0xB2; Wait = EWait::Message;
+	UE_LOG(LogStory, Display, TEXT("says: %s"), *What[0].Replace(TEXT("\n"), TEXT(" ")));
+}
+
+void FRunner::Move(int Zone, int ToX, int ToZ, int Facing)
+{
+	const TSharedPtr<FJsonObject>* S;
+	if (!Game.Data->GetObjectField(TEXT("scenes"))->TryGetObjectField(FString::FromInt(Zone), S)) { UE_LOG(LogStory, Warning, TEXT("zone %d is not part of this yet"), Zone); return; }
+	Game.Arrive = { ToX - (*S)->GetIntegerField(TEXT("x0")), ToZ - (*S)->GetIntegerField(TEXT("z0")) }; Game.ArriveFacing = Facing; Game.Going = Zone; Wait = EWait::Zone;
+}
+
+void FRunner::Step()
+{
+	FPlace& P = Places.Last(); const TArray<uint8>& D = Game.StoryFiles[P.File].Code; FStory& S = Game.Story;
+	const auto Read = [&](int Bytes) { uint32 V = 0; for (int i = 0; i < Bytes; i++) V |= uint32(D.IsValidIndex(P.At + i) ? D[P.At + i] : 0) << 8 * i; P.At += Bytes; return int(V); };
+	const int From = P.At, Op = Read(2); const FCommand* C = Game.Commands.Find(Op);
+	if (!C || !D.IsValidIndex(From + 1)) { UE_LOG(LogStory, Error, TEXT("command %d at %x of file %d is unknown; the script stops here"), Op, From, P.File); return End(); }
+	int A[12] = {}; int N = 0;
+	for (const TCHAR K : C->Form)
+	{
+		if (N == 12) break;
+		int V = Read(K == 'B' ? 1 : K == 'I' ? 4 : 2); if (K == 'A' && V >= 0x4000 && V < 0xC000) V = Var(V); A[N++] = V;
+	}
+	const FIntPoint Zero = Game.Origin; const auto Pause = [&](float T) { Wait = EWait::Time; Left = T; };
+	switch (Op)
+	{
+	// where to go on
+	case 0x02: return End();
+	case 0x1D: Places.Pop(); if (!Places.Num()) End(); return;
+	case 0x03: return Pause(A[0] * FRAME);
+	case 0x04: P.Back.Add(P.At); P.At += A[0]; return;
+	case 0x05: if (P.Back.Num()) P.At = P.Back.Pop(); else End(); return;
+	case 0x1E: P.At += A[0]; return;
+	case 0x1F: if (A[0] == 0xFF ? Pop() != 1 : Compare(A[0], X, Y)) P.At += A[1]; return;
+	case 0x20: if (Compare(A[0], X, Y)) { P.Back.Add(P.At); P.At += A[1]; } return;
+	case 0x1C: { FPlace To; if (Find(A[0], To)) Places.Add(To); else UE_LOG(LogStory, Warning, TEXT("no shared script %d"), A[0]); return; }
+	case 0x21: Next = A[0]; return;
+	// numbers
+	case 0x08: case 0x09: Stack.Add(A[0]); return;
+	case 0x0A: Var(A[0]) = Pop(); return;
+	case 0x0B: Pop(); return;
+	case 0x0C: { const int B = Pop(); Stack.Add(Pop() + B); return; }
+	case 0x0D: { const int B = Pop(); Stack.Add(Pop() - B); return; }
+	case 0x0E: { const int B = Pop(); Stack.Add(Pop() * B); return; }
+	case 0x0F: { const int B = Pop(), Of = Pop(); Stack.Add(B ? Of / B : 0); return; }
+	case 0x10: Stack.Add(S.Flags.Contains(A[0])); return;
+	case 0x11: { const int B = Pop(); Stack.Add(Compare(A[0], Pop(), B)); return; }
+	case 0x19: X = Var(A[0]); Y = A[1]; return;
+	case 0x1A: X = Var(A[0]); Y = Var(A[1]); return;
+	case 0x23: S.Flags.Add(A[0]); return;
+	case 0x24: S.Flags.Remove(A[0]); return;
+	case 0x25: Var(A[1]) = S.Flags.Contains(A[0]); return;
+	case 0x26: Var(A[0]) = Var(A[0]) + A[1] & 0xFFFF; return;
+	case 0x27: Var(A[0]) = Var(A[0]) - A[1] & 0xFFFF; return;
+	case 0x28: case 0x2A: Var(A[0]) = A[1]; return;
+	case 0x29: { const int V = Var(A[1]); Var(A[0]) = V; return; }
+	case 0x2B: Var(A[0]) = Var(A[0]) * A[1] & 0xFFFF; return;
+	case 0xCB: Var(A[0]) = FMath::RandHelper(FMath::Max(1, A[1])); return;
+	case 0xE0: Var(A[0]) = 23; return;                       // Black 2
+	case 0xE1: Var(A[0]) = 0; return;                        // a boy
+	case 0xCC: Var(A[0]) = P.Text; return;
+	// shortcut: fixed hours, where the game shifts them with the season; when the seasons are made. 0 morning, 1 day, 2 evening, 3 night
+	case 0xCD: { const int Hour = FDateTime::Now().GetHour(); Var(A[0]) = Hour < 4 ? 3 : Hour < 10 ? 0 : Hour < 17 ? 1 : Hour < 20 ? 2 : 3; return; }
+	case 0xCF: Var(A[0]) = (int(FDateTime::Now().GetDayOfWeek()) + 1) % 7; return; // Sunday is 0
+	case 0xD1: { const FDateTime Now = FDateTime::Now(); Var(A[0]) = Now.GetHour(); Var(A[1]) = Now.GetMinute(); return; }
+	case 0xD0: { const FDateTime Now = FDateTime::Now(); Var(A[0]) = Now.GetMonth(); Var(A[1]) = Now.GetDay(); return; }
+	// talking and choosing
+	case 0x34: case 0x35: case 0x38: case 0x43: return Message(OWN_TEXT, A[0]);
+	case 0x3C: case 0x3D: case 0x48: return Message(A[0], A[1]);
+	case 0x49: return Message(A[0], A[2]);                   // other words in Black 2 than in White 2
+	case 0x36: case 0x39: case 0x3E: case 0x3F: case 0x44: if (Game.bHold) { Game.bHold = false; Game.Pages.Reset(); } return;
+	case 0x47: Game.Ask({ TEXT("Yes"), TEXT("No") }, { 0, 1 }, 0, 1); Answer = A[0]; Wait = EWait::Choice; return;
+	case 0xAD: case 0xAE: case 0xB2: Game.Offer.Reset(); Game.Values.Reset(); Game.Row = A[2]; Game.OnCancel = A[3] & 1 ? CANCELLED : -1; Answer = A[4]; return;
+	case 0xAF: { const TArray<FString> T = Pages(P.Text, A[0]); Game.Offer.Add(T.Num() ? T[0] : FString()); Game.Values.Add(A[2]); return; }
+	case 0xB0: case 0xB1: if (Game.Offer.Num()) { Game.Ask(TArray<FString>(Game.Offer), TArray<int>(Game.Values), Game.Row, Game.OnCancel); Wait = EWait::Choice; } return;
+	case 0x153: Game.Say({ TEXT("Which Pok\u00E9mon do you choose?") }); Game.bHold = true; Game.Ask({ Name(TEXT("species"), 495), Name(TEXT("species"), 498), Name(TEXT("species"), 501) }, { 0, 1, 2 }, 0, -1); Answer = A[0]; Wait = EWait::Choice; return;
+	// names put into the text
+	case 0x4C: Words.Add(A[0], TEXT("Nate")); return;
+	case 0x290: Words.Add(A[0], TEXT("Hugh")); return;
+	case 0x4D: case 0x4E: case 0x4F: Words.Add(A[0], Name(TEXT("items"), A[1])); return;
+	case 0x50: case 0x51: Words.Add(A[0], Name(TEXT("moves"), A[1])); return;
+	case 0x52: Words.Add(A[0], TEXT("Bag")); return;
+	case 0x53: case 0x54: Words.Add(A[0], S.Party.IsValidIndex(A[1]) ? Name(TEXT("species"), S.Party[A[1]].Key) : TEXT("Pok\u00E9mon")); return;
+	case 0x57: case 0x58: Words.Add(A[0], Name(TEXT("species"), A[1])); return;
+	case 0x5C: Words.Add(A[0], FString::FromInt(A[1])); return;
+	case 0x61: case 0x62: Words.Add(A[0], Name(TEXT("classes"), A[1])); return;
+	case 0x29A: Words.Add(A[0], Name(TEXT("natures"), A[1])); return;
+	// people
+	case 0x64: if (FFigure* F = Game.Who(A[0]))
+	{
+		for (int Q = P.At + A[1]; D.IsValidIndex(Q + 3) && D[Q] + D[Q + 1] * 256 != 0xFE; Q += 4) F->Queue.Add({ D[Q] + D[Q + 1] * 256, FMath::Max(1, D[Q + 2] + D[Q + 3] * 256) });
+	} return;
+	case 0x24F: if (FFigure* F = Game.Who(A[0])) Game.Route(*F, FIntPoint(A[1], A[2]) - Zero, A[4], A[5] == 0); return;
+	case 0x65: Wait = EWait::Walk; return;
+	case 0x67: if (const FFigure* F = Game.Who(A[0])) { Var(A[1]) = F->At.X + Zero.X; Var(A[2]) = F->At.Y + Zero.Y; } return;
+	case 0x68: Var(A[0]) = Game.Hero.At.X + Zero.X; Var(A[1]) = Game.Hero.At.Y + Zero.Y; return;
+	case 0x6E: Var(A[0]) = Game.Hero.Facing; return;
+	case 0x6D: if (FFigure* F = Game.Who(A[0])) { F->At = F->From = F->Start = FIntPoint(A[1], A[3]) - Zero; F->Facing = F->Home = A[4] & 3; F->Moving = 0; Game.Pose(*F, false); } return;
+	case 0x69: Game.Appear(A[3], A[4], FIntPoint(A[0], A[1]) - Zero, A[2] & 3); return;
+	case 0x6B: Game.Appear(A[0]); return;
+	case 0x6C: Game.Vanish(A[0]); return;
+	case 0x74: if (FFigure* F = Game.Who(Person)) { F->Facing = Game.Hero.Facing ^ 1; Game.Pose(*F, false); } return;
+	case 0x250: if (FFigure* F = Game.Who(A[0])) { S.Flags.Add(ACCOMPANIED); S.Friend.bOn = true; S.Friend.bMoves = false; S.Friend.Sprite = F->Sprite; S.Friend.Script = A[4]; F->Id = FRIEND; F->Script = A[4]; F->Ways.Reset(); } return;
+	case 0x251: S.Flags.Remove(ACCOMPANIED); S.Friend.bOn = false; return;
+	case 0x253: S.Friend.bMoves = A[0] != 0; return;
+	// the picture
+	case 0xB3: Game.FadeTo = A[2] / 16.f; return;
+	case 0x1A4: case 0x1A6: case 0x1AC: case 0x1AE: Game.FadeTo = 1; return;
+	case 0x1A3: case 0x1A5: case 0x1A8: case 0x1AB: case 0x1AD: Game.FadeTo = 0; return;
+	case 0xB4: case 0x1A7: Wait = EWait::Fade; return;
+	case 0x143: Game.Watch(FVector2D(A[3], A[5]) / 65536 - FVector2D(Zero), A[6] * FRAME); Left = A[6] * FRAME; return;
+	case 0x144: case 0x147: Game.bAway = false; Left = A[0] * FRAME; return;
+	case 0x145: Wait = EWait::Camera; return;
+	case 0x140: Game.bAway = false; return;
+	case 0xC2: return Move(A[0], A[1], A[2], A[3] & 3);
+	case 0xC4: return Move(A[0], A[1], A[3], A[4] & 3);
+	case 0x12F: return Pause(1);
+	// what the player has
+	case 0xB5: S.Bag.FindOrAdd(A[0]) += A[1]; Var(A[2]) = 1; return;
+	case 0xB6: { int& Has = S.Bag.FindOrAdd(A[0]); Var(A[2]) = Has >= A[1]; Has = FMath::Max(0, Has - A[1]); return; }
+	case 0xB7: Var(A[2]) = 1; return;
+	case 0xB8: Var(A[2]) = S.Bag.FindRef(A[0]) >= A[1]; return;
+	case 0xF9: S.Money += A[0]; return;
+	case 0xD5: Var(A[0]) = S.Badges.Contains(A[1]); return;
+	case 0xD6: S.Badges.Add(A[0]); return;
+	case 0x103: Var(A[0]) = S.Party.Num(); return;
+	case 0x10C: if (S.Party.Num() < 6) S.Party.Add({ A[1], A[3] }); Var(A[0]) = 1; UE_LOG(LogStory, Display, TEXT("%s joins, level %d"), *Name(TEXT("species"), A[1]), A[3]); return;
+	case 0x105: case 0x10D: case 0x110: Var(A[0]) = 0; return;    // shortcut: no nickname, always the first Pokemon and the first nature; when Pokemon are real
+	case 0x184: S.Difficulty = A[0] > 2 ? 1 : A[0]; return;
+	case 0x2AF: Var(A[0]) = S.Difficulty; return;
+	// shortcut: every battle counts as won, until there are battles
+	case 0x85: Game.Say({ TEXT("(Battles are not made yet.\nThis one counts as won.)") }); Wait = EWait::Message; return;
+	case 0x8D: Var(A[0]) = 1; return;
+	case 0x149: Game.Say({ TEXT("(The shop is not made yet.)") }); Wait = EWait::Message; return;
+	case 0x95: S.Beaten.Add(A[0]); return;
+	case 0x96: S.Beaten.Remove(A[0]); return;
+	case 0x97: Var(A[1]) = S.Beaten.Contains(A[0]); return;
+	default: if (!Game.Skipped.Contains(Op)) { Game.Skipped.Add(Op); UE_LOG(LogStory, Display, TEXT("left out: %s"), *C->Name); }
+	}
+}

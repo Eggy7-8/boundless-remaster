@@ -3,8 +3,8 @@
     python aspertia.py ROM
 
 meshes/*.glb, textures/*.png, sprites/*.png, ui/*.png,
-materials.json (how each texture is drawn), game/scenes.json (what the game itself reads)."""
-import json, re, shutil, struct, sys
+materials.json (how each texture is drawn), game/scenes.json and game/story.json (what the game itself reads)."""
+import base64, json, re, shutil, struct, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from nds import Rom, narc, overlays, text
@@ -98,64 +98,52 @@ def piece(file, zone, ox, oz):
 
 BUTTON = re.compile(r'\b(A|B|X|Y|L|R|START|SELECT)(?=\s+[Bb]utton\b)|(?<=[Pp]ress )(L|R|START|SELECT)\b')
 def pages(v):
-    """A message's pages; {PLAYER}, {RIVAL} and buttons as {btn:B}, for the game to fill in."""
+    """A message's pages; names and numbers as {w0}, buttons as {btn:B}, for the game to fill in."""
     out = ''; i = 0
     while i < len(v):
         if v[i] == 0xF000:
             code, n = v[i+1], v[i+2]
             if code in (0xBE00, 0xBE01): out += '\f'
-            elif code == 0x100: out += '{PLAYER}' if v[i+3] == 0 else '{RIVAL}'
+            elif 0x100 <= code < 0x300 and n: out += '{w%d}' % v[i+3]
             i += 3 + n; continue
         out += '\n' if v[i] == 0xFFFE else chr(v[i]); i += 1
     return [BUTTON.sub(lambda m: '{btn:%s}' % m[0], p.strip()) for p in out.split('\f') if p.strip()]
 
-# The script commands that only talk, wait or choose what comes next: number -> its operands. Any other ends the reading.
-# Checked against the ROM; from notes/chatgpt/scripts.md and github.com/fuddlesworth/pokebw2 (tools/script/field_commands.json)
-TALK = {0x03: 'H', 0x04: 'I', 0x05: '', 0x08: 'H', 0x09: 'H', 0x0A: 'H', 0x10: 'H', 0x11: 'H', 0x19: 'HH', 0x1A: 'HH', 0x1E: 'I', 0x1F: 'BI', 0x20: 'BI', 0x25: 'HH', 0x28: 'HH', 0x2A: 'HH',
-        0x2E: '', 0x2F: '', 0x30: '', 0x31: '', 0x32: '', 0x34: 'HH', 0x36: '', 0x38: 'HB', 0x39: '', 0x3C: '5H', 0x3D: '4H', 0x3E: '', 0x3F: '', 0x43: 'HH', 0x44: '', 0x48: '6H', 0x4B: '',
-        0x4C: 'B', 0x74: '', 0x8B: 'H', 0x97: 'HH', 0xA6: 'H', 0xA8: '', 0xAB: 'HH', 0xAC: '', 0xD5: 'HH', 0x276: 'HH', 0x290: 'B'}
-ASKS = (0x47, 0xAF, 0xB2)       # yes or no, and lists to choose from
-COMPARE = [lambda x, y: x < y, lambda x, y: x == y, lambda x, y: x > y, lambda x, y: x <= y, lambda x, y: x >= y, lambda x, y: x != y, lambda x, y: 1 in (x, y), lambda x, y: x == y == 1]
+COMMANDS = json.loads((Path(__file__).parent / 'commands.json').read_text('utf8'))
+SIZE = dict(B=1, H=2, I=4, A=2, V=2)
+def follow(d):
+    """Checks that a script file can be read to every end, and returns the looks of the people it makes appear."""
+    todo = []; p = 0; seen = set(); looks = set()
+    while U16(d, p) != 0xFD13: todo.append(p + 4 + U32(d, p) & 0xFFFFFFFF); p += 4
+    while todo:
+        p = todo.pop()
+        while p not in seen:
+            seen.add(p); op = U16(d, p)
+            if str(op) not in COMMANDS['commands']: print('  unknown command', op, 'at', hex(p)); break
+            q = p + 2 + sum(SIZE[c] for c in COMMANDS['commands'][str(op)][1]); assert q <= len(d), hex(p)
+            if op in (0x04, 0x1E, 0x1F, 0x20): todo.append(q + U32(d, q - 4) & 0xFFFFFFFF)
+            if op == 0x69: looks.add(U16(d, p + 10))
+            if op in (0x02, 0x05, 0x1D, 0x1E): break
+            p = q
+    return looks
 
-def said(zone, script):
-    """What a script of the zone says at the very start of the story (no flag set, every variable 0), up to where it does more than talk."""
-    if not script: return []
-    d = N['scripts'][header(zone)[3]]; at = 0
-    for _ in range(script):
-        if U16(d, at) == 0xFD13: return []
-        p = at + 4 + U32(d, at); at += 4
-    bank = text(N['story'][header(zone)[5]]); out = []; var = {}; stack = []; back = []; last = (0, 0)
-    value = lambda v: var.get(v, 0) if v >= 0x4000 else v
-    for _ in range(400):            # a script can go round and round until something changes
-        op = U16(d, p)
-        if op in ASKS: out = out[:-1]       # nothing can be answered yet, so the question is left out
-        if op not in TALK: break
-        form = '<' + TALK[op]; a = struct.unpack_from(form, d, p + 2); p += 2 + struct.calcsize(form); n = None
-        if op in (0x04, 0x1E, 0x1F, 0x20):
-            if op < 0x1F or (stack.pop() != 1 if a[0] == 0xFF else COMPARE[a[0]](*last)):
-                if op in (0x04, 0x20): back.append(p)
-                p = p + a[-1] & 0xFFFFFFFF
-        elif op == 0x05:
-            if not back: break
-            p = back.pop()
-        elif op in (0x08, 0x09): stack.append(value(a[0]) if op == 0x09 else a[0])
-        elif op == 0x0A: var[a[0]] = stack.pop()
-        elif op == 0x10: stack.append(0)
-        elif op == 0x11: y = stack.pop(); stack.append(int(COMPARE[a[0]](stack.pop(), y)))
-        elif op in (0x19, 0x1A): last = var.get(a[0], 0), a[1] if op == 0x19 else var.get(a[1], 0)
-        elif op in (0x28, 0x2A): var[a[0]] = value(a[1]) if op == 0x2A else a[1]
-        elif op in (0x25, 0x97): var[a[1]] = 0
-        elif op == 0xD5: var[a[0]] = 0
-        elif op in (0x34, 0x38, 0x43): n = value(a[0])
-        elif op in (0x3C, 0x3D, 0x48):
-            if a[0] != 0x400: break         # a text file of another place
-            n = value(a[1])                 # 0x48 has a second one, for a girl
-        if n is not None: out.append(pages(bank[n]))
-    return [q for m in out for q in m]
+def at_times(d):
+    """A zone's own list of scripts: those for coming in (first, then with the people there), and those waiting for a variable's value."""
+    first = []; then = []; when = []; p = 0
+    while p + 6 <= len(d) and (kind := U16(d, p)):
+        v = U32(d, p + 2); p += 6
+        if kind == 2: first.append(v)
+        elif kind == 4: then.append(v)
+        elif kind == 1:
+            q = p + v
+            while U16(d, q): when.append(struct.unpack_from('<3H', d, q)); q += 6
+    return dict(first=first, then=then, when=when)
 
 def sprite(code):
     if code in sprites: return code
-    t = N['actors'][0]; r = next(t[p:p+28] for p in range(4, len(t), 28) if U16(t, p) == code); T = Textures(N['sprites'][U16(r, 16)])
+    t = N['actors'][0]; r = next((t[p:p+28] for p in range(4, len(t), 28) if U16(t, p) == code), None)
+    if not r: return None                           # one whose looks the story decides
+    T = Textures(N['sprites'][U16(r, 16)])
     fr = [T.image(n, next(iter(T.pal))) for n in T.tex]; w, h = fr[0].size; sheet = Image.new('RGBA', (w*len(fr), h))
     for i, f in enumerate(fr): sheet.paste(f, (i*w, 0))
     sheet.save(OUT / 'sprites' / ('%d.png' % code)); sprites[code] = dict(frames=len(fr), size=[w, h]); return code
@@ -183,7 +171,6 @@ def box():
     big.resize((128, 128), Image.LANCZOS).save(OUT / 'ui' / 'box.png')
 
 WAYS = {2: '0123', 3: '0123', 4: '01', 5: '23', 6: '02', 7: '03', 8: '12', 9: '13', 10: '012', 11: '013', 12: '023', 13: '123', 45: '01', 46: '23'}   # movement code -> where they turn at random (up down left right); 3 to 5 also walk
-MOVED = {(CITY, 6): (8, 36)}     # shortcut: he blocks the school's door until the story moves him, back when there is a story
 
 def scene(zone, more=()):
     H = header(zone); m = N['matrix'][H[2]]; zoned, mw, mh = struct.unpack_from('<IHH', m); cells = struct.unpack_from('<%dI' % (mw*mh), m, 8)
@@ -199,20 +186,21 @@ def scene(zone, more=()):
     W, D = max(k[0] for k in grid) + 1, max(k[1] for k in grid) + 1; e = N['people'][H[11]]; a, b, c, d = e[4:8]; p = 8
     signs = []; people = []; doors = []
     for i in range(a):
-        s, _, _, _, x, z, _ = struct.unpack_from('<4H3i', e, p); p += 20; said_ = said(zone, s) if s < 1000 else []
-        if said_: signs.append(dict(x=x - x0, z=z - z0, says=said_))
+        s, _, _, _, x, z, _ = struct.unpack_from('<4H3i', e, p); p += 20
+        if s: signs.append(dict(x=x - x0, z=z - z0, script=s))
     for i in range(b):
         v = struct.unpack_from('<18H', e, p); p += 36
-        if v[4]: continue                                # only there at some point of the story
-        x, z = MOVED.get((zone, v[0]), (v[14] - x0, v[15] - z0))
-        people.append(dict(sprite=sprite(v[1]), x=x, z=z, facing=v[6], ways=[int(w) for w in WAYS.get(v[2], '')], walks=v[2] in (3, 4, 5), area=[99 if r == 0xFFFF else r for r in v[10:12]],
-                           says=said(zone, v[5]) if v[5] < 1000 else []))
+        if sprite(v[1]) is None: print('  person', v[0], 'has no looks of their own'); continue
+        people.append(dict(id=v[0], sprite=v[1], x=v[14] - x0, z=v[15] - z0, facing=v[6], ways=[int(w) for w in WAYS.get(v[2], '')], walks=v[2] in (3, 4, 5), area=[99 if r == 0xFFFF else r for r in v[10:12]],
+                           script=v[5], hidden=v[4]))       # not there while the story has the flag "hidden" set
     for i in range(c):
         v = struct.unpack_from('<4H3H3H', e, p); p += 20
         doors.append(dict(to=v[0], door=v[1], way=v[2] & 255,   # walked through going 1 down, 2 up, 3 or 4 sideways
                            x=v[4]//16 - x0, z=v[6]//16 - z0, w=v[7], h=v[8]))
+    triggers = [dict(script=v[0], value=v[1], var=v[2], x=v[5] - x0, z=v[6] - z0, w=v[7], h=v[8]) for v in (struct.unpack_from('<11H', e, p + i*22) for i in range(d))]
+    for look in follow(N['scripts'][H[3]]): sprite(look)
     get = lambda x, z: grid.get((x, z), (1, 0))
-    return dict(zone=zone, outside=area(zone)[2], music=H[6], w=W, h=D, blocked=[''.join('#' if get(x, z)[0] else '.' for x in range(W)) for z in range(D)],
+    return dict(zone=zone, x0=x0, z0=z0, script=H[3], text=H[5], triggers=triggers, **at_times(N['scripts'][H[4]]), outside=area(zone)[2], music=H[6], w=W, h=D, blocked=[''.join('#' if get(x, z)[0] else '.' for x in range(W)) for z in range(D)],
                 height=[[get(x, z)[1] for x in range(W)] for z in range(D)], models=models, people=people, signs=signs, doors=doors)
 
 if __name__ == '__main__':
@@ -224,7 +212,9 @@ if __name__ == '__main__':
     door = scenes[str(CITY)]['doors'][5]; assert door['to'] == CENTER and scenes[str(CENTER)]['doors'][0]['to'] == CITY
     city = scenes[str(CITY)]; own = [m['at'] for m in city['models'] if m.get('door')]    # doors stand where they are walked into (the school's has no model)
     assert sum(any(abs(x - q['x']) < 1.6 and abs(z - q['z'] - .5) < 1.1 for x, _, z in own) for q in city['doors']) == 5
-    assert all(p['says'] for z in (CITY, 429, 489) for p in scenes[str(z)]['people'])
-    (OUT / 'materials.json').write_text(json.dumps(materials, indent=1)); (OUT / 'game' / 'scenes.json').write_text(json.dumps(dict(hero=HERO, font=font(rom.narc('a/0/2/3')[0]), sprites=sprites, scenes=scenes), ensure_ascii=False), 'utf8')
+    shared = COMMANDS['shared']; files = {s['script'] for s in scenes.values()} | {g[2] for g in shared}; texts = {s['text'] for s in scenes.values()} | {g[3] for g in shared}
+    story = dict(commands=COMMANDS['commands'], shared=shared, scripts={f: base64.b64encode(N['scripts'][f]).decode() for f in files}, texts={t: [pages(v) for v in text(N['story'][t])] for t in texts},
+                 names={k: [''.join(chr(c) for c in v if c < 0xF000) for v in text(rom.narc('a/0/0/2')[bank])] for k, bank in dict(species=90, items=64, natures=27, classes=383, moves=403).items()})
+    (OUT / 'materials.json').write_text(json.dumps(materials, indent=1)); (OUT / 'game' / 'story.json').write_text(json.dumps(story, ensure_ascii=False), 'utf8'); (OUT / 'game' / 'scenes.json').write_text(json.dumps(dict(hero=HERO, font=font(rom.narc('a/0/2/3')[0]), sprites=sprites, scenes=scenes), ensure_ascii=False), 'utf8')
     for z, s in scenes.items(): print(z, s['w'], 'x', s['h'], len(s['models']), 'models', len(s['people']), 'people', len(s['signs']), 'signs', len(s['doors']), 'doors')
     print(len(done), 'meshes', len(materials), 'materials', len(sprites), 'sprites')

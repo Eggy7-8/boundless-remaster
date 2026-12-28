@@ -17,6 +17,7 @@
 #include "GameFramework/PlayerInput.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/Base64.h"
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
@@ -35,7 +36,6 @@ constexpr float WALK = 4, RUN = 8;                           // tiles a second
 constexpr float TURN = 0.09f;                                // a shorter press only turns
 constexpr float PITCH = 50, VIEW = 34.5f, DISTANCE = 2350;      // the camera: down, upright angle of view, away
 const FIntPoint STEP[4] = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
-using FObj = TSharedPtr<FJsonObject>;
 
 TArray<FString> Strings(const FObj& O, const TCHAR* Key) { TArray<FString> R; O->TryGetStringArrayField(Key, R); return R; }
 FIntPoint Tile(const FObj& O) { return { O->GetIntegerField(TEXT("x")), O->GetIntegerField(TEXT("z")) }; }
@@ -53,12 +53,14 @@ ARemasterGame::ARemasterGame()
 void ARemasterGame::BeginPlay()
 {
 	Super::BeginPlay();
-	FString Text; const FString Path = FPaths::ProjectContentDir() / TEXT("../extracted/game/scenes.json");
-	if (!FFileHelper::LoadFileToString(Text, *Path) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Data))
+	const auto Read = [](const TCHAR* Name, FObj& Out) { FString Text; return FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("../extracted/game") / Name)) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Out); };
+	if (!Read(TEXT("scenes.json"), Data) || !Read(TEXT("story.json"), Tale))
 	{
-		UE_LOG(LogRemaster, Error, TEXT("%s is missing or broken: run convert/aspertia.py"), *Path);
+		Data.Reset(); UE_LOG(LogRemaster, Error, TEXT("extracted/game is missing or broken: run convert/aspertia.py"));
 		return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
 	}
+	for (const auto& Pair : Tale->GetObjectField(TEXT("scripts"))->Values) FBase64::Decode(Pair.Value->AsString(), StoryFiles.Add(FCString::Atoi(*FString(Pair.Key))).Code);
+	for (const auto& Pair : Tale->GetObjectField(TEXT("commands"))->Values) { const auto& V = Pair.Value->AsArray(); Commands.Add(FCString::Atoi(*FString(Pair.Key)), { V[0]->AsString(), V[1]->AsString() }); }
 	const FObj Letters = Data->GetObjectField(TEXT("font")); const auto& C = Letters->GetArrayField(TEXT("cell"));
 	Cell = { (int)C[0]->AsNumber(), (int)C[1]->AsNumber() };
 	for (const auto& Pair : Letters->GetObjectField(TEXT("chars"))->Values)
@@ -75,9 +77,16 @@ void ARemasterGame::BeginPlay()
 
 	FString Play; if (FParse::Value(FCommandLine::Get(), TEXT("-Play="), Play)) Play.ParseIntoArrayWS(Script);
 	ScriptWait = 4; // time for textures and shaders
-	int Start[3] = { 427, 15, 58 }; FString At; // in front of the player's house
+	AtOnce(9600); // the ROM's own list of what a new game starts with
+	int Start[3] = { 428, 13, 5 }; FString At; // the player's room
+	const bool bNew = !FCString::Strifind(FCommandLine::Get(), TEXT("-At="));
+	FString Set; if (FParse::Value(FCommandLine::Get(), TEXT("-Set="), Set, false)) // for tests: 40A1:3 a variable, F745:1 a flag
+	{
+		TArray<FString> All; Set.ParseIntoArray(All, TEXT(","));
+		for (const FString& One : All) { FString K, V; if (!One.Split(TEXT(":"), &K, &V)) continue; if (K[0] != 'F') Story.Vars.Add(FParse::HexNumber(*K), FCString::Atoi(*V)); else if (V == TEXT("1")) Story.Flags.Add(FCString::Atoi(*K.Mid(1))); else Story.Flags.Remove(FCString::Atoi(*K.Mid(1))); }
+	}
 	if (FParse::Value(FCommandLine::Get(), TEXT("-At="), At, false)) { TArray<FString> P; At.ParseIntoArray(P, TEXT(",")); for (int i = 0; i < P.Num() && i < 3; i++) Start[i] = FCString::Atoi(*P[i]); }
-	Load(Start[0], { Start[1], Start[2] }, SOUTH); Fade = 1;
+	Load(Start[0], { Start[1], Start[2] }, SOUTH); Fade = 1; if (bNew) Begin(17); // Mom comes home
 }
 
 // ---- the scene ----
@@ -88,7 +97,10 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing)
 	if (Stage) Stage->Destroy();
 	Stage = GetWorld()->SpawnActor<AActor>(); Stage->SetRootComponent(NewObject<USceneComponent>(Stage, TEXT("Root"))); Stage->GetRootComponent()->RegisterComponent();
 	Zone = NewZone; bOutside = S->GetBoolField(TEXT("outside")); Width = S->GetIntegerField(TEXT("w")); Depth = S->GetIntegerField(TEXT("h"));
-	Blocked = Strings(S, TEXT("blocked")); Heights.Reset(); People.Reset(); Signs.Reset(); Doors.Reset(); Talking = nullptr;
+	Blocked = Strings(S, TEXT("blocked")); Heights.Reset(); People.Reset(); Signs.Reset(); Doors.Reset(); Triggers.Reset(); Waiting.Reset();
+	Origin = { S->GetIntegerField(TEXT("x0")), S->GetIntegerField(TEXT("z0")) }; ScriptFile = S->GetIntegerField(TEXT("script")); TextFile = S->GetIntegerField(TEXT("text"));
+	for (int i = 0; i < 100; i++) Story.Flags.Remove(i); // these are a zone's own, as in the game
+	for (int i = 0x4000; i < 0x4020; i++) Story.Vars.Remove(i);
 	for (const auto& R : S->GetArrayField(TEXT("height"))) { auto& Line = Heights.AddDefaulted_GetRef(); for (const auto& V : R->AsArray()) Line.Add(V->AsNumber()); }
 
 	for (const auto& V : S->GetArrayField(TEXT("models")))
@@ -101,23 +113,144 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing)
 		if (M->HasField(TEXT("mirror"))) C->SetRelativeScale3D(FVector(-1, 1, 1));
 		C->SetRelativeRotation(FRotator(0, -M->GetNumberField(TEXT("yaw")), 0)); C->bCastShadowAsTwoSided = true; C->RegisterComponent();
 	}
-	for (const auto& V : S->GetArrayField(TEXT("people")))
+	for (const auto& V : S->GetArrayField(TEXT("signs"))) Signs.Add({ Tile(V->AsObject()), (int)V->AsObject()->GetIntegerField(TEXT("script")) });
+	for (const auto& V : S->GetArrayField(TEXT("triggers")))
 	{
-		const FObj O = V->AsObject(); FFigure& F = People.AddDefaulted_GetRef(); F.Nudge = People.Num();
-		for (const auto& W : O->GetArrayField(TEXT("ways"))) F.Ways.Add((int)W->AsNumber());
-		const auto& Area = O->GetArrayField(TEXT("area")); F.Area = { (int)Area[0]->AsNumber(), (int)Area[1]->AsNumber() }; F.bWalks = O->GetBoolField(TEXT("walks"));
-		F.Start = F.At = F.From = Tile(O); F.Facing = F.Home = O->GetIntegerField(TEXT("facing")); F.Says = Strings(O, TEXT("says")); Dress(F, O->GetIntegerField(TEXT("sprite")));
+		const FObj O = V->AsObject(); const FIntPoint T = Tile(O);
+		Triggers.Add({ O->GetIntegerField(TEXT("script")), O->GetIntegerField(TEXT("value")), O->GetIntegerField(TEXT("var")), T.X, T.Y, O->GetIntegerField(TEXT("w")), O->GetIntegerField(TEXT("h")) });
 	}
-	for (const auto& V : S->GetArrayField(TEXT("signs"))) Signs.Add({ Tile(V->AsObject()), Strings(V->AsObject(), TEXT("says")) });
+	for (const auto& V : S->GetArrayField(TEXT("when"))) { const auto& W = V->AsArray(); Waiting.Add({ (int)W[2]->AsNumber(), (int)W[1]->AsNumber(), (int)W[0]->AsNumber(), 0, 0, 0, 0 }); }
 	for (const auto& V : S->GetArrayField(TEXT("doors")))
 	{
 		const FObj O = V->AsObject(); const FIntPoint T = Tile(O);
 		Doors.Add({ O->GetIntegerField(TEXT("to")), O->GetIntegerField(TEXT("door")), O->GetIntegerField(TEXT("way")), T.X, T.Y, O->GetIntegerField(TEXT("w")), O->GetIntegerField(TEXT("h")) });
 	}
 	const FBox Box = Stage->GetComponentsBoundingBox(true); Room = FBox2D(FVector2D(Box.Min), FVector2D(Box.Max));
-	Hero = FFigure(); Hero.At = Hero.From = At; Hero.Facing = Facing; Dress(Hero, Data->GetIntegerField(TEXT("hero")));
-	CameraHeight = Height(At); Light();
+	Hero = FFigure(); Hero.At = Hero.From = At; Hero.Facing = Facing; Hero.Id = 255; Dress(Hero, Data->GetIntegerField(TEXT("hero")));
+	const auto Scripts = [&](const TCHAR* Key) { for (const auto& V : S->GetArrayField(Key)) AtOnce((int)V->AsNumber()); };
+	Scripts(TEXT("first")); for (const auto& V : S->GetArrayField(TEXT("people"))) if (!Story.Flags.Contains(V->AsObject()->GetIntegerField(TEXT("hidden")))) Appear(V->AsObject());
+	if (Story.Friend.bOn) { Appear(254, Story.Friend.Sprite, At, Facing); if (FFigure* F = Who(254)) F->Quad->SetVisibility(false); } // out of sight behind the player until the first step
+	Scripts(TEXT("then")); CameraHeight = Height(At); Eyes = FVector2D(At) + 0.5; Light();
 	UE_LOG(LogRemaster, Display, TEXT("zone %d: %d people, at %d,%d, %s"), Zone, People.Num(), At.X, At.Y, *Room.ToString());
+}
+
+// ---- the story: what Story.cpp has done in the scene ----
+
+void ARemasterGame::AtOnce(int Number) { FRunner R(*this, true); if (R.Start(Number)) R.Run(0); }
+
+FFigure* ARemasterGame::Who(int Id) { return Id == 255 ? &Hero : People.FindByPredicate([&](const FFigure& F) { return F.Id == Id; }); }
+
+void ARemasterGame::Appear(const FObj& O)
+{
+	const int Id = O->GetIntegerField(TEXT("id")); Appear(Id, O->GetIntegerField(TEXT("sprite")), Tile(O), O->GetIntegerField(TEXT("facing")));
+	FFigure* F = Who(Id); if (!F) return;
+	for (const auto& W : O->GetArrayField(TEXT("ways"))) F->Ways.Add((int)W->AsNumber());
+	const auto& Area = O->GetArrayField(TEXT("area")); F->Area = { (int)Area[0]->AsNumber(), (int)Area[1]->AsNumber() }; F->bWalks = O->GetBoolField(TEXT("walks")); F->Script = O->GetIntegerField(TEXT("script"));
+}
+
+void ARemasterGame::Appear(int Id)
+{
+	for (const auto& V : Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(Zone))->GetArrayField(TEXT("people"))) if (V->AsObject()->GetIntegerField(TEXT("id")) == Id) return Appear(V->AsObject());
+}
+
+void ARemasterGame::Appear(int Id, int Sprite, FIntPoint At, int Facing)
+{
+	if (!Data->GetObjectField(TEXT("sprites"))->HasField(FString::FromInt(Sprite))) { UE_LOG(LogRemaster, Error, TEXT("no pictures of person %d"), Sprite); return; }
+	Vanish(Id); FFigure& F = People.AddDefaulted_GetRef(); F.Id = Id; F.Nudge = 1 + Id % 60; F.Start = F.At = F.From = At; F.Facing = F.Home = Facing;
+	if (Id == 254) F.Script = Story.Friend.Script;
+	Dress(F, Sprite);
+}
+
+void ARemasterGame::Vanish(int Id)
+{
+	const int i = People.IndexOfByPredicate([&](const FFigure& F) { return F.Id == Id; }); if (i == INDEX_NONE) return;
+	People[i].Quad->DestroyComponent(); People.RemoveAt(i);
+}
+
+void ARemasterGame::Route(FFigure& F, FIntPoint To, int Frames, bool bAcrossFirst)
+{
+	const int Speeds[] = { 32, 16, 8, 4, 2 }; int Pace = 2; for (int i = 0; i < 5; i++) if (Speeds[i] == Frames) Pace = i;
+	const FIntPoint Way = To - F.At; const TPair<int, int> Across(4 + Pace * 4 + (Way.X < 0 ? WEST : EAST), FMath::Abs(Way.X)), Along(4 + Pace * 4 + (Way.Y < 0 ? NORTH : SOUTH), FMath::Abs(Way.Y));
+	for (const auto& Q : { bAcrossFirst ? Across : Along, bAcrossFirst ? Along : Across }) if (Q.Value) F.Queue.Add(Q);
+}
+
+void ARemasterGame::Follow(FIntPoint To)
+{
+	FFigure* F = Who(254); if (!F || F->At == To) return;
+	F->Quad->SetVisibility(true); const FIntPoint Way = To - F->At; F->Facing = F->Home = Way.X < 0 ? WEST : Way.X > 0 ? EAST : Way.Y < 0 ? NORTH : SOUTH; F->From = F->At; F->At = To; F->Speed = Hero.Speed; F->Moving = Hero.Moving;
+}
+
+// The ROM's movement codes: include/constants/movements.h of github.com/fuddlesworth/pokebw2, but from 73 on the ROM's are two higher than written there
+void ARemasterGame::Act(FFigure& F, float Seconds)
+{
+	F.BubbleLeft -= Seconds; F.Hop = FMath::Max(0.f, F.Hop - Seconds); float Over = 0;
+	if (F.Moving > 0) { F.Moving -= Seconds * F.Speed; if (F.Moving > 0) return Pose(F, F.Speed > 5); Over = F.Moving; F.Moving = 0; F.From = F.At; F.Steps++; }
+	if (F.Pause > 0) { F.Pause -= Seconds; if (F.Pause > 0) return Pose(F, false); F.Pause = 0; }
+	while (F.Queue.Num() && F.Moving <= 0 && F.Pause <= 0)
+	{
+		int C = F.Queue[0].Key; if (--F.Queue[0].Value <= 0) F.Queue.RemoveAt(0);
+		if (C == 73 || C == 74) continue;
+		if (C > 74) C -= 2;
+		const auto Turn = [&](int Way) { if (!F.bLocked) F.Facing = F.Home = Way; };
+		const auto Walk = [&](int Way, int Frames, int Tiles = 1)
+		{
+			F.From = F.At; F.At += STEP[Way] * Tiles; F.Speed = 30.f / Frames; F.Moving = FMath::Max(1 + Over, 0.01f); Over = 0;
+			if (F.Id == 255 && Story.Friend.bOn && Story.Friend.bMoves) Follow(F.From);
+		};
+		const auto Jump = [&](int Frames) { F.Hop = F.HopFor = Frames / 30.f; };
+		const auto Mark = [&](TCHAR What) { F.Bubble = What; F.BubbleLeft = F.Pause = 0.8f; };
+		const int Beats[] = { 32, 16, 8, 4, 2 }; const auto In = [&](int First, int Last) { return C >= First && C <= Last; };
+		// stepping one way while looking another, in the ROM's order
+		const int Looks[3][4] = { { WEST, EAST, SOUTH, NORTH }, { EAST, WEST, NORTH, SOUTH }, { SOUTH, NORTH, EAST, WEST } }; const auto Side = [&](int First, int Frames) { const int i = C - First; Turn(Looks[i / 4 % 3][i % 4]); Walk(i % 4, Frames); };
+		if (In(0, 3)) Turn(C);
+		else if (In(4, 23)) { Turn((C - 4) % 4); Walk((C - 4) % 4, Beats[(C - 4) / 4]); }
+		else if (In(24, 43)) { Turn((C - 24) % 4); F.Pause = Beats[(C - 24) / 4] / 30.f; }
+		else if (In(44, 49)) { Turn(1 + (C - 44) % 3); const int T = C < 47 ? 16 : 8; Jump(T); F.Pause = T / 30.f; }
+		else if (In(50, 53)) { Turn(C - 50); Jump(8); Walk(C - 50, 8); }
+		else if (In(54, 57)) { Turn(C - 54); Jump(16); Walk(C - 54, 16, 2); }
+		else if (In(58, 64)) { const int T[] = { 1, 2, 4, 8, 15, 16, 32 }; F.Pause = T[C - 58] / 30.f; }
+		else if (C == 67 || C == 68) F.Quad->SetVisibility(C == 68);
+		else if (C == 69 || C == 70) F.bLocked = C == 69;
+		else if (C == 71 || C == 72) F.bStill = C == 71;
+		else if (C == 73 || C == 101 || C == 151 || C == 187) Mark('!');
+		else if (In(74, 89)) { const int T[] = { 6, 3, 1, 4 }; Turn((C - 74) % 4); Walk((C - 74) % 4, T[(C - 74) / 4]); }
+		else if (In(94, 97)) { Turn(C - 94); Walk(C - 94, 7); }
+		else if (In(103, 114)) Side(103, 8);
+		else if (In(119, 130)) Side(119, 4);
+		else if (In(131, 142)) { Jump(8); Side(131, 8); }
+		else if (In(153, 156)) { Turn(C - 153); Walk(C - 153, 16); }
+		else if (C == 157) Mark('?');
+		else if (C == 158) Mark(0x266A);
+		else if (C == 159) Mark(0x2026);
+		else if (C == 160) F.Pause = 8 / 30.f;
+		else if (In(161, 164)) { Turn(C - 161); Walk(C - 161, 6); }
+		else if (In(165, 168)) { Turn(C - 165); Walk(C - 165, 12); }
+	}
+	Pose(F, F.Moving > 0 && F.Speed > 5);
+}
+
+void ARemasterGame::Ask(const TArray<FString>& What, const TArray<int>& Answers, int First, int IfCancelled)
+{
+	Rows = What; Values = Answers; Row = FMath::Clamp(First, 0, What.Num() - 1); OnCancel = IfCancelled; MenuOpen = 0;
+}
+
+bool ARemasterGame::Stepped()
+{
+	for (const FTrigger& T : Triggers) if (Hero.At.X >= T.X && Hero.At.X < T.X + T.W && Hero.At.Y >= T.Z && Hero.At.Y < T.Z + T.H && Story.Vars.FindRef(T.Var) == T.Value) return Begin(T.Script);
+	return false;
+}
+
+bool ARemasterGame::Waits() // scripts that start as soon as a variable has a value; each once in a visit
+{
+	for (int i = 0; i < Waiting.Num(); i++) if (Story.Vars.FindRef(Waiting[i].Var) == Waiting[i].Value) { const int Number = Waiting[i].Script; Waiting.RemoveAt(i); return Begin(Number); }
+	return false;
+}
+
+TArray<TPair<FVector, TCHAR>> ARemasterGame::Bubbles() const
+{
+	TArray<TPair<FVector, TCHAR>> R; const auto Look = [&](const FFigure& F) { if (F.BubbleLeft > 0) R.Add({ Place(F) + FVector(0, 0, F.Size.Y * TILE * 1.35f), F.Bubble }); };
+	if (Stage) { Look(Hero); for (const FFigure& F : People) Look(F); }
+	return R;
 }
 
 void ARemasterGame::Light()
@@ -148,7 +281,7 @@ void ARemasterGame::Light()
 void ARemasterGame::Dress(FFigure& F, int Sprite)
 {
 	const FObj O = Data->GetObjectField(TEXT("sprites"))->GetObjectField(FString::FromInt(Sprite)); const auto& Size = O->GetArrayField(TEXT("size"));
-	F.Frames = O->GetIntegerField(TEXT("frames")); F.Size = FVector2D(Size[0]->AsNumber(), Size[1]->AsNumber()) / 16;
+	F.Sprite = Sprite; F.Frames = O->GetIntegerField(TEXT("frames")); F.Size = FVector2D(Size[0]->AsNumber(), Size[1]->AsNumber()) / 16;
 	F.Quad = Add<UStaticMeshComponent>(Stage); F.Quad->SetStaticMesh(Plane); F.Quad->SetCollisionEnabled(ECollisionEnabled::NoCollision); F.Quad->bCastShadowAsTwoSided = true;
 	const FString Name = FString::Printf(TEXT("MI_sprite_%d"), Sprite);
 	F.Look = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Boundless/materials/%s.%s"), *Name, *Name)), F.Quad);
@@ -159,7 +292,7 @@ void ARemasterGame::Dress(FFigure& F, int Sprite)
 
 void ARemasterGame::Pose(FFigure& F, bool bRunning)
 {
-	const bool bStep = F.Moving > 0.5f, bOther = F.Steps & 1; bool bFlip = false; int Frame;
+	const bool bStep = F.Moving > 0.5f && !F.bStill, bOther = F.Steps & 1; bool bFlip = false; int Frame;
 	if (F.Frames >= 12) Frame = F.Facing * 3 + (bStep ? 1 + bOther : 0) + (bRunning && F.Frames >= 24 ? 12 : 0);
 	else // seven pictures: right is left turned round, and the other foot is the same one turned round
 	{
@@ -175,13 +308,13 @@ float ARemasterGame::Height(FIntPoint T) const { return Heights.IsValidIndex(T.Y
 FVector ARemasterGame::Place(const FFigure& F) const
 {
 	const float Back = FMath::Clamp(F.Moving, 0.f, 1.f); const FVector2D P = FVector2D(F.At) + FVector2D(F.From - F.At) * Back;
-	return FVector(P.X + 0.5, P.Y + 0.5, FMath::Lerp(Height(F.At), Height(F.From), Back)) * TILE;
+	return FVector(P.X + 0.5, P.Y + 0.5, FMath::Lerp(Height(F.At), Height(F.From), Back) + (F.Hop > 0 ? FMath::Sin(PI * F.Hop / F.HopFor) * 0.4f : 0)) * TILE;
 }
 
 bool ARemasterGame::Free(FIntPoint T) const
 {
 	if (!Blocked.IsValidIndex(T.Y) || !Blocked[T.Y].IsValidIndex(T.X) || Blocked[T.Y][T.X] == '#') return false;
-	return !People.ContainsByPredicate([&](const FFigure& F) { return F.At == T; });
+	return !People.ContainsByPredicate([&](const FFigure& F) { return F.At == T && F.Id != 254; });
 }
 
 // ---- playing ----
@@ -219,8 +352,7 @@ FString ARemasterGame::Named(const FString& Text) const
 		bXbox = Pad.Contains(TEXT("XInput")) || Pad.Contains(TEXT("Xbox"));
 	}
 	const TCHAR* Low = bXbox ? TEXT("A") : TEXT("\u00D7"); const TCHAR* Side = bXbox ? TEXT("B") : TEXT("\u25CB");
-	return Text.Replace(TEXT("{PLAYER}"), TEXT("Nate")).Replace(TEXT("{RIVAL}"), TEXT("Hugh"))
-		.Replace(TEXT("{btn:A}"), bPlayStationLayout ? Low : Side).Replace(TEXT("{btn:B}"), bPlayStationLayout ? Side : Low)
+	return Text.Replace(TEXT("{btn:A}"), bPlayStationLayout ? Low : Side).Replace(TEXT("{btn:B}"), bPlayStationLayout ? Side : Low)
 		.Replace(TEXT("{btn:X}"), bXbox ? TEXT("Y") : TEXT("\u25B3")).Replace(TEXT("{btn:Y}"), bXbox ? TEXT("X") : TEXT("\u25A1"))
 		.Replace(TEXT("{btn:L}"), bXbox ? TEXT("LB") : TEXT("L1")).Replace(TEXT("{btn:R}"), bXbox ? TEXT("RB") : TEXT("R1"))
 		.Replace(TEXT("{btn:START}"), bXbox ? TEXT("Menu") : TEXT("Options")).Replace(TEXT("{btn:SELECT}"), bXbox ? TEXT("View") : TEXT("Create"));
@@ -232,13 +364,11 @@ void ARemasterGame::Say(const TArray<FString>& What) { if (What.Num()) { Pages =
 
 void ARemasterGame::Talk()
 {
-	const FIntPoint T = Hero.At + STEP[Hero.Facing];
-	for (FFigure& F : People) if (F.At == T)
-	{
-		F.Facing = Hero.Facing ^ 1; Pose(F, false); Talking = &F; Say(F.Says); if (!F.Says.Num()) { F.Facing = F.Home; Pose(F, false); Talking = nullptr; }
-		return;
-	}
-	for (const FSign& S : Signs) if (S.At == T) return Say(S.Says);
+	const FIntPoint T = Hero.At + STEP[Hero.Facing], Behind = T + STEP[Hero.Facing];
+	for (const FFigure& F : People) if (F.At == T && F.Script) { Begin(F.Script, F.Id); return; }
+	for (const FSign& S : Signs) if (S.At == T) { Begin(S.Script); return; }
+	// shortcut: over any blocked tile of a room, where the game asks if it is a counter; if someone ever talks through a wall
+	if (!bOutside && !Free(T)) for (const FFigure& F : People) if (F.At == Behind && F.Script) { Begin(F.Script, F.Id); return; }
 }
 
 bool ARemasterGame::Enter(FIntPoint T)
@@ -264,14 +394,14 @@ void ARemasterGame::Walk(float Seconds)
 	{
 		Hero.Moving -= Seconds * Hero.Speed;
 		if (Hero.Moving > 0) return Pose(Hero, Hero.Speed > WALK);
-		Hero.Steps++; // what is left over goes into the next step, so that a run stays even
+		Hero.Steps++; if (Stepped()) { Hero.Moving = Held = 0; Hero.From = Hero.At; return Pose(Hero, false); } // what is left over goes into the next step, so that a run stays even
 	}
 	const int Way = Wanted();
 	if (Way < 0) { Hero.Moving = Held = 0; return Pose(Hero, false); }
 	if (Way != Hero.Facing && Held == 0) { Hero.Facing = Way; Held = KINDA_SMALL_NUMBER; Hero.Moving = 0; return Pose(Hero, false); }
 	Hero.Facing = Way; if (Held < TURN && Hero.Moving == 0) { Held += Seconds; return Pose(Hero, false); }
 	const FIntPoint To = Hero.At + STEP[Way];
-	if (Free(To)) { Hero.From = Hero.At; Hero.At = To; Hero.Speed = Running() ? RUN : WALK; Hero.Moving = FMath::Max(1 + Hero.Moving, 0.01f); }
+	if (Free(To)) { Hero.From = Hero.At; Hero.At = To; Hero.Speed = Running() ? RUN : WALK; Hero.Moving = FMath::Max(1 + Hero.Moving, 0.01f); Follow(Hero.From); }
 	else { Hero.Moving = 0; if (!Enter(To)) Enter(Hero.At); }
 	Pose(Hero, Hero.Moving > 0 && Hero.Speed > WALK);
 }
@@ -279,7 +409,7 @@ void ARemasterGame::Walk(float Seconds)
 void ARemasterGame::Live(FFigure& F, float Seconds, bool bFree)
 {
 	if (F.Moving > 0) { F.Moving -= Seconds * F.Speed; if (F.Moving <= 0) { F.Moving = 0; F.From = F.At; F.Steps++; } return Pose(F, false); }
-	if (!bFree || !F.Ways.Num() || (F.Wait -= Seconds) > 0) return;
+	if (!bFree || F.Id == 254 || !F.Ways.Num() || (F.Wait -= Seconds) > 0) return;
 	F.Wait = FMath::RandRange(1, 4) * 16 / 30.f; F.Facing = F.Home = F.Ways[FMath::RandHelper(F.Ways.Num())];
 	const FIntPoint To = F.At + STEP[F.Facing], Away = To - F.Start;
 	if (F.bWalks && FMath::Abs(Away.X) <= F.Area.X && FMath::Abs(Away.Y) <= F.Area.Y && Free(To) && Hero.At != To && (Hero.Moving <= 0 || Hero.From != To)) { F.From = F.At; F.At = To; F.Speed = WALK; F.Moving = 1; }
@@ -288,7 +418,9 @@ void ARemasterGame::Live(FFigure& F, float Seconds, bool bFree)
 
 void ARemasterGame::Look(float Seconds)
 {
-	FVector At = Place(Hero); CameraHeight = FMath::FInterpTo(CameraHeight, At.Z / TILE, Seconds, 8); At.Z = CameraHeight * TILE + 90;
+	FVector At = Place(Hero); const FVector2D Goal = bAway ? Watched : FVector2D(At) / TILE;
+	if (bAway && WatchFor > 0) { Eyes = FMath::Lerp(Eyes, Goal, FMath::Min(1.f, Seconds / WatchFor)); WatchFor -= Seconds; } else Eyes = bAway || !Runner.On() ? Goal : FMath::Vector2DInterpTo(Eyes, Goal, Seconds, 8);
+	At.X = Eyes.X * TILE; At.Y = Eyes.Y * TILE; CameraHeight = FMath::FInterpTo(CameraHeight, At.Z / TILE, Seconds, 8); At.Z = CameraHeight * TILE + 90;
 	const FRotator Turn(-PITCH, -90, 0); const float Away = bOutside ? DISTANCE : DISTANCE * 0.8f;
 	FVector2D Screen(16, 9); if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Screen); const float Aspect = Screen.X / FMath::Max(Screen.Y, 1.);
 	if (!bOutside) // a room stays in the middle of the screen, a bigger one than that scrolls up to its walls
@@ -315,16 +447,23 @@ void ARemasterGame::Tick(float Seconds)
 	Super::Tick(Seconds); if (!Stage) return;
 	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds);
 	MenuOpen = FMath::Clamp(MenuOpen + (bMenu ? Seconds : -Seconds) * 8, 0.f, 1.f);
-	if (Going >= 0) { Fade += Seconds * 5; if (Fade >= 1.2f) { Load(Going, Arrive, ArriveFacing); Going = -1; Fade = 1; } Look(Seconds); return; }
-	Fade = FMath::Max(0.f, Fade - Seconds * 3);
+	if (Going >= 0) { Fade += Seconds * 5; if (Fade >= 1.2f) { const int To = Going; Going = -1; Load(To, Arrive, ArriveFacing); Fade = 1; } Look(Seconds); return; }
+	Fade = FMath::FInterpConstantTo(Fade, FadeTo, Seconds, 3);
 	if (bMenu)
 	{
-		const int Rows = MenuRows().Num();
-		if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up"))) Row = (Row + Rows - 1) % Rows;
-		if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down"))) Row = (Row + 1) % Rows;
+		const int Last = MenuRows().Num();
+		if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up"))) Row = (Row + Last - 1) % Last;
+		if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down"))) Row = (Row + 1) % Last;
 		if (Cancel() || Pressed(TEXT("Gamepad_Special_Right"), TEXT("Escape")) || (Confirm() && Row == 0)) bMenu = false;
 		else if (Confirm() && Row == 1) { bPlayStationLayout = !bPlayStationLayout; GConfig->SetBool(TEXT("Remaster"), TEXT("PlayStationLayout"), bPlayStationLayout, GGameUserSettingsIni); GConfig->Flush(false, GGameUserSettingsIni); }
 		else if (Confirm()) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+	}
+	else if (Rows.Num() && (!Pages.Num() || Shown >= Letters(Pages[Page])))
+	{
+		if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up"))) Row = (Row + Rows.Num() - 1) % Rows.Num();
+		if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down"))) Row = (Row + 1) % Rows.Num();
+		const bool bNo = Cancel() && OnCancel >= 0;
+		if (Confirm() || bNo) { Chosen = bNo ? OnCancel : Values[Row]; Rows.Reset(); Pages.Reset(); bHold = false; MenuOpen = 0; }
 	}
 	else if (Pages.Num())
 	{
@@ -332,18 +471,21 @@ void ARemasterGame::Tick(float Seconds)
 		if (Confirm() || Cancel())
 		{
 			if (Shown < Letters(Pages[Page])) Shown = 9999;
-			else if (++Page < Pages.Num()) Shown = 0;
-			else { Pages.Reset(); if (Talking) { Talking->Facing = Talking->Home; Pose(*Talking, false); Talking = nullptr; } }
+			else if (Page + 1 < Pages.Num()) { Page++; Shown = 0; }
+			else if (!bHold) Pages.Reset();
 		}
 	}
+	else if (Runner.On()) {}
+	else if (Hero.Moving <= 0 && Waits()) {}
 	else if (Pressed(TEXT("Gamepad_Special_Right"), TEXT("Escape")) && Hero.Moving <= 0) { bMenu = true; Row = 0; }
 	else if (Confirm() && Hero.Moving <= 0) Talk();
 	else Walk(Seconds);
-	for (FFigure& F : People) Live(F, Seconds, !bMenu && !Pages.Num());
+	if (Runner.On()) { Act(Hero, Seconds); for (FFigure& F : People) Act(F, Seconds); Runner.Run(Seconds); }
+	else for (FFigure& F : People) Live(F, Seconds, !bMenu && !Pages.Num());
 	Look(Seconds);
 }
 
-// ---- tests: U/D/L/R<tiles>, r<way><tiles> running, A B M buttons, W<seconds>, F frame rate, S:<name> picture, Q quit ----
+// ---- tests: U/D/L/R<tiles>, r<way><tiles> running, A B M buttons, G through a whole scene, C<row> or CB answers the next question, W<seconds>, F frame rate, S:<name> picture, Q quit ----
 
 void ARemasterGame::Press(FName Key, bool bDown)
 {
@@ -359,11 +501,21 @@ void ARemasterGame::RunScript(float Seconds)
 	if (!ScriptKey.IsNone())
 	{
 		const bool bWalk = ScriptSteps > 0; // walking ends at the goal, or on giving up in front of something
-		if (bWalk && Hero.At != ScriptGoal && Going < 0 && !Pages.Num() && (ScriptSteps = Hero.Moving > 0 ? 60 : ScriptSteps - 1) > 1) return;
+		if (bWalk && Hero.At != ScriptGoal && Going < 0 && !Pages.Num() && !Runner.On() && (ScriptSteps = Hero.Moving > 0 ? 60 : ScriptSteps - 1) > 1) return;
 		Press(ScriptKey, false); if (bWalk) { Press(Runs, false); UE_LOG(LogRemaster, Display, TEXT("script: zone %d, at %d,%d, height %.2f%s"), Zone, Hero.At.X, Hero.At.Y, Height(Hero.At), Hero.At == ScriptGoal ? TEXT("") : TEXT(", stopped")); }
-		ScriptKey = NAME_None; ScriptSteps = 0; ScriptWait = 0.35f; return;
+		ScriptKey = NAME_None; ScriptSteps = 0; ScriptWait = Script.Num() && (Script[0] == TEXT("G") || Script[0][0] == 'C') ? 0.03f : 0.35f; return;
 	}
 	FString T = Script[0]; Script.RemoveAt(0); const bool bRun = T[0] == 'r'; if (bRun) T.RightChopInline(1);
+	if (T.Len() > 1 && T[0] == 'C') // goes on to the next question and gives that answer: C0 the first row, CB back
+	{
+		if (Rows.Num() && (!Pages.Num() || Shown >= Letters(Pages[Page]))) { if (T[1] != 'B') Row = FMath::Clamp(FCString::Atoi(*T.Mid(1)), 0, Rows.Num() - 1); T = T[1] == 'B' ? TEXT("B") : TEXT("A"); }
+		else { if (!Runner.On()) return; Script.Insert(T, 0); if (!Pages.Num() || Rows.Num() || (bHold && Page == Pages.Num() - 1)) { Shown = 9999; return; } Shown = 9999; T = TEXT("A"); }
+	}
+	if (T == TEXT("G")) // goes on through a scene, answering with the first row, until the player can walk
+	{
+		if (!Runner.On() && !Pages.Num() && Going < 0) return;
+		Script.Insert(T, 0); if (Pages.Num() || Rows.Num()) { Shown = 9999; ScriptKey = bPlayStationLayout ? TEXT("Gamepad_FaceButton_Bottom") : TEXT("Gamepad_FaceButton_Right"); Press(ScriptKey, true); ScriptWait = 0.03f; } return;
+	}
 	const int N = FCString::Atoi(*T.Mid(1)); int Way = INDEX_NONE;
 	if (T.Len() > 1 && FString(TEXT("UDLR")).FindChar(T[0], Way))
 	{
@@ -421,17 +573,29 @@ void ARemasterHUD::DrawHUD()
 {
 	Super::DrawHUD(); const ARemasterGame* G = GetWorld()->GetAuthGameMode<ARemasterGame>(); if (!G) return;
 	const float W = Canvas->SizeX, H = Canvas->SizeY; const int S = FMath::Max(1, FMath::RoundToInt(H / 288)); const auto Ease = [](float T) { return 1 - FMath::Square(1 - T); };
+	if (G->Fade > 0) DrawRect(FLinearColor(0, 0, 0, FMath::Min(1.f, G->Fade)), 0, 0, W, H);
+	const bool bHigh = Project(G->Feet()).Y > H * 0.6f; // the talk goes to the top when it would cover the player
+	for (const auto& B : G->Bubbles())
+	{
+		const FVector P = Project(B.Key); const float Side = 22 * S; if (P.Z <= 0) continue;
+		Box(P.X - Side / 2, P.Y - Side, Side, Side, 8 * S, 1); Write(FString::Chr(B.Value), P.X - 3 * S, P.Y - Side + 4 * S, S, 1, 1);
+	}
 	if (G->Pages.Num())
 	{
-		const float A = Ease(G->Opened), Bw = 280 * S, Bh = 52 * S, X = FMath::RoundToFloat((W - Bw) / 2), Y = FMath::RoundToFloat(H - Bh - 10 * S + (1 - A) * 14 * S);
+		const float A = Ease(G->Opened), Bw = 280 * S, Bh = 52 * S, X = FMath::RoundToFloat((W - Bw) / 2), Y = FMath::RoundToFloat(bHigh ? 10 * S - (1 - A) * 14 * S : H - Bh - 10 * S + (1 - A) * 14 * S);
 		const FString Text = G->Named(G->Pages[G->Page]); Box(X, Y, Bw, Bh, 11 * S, A); Write(Text, X + 16 * S, Y + 10 * S, S, (int)G->Shown, A);
-		if (G->Shown >= Text.Len()) Write(TEXT("\u25BC"), X + Bw - 22 * S, Y + Bh - 20 * S + FMath::RoundToFloat(FMath::Sin(GetWorld()->GetTimeSeconds() * 7)) * S, S, 1, A);
+		if (G->Shown >= Text.Len() && !G->Rows.Num()) Write(TEXT("\u25BC"), X + Bw - 22 * S, Y + Bh - 20 * S + FMath::RoundToFloat(FMath::Sin(GetWorld()->GetTimeSeconds() * 7)) * S, S, 1, A);
 	}
-	if (G->MenuOpen > 0)
+	if (G->Rows.Num() && (!G->Pages.Num() || G->Shown >= G->Letters(G->Pages[G->Page])))
+	{
+		int Wide = 0; for (const FString& R : G->Rows) { int Long = 0; for (const TCHAR L : R) { const auto* Glyph = G->Font.Find(L); Long += Glyph ? Glyph->Step : 6; } Wide = FMath::Max(Wide, Long); }
+		const float Bw = (Wide + 44) * S, Bh = (18 + G->Rows.Num() * 18) * S, X = FMath::RoundToFloat((W + 280 * S) / 2 - Bw), Y = FMath::RoundToFloat(bHigh ? 66 * S : H - 66 * S - Bh); Box(X, Y, Bw, Bh, 11 * S, 1);
+		for (int i = 0; i < G->Rows.Num(); i++) { if (i == G->Row) Write(TEXT("\u2192"), X + 12 * S, Y + (10 + i * 18) * S, S, 1, 1); Write(G->Rows[i], X + 26 * S, Y + (10 + i * 18) * S, S, 999, 1); }
+	}
+	if (G->bMenu || (G->MenuOpen > 0 && !G->Rows.Num()))
 	{
 		const TArray<FString> Rows = G->MenuRows(); const float A = Ease(G->MenuOpen), Bw = 200 * S, Bh = (22 + Rows.Num() * 20) * S, X = FMath::RoundToFloat(W - Bw - 10 * S + (1 - A) * 20 * S), Y = 10 * S;
 		Box(X, Y, Bw, Bh, 11 * S, A);
 		for (int i = 0; i < Rows.Num(); i++) { if (i == G->Row) Write(TEXT("\u2192"), X + 12 * S, Y + (12 + i * 20) * S, S, 1, A); Write(Rows[i], X + 26 * S, Y + (12 + i * 20) * S, S, 999, A); }
 	}
-	if (G->Fade > 0) DrawRect(FLinearColor(0, 0, 0, FMath::Min(1.f, G->Fade)), 0, 0, W, H);
 }

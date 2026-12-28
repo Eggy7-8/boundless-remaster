@@ -10,8 +10,15 @@ Aspertia City (zone 427) and its rooms: walking, collisions, doors, stairs, peop
 - **Edges**: woods mirrored east and west at x -8 and 40, the hills north-west at x -25; the south has its own woods.
   The DS's night sky and clouds for the lookout (props 442, 443) are left out: they stood in the land as a dark slab.
 - **View**: the same height of world at 16:9 and ultrawide. Unreal takes the angle as the camera's own shape's, so that shape must be set too.
-- **What people say**: `aspertia.py` follows each script the way the game does, as at the very start of the story, and stops where the script
-  does more than talk. Questions are left out until they can be answered. The Center's staff and one school pupil stay silent for now.
+- **Story**: `Source/Remaster/Story.cpp` runs the ROM's own scripts, command by command. A new game starts with Mom coming home and has been
+  played through off-screen to her farewell outside the Center: Hugh along, his turn-backs, Bianca, the three starters, Pokedex, Center tour,
+  Running Shoes, Town Map. `convert/aspertia.py` writes the scripts, texts and triggers (`extracted/game/story.json`, `scenes.json`);
+  `convert/commands.json` lists each command's name and operands. A command the game does not do yet is skipped by its size and logged once
+  as "left out". Unknown ones (1000 and 1011, from Boundless's own plugins) stop that script: seen only in the Center's and the city's setup.
+- **Stand-ins in the story**: every battle counts as won and says so; the shop says it is not made; no nicknames; the party, bag and money are
+  only remembered, not shown. **No saving: closing the game starts the story over.**
+- **Movement codes**: from 73 on, the ROM's are two higher than in the decompilation's `movements.h`. Flag 2406 is up while someone walks along.
+- **Inferred, not proven**: that a new game starts with script 17 of zone 428 and the player at 13,5.
 - **Pokemon, moves, trainers, encounters**: `convert/data.py` writes them to `extracted/data/`; the game does not use them yet.
 
 ## ChatGPT's files (`notes/chatgpt/`), checked against the ROM on 28 Dec
@@ -23,4 +30,4 @@ Aspertia City (zone 427) and its rooms: walking, collisions, doors, stairs, peop
 - `battle-rules.md`: its ten examples add up. Its guess about types is settled by the chart in Boundless's own code: Ghost and Dark do plain
   damage to Steel, all else as it says. Not used yet, and Boundless's other battle changes are still unknown.
 
-Not done: doors and moving signs don't move, story-dependent people are left out, no sound, no saving. Next: `PLAN.md`, "Order".
+Not done: doors and moving signs don't move, no sound, no saving, and Running Shoes don't matter yet (you can always run). Next: `PLAN.md`, "Order".

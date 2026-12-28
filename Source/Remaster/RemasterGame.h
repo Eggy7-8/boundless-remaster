@@ -1,33 +1,39 @@
-// Aspertia City, the first piece: reads extracted/game/scenes.json and the imported assets, and runs the field.
+// Aspertia City, the first piece: reads extracted/game/ and the imported assets, and runs the field. Its story is run by Story.cpp.
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
+#include "Story.h"
 #include "RemasterGame.generated.h"
 
 class FJsonObject; class UStaticMesh; class UStaticMeshComponent; class UMaterialInstanceDynamic; class UCameraComponent; class UTexture2D;
+using FObj = TSharedPtr<FJsonObject>;
 
 // Directions as the ROM numbers them
 enum { NORTH, SOUTH, WEST, EAST };
 
 struct FFigure
 {
+	int Id = -1, Script = 0, Sprite = 0; // as the story knows them
 	FIntPoint At = FIntPoint::ZeroValue, From = FIntPoint::ZeroValue;
 	int Facing = SOUTH, Home = SOUTH, Frames = 0, Steps = 0;
 	float Nudge = 0; // cm nearer: two in one plane would paint their empty pixels over each other
 	float Moving = 0, Speed = 0; // tiles left in this step, tiles a second
 	FVector2D Size = FVector2D(2, 2); // in tiles
-	TArray<FString> Says;
+	TArray<TPair<int, int>> Queue; float Pause = 0, Hop = 0, HopFor = 0; bool bLocked = false, bStill = false; TCHAR Bubble = 0; float BubbleLeft = 0; // what a script makes them do: movement code, times
+	bool Busy() const { return Moving > 0 || Pause > 0 || Queue.Num(); }
 	TArray<int> Ways; bool bWalks = false; FIntPoint Start = FIntPoint::ZeroValue, Area = FIntPoint::ZeroValue; float Wait = 1; // turns or walks by itself
 	UStaticMeshComponent* Quad = nullptr; UMaterialInstanceDynamic* Look = nullptr;
 };
 struct FDoor { int To, Door, Way, X, Z, W, H; };
-struct FSign { FIntPoint At; TArray<FString> Says; };
+struct FSign { FIntPoint At; int Script; };
+struct FTrigger { int Script, Value, Var, X, Z, W, H; };
 
 UCLASS()
 class ARemasterGame : public AGameModeBase
 {
 	GENERATED_BODY()
+	friend class FRunner;
 public:
 	ARemasterGame();
 	virtual void BeginPlay() override;
@@ -37,6 +43,9 @@ public:
 	TArray<FString> Pages; int Page = 0; float Shown = 0, Opened = 0;
 	bool bMenu = false; int Row = 0; float MenuOpen = 0, Fade = 0;
 	bool bPlayStationLayout = true; // cross confirms; off: circle confirms, where Nintendo's A is
+	TArray<FString> Rows; TArray<int> Values; int OnCancel = -1, Chosen = 0; // a question of the story and its answers
+	TArray<TPair<FVector, TCHAR>> Bubbles() const;
+	FVector Feet() const { return Place(Hero); }
 	TArray<FString> MenuRows() const;
 	FString Named(const FString& Text) const;
 	int Letters(const FString& Text) const { return Named(Text).Len(); }
@@ -50,8 +59,9 @@ private:
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	TSharedPtr<FJsonObject> Data;
 	int Zone = 0, Width = 0, Depth = 0; FBox2D Room; bool bOutside = true;
-	TArray<FString> Blocked; TArray<TArray<float>> Heights; TArray<FFigure> People; TArray<FSign> Signs; TArray<FDoor> Doors;
-	FFigure Hero; FFigure* Talking = nullptr; float Held = 0, CameraHeight = 0; int Going = -1; FIntPoint Arrive; int ArriveFacing = SOUTH;
+	FIntPoint Origin; int ScriptFile = 0, TextFile = 0; // the zone's first tile and files, as the ROM numbers them
+	TArray<FString> Blocked; TArray<TArray<float>> Heights; TArray<FFigure> People; TArray<FSign> Signs; TArray<FDoor> Doors; TArray<FTrigger> Triggers, Waiting;
+	FFigure Hero; float Held = 0, CameraHeight = 0; int Going = -1; FIntPoint Arrive; int ArriveFacing = SOUTH;
 
 	void Load(int NewZone, FIntPoint At, int Facing);
 	void Light();
@@ -63,6 +73,25 @@ private:
 	bool Enter(FIntPoint T);
 	void Say(const TArray<FString>& What);
 	void Talk();
+
+	// the story
+	TSharedPtr<FJsonObject> Tale; TMap<int, FStoryFile> StoryFiles; TMap<int, FCommand> Commands; TSet<int> Skipped;
+	FStory Story; FRunner Runner = FRunner(*this); bool bHold = false; TArray<FString> Offer; // bHold: the last page waits for an answer
+	float FadeTo = 0; bool bAway = false; FVector2D Watched; float WatchFor = 0; FVector2D Eyes; // bAway: the camera looks at Watched
+	bool Begin(int Number, int WithPerson = -1) { return Number > 0 && Runner.Start(Number, WithPerson); }
+	void AtOnce(int Number);
+	void Ask(const TArray<FString>& What, const TArray<int>& Answers, int First, int IfCancelled);
+	bool Stepped();
+	bool Waits();
+	FFigure* Who(int Id);
+	void Appear(const FObj& O);
+	void Appear(int Id);
+	void Appear(int Id, int Sprite, FIntPoint At, int Facing);
+	void Vanish(int Id);
+	void Route(FFigure& F, FIntPoint To, int Frames, bool bAcrossFirst);
+	void Act(FFigure& F, float Seconds);
+	void Follow(FIntPoint To);
+	void Watch(FVector2D At, float For) { Watched = At; WatchFor = For; bAway = true; }
 	void Walk(float Seconds);
 	void Live(FFigure& F, float Seconds, bool bFree);
 	void Look(float Seconds);

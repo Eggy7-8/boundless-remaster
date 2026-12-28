@@ -9,6 +9,9 @@ Double-click `Play.bat` in the project folder. Turn the PS5 controller on first 
 | Talk, read, confirm | cross | Z or Enter |
 | Back | circle | X or Backspace |
 | Menu, with "Quit to desktop" | Options | Escape |
+| Choose an answer | D-pad or left stick, then cross | arrows, then Z |
+
+It starts a new game each time: there is no saving yet. Battles count as won for now.
 
 "Buttons" in the menu swaps cross and circle, and the names in the text follow.
 
@@ -25,8 +28,11 @@ Paths: engine `C:\Users\blake\Epic Games\UE_5.9`, this project `C:\Users\blake\D
    `...\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe "<project>\BoundlessRemaster.uproject" -run=pythonscript "-script=<project>/convert/unreal_import.py" -unattended -nosplash -AllowCommandletRendering`
    (without a renderer it can't build materials; the first time ever it builds the engine's shaders for some minutes).
 4. Test without a window: `convert\test.ps1 "rD5 S:street F Q" -Size 3440x1440`. The words press the controller's buttons:
-   U D L R + tiles walk, r before it runs, A confirm, B cancel, M menu, W2 waits, S:name saves `pictures\name.png`, F logs the frame rate, Q quits.
+   U D L R + tiles walk, r before it runs, A confirm, B cancel, M menu, W2 waits, G goes through a whole scene,
+   C1 or CB answers the next question with the second row or back (after A or a trigger, put W1 before G), S:name saves `pictures\name.png`, F logs the frame rate, Q quits.
    `-Pad` also takes the real controller; F then logs which devices are there, the last one used and its left stick.
-   `-At zone,x,z` starts elsewhere (427 the city, 435 the Center). The log line after a walk says where it ended.
+   `-At 'zone,x,z'` (with the quotes) starts elsewhere without Mom's scene (427 the city, 435 the Center), and `-More '-Set=40A1:3,F742:0'` at another point
+   of the story: variable 40A1 is 3 and flag 742 down. 40A1 counts the opening: 1 Hugh along, 3 met Bianca, 4 has a starter, 6 after the Center.
+   `-Fast` runs about four times as fast. The log line after a walk says where it ended.
 
 Run PowerShell, not Git Bash, for the engine's .bat files: the space in "Epic Games" breaks them there.
