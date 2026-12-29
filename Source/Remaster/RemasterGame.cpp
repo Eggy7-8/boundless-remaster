@@ -104,8 +104,7 @@ void ARemasterGame::BeginPlay()
 	const bool bNew = !FCString::Strifind(FCommandLine::Get(), TEXT("-At="));
 	FString Set; if (FParse::Value(FCommandLine::Get(), TEXT("-Set="), Set, false)) // for tests: 40A1:3 a variable, F745:1 a flag, P501:5 a Pokemon and its level, I4:5 five of item 4, B0:1 the first badge
 	{
-		TArray<FString> All; Set.ParseIntoArray(All, TEXT(","));
-		for (const FString& One : All) { FString K, V; if (!One.Split(TEXT(":"), &K, &V)) continue; if (K[0] == 'P') { Story.Party.Add(Dex.Make(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V), Luck)); Story.Own(Story.Party.Last().Index); } else if (K[0] == 'B') Story.Badges.Add(FCString::Atoi(*K.Mid(1))); else if (K[0] == 'I') Story.Bag.Add(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V)); else if (K[0] != 'F') Story.Vars.Add(FParse::HexNumber(*K), FCString::Atoi(*V)); else if (V == TEXT("1")) Story.Flags.Add(FCString::Atoi(*K.Mid(1))); else Story.Flags.Remove(FCString::Atoi(*K.Mid(1))); }
+		Grant(Set, false);
 	}
 	if (Bicycle && FParse::Param(FCommandLine::Get(), TEXT("Bike"))) Story.Bag.FindOrAdd(Bicycle) = 1;
 	if (FParse::Value(FCommandLine::Get(), TEXT("-At="), At, false)) { TArray<FString> P; At.ParseIntoArray(P, TEXT(",")); for (int i = 0; i < P.Num() && i < 3; i++) Start[i] = FCString::Atoi(*P[i]); }
@@ -755,6 +754,45 @@ void ARemasterGame::Press(FName Key, bool bDown)
 	P->InputKey(FInputKeyEventArgs(nullptr, FInputDeviceId::CreateFromInternalId(0), FKey(Key), bDown ? IE_Pressed : IE_Released, FPlatformTime::Cycles64()));
 }
 
+void ARemasterGame::Grant(const FString& Set, bool bFirst) // bFirst: a Pokemon goes to the front of the party
+{
+	TArray<FString> All; Set.ParseIntoArray(All, TEXT(","));
+	for (const FString& One : All) { FString K, V; if (!One.Split(TEXT(":"), &K, &V)) continue; if (K[0] == 'P') { Story.Party.Insert(Dex.Make(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V), Luck), bFirst ? 0 : Story.Party.Num()); Story.Own(Story.Party[bFirst ? 0 : Story.Party.Num() - 1].Index); } else if (K[0] == 'B') Story.Badges.Add(FCString::Atoi(*K.Mid(1))); else if (K[0] == 'I') Story.Bag.Add(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V)); else if (K[0] != 'F') Story.Vars.Add(FParse::HexNumber(*K), FCString::Atoi(*V)); else if (V == TEXT("1")) Story.Flags.Add(FCString::Atoi(*K.Mid(1))); else Story.Flags.Remove(FCString::Atoi(*K.Mid(1))); }
+}
+
+bool ARemasterGame::Guide(const FString& Where, int& Way, int& Far) const // the test player's next stretch towards "x,z", "z<zone>", "p<person>" or "s<sign's script>"; Far 0: there, but for turning that way; false: no way there
+{
+	const int Id = FCString::Atoi(*Where.Mid(1)); TArray<FString> P; Where.ParseIntoArray(P, TEXT(",")); const FIntPoint Goal = P.Num() == 2 ? FIntPoint(FCString::Atoi(*P[0]), FCString::Atoi(*P[1])) : FIntPoint(-1, -1);
+	const FBeside* Near[4]; int Count = 0; TArray<FString> Walls; FIntPoint Shift(0, 0); if (Where[0] == 'z') { for (const FBeside& B : Beside) if (B.To == Id && Count < 4) Near[Count++] = &B; }
+	if (Count) { const FObj There = Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(Id)); Walls = Strings(There, TEXT("blocked")); Shift = Origin - FIntPoint(There->GetIntegerField(TEXT("x0")), There->GetIntegerField(TEXT("z0"))); }
+	const auto Ends = [&](FIntPoint At, int W) // does it end by pressing W here?
+	{
+		const FIntPoint T = At + STEP[W];
+		if (Where[0] == 'p') return People.ContainsByPredicate([&](const FFigure& F) { return F.Id == Id && F.At == T; });
+		if (Where[0] == 's') return Signs.ContainsByPredicate([&](const FSign& S) { return S.Script == Id && S.At == T; });
+		if (Where[0] != 'z' || Free(T)) return false;
+		for (const FDoor& D : Doors) if (D.To == Id && (D.Way == 1 ? W == SOUTH : D.Way == 2 ? W == NORTH : W >= WEST)) for (const FIntPoint& Q : { At, T }) if (Q.X >= D.X && Q.X < D.X + D.W && Q.Y >= D.Z && Q.Y < D.Z + D.H) return true;
+		const FIntPoint To = T + Shift; for (int i = 0; i < Count; i++) if (T.X >= Near[i]->X && T.X < Near[i]->X + 32 && T.Y >= Near[i]->Z && T.Y < Near[i]->Z + 32 && !Open(Ground(T))) return Walls.IsValidIndex(To.Y) && Walls[To.Y].IsValidIndex(To.X) && Open(Walls[To.Y][To.X]);
+		return false;
+	};
+	TArray<FIntPoint> Queue = { Hero.At }; TMap<FIntPoint, TPair<FIntPoint, int>> From; From.Add(Hero.At, { Hero.At, -1 }); const TCHAR Down[] = { 0, 'v', '<', '>' }; FIntPoint End = Goal; int Last = -1; bool bFound = false;
+	for (int i = 0; i < Queue.Num() && !bFound; i++)
+	{
+		const FIntPoint At = Queue[i]; if (At == Goal) { bFound = true; break; }
+		for (int W = 0; W < 4 && !bFound; W++)
+		{
+			if (Ends(At, W)) { End = At; Last = W; bFound = true; break; }
+			FIntPoint T = At + STEP[W]; if (!Free(T)) { if (!Down[W] || Ground(T) != Down[W]) continue; T += STEP[W]; if (!Free(T)) continue; }
+			if (!From.Contains(T)) { From.Add(T, { At, W }); Queue.Add(T); }
+		}
+	}
+	if (!bFound) return false;
+	if (End == Hero.At) { Way = Last; Far = 0; return true; }
+	TArray<int> Ways; for (FIntPoint T = End; T != Hero.At; T = From[T].Key) Ways.Insert(From[T].Value, 0);
+	Way = Ways[0]; Far = 1; FIntPoint T = Hero.At + STEP[Way]; if (!Free(T)) { Far = 2; return true; } while (Ways.IsValidIndex(Far) && Ways[Far] == Way && Free(T += STEP[Way])) Far++;
+	return true;
+}
+
 void ARemasterGame::RunScript(float Seconds)
 {
 	if (FilmLeft > 0 && (FilmWait -= Seconds) <= 0) { FScreenshotRequest::RequestScreenshot(FPaths::ProjectDir() / TEXT("pictures") / FString::Printf(TEXT("%s%02d.png"), *FilmName, FilmAt++), true, false); FilmWait = FilmStep; FilmLeft--; }
@@ -766,7 +804,7 @@ void ARemasterGame::RunScript(float Seconds)
 		const bool bWalk = ScriptSteps > 0; // walking ends at the goal, or on giving up in front of something
 		if (bWalk && Hero.At != ScriptGoal && Going < 0 && !Pages.Num() && !Runner.On() && (ScriptSteps = Hero.Moving > 0 ? 60 : ScriptSteps - 1) > 1) return;
 		Press(ScriptKey, false); if (bWalk) { Press(Runs, false); UE_LOG(LogRemaster, Display, TEXT("script: zone %d, at %d,%d, height %.2f%s"), Zone, Hero.At.X, Hero.At.Y, Height(Hero.At), Hero.At == ScriptGoal ? TEXT("") : TEXT(", stopped")); }
-		ScriptKey = NAME_None; ScriptSteps = 0; ScriptWait = Script.Num() && (Script[0] == TEXT("G") || Script[0][0] == 'C') ? 0.03f : 0.35f; return;
+		ScriptKey = NAME_None; ScriptSteps = 0; ScriptWait = Script.Num() && (Script[0] == TEXT("G") || Script[0][0] == 'C' || Script[0].Contains(TEXT("N:"))) ? 0.03f : 0.35f; return;
 	}
 	FString T = Script[0]; Script.RemoveAt(0); const bool bRun = T[0] == 'r'; if (bRun) T.RightChopInline(1);
 	if (T.Len() > 1 && T[0] == 'C') // goes on to the next question and gives that answer: C0 the first row, CB back
@@ -794,6 +832,19 @@ void ARemasterGame::RunScript(float Seconds)
 	{
 		if (!Runner.On() && !Pages.Num() && Going < 0 && !Staging) return;
 		Script.Insert(T, 0); if (Pages.Num() || Rows.Num() || Staging || OnShow == EScreen::Name || (Fight && Board != EBoard::None)) { Shown = 9999; ScriptKey = bPlayStationLayout ? TEXT("Gamepad_FaceButton_Bottom") : TEXT("Gamepad_FaceButton_Right"); Press(ScriptKey, true); ScriptWait = 0.03f; } return;
+	}
+	if (T.StartsWith(TEXT("+:"))) { Grant(T.Mid(2), true); return; }
+	if (T.StartsWith(TEXT("N:"))) // finds its own way, through scenes and battles; see Guide
+	{
+		const FString Where = T.Mid(2), Again = (bRun ? TEXT("r") : TEXT("")) + T;
+		if (Where[0] == 'z' && Zone == FCString::Atoi(*Where.Mid(1)) && Going < 0) return;
+		Script.Insert(Again, 0); if (Going >= 0 || Turning) return;
+		if (Fight) { Script.Insert(TEXT("X"), 0); return; }
+		if (Runner.On() || Pages.Num() || Staging) { if (Where == FString::Printf(TEXT("%d,%d"), ScriptGoal.X, ScriptGoal.Y)) Script.RemoveAt(0); Script.Insert(TEXT("G"), 0); return; } // a tile with a scene on it may be left at its end
+		int Way = -1, Far = 0; if (!Guide(Where, Way, Far)) { if (++ScriptLost < 60) { ScriptWait = 0.2f; return; } UE_LOG(LogRemaster, Error, TEXT("script: no way from zone %d, %d,%d to %s"), Zone, Hero.At.X, Hero.At.Y, *Where); ScriptLost = 0; Script.RemoveAt(0); return; }
+		ScriptLost = 0; if (!Far && Where[0] != 'z') { Script.RemoveAt(0); if (Way < 0) return; }
+		const FName Keys[] = { TEXT("Gamepad_DPad_Up"), TEXT("Gamepad_DPad_Down"), TEXT("Gamepad_DPad_Left"), TEXT("Gamepad_DPad_Right") };
+		ScriptKey = Keys[Way]; ScriptGoal = Hero.At + STEP[Way] * FMath::Max(Far, 1); ScriptSteps = Far ? 60 : 12; if (bRun) Press(Runs, true); Press(ScriptKey, true); ScriptWait = 0; return;
 	}
 	const int N = FCString::Atoi(*T.Mid(1)); int Way = INDEX_NONE;
 	if (T.Len() > 1 && FString(TEXT("UDLR")).FindChar(T[0], Way))

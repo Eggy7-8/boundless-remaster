@@ -241,7 +241,7 @@ private:
 	bool Confirm() const; bool Cancel() const; bool Running() const; float Pace() const; float Steep() const; void Drift(float Seconds);
 
 	// -Play="R5 U3 A S:name": presses the controller's buttons by itself, for tests without a window
-	TArray<FString> Script; float ScriptWait = 0; FName ScriptKey; FIntPoint ScriptGoal; int ScriptSteps = 0; int Counted = 0; double CountedFrom = 0; float Slowest = 0; FString FilmName; float FilmStep = 0, FilmWait = 0; int FilmLeft = 0, FilmAt = 0;
+	TArray<FString> Script; float ScriptWait = 0; FName ScriptKey; FIntPoint ScriptGoal; int ScriptSteps = 0, ScriptLost = 0; void Grant(const FString& Set, bool bFirst); bool Guide(const FString& Where, int& Way, int& Far) const; int Counted = 0; double CountedFrom = 0; float Slowest = 0; FString FilmName; float FilmStep = 0, FilmWait = 0; int FilmLeft = 0, FilmAt = 0;
 	void RunScript(float Seconds);
 	void Press(FName Key, bool bDown);
 };

@@ -82,7 +82,7 @@ struct FStarters : FStaging
 	}
 	void Leave()
 	{
-		G.Stage->Destroy(); G.Stage = G.Field; G.Field = nullptr; G.Stage->SetActorHiddenInGame(false); G.Hero.Quad->SetHiddenInGame(false); for (FFigure& F : G.People) F.Quad->SetHiddenInGame(false);
+		G.Stage->Destroy(); G.Stage = G.Field; G.Field = nullptr; G.Stage->SetActorHiddenInGame(false); if (G.Day) G.Day->SetActorHiddenInGame(false); G.Hero.Quad->SetHiddenInGame(false); for (FFigure& F : G.People) F.Quad->SetHiddenInGame(false);
 		G.Above = nullptr; G.SunScale = G.SkyScale = 1; G.LitFor = -1; G.Camera->PostProcessSettings = G.FieldLook; G.Sparks.Reset(); G.Pages.Reset(); G.Rows.Reset(); G.bHold = false;
 	}
 
