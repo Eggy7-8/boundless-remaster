@@ -7,12 +7,14 @@ static FIntPoint PauseAt(int What)
 {
 	switch (What)
 	{
-	case DO_PARTY: return FIntPoint(120, 82);
-	case DO_BAG: return FIntPoint(240, 82);
-	case DO_SAVE: return FIntPoint(360, 82);
-	case DO_FIGHT: return FIntPoint(93, 228);
-	case DO_BUTTONS: return FIntPoint(240, 228);
-	default: return FIntPoint(387, 228);
+	case DO_DEX: return FIntPoint(69, 82);
+	case DO_PARTY: return FIntPoint(183, 82);
+	case DO_BAG: return FIntPoint(297, 82);
+	case DO_SAVE: return FIntPoint(411, 82);
+	case DO_CARD: return FIntPoint(66, 228);
+	case DO_FIGHT: return FIntPoint(182, 228);
+	case DO_BUTTONS: return FIntPoint(298, 228);
+	default: return FIntPoint(414, 228);
 	}
 }
 
@@ -97,9 +99,9 @@ void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
 	{
 		const FCell& Cell = Cells[i];
 		const FIntPoint Pos = PauseAt(Cell.Type);
-		const bool bLarge = Cell.Type == DO_PARTY || Cell.Type == DO_BAG || Cell.Type == DO_SAVE, bOn = i == G.Row;
+		const bool bLarge = Cell.Type == DO_DEX || Cell.Type == DO_PARTY || Cell.Type == DO_BAG || Cell.Type == DO_SAVE, bOn = i == G.Row;
 		const float In = Come(i);
-		const FString Label = Cell.Type == DO_BUTTONS ? FString(TEXT("Button layout")) : Cell.Text;
+		const FString Label = Cell.Type == DO_QUIT ? FString(TEXT("Quit")) : Cell.Text;
 		if (bLarge)
 		{
 			const float Px = Pos.X - 200 * (1 - In), Py = Pos.Y;
@@ -121,8 +123,8 @@ void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
 		}
 		else
 		{
-			const float Px = Pos.X - (bOn ? 72 : 68) + 320 * (1 - In), Py = Pos.Y - 11;
-			const int Wd = bOn ? 140 : 132;
+			const float Px = Pos.X - (bOn ? 60 : 56) + 320 * (1 - In), Py = Pos.Y - 11;
+			const int Wd = bOn ? 114 : 106;
 			Slant(X(Px + 2), Y(Py + 3), Wd * S, 23, S, 10, Ink(TEXT("000000"), 0.5f));
 			Slant(X(Px), Y(Py), Wd * S, 23, S, 10, bOn ? Lit : Sheet);
 			DrawRect(bOn ? Aqua : Deep, X(Px), Y(Py + 23), Wd * S, (bOn ? 2 : 1) * S);
@@ -154,7 +156,6 @@ void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
 
 	DrawRect(Sheet, 0, Y(248), W, H - Y(248));
 	DrawRect(Deep, 0, Y(248), W, S);
-	if (Cells.IsValidIndex(G.Row) && Cells[G.Row].Type == DO_BUTTONS) Put(Cells[G.Row].Text, 12, 251);
-	const FString Help = G.Named(TEXT("{btn:A} Choose   {btn:B} Back"));
+	const FString Help = G.Named(TEXT("{btn:A} Choose   {btn:B} Back   R / {btn:X} Registered item"));
 	Put(Help, 468 - Wide(Help), 251);
 }

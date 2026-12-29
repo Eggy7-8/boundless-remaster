@@ -4,7 +4,7 @@
 
 An HD-2D remaster of Pokemon Boundless Black 2 in Unreal Engine 5.9. Private hobby project, in work.
 
-![36% done](notes/progress.svg)
+![40% done](notes/progress.svg)
 
 100% is the full game, from the first scene to what comes after the League.
 
@@ -14,7 +14,7 @@ An HD-2D remaster of Pokemon Boundless Black 2 in Unreal Engine 5.9. Private hob
 | Places | 25% | `█░░░░░░░░░░░░░░░░░░░` 4% | 34 of 880 zones |
 | Battle rules | 15% | `███████████████░░░░░` 75% | 585 of 758, 235 of 326 moves and abilities |
 | Pokemon | 10% | `████░░░░░░░░░░░░░░░░` 18% | 252 of 1372 with their moving pictures |
-| Menus and systems | 15% | `██████████░░░░░░░░░░` 50% | 13 of 26 systems |
+| Menus and systems | 15% | `███████████████░░░░░` 77% | 20 of 26 systems |
 | Look and scenes | 10% | `████████████████████` 100% | 18 of 18 scenes and effects |
 
 Now playable: from a new game in Aspertia City to the first badge and Route 20.
@@ -50,13 +50,13 @@ Now playable: from a new game in Aspertia City to the first badge and Route 20.
 - [x] Running Shoes
 - [x] PC boxes
 - [x] evolving
-- [ ] Pokedex
-- [ ] trainer card
-- [ ] options
-- [ ] Town Map
-- [ ] TMs
-- [ ] key items and Bicycle
-- [ ] nicknames
+- [x] Pokedex
+- [x] trainer card
+- [x] options
+- [x] Town Map
+- [x] TMs
+- [x] key items and Bicycle
+- [x] nicknames
 - [ ] double battles
 - [ ] field moves and surfing
 - [ ] fishing

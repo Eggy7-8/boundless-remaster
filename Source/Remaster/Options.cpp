@@ -1,0 +1,105 @@
+// The options, out of the pause menu: Black 2's words (convert/options.py) in the pause menu's look. Kept for the machine, not in the save.
+#include "RemasterGame.h"
+#include "Dom/JsonObject.h"
+#include "Engine/Canvas.h"
+#include "GameFramework/GameUserSettings.h"
+#include "Misc/CommandLine.h"
+#include "Misc/ConfigCacheIni.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogRemasterOptions, Log, All);
+enum { ROW_SPEED, ROW_SCENES, ROW_STYLE, ROW_MUSIC, ROW_SOUNDS, ROW_SCREEN, ROW_BUTTONS, OPTIONS };
+
+static bool Testing() { return FCString::Strifind(FCommandLine::Get(), TEXT("-Play=")) != nullptr; }
+static const TCHAR* Section() { return Testing() ? TEXT("RemasterTest") : TEXT("Remaster"); } // tests never change the player's
+
+FString ARemasterGame::Word(const TCHAR* Key) const { const FObj* Words; FString R; return Extra && Extra->TryGetObjectField(TEXT("words"), Words) && (*Words)->TryGetStringField(Key, R) ? R : FString(Key); }
+
+void ARemasterGame::ReadOptions()
+{
+	const auto Number = [&](const TCHAR* Key, int& V, int Most) { GConfig->GetInt(Section(), Key, V, GGameUserSettingsIni); V = FMath::Clamp(V, 0, Most); }; const auto Flag = [&](const TCHAR* Key, bool& V) { GConfig->GetBool(Section(), Key, V, GGameUserSettingsIni); };
+	Number(TEXT("TextSpeed"), Options.Speed, 2); Number(TEXT("Music"), Options.Music, 10); Number(TEXT("Sounds"), Options.Sounds, 10);
+	Flag(TEXT("MoveScenes"), Options.bScenes); Flag(TEXT("SetStyle"), Options.bSet); Flag(TEXT("Window"), Options.bWindow); Flag(TEXT("PlayStationLayout"), bPlayStationLayout);
+	Speaker->Loud(Options.Music, Options.Sounds); if (Options.bWindow && !Testing()) ShowWindow();
+}
+
+void ARemasterGame::WriteOptions() const
+{
+	const auto Number = [&](const TCHAR* Key, int V) { GConfig->SetInt(Section(), Key, V, GGameUserSettingsIni); }; const auto Flag = [&](const TCHAR* Key, bool V) { GConfig->SetBool(Section(), Key, V, GGameUserSettingsIni); };
+	Number(TEXT("TextSpeed"), Options.Speed); Number(TEXT("Music"), Options.Music); Number(TEXT("Sounds"), Options.Sounds);
+	Flag(TEXT("MoveScenes"), Options.bScenes); Flag(TEXT("SetStyle"), Options.bSet); Flag(TEXT("Window"), Options.bWindow); Flag(TEXT("PlayStationLayout"), bPlayStationLayout); GConfig->Flush(false, GGameUserSettingsIni);
+	UE_LOG(LogRemasterOptions, Display, TEXT("options: speed %d, scenes %d, set %d, music %d, sounds %d, window %d, layout %d"), Options.Speed, Options.bScenes, Options.bSet, Options.Music, Options.Sounds, Options.bWindow, bPlayStationLayout);
+}
+
+void ARemasterGame::ShowWindow() const // three quarters of the monitor, or all of it without a border
+{
+	UGameUserSettings* U = GEngine ? GEngine->GetGameUserSettings() : nullptr; if (!U) return;
+	const FIntPoint All = U->GetDesktopResolution(); U->SetFullscreenMode(Options.bWindow ? EWindowMode::Windowed : EWindowMode::WindowedFullscreen);
+	U->SetScreenResolution(Options.bWindow ? All * 3 / 4 : All); U->ApplyResolutionSettings(false);
+}
+
+float ARemasterGame::Reads() const { const float Pace[] = { 28, 55, 110 }; return Running() ? 160 : Pace[Options.Speed]; }
+
+void ARemasterGame::PlayOptions(int Along, int Across)
+{
+	Cursor = (Cursor + Along + OPTIONS) % OPTIONS;
+	if (Cancel()) return Turn(EScreen::None);
+	const bool bYes = Confirm(); const int By = Across ? Across : bYes ? 1 : 0; if (!By) return;
+	const auto Step = [&](int& V, int Most) { V = bYes && !Across ? (V + 1) % (Most + 1) : FMath::Clamp(V + By, 0, Most); };
+	const auto Pick = [&](bool& V) { V = bYes && !Across ? !V : By > 0; }; // the left one is false
+	const FOptions Was = Options;
+	switch (Cursor)
+	{
+	case ROW_SPEED: Step(Options.Speed, 2); break;
+	case ROW_SCENES: { bool bOff = !Options.bScenes; Pick(bOff); Options.bScenes = !bOff; break; }
+	case ROW_STYLE: Pick(Options.bSet); break;
+	case ROW_MUSIC: Step(Options.Music, 10); break;
+	case ROW_SOUNDS: Step(Options.Sounds, 10); break;
+	case ROW_SCREEN: Pick(Options.bWindow); if (Options.bWindow != Was.bWindow) ShowWindow(); break;
+	case ROW_BUTTONS: { bool bSide = !bPlayStationLayout; Pick(bSide); if (bSide == bPlayStationLayout) SwapButtons(); break; }
+	}
+	Speaker->Loud(Options.Music, Options.Sounds); if (Across) Speaker->Play(SE_MOVE); WriteOptions();
+}
+
+// ---- drawing ----
+
+static FLinearColor Ink(const TCHAR* Digits, float A = 1) { FLinearColor C(FColor::FromHex(Digits)); C.A = A; return C; }
+
+void ARemasterHUD::DrawSheet(int S, float X0, float Y0, const FString& Title, int Sign, const FString& Help) // what options, map and names stand on: the pause menu's sheet
+{
+	const float W = Canvas->SizeX, H = Canvas->SizeY, Now = GetWorld()->GetTimeSeconds(); const auto Y = [&](float V) { return Y0 + V * S; };
+	const FLinearColor Sheet = Ink(TEXT("101317")), Aqua = Ink(TEXT("5CCFC9")), Faint = Ink(TEXT("5CCFC9"), 0.3f); const int Grid = 16 * S;
+	DrawRect(Ink(TEXT("0A0D10")), 0, 0, W, H);
+	for (float V = FMath::Fmod(X0, float(Grid)); V < W; V += Grid) DrawRect(Ink(TEXT("5CCFC9"), 0.055f), V, 0, S, H);
+	for (float V = FMath::Fmod(Y0, float(Grid)); V < H; V += Grid) DrawRect(Ink(TEXT("5CCFC9"), 0.055f), 0, V, W, S);
+	const float Drift = FMath::RoundToFloat(FMath::Fmod(Now * 3, 6.f));
+	for (int y = 0; y < H; y += 2 * S) for (const float At : { X0 - 58 * S, W - X0 - 30 * S }) { const float Lean = FMath::FloorToFloat((H - y) / (4.f * S)) * S; DrawRect(Ink(TEXT("5CCFC9"), 0.07f), At + Lean - Drift * S, y, 30 * S, 2 * S); DrawRect(Faint, At + Lean - (Drift - 36) * S, y, S, 2 * S); }
+	DrawRect(Sheet, 0, 0, W, Y(27)); DrawRect(Aqua, 0, Y(27), W, S); for (int i = 0; i < 4; i++) Slant(X0 + (12 + i * 7) * S, Y(8), 3 * S, 12, S, 6, Aqua);
+	if (Sign >= 0) Icon(Sign, X0 + 46 * S, Y(6), S); Write(Title, X0 + (Sign >= 0 ? 67 : 48) * S, Y(6), S, 99, 1, true);
+	DrawRect(Sheet, 0, Y(248), W, H - Y(248)); DrawRect(Ink(TEXT("1D6264")), 0, Y(248), W, S); Write(Help, X0 + (468 - Wide(Help)) * S, Y(251), S, 99, 1, true);
+}
+
+void ARemasterHUD::DrawOptions(const ARemasterGame& G, int S, float X0, float Y0)
+{
+	const auto X = [&](float V) { return X0 + V * S; }; const auto Y = [&](float V) { return Y0 + V * S; }; const auto Put = [&](const FString& T, float Px, float Py, float A = 1) { Write(T, X(Px), Y(Py), S, 999, A, true); };
+	const FLinearColor Aqua = Ink(TEXT("5CCFC9")), Deep = Ink(TEXT("1D6264")), Lit = Ink(TEXT("2A918F")), Sheet = Ink(TEXT("14181D")); const ARemasterGame::FOptions& O = G.Options;
+	DrawSheet(S, X0, Y0, G.Word(TEXT("title")), DO_BUTTONS, G.Named(TEXT("\u2190 \u2192 Change   {btn:B} Back")));
+	const FString Low = G.Named(G.bPlayStationLayout ? TEXT("{btn:A}") : TEXT("{btn:B}")), Side = G.Named(G.bPlayStationLayout ? TEXT("{btn:B}") : TEXT("{btn:A}"));
+	const struct { FString Name; TArray<FString> Are; int Is; FString Said; } Rows[OPTIONS] = {
+		{ G.Word(TEXT("speed")), { G.Word(TEXT("slow")), G.Word(TEXT("mid")), G.Word(TEXT("fast")) }, O.Speed, G.Word(TEXT("speed_said")) },
+		{ G.Word(TEXT("scene")), { G.Word(TEXT("on")), G.Word(TEXT("off")) }, !O.bScenes, G.Word(TEXT("scene_said")) },
+		{ G.Word(TEXT("style")), { G.Word(TEXT("shift")), G.Word(TEXT("set")) }, O.bSet, G.Word(TEXT("style_said")) },
+		{ TEXT("MUSIC"), {}, O.Music, TEXT("How loud the music is.") }, { G.Word(TEXT("sound")), {}, O.Sounds, TEXT("How loud effects and cries are.") },
+		{ TEXT("SCREEN"), { TEXT("FULL"), TEXT("WINDOW") }, O.bWindow, TEXT("The whole monitor, or a window on it.") },
+		{ TEXT("BUTTONS"), { Low + TEXT(" CONFIRMS"), Side + TEXT(" CONFIRMS") }, !G.bPlayStationLayout, G.Named(TEXT("{btn:A} confirms, {btn:B} goes back and runs.")) } };
+	for (int i = 0; i < OPTIONS; i++)
+	{
+		const auto& R = Rows[i]; const bool bOn = i == G.Cursor; const float Px = bOn ? 24 : 32, Py = 36 + i * 24; const int Wd = bOn ? 432 : 416;
+		Slant(X(Px + 2), Y(Py + 3), Wd * S, 20, S, 9, Ink(TEXT("000000"), 0.5f)); Slant(X(Px), Y(Py), Wd * S, 20, S, 9, bOn ? Ink(TEXT("1B4A4D")) : Sheet); DrawRect(bOn ? Aqua : Deep, X(Px), Y(Py + 20), Wd * S, (bOn ? 2 : 1) * S);
+		if (bOn) Slant(X(Px), Y(Py), 6 * S, 20, S, 9, Aqua);
+		Put(R.Name, 54, Py + 2, bOn ? 1 : 0.8f);
+		if (R.Are.Num()) { const int Cell = 240 / R.Are.Num(); for (int k = 0; k < R.Are.Num(); k++) { const bool bIs = k == R.Is; const float At = 192 + k * Cell; if (bIs) { Slant(X(At), Y(Py + 2), (Cell - 6) * S, 16, S, 7, bOn ? Lit : Deep); } Put(R.Are[k], At + (Cell - Wide(R.Are[k])) / 2, Py + 2, bIs ? 1 : 0.4f); } }
+		else { for (int k = 0; k < 10; k++) Slant(X(194 + k * 20), Y(Py + 5), 13 * S, 10, S, 5, k < R.Is ? bOn ? Aqua : Lit : Ink(TEXT("5CCFC9"), 0.13f)); const FString N = FString::FromInt(R.Is); Put(N, 424 - Wide(N), Py + 2, bOn ? 1 : 0.8f); }
+	}
+	Panel(X(24), Y(207), 432, 38, S, FIntVector4(3, 8, 3, 8), Ink(TEXT("101317")), Deep); if (G.Cursor >= 0 && G.Cursor < OPTIONS) Put(Rows[G.Cursor].Said, 36, 209);
+	if (G.Wipe < 1) DrawRect(FLinearColor(0, 0, 0, 1 - G.Wipe), 0, 0, Canvas->SizeX, Canvas->SizeY);
+}

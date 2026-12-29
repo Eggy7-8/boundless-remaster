@@ -31,7 +31,7 @@ int FStory::FreePlace() const
 
 int FStory::Keep(const FDex& Dex, const FMon& M)
 {
-	if (Party.Num() < 6) return PARTY + Party.Add(M);
+	Own(M.Index); if (Party.Num() < 6) return PARTY + Party.Add(M);
 	const int Place = FreePlace(); if (Place >= 0) Restore(Dex, Stored.Add(Place, M));
 	return Place;
 }

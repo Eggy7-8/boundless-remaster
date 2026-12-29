@@ -12,14 +12,19 @@ struct FStory
 {
 	TSet<int> Flags, Beaten, Badges; TMap<int, int> Vars, Bag; int Money = 0, Difficulty = 1; FString Name = TEXT("Nate");
 	TMap<int, FMon> Stored; int BoxShown = 0; // the PC's boxes, by place; BoxShown: the one last looked at
+	TSet<int> Seen, Caught; void Own(int Index) { Seen.Add(Index); Caught.Add(Index); } // the Pokedex, by number, forms too: Pokedex.cpp
+	int Id = 0; int64 Began = 0; // the Trainer Card's number, and when the adventure started, in ticks; 0: not known
 	// Boxes.cpp
 	const FMon* At(int Place) const; int FreePlace() const; // the first free place, from the shown box on; -1: every box is full
 	int Keep(const FDex& Dex, const FMon& M); // a new one: to the party, else a box. Its place, or -1 if there is none
 	bool Shift(const FDex& Dex, int From, int To); // moves or swaps; refused if no Pokemon that can fight would be left
 	bool Release(int Place);
+	int RegisteredItem = 0, RepelSteps = 0;
 	TArray<FMon> Party; int RestZone = 428; FIntPoint RestAt = FIntPoint(13, 5); // Rest: where they were healed last, and wake up after a lost battle
 	struct { bool bOn = false, bMoves = true; int Sprite = 0, Script = 0; } Friend; // who walks behind the player
 };
+
+void FieldItemSave(FArchive& Ar, FStory& S, uint32 Version);
 
 struct FStoryFile { TArray<uint8> Code; };
 struct FCommand { FString Name, Form; };
@@ -33,7 +38,7 @@ public:
 	bool On() const { return bOn; }
 private:
 	struct FPlace { int File = 0, Text = 0, At = 0; TArray<int> Back; };
-	enum class EWait { No, Time, Message, Choice, Walk, Fade, Zone, Camera, Sound, Battle, Shop, Boxes };
+	enum class EWait { No, Time, Message, Choice, Walk, Fade, Zone, Camera, Sound, Battle, Shop, Boxes, Name };
 	ARemasterGame& Game; bool bNow = false, bOn = false; EWait Wait = EWait::No; float Left = 0;
 	TArray<FPlace> Places; TArray<int> Stack; TMap<int, int> Local; TMap<int, FString> Words; int X = 0, Y = 0, Person = -1, Next = 0, Answer = 0;
 	bool Find(int Script, FPlace& Out) const;

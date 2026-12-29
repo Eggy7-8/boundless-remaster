@@ -142,6 +142,7 @@ bool ARemasterGame::CheckMoveShows() const
 
 void ARemasterGame::StartMoveShow(const FShow& S)
 {
+	if (!Options.bScenes) { MoveShow = {}; Beat = 0.3f; return; }
 	const FMove& M = Dex.Moves[S.Move];
 	const ELook Look = LookOf(S.Move, M);
 	const bool bLunge = Lunges(Look, M);
@@ -157,6 +158,7 @@ void ARemasterGame::StartMoveShow(const FShow& S)
 
 void ARemasterGame::HitMoveShow(const FShow& S)
 {
+	if (!Options.bScenes) { MoveHit = {}; Beat = 0.35f; return; }
 	const FShow* Before = Showing >= 2 ? &Fight->Shows[Showing - 2] : nullptr;
 	const bool bSelfHit = Before && Before->What == EShow::Say && Before->Pages == Dex.Said[TEXT("selfhit")];
 	const int Number = !bSelfHit && MoveShow.Number > 0 && MoveShow.Who != S.Who ? MoveShow.Number : INDEX_NONE;

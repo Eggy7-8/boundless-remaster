@@ -31,7 +31,10 @@ Paths: engine `C:\Users\blake\Epic Games\UE_5.9`, this project `C:\Users\blake\D
    Music, effects and cries, into `extracted/sound/` (30 seconds the first time, then only what is missing): the same with `convert\sound.py`, after `battle.py`.
    The title screen's art: the same with `convert\title.py`, always after `battle.py`.
    Professor Juniper's opening and Bianca's case: the same with `convert\opening.py`, always after `title.py`; then `convert\sound.py`.
+   The options' words, the Town Map and the words for nicknames: the same with `convert\options.py`, always after `aspertia.py`.
    The logo at the start: `convert\boot.py`, always after `aspertia.py`; it needs no ROM. Tests with `-Play` skip it unless they get `-Boot`.
+   The Pokedex: the same with `convert\pokedex.py`, after `battle.py`, and again when places are added (it lists who lives where).
+   The Trainer Card: the same with `convert\card.py`, after `battle.py`. Both before step 3.
 2. Compile the C++ (about 30 seconds): `...\UE_5.9\Engine\Build\BatchFiles\Build.bat BoundlessRemasterEditor Win64 Development "-Project=<project>\BoundlessRemaster.uproject"`
 3. Files to Unreal assets (writes `Content/Boundless/`), after step 1 changed models, textures or sprites:
    `...\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe "<project>\BoundlessRemaster.uproject" -run=pythonscript "-script=<project>/convert/unreal_import.py" -unattended -nosplash -AllowCommandletRendering`

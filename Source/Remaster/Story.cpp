@@ -75,6 +75,7 @@ bool FRunner::Ready(float Seconds)
 	case EWait::Battle: return !Game.Fight && !Game.Turning;
 	case EWait::Shop: return Game.OnShow != EScreen::Shop;
 	case EWait::Boxes: return Game.BoxMode < 0;
+	case EWait::Name: if (Game.OnShow == EScreen::Name) return false; Var(Answer) = !Game.Named().Nick.IsEmpty(); return true;
 	default: return true;
 	}
 }
@@ -242,7 +243,7 @@ void FRunner::Step()
 	case 0x12F: return Pause(1);
 	// what the player has
 	case 0xB5: S.Bag.FindOrAdd(A[0]) += A[1]; Var(A[2]) = 1; return;
-	case 0xB6: { int& Has = S.Bag.FindOrAdd(A[0]); Var(A[2]) = Has >= A[1]; Has = FMath::Max(0, Has - A[1]); return; }
+	case 0xB6: { int& Has = S.Bag.FindOrAdd(A[0]); Var(A[2]) = Has >= A[1]; Has = FMath::Max(0, Has - A[1]); if (!Has && S.RegisteredItem == A[0]) S.RegisteredItem = 0; return; }
 	case 0xB7: Var(A[2]) = 1; return;
 	case 0xB8: Var(A[2]) = S.Bag.FindRef(A[0]) >= A[1]; return;
 	case 0xBA: Var(A[1]) = Game.Tale->GetObjectField(TEXT("tms"))->HasField(FString::FromInt(A[0])); return;
@@ -255,7 +256,9 @@ void FRunner::Step()
 	case 0x24E: Var(A[0]) = S.Party.IsValidIndex(A[1]) && !S.Party[A[1]].Moves.ContainsByPredicate([&](const FSlot& M) { return M.PP < Game.Dex.Moves[M.Move].PP; }); return;
 	case 0x104: for (FMon& M : S.Party) Game.Dex.Heal(M); if (!Game.bOutside) { S.RestZone = Game.Zone; S.RestAt = Game.Hero.At; } return;
 	case 0x10C: S.Keep(Game.Dex, Game.Dex.Make(A[1], A[3], Game.Luck)); Var(A[0]) = 1; UE_LOG(LogStory, Display, TEXT("%s joins, level %d"), *Name(TEXT("species"), A[1]), A[3]); return;
-	case 0x105: case 0x10D: case 0x110: Var(A[0]) = 0; return;    // shortcut: no nickname, always the first Pokemon and the first nature; when Pokemon are real
+	case 0x105: Var(A[0]) = 0; if (bNow || !S.Party.IsValidIndex(A[1])) return; Answer = A[0]; Game.OpenNaming(A[1]); Wait = EWait::Name; return; // 1: it has a nickname
+	case 0x110: Var(A[0]) = A[2] == 0x75 && S.Party.IsValidIndex(A[1]) && !S.Party[A[1]].Nick.IsEmpty(); return; // shortcut: only whether it has a nickname, 0 for all else (the first nature); when a script needs more
+	case 0x10D: Var(A[0]) = 0; return;                        // shortcut: always the first Pokemon; when Pokemon of one type are asked for
 	case 0x2CF: Var(A[3]) = 0; return;                        // shortcut: no Habitat List is full; when the Pokedex counts them
 	case 0x116: { const int At = S.Party.IndexOfByPredicate([&](const FMon& M) { return M.Moves.ContainsByPredicate([&](const FSlot& Q) { return Q.Move == A[1]; }); }); Var(A[0]) = At == INDEX_NONE ? 6 : At; return; } // who knows this move; 6: nobody
 	case 0x184: S.Difficulty = A[0] > 2 ? 1 : A[0]; return;

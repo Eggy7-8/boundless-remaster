@@ -142,7 +142,7 @@ return lerp(1, 0.35, smoothstep(0.50, 0.60, n));""")
 
 clouds(); around(); T = textures('textures'); S = textures('sprites')
 for k, x in textures('ui').items():
-    if k.startswith('boot_'): x.set_editor_property('mip_gen_settings', u.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE); x.set_editor_property('filter', u.TextureFilter.TF_TRILINEAR)      # drawn smooth, at any size
+    if k.startswith('boot_') or k == 'badges': x.set_editor_property('mip_gen_settings', u.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE); x.set_editor_property('filter', u.TextureFilter.TF_TRILINEAR)      # drawn smooth, at any size
 W = textures('mons')
 B = u.BlendMode; base = dict(opaque=master('M_Opaque', B.BLEND_OPAQUE), cutout=master('M_Cutout', B.BLEND_MASKED), glass=master('M_Glass', B.BLEND_TRANSLUCENT)); sky_mat = master('M_Sky', B.BLEND_OPAQUE, sky=True); figure = master('M_Sprite', B.BLEND_MASKED, True)
 def field_material(name):

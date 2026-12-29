@@ -23,6 +23,7 @@ struct FMon
 {
 	int Index = 0, Level = 1, Exp = 0, Now = 0, Nature = 0, Ability = 0, Item = 0, Sleep = 0, SleepFirst = 0, Gender = 0; // Now: its HP; Gender: 0 male, 1 female, 2 neither
 	int IV[6] = {}, EV[6] = {}; EStatus Status = EStatus::Well; TArray<FSlot> Moves;
+	static constexpr int NICK = 10; FString Nick; // what its Trainer calls it, at most that long; empty: its kind's name
 	int Friend = -1, Steps = 0; // friendship, -1: as its kind's at first; Steps: walked in the party since it was caught or evolved
 };
 
@@ -48,7 +49,7 @@ struct FDex
 	FSaid Learn(FMon& M, int Move, int Forget = INDEX_NONE) const;
 	bool BattleItem(int Item) const;
 	static int XStat(int Item);
-	const FString& Name(const FMon& M) const { return Kinds[M.Index].Name; }
+	const FString& Name(const FMon& M) const { return M.Nick.IsEmpty() ? Kinds[M.Index].Name : M.Nick; }
 	int Against(int Type, const FMon& M, bool bSeen = false) const { return Against(Type, Kinds[M.Index].Types, bSeen); } // 16 is plain
 	int Against(int Type, const int (&T)[2], bool bSeen) const;
 	static int Damage(int Level, int Power, int Attack, int Defense, bool bCritical, int Roll, bool bOwnType, int Effect, bool bBurned, int Weather = 4096, int Stab = 6144, int Final = 4096);
@@ -67,8 +68,8 @@ private:
 	FSaid Grow(FMon& M, TArray<int>& Lessons) const;
 };
 
-enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Caught, Exp, Level, Stat, Beaten, Learn, Weather }; // Beaten: the trainer, who comes back into the picture
-struct FShow { EShow What; int Who = 0, A = 0, B = 0; FSaid Pages; FMon Mon; int Move = 0; }; // Who: 0 the player's, 1 the other one; A of a Hit: how well it works, 16 is plain; A and B of Learn: party member and new move; Move: of an Act; Mon: as it was then, for Come and Level
+enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Caught, Exp, Level, Stat, Beaten, Learn, Weather, Dex }; // Beaten: the trainer, who comes back into the picture
+struct FShow { EShow What; int Who = 0, A = 0, B = 0; FSaid Pages; FMon Mon; int Move = 0; }; // Who: 0 the player's, 1 the other one; A of a Hit: how well it works, 16 is plain; A and B of Learn: party member and new move; A of Dex: whose page; Move: of an Act; Mon: as it was then, for Come and Level
 
 class FBattle
 {
@@ -81,6 +82,7 @@ public:
 	FMon& Mon(int Who) { return Who ? Wild : Party[Active]; }
 	bool Goes() const { return !bMustSwitch && !bOffers && End == EEnd::No && (Vol[0].Locked || Vol[0].bRest); } // it goes on with its move, or rests, without being asked
 	bool Usable() { return Mon(0).Moves.ContainsByPredicate([](const FSlot& S) { return S.PP > 0; }); }
+	bool bSet = false; // the option: a trainer's next one comes without an offer to change
 	bool bDemo = false; // Bianca's lesson: the other one is never knocked out, and their Ball holds
 	TArray<FShow> Shows; int Active = 0; bool bMustSwitch = false, bOffers = false; EEnd End = EEnd::No; FMon Wild; int Trainer = 0; TArray<FMon> Others; // bOffers: before the trainer's next one comes; Wild: also the trainer's that is out; Others: the trainer's still to come
 private:

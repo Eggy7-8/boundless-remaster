@@ -686,7 +686,7 @@ void FBattle::Settle()
 	}
 	if (Mon(0).Now > 0) // only the trainer's fell
 	{
-		if (!Party.ContainsByPredicate([&](const FMon& M) { return M.Now > 0 && &M != &Mon(0); })) return Next();
+		if (bSet || !Party.ContainsByPredicate([&](const FMon& M) { return M.Now > 0 && &M != &Mon(0); })) return Next();
 		const FTrainer& T = Dex.Trainers[Trainer]; bOffers = true; return Say({ Dex.Said[TEXT("next")][0] }, { T.Kind, T.Name, Dex.Name(Others[0]) });
 	}
 	if (!Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; })) { End = EEnd::Lost; Say(Dex.Said[TEXT("out")], { Dex.Player }); if (Trainer) Say(Dex.Said[TEXT("lostto")], { Dex.Trainers[Trainer].Kind, Dex.Trainers[Trainer].Name }); }
@@ -717,7 +717,7 @@ FSaid FDex::Grow(FMon& M, TArray<int>& Lessons) const
 {
 	const FKind& K = Kinds[M.Index]; const int Before = Most(M); M.Level++; M.Now += Most(M) - Before; Befriend(M, 5, 4, 3);
 	for (const auto& L : K.Learns) if (L.Value == M.Level) Lessons.Add(L.Key);
-	return WithNames(Said[TEXT("grew")], { K.Name, FString::FromInt(M.Level) });
+	return WithNames(Said[TEXT("grew")], { Name(M), FString::FromInt(M.Level) });
 }
 
 void FBattle::Gain(int Member, int Exp)
@@ -725,7 +725,7 @@ void FBattle::Gain(int Member, int Exp)
 	FMon& M = Party[Member]; const FKind& K = Dex.Kinds[M.Index]; const TArray<int>& Needs = Dex.Growth[K.Growth]; if (M.Level >= 100) return;
 	int Sum = 0; for (int V : M.EV) Sum += V;
 	for (int i = 0; i < 6; i++) { const int By = FMath::Min3(Dex.Kinds[Wild.Index].Evs[i], 255 - M.EV[i], 510 - Sum); M.EV[i] += By; Sum += By; }
-	M.Now = FMath::Min(M.Now, Dex.Most(M)); M.Exp = FMath::Min(M.Exp + Exp, Needs[100]); Say(Dex.Said[TEXT("exp")], { K.Name, FString::FromInt(Exp) });
+	M.Now = FMath::Min(M.Now, Dex.Most(M)); M.Exp = FMath::Min(M.Exp + Exp, Needs[100]); Say(Dex.Said[TEXT("exp")], { Dex.Name(M), FString::FromInt(Exp) });
 	while (M.Level < 100 && M.Exp >= Needs[M.Level + 1])
 	{
 		TArray<int> Lessons; const FSaid Pages = Dex.Grow(M, Lessons); if (Member == Active) { Shows.Add({ EShow::Exp, 0, Needs[M.Level] }); Shows.Add({ EShow::Level, 0, M.Level, 0, {}, M }); }
@@ -952,9 +952,10 @@ bool FDex::Check() const
 	{
 		int Who = 0; do Who = Luck.RandHelper(Trainers.Num()); while (!Shown(Who));
 		TArray<FMon> Party; for (int i = Luck.RandRange(1, 4); i > 0; i--) Party.Add(Make(Starters[Luck.RandHelper(3)], Luck.RandRange(6, 14), Luck));
-		FBattle B(*this, Party, Who, Round); int Turn = 0, Came = 0; const auto Look = [&] { for (const FShow& S : B.Shows) { Came += S.What == EShow::Come && S.Who; for (const FString& P : S.Pages) if (P.Contains(TEXT("{w")) || P.Contains(TEXT("wild "), ESearchCase::CaseSensitive) || P.IsEmpty()) { Bad++; UE_LOG(LogBattle, Error, TEXT("check: message %s"), *P); } } }; Look();
+		FBattle B(*this, Party, Who, Round); B.bSet = Round % 2 == 1; int Turn = 0, Came = 0; const auto Look = [&] { for (const FShow& S : B.Shows) { Came += S.What == EShow::Come && S.Who; for (const FString& P : S.Pages) if (P.Contains(TEXT("{w")) || P.Contains(TEXT("wild "), ESearchCase::CaseSensitive) || P.IsEmpty()) { Bad++; UE_LOG(LogBattle, Error, TEXT("check: message %s"), *P); } } }; Look();
 		while (B.End == FBattle::EEnd::No && ++Turn < 900)
 		{
+			if (B.bSet && B.bOffers) Is(TEXT("no offer in the style SET"), 1, 0);
 			const int Other = Party.IndexOfByPredicate([&](const FMon& P) { return P.Now > 0 && &P != &B.Mon(0); }); TArray<int> Can; for (int i = 0; i < B.Mon(0).Moves.Num(); i++) if (B.Mon(0).Moves[i].PP > 0) Can.Add(i);
 			if (B.bMustSwitch) B.Switch(Other); else if (B.bOffers) B.Switch(Luck.RandHelper(2) ? Other : -1); else if (Other >= 0 && Luck.RandHelper(12) == 0) B.Switch(Other); else B.Fight(Can.Num() ? Can[Luck.RandHelper(Can.Num())] : -1);
 			Look();

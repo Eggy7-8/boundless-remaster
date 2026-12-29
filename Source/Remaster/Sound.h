@@ -19,6 +19,7 @@ public:
 	void Music(int Id, bool bGoOn = false, float Out = 0.4f, bool bBoth = false); // bGoOn: where it was when it last stopped; Out: seconds the old one takes to fade; bBoth: the new one rises meanwhile
 	float Play(int Id, bool bJingle = false); // how many seconds it lasts; the music waits for a jingle
 	float Cry(int Index);
+	void Loud(int Tunes, int Effects) { MusicGain = Tunes * Tunes / 100.f; EffectGain = Effects * Effects / 100.f; } // the options: 0 to 10
 	void Hush() { FScopeLock Hold(&Lock); Voices.Reset(); } // cuts all effects off
 	float Move(int Move) { const int* Id = Moves.Find(Move); return Id ? Play(*Id) : 0; }
 	void Rain(float Loud) { Wet = Loud; } // 0 to 1, as the rain outside
@@ -26,6 +27,7 @@ public:
 	bool Check(); // that a loop has no gap and a jingle holds the tune
 	std::atomic<int64> Made{0}; // frames, so far
 private:
+	std::atomic<float> MusicGain{1.f}, EffectGain{1.f};
 	UPROPERTY() TObjectPtr<class UAudioComponent> Voice; // held, or the garbage collector ends the sound after a minute
 	struct FClip { TArray<int16> Data; int From = 0, To = 0; int Frames() const { return Data.Num() / 2; } }; using FHeld = TSharedPtr<FClip, ESPMode::ThreadSafe>; // From, To: the loop
 	struct FVoice { FHeld Clip; int Id = -1, At = 0; };

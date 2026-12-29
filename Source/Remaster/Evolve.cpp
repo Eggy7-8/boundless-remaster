@@ -131,7 +131,7 @@ void ARemasterGame::Stroll()
 void ARemasterGame::EndEvolve()
 {
 	Stage->Destroy(); Stage = Field; Field = nullptr; Stage->SetActorHiddenInGame(false); if (Day) Day->SetActorHiddenInGame(false); Hero.Quad->SetHiddenInGame(false); for (FFigure& F : People) F.Quad->SetHiddenInGame(false);
-	Above = nullptr; SunScale = SkyScale = 1; LitFor = -1; Camera->PostProcessSettings = FieldLook; Sparks.Reset(); Jolt = 0; Pages.Reset(); Speaker->Music(FieldTune, true); Evolving.Reset(); Fade = 1;
+	Above = nullptr; SunScale = SkyScale = 1; LitFor = -1; Camera->PostProcessSettings = FieldLook; Sparks.Reset(); Jolt = 0; Pages.Reset(); Speaker->Music(FieldMusic(), true); Evolving.Reset(); Fade = 1;
 }
 
 void ARemasterGame::PlayEvolve(float Seconds)
@@ -185,7 +185,7 @@ void ARemasterGame::PlayEvolve(float Seconds)
 	// what is said, and what comes next
 	if (Pages.Num())
 	{
-		Opened = FMath::Min(1.f, Opened + Seconds * 8); Shown += Seconds * (Running() ? 160 : 55); if (!Confirm() && !Cancel()) return;
+		Opened = FMath::Min(1.f, Opened + Seconds * 8); Shown += Seconds * Reads(); if (!Confirm() && !Cancel()) return;
 		if (Shown < Letters(Pages[Page])) Shown = 9999; else if (Page + 1 < Pages.Num()) { Page++; Shown = 0; } else Pages.Reset();
 		return;
 	}
@@ -201,7 +201,7 @@ void ARemasterGame::PlayEvolve(float Seconds)
 		for (float T : { 5.8f, 6.7f, 7.5f }) if (E.Past(T, Seconds)) Speaker->Play(SE_BEAT);
 		if (E.Past(E.BURST - 0.9f, Seconds)) Speaker->Play(SE_CLOSE);
 		if (E.Time < E.BURST) break;
-		Dex.Evolve(Story.Party[E.Member], E.Into, E.Lessons); E.bNew = true; E.Flash = 1; E.Go(EStep::Shown); Jolt = 0.8f; Speaker->Play(SE_BURST); Speaker->Music(-1, false, 0.6f); Sparks.Reset(); Scatter(54, 420, 90);
+		Dex.Evolve(Story.Party[E.Member], E.Into, E.Lessons); Story.Own(Story.Party[E.Member].Index); E.bNew = true; E.Flash = 1; E.Go(EStep::Shown); Jolt = 0.8f; Speaker->Play(SE_BURST); Speaker->Music(-1, false, 0.6f); Sparks.Reset(); Scatter(54, 420, 90);
 		for (int i = 0; i < 14; i++) { const float A = 2 * PI * (i + FMath::FRand() * 0.6f) / 14; Sparks.Add({ Middle, FVector(FMath::Cos(A), 0, FMath::Sin(A)) * FMath::Max(E.Tall * 3.2f, 900.f), 0.5f, 0.5f, 5, 0, MIST, 2 }); }
 		break;
 	case EStep::Shown: if (E.Past(1.1f, Seconds)) Speaker->Cry(E.Kinds[1]); if (E.Past(2.4f, Seconds)) { Speaker->Play(JINGLE_EVOLVED, true); Tell(TEXT("evolved")); } else if (E.Time > 2.4f) E.Go(EStep::Lessons); break;

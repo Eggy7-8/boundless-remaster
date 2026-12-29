@@ -38,11 +38,11 @@ struct FFighter
 };
 enum class EWeather : uint8 { Clear, Rain, Fog, Leaves, Petals, Snow, Sun, Sand, Count };
 struct FSpark { FVector At, Go; float Left, Life, Size, Fall; FLinearColor Ink; int Kind; }; // Kind: 0 a square, 1 dust, 2 a thin ray, 3 a spike of a burst; Size in cm
-enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer }; // Offer: change before the trainer's next one comes?
+enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer, Name }; // Offer: change before the trainer's next one comes? Name: does the caught one get a nickname?
 struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
-enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop, Boxes };
-enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit, Shop, Trade, Box }; // what the question on the screen is about
-enum { DO_FIGHT = 21, DO_NEW = 23, DO_PARTY = 26, DO_BAG, DO_RESUME, DO_SAVE, DO_BUTTONS, DO_QUIT = 32 }; // the menu's rows, by their icon
+enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop, Boxes, Options, Map, Name, Dex, DexPage, Card };
+enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit, Shop, Trade, Box, KeyItem }; // what the question on the screen is about
+enum { DO_FIGHT = 21, DO_NEW = 23, DO_DEX = 25, DO_PARTY, DO_BAG, DO_RESUME, DO_CARD = DO_RESUME /* its icon; the one stands only on the title, the other only in the field */, DO_SAVE, DO_BUTTONS, DO_QUIT = 32 }; // the menu's rows, by their icon; DO_BUTTONS: the layout on the title, all options in the game
 struct FSavedPerson
 {
 	int Id = 0, Sprite = 0, Facing = 0, Home = 0; FIntPoint At = FIntPoint::ZeroValue, Start = FIntPoint::ZeroValue;
@@ -60,7 +60,7 @@ struct FSaveFileState
 };
 enum class ESaveResult { Failed, Written, Other, Unreadable };
 // the saved game's bytes, and back: Menus.cpp. Unpack refuses what breaks a rule
-constexpr uint32 SAVE_VERSION = 7;
+constexpr uint32 SAVE_VERSION = 10; // 8: Pokedex and Trainer Card, 9: nicknames, 10: registered item and Repel
 TArray<uint8> Pack(FSaved& G, int Items, uint32 Version = SAVE_VERSION);
 bool Unpack(const TArray<uint8>& Bytes, FSaved& G, const FObj& Data, const FDex& Dex);
 struct FDoor { int To, Door, Way, X, Z, W, H; };
@@ -71,7 +71,7 @@ UCLASS()
 class ARemasterGame : public AGameModeBase
 {
 	GENERATED_BODY()
-	friend class FRunner; friend class ARemasterHUD; friend struct FStaging; friend struct FOpening; friend struct FStarters;
+	friend class FRunner; friend class ARemasterHUD; friend struct FNameBoard; friend struct FStaging; friend struct FOpening; friend struct FStarters;
 public:
 	ARemasterGame();
 	virtual void BeginPlay() override;
@@ -98,8 +98,27 @@ public:
 	FStory Story; int Zone = 0; double Played = 0;
 	// the PC's boxes: Boxes.cpp. BoxMode: -1 closed, else 0 deposit, 1 withdraw, 2 move; BoxAt: the cursor's place, -1 on the box's name; BoxHeld: the one being moved
 	int BoxMode = -1, BoxAt = 0, BoxHeld = -1; FString BoxSaid(const TCHAR* What) const; TArray<FString> Hints, OfferHints; // Hints: of the story's question, what each row is for
+	// the Pokedex: Pokedex.cpp. DexList: 0 Unova's, 1 the national one; DexAt: the place in it, -1 not opened yet; DexShown: whose page, forms too; DexHeld: seconds a direction is held
+	TSharedPtr<struct FPokedex> Zukan; int DexList = 0, DexAt = -1, DexShown = 0; float DexHeld = 0; FString DexWord(const TCHAR* What) const; FIntPoint DexTotals(int List) const; // seen, caught
+	TSharedPtr<struct FCard> Card; int CardSide = 0, CardPick = 0; double CardTurned = -9, CardSince = 0; // the Trainer Card: Card.cpp. CardPick: the badge
 	TArray<int> Goods(int FromPocket = INDEX_NONE) const; // in this pocket
+	// FieldItems.cpp
+	struct FMachineBits { uint32 Word[4] = {}; }; TArray<FMachineBits> MachineWords;
+	int Bicycle = 0, RidingSprite = 0, RidingTune = -1;
+	bool bRiding = false, bRepelExpired = false;
+	void ReadFieldItems(); void CheckFieldItems();
+	int MachineMove(int Item) const;
+	const TCHAR* MachineHint(const FMon& M) const;
+	void StartMachine(int Item); void TeachMachine();
+	void AskKeyItem(); void AnswerKeyItem(); bool IsFieldItem(int Item) const; void UseFieldItem(int Item);
+	bool RegisteredShortcut(); bool RepelAllows(const FMon& Wild) const; void StepRepel();
+	int FieldSprite() const; int FieldMusic() const; void DressHero();
 	const TMap<int, int>& Bag() const;
+
+	// Options.cpp, TownMap.cpp and Nickname.cpp; Extra: extracted/game/options.json. MapAt: the cursor on the Town Map, in its pixels, Cursor the place under it
+	struct FOptions { int Speed = 1, Music = 10, Sounds = 10; bool bScenes = true, bSet = false, bWindow = false; } Options;
+	FObj Extra; FVector2D MapAt = FVector2D::ZeroVector; FNameBoard Namer; int NamingAt = -1; // NamingAt: who in the party, -1 the one just caught
+	FString Word(const TCHAR* Key) const; const TArray<TSharedPtr<FJsonValue>>* MapPlace(int I) const; int MapHere() const;
 
 	// The clerk keeps the field script waiting while the counter is open.
 	int ShopClerk = 0, ShopPocket = 0, ShopRow = 0, ShopTop = 0, ShopItem = 0, ShopCount = 0;
@@ -136,8 +155,11 @@ private:
 	void Seek(); void Open(); void Close(); void Play(float Seconds); void Show(const FShow& S); void Choose(); void Stand(float Seconds); void Aim();
 	TArray<FMon>& Team() { return Lent.Num() ? Lent : Story.Party; }
 	TArray<int> CandyLessons;
+	void ReadOptions(); void WriteOptions() const; void ShowWindow() const; float Reads() const; void PlayOptions(int Along, int Across); bool OpenMap(); void PlayMap(); // Reads: letters a second
+	bool bToName = false; FMon& Named(); void OpenNaming(int Member); void PlayNaming(); void Stow(); static void CheckNames(const FObj& Data, const FDex& Dex);
 	bool bDemo = false; int Thrower = 0; void Demonstrate(); void Teach(); // Bianca's lesson: Demo.cpp. Thrower: whose back stands at the left, in Dex.Faces
 	TArray<int> BoxActs; void OpenBoxes(int Mode); void PlayBoxes(int Along, int Across, int Side); void AnswerBoxes(); void LookAt(); void LookedAt(); static void CheckBoxes(const FObj& Data, const FDex& Dex);
+	void LoadDex(const FObj& D); void OpenDex(int Index = 0); void PlayDex(int Along, int Across, int Side); void Register(int Index); void CheckDex(const FObj& Scenes); void LoadCard(const FObj& D); void OpenCard(); void PlayCard(int Across);
 	void StartLesson(int Member, int Move); void PlayLesson();
 	void FinishChoice(); void BattleMessage(const FSaid& What);
 	void MovePause(const TArray<FCell>& Cells, FIntPoint Direction);
@@ -205,7 +227,7 @@ private:
 	UPROPERTY() TObjectPtr<USpeaker> Speaker; int FieldTune = -1; float SoundLeft = 0, Bumped = 0; bool bWon = false; TArray<uint8> Recorded; bool bRecords = false; // FieldTune: what plays here outside battles; SoundLeft: seconds of the last sound a script waits for; Recorded: -Record writes what would be heard
 	TSharedPtr<struct FEvolve> Evolving; TArray<int> Levels; // Evolve.cpp; Levels: the party's before a battle
 	void Evolve(int Member, int Stone = 0); void Ripen(); void Stroll(); void PlayEvolve(float Seconds); bool AimEvolve(); void EndEvolve(); // Ripen: after a battle; Stroll: a step was walked
-	bool Choosing() const; void Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was); uint32 Spot() const { return HashCombine(HashCombine(Row + Cursor * 64, Pocket + InList * 8), Leaf + Reading * 8 + (int)Board * 64 + ShopRow * 997 + ShopPocket * 7993 + ShopCount * 65537); }
+	bool Choosing() const; void Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was); uint32 Spot() const { return HashCombine(HashCombine(Row + Cursor * 64, Pocket + InList * 8), Leaf + Reading * 8 + (int)Board * 64 + ShopRow * 997 + ShopPocket * 7993 + ShopCount * 65537 + DexAt * 31 + DexList * 8191 + CardPick * 127); }
 	FSaved Saved; bool bSaved = false, bSavedFromBackup = false, bDone = false; EAsk Asked = EAsk::No; int MenuAt = 0;
 	FSaveFileState SaveSource, OwnSave, OwnBackup, AskedSave, AskedBackup; // identities of the files read, written or offered for replacement
 	FString SaveFile() const; bool ReadSave(); ESaveResult WriteSave(bool bApproved); void Resume();
@@ -228,7 +250,7 @@ class ARemasterHUD : public AHUD
 public:
 	virtual void DrawHUD() override;
 private:
-	friend struct FOpening; friend struct FStarters;
+	friend struct FNameBoard; friend struct FOpening; friend struct FStarters;
 	// drawn in pixels as big as the letters'; Cuts: how much of the corners is cut off, from the upper left one clockwise
 	void Shape(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Ink);
 	void Panel(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Fill, FLinearColor Edge);
@@ -246,7 +268,9 @@ private:
 	double PauseSince = 0, PauseSeen = -9; // when the pause menu came up, and when it was last drawn
 	void DrawParty(const ARemasterGame& G, int S, float X, float Y, int Selected, const FString& Prompt, bool bCanBack = true);
 	void DrawShop(const ARemasterGame& G, int S, float X0, float Y0);
+	void DrawSheet(int S, float X0, float Y0, const FString& Title, int Sign, const FString& Help); void DrawOptions(const ARemasterGame& G, int S, float X0, float Y0); void DrawMap(const ARemasterGame& G, int S, float X0, float Y0); void DrawNaming(const ARemasterGame& G, int S, float X0, float Y0);
 	void DrawBoxes(const ARemasterGame& G, int S, float X0, float Y0);
+	void DrawTech(int S, float X0, float Y0, int Sign, const FString& Title, const FString& Help); void DrawDex(const ARemasterGame& G, int S, float X0, float Y0); void DrawCard(const ARemasterGame& G, int S, float X0, float Y0);
 	void DrawChoices(const ARemasterGame& G, const TArray<FString>& Choices, int Selected, int S, float Top, float Bottom, FLinearColor Accent);
 	void Front(const FString& Name, const TCHAR* Folder, FIntRect Frame, FIntRect Box, float X, float FeetY, int Big, int S, int MaxW, int MaxH);
 	void Front(const FDex& Dex, const FMon& M, float X, float FeetY, int S, int MaxW, int MaxH, float Time);

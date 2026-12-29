@@ -164,7 +164,7 @@ void ARemasterGame::Wake() // after a lost battle, where they were healed last
 void ARemasterGame::Open()
 {
 	Dex.Player = Story.Name; const int Seed = Luck.RandHelper(1 << 30); const ECombatWeather Outside = WantedWeather == EWeather::Rain ? ECombatWeather::Rain : WantedWeather == EWeather::Snow ? ECombatWeather::Hail : ECombatWeather::Clear; Fight = Foe ? MakeUnique<FBattle>(Dex, Team(), Foe, Seed, Outside) : MakeUnique<FBattle>(Dex, Team(), bMet ? Met : Dex.Meet(Luck, Zone), Seed, Outside); bMet = false; WeatherOnStage.Reset();
-	Fight->bDemo = bDemo; Thrower = bDemo ? 1000 : 0; bDemo = false;
+	Fight->bDemo = bDemo; Fight->bSet = Options.bSet; bToName = false; Thrower = bDemo ? 1000 : 0; bDemo = false;
 	Levels.Reset(); for (const FMon& M : Story.Party) Levels.Add(M.Level);
 	Clearing(); // shortcut: also in caves, rooms and on beaches; when the story gets to one
 	const TCHAR* Stand = StandFor(Zone, !Field || bOutside);
@@ -186,7 +186,7 @@ void ARemasterGame::Close()
 	const FMon& M = Team()[0]; UE_LOG(LogRemasterBattle, Display, TEXT("battle over: %s; first is %s, level %d, %d of %d HP; %d in the party, %d balls"), Ends[(int)Fight->End], *Dex.Name(M), M.Level, M.Now, Dex.Most(M), Story.Party.Num(), Story.Bag.FindRef(4));
 	Ripen();
 	for (FFighter& F : Fighters) { if (F.Quad) F.Quad->DestroyComponent(); F.Earth->DestroyComponent(); F = FFighter(); }
-	Speaker->Music(FieldTune, true);
+	Speaker->Music(FieldMusic(), true);
 	Stage->Destroy(); Stage = Field; Field = nullptr; Stage->SetActorHiddenInGame(false); if (Day) Day->SetActorHiddenInGame(false); Above = nullptr; SunScale = SkyScale = 1; LitFor = -1; Camera->PostProcessSettings = FieldLook; Ball = Face = Me = nullptr; Sparks.Reset(); Parade = Versus = -1; Fight.Reset(); Foe = 0; Lent.Reset(); Pages.Reset(); Board = EBoard::None;
 	Hero.Quad->SetHiddenInGame(false); for (FFigure& F : People) F.Quad->SetHiddenInGame(false);
 }
@@ -200,7 +200,7 @@ void ARemasterGame::Play(float Seconds)
 	if (bWon) Speaker->Music(!Foe ? TUNE_WON : Tune() == TUNE_LEADER ? TUNE_BEAT_LEADER : TUNE_BEAT); else if (Own.Quad && Own.Mon.Now > 0 && Own.Hp * 5 <= Dex.Most(Own.Mon)) Speaker->Music(TUNE_PINCH, false, 0.1f); else Speaker->Music(Tune(), true, 0.1f);
 	if (Pages.Num())
 	{
-		const bool bAll = Shown >= Letters(Pages[Page]), bPress = Confirm() || Cancel(); Shown = bPress ? 9999 : Shown + Seconds * 55; if (!bAll) return;
+		const bool bAll = Shown >= Letters(Pages[Page]), bPress = Confirm() || Cancel(); Shown = bPress ? 9999 : Shown + Seconds * Reads(); if (!bAll) return;
 		if (!bPress && (Rest += Seconds) < 0.6f) return; // goes on by itself, as battles do
 		Rest = 0; if (++Page < Pages.Num()) { Shown = 0; Log.Add({ Pages[Page] }); return; }
 		Pages.Reset(); if (Lesson || OnShow != EScreen::None || Board != EBoard::None) return;
@@ -209,7 +209,7 @@ void ARemasterGame::Play(float Seconds)
 	if (OnShow != EScreen::None) { Wipe = FMath::Min(1.f, Wipe + Seconds * 6); return PlayScreen(); }
 	Beat -= Seconds; while (Beat <= 0 && !Lesson && !Pages.Num() && Showing < Fight->Shows.Num()) Show(Fight->Shows[Showing++]);
 	if (Beat > 0 || Lesson || Pages.Num()) return;
-	if (Fight->End != FBattle::EEnd::No) { Turning = -1; return; }
+	if (Fight->End != FBattle::EEnd::No && Board == EBoard::None) { if (bToName) { bToName = false; Board = EBoard::Name; Row = 0; } else Turning = -1; return; }
 	if (Board == EBoard::None && Fight->bDemo) return Teach();
 	if (Fight->Goes()) { Fight->Fight(-1); return FinishChoice(); }
 	if (Board == EBoard::None) { Board = Fight->bMustSwitch ? EBoard::Party : Fight->bOffers ? EBoard::Offer : EBoard::Commands; Row = FMath::Max(0, Cells().IndexOfByPredicate([](const FCell& C) { return !C.bOff; })); return; }
@@ -225,7 +225,7 @@ void ARemasterGame::Show(const FShow& S)
 	{ const FShow* Then = Showing < Fight->Shows.Num() ? &Fight->Shows[Showing] : nullptr; Say(S.Pages); Rest = 0; if (Then && Then->What == EShow::Come && !Then->Who) MeTo = 1; Log.Add({ Pages[0], Then && Then->What == EShow::Act ? Then->Who : -1 }); } for (const FString& P : S.Pages) UE_LOG(LogRemasterBattle, Display, TEXT("  %s"), *P.Replace(TEXT("\n"), TEXT(" "))); break;
 	case EShow::Come:
 	{
-		if (S.Who) FaceTo = 1; // steps back, and stays
+		if (S.Who) { FaceTo = 1; if (!Fight->bDemo) Story.Seen.Add(S.Mon.Index); } // steps back, and stays
 		if (!S.Who || Foe) { F.Came = S.Who ? LET_GO : 0; F.bDown = false; if (!S.Who) { MeTo = 1; MeTime = 0; } } else { F.Came = -1; Speaker->Cry(S.Mon.Index); }
 		F.Mon = S.Mon; F.Hp = S.Mon.Now; F.Exp = F.ExpTo = Part(S.Mon.Exp); F.Size = F.SizeTo = S.Who && !Foe; F.Lunge = F.LungeTo = 0; F.Effect = -1; F.Sunk = F.SunkTo = 0; if (F.Quad) F.Quad->DestroyComponent();
 		const FDex::FPicture& Q = PictureOf(Dex, F.Mon.Index, S.Who);
@@ -248,6 +248,7 @@ void ARemasterGame::Show(const FShow& S)
 	case EShow::Exp: F.ExpTo = Part(S.A); Beat = 0.2f + FMath::Abs(F.ExpTo - F.Exp) * 0.7f; break;
 	case EShow::Level: Scatter(Spot(0, 40), FLinearColor(1, 1, 0.8f), 30, 150, -120); ShotAt = 0; ShotLeft = 1.4f; Speaker->Play(JINGLE_LEVEL, true); F.Mon = S.Mon; F.Hp = S.Mon.Now; F.Exp = F.ExpTo = 0; break;
 	case EShow::Learn: StartLesson(S.A, S.B); break;
+	case EShow::Dex: OpenDex(S.A); Beat = 0.1f; break;
 	}
 }
 
@@ -318,7 +319,7 @@ void ARemasterGame::Aim()
 	else if (Own.Came >= 0 || MeTo > 0) { const bool bOpen = Own.Came > LET_GO; To = Wide + FVector(bOpen ? -45 : -25, bOpen ? 110 : 40, bOpen ? 40 : 0); Down = Own.Came >= 0 && Own.Came > LET_GO && Own.Came < OPENS + FALLS ? 0.5f : LOW; Rate = 4; }
 	else if (Other.Came >= 0) { To = Spot(1, FMath::Max(150.f, TrainerTop * 0.42f)) + FVector(20, FMath::Max(560.f, TrainerTop * 1.60f), 0); Down = Other.Came < OPENS + FALLS ? -4 : Face ? 1.5f : 3; Rate = 5; Of = 1; }
 	else if (!Own.Quad) { To = Spot(1, FMath::Max(125.f, TrainerTop * 0.42f)) + FVector(0, FMath::Max(520.f, TrainerTop * 1.62f) + Clock * 2, 0); Down = Face ? 1.5f : 4; Blur = 8; Rate = 5; Of = 1; }
-	else if (BallTime > FLY * 0.5f) { To = Spot(1, 95) + FVector(-20, 380, 0); Down = 5; Blur = 9; Of = 1; }
+	else if (BallTime > FLY * 0.5f && (bBallHolds || BallTime < FLY + CLOSE + SHAKE * BallShakes + 0.4f)) { To = Spot(1, 95) + FVector(-20, 380, 0); Down = 5; Blur = 9; Of = 1; }
 	else if (ShotLeft > 0 && ShotAt >= 0) { To = ShotAt ? FVector(45, 260, 185) : FVector(-95, 520, 205); Down = ShotAt ? 6 : 7; Rate = 6; Of = ShotAt; }
 	Eyepoint = bCut ? To : FMath::VInterpTo(Eyepoint, To, Seconds, Rate); LensDown = bCut ? Down : FMath::FInterpTo(LensDown, Down, Seconds, Rate);
 	const float Yaw = Of < 0 ? FMath::RadiansToDegrees(FMath::Atan2(Eyepoint.X, 1000)) : 0; LensYaw = bCut ? Yaw : FMath::FInterpTo(LensYaw, Yaw, Seconds, Rate); bCut = false;
@@ -361,7 +362,7 @@ TArray<FCell> ARemasterGame::Cells() const
 		const FMove& M = Dex.Moves[L.Move]; const int E = M.Category ? Dex.Against(M.Type, Fight->Wild) : 16;
 		R.Add({ M.Name, FString(E == 16 ? TEXT("PP ") : TEXT("")) + FString::Printf(TEXT("%d/%d"), L.PP, M.PP), M.Type, E == 16 ? TEXT("") : E == 0 ? TEXT("No effect") : E > 16 ? TEXT("Super") : TEXT("Resist"), L.PP <= 0 });
 	}
-	if (Board == EBoard::Offer) R = { { TEXT("Yes") }, { TEXT("No") } };
+	if (Board == EBoard::Offer || Board == EBoard::Name) R = { { TEXT("Yes") }, { TEXT("No") } };
 	if (Board == EBoard::Party) for (int i = 0; i < Mine().Num(); i++) { const FMon& M = Mine()[i]; R.Add({ Dex.Name(M), FString::Printf(TEXT("Lv.%d  %d/%d"), M.Level, M.Now, Dex.Most(M)), -1, TEXT(""), M.Now <= 0 || i == Fight->Active }); }
 	return R;
 }
@@ -374,11 +375,12 @@ void ARemasterGame::Choose()
 	if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down")) || (Board == EBoard::Party && Pressed(TEXT("S"), NAME_None))) Try(Row + Down);
 	if (Pressed(TEXT("Gamepad_DPad_Left"), TEXT("Left"), TEXT("Gamepad_LeftStick_Left")) && bGrid && Row % 2) Try(Row - 1);
 	if (Pressed(TEXT("Gamepad_DPad_Right"), TEXT("Right"), TEXT("Gamepad_LeftStick_Right")) && bGrid && Row % 2 == 0) Try(Row + 1);
-	const bool bKeeps = Board == EBoard::Offer && (Cancel() || (Confirm() && Row == 1));
+	const bool bKeeps = (Board == EBoard::Offer || Board == EBoard::Name) && (Cancel() || (Confirm() && Row == 1));
 	if (Cancel() && !bKeeps) { if (Board != EBoard::Commands && !Fight->bMustSwitch) Go(Fight->bOffers ? EBoard::Offer : EBoard::Commands); return; }
 	if (!Confirm() && !bKeeps) return;
 	switch (Board)
 	{
+	case EBoard::Name: Board = EBoard::None; if (bKeeps) Stow(); else OpenNaming(-1); return;
 	case EBoard::Commands:
 		if (Row == 0) { if (Fight->Usable()) return Go(EBoard::Moves); Fight->Fight(-1); }
 		else if (Row == 2) { InList = Top = 0; return Turn(EScreen::Bag); }
@@ -408,13 +410,7 @@ void ARemasterGame::FinishChoice()
 	Picked[(int)Board] = Row; Picked[(int)EBoard::Commands] = 0; Board = EBoard::None; Showing = 0; Beat = 0; Settle();
 	if (Fight->End != FBattle::EEnd::Caught) return;
 	if (Lent.Num()) Fight->Shows.Add({ EShow::Say, 0, 0, 0, { TEXT("(Practice with a borrowed Pok\u00E9mon:\nnothing is kept.)") } });
-	else if (Story.Party.Num() >= 6)
-	{
-		const int Place = Story.FreePlace(); // where Close will put it
-		FSaid Told = Place < 0 ? FSaid{ TEXT("(Every Box is full:\nit was let go.)") } : Dex.Said[Story.Flags.Contains(2411) ? TEXT("to_amanita") : TEXT("to_someone")];
-		for (FString& Line : Told) { Line.ReplaceInline(TEXT("{w0}"), *Dex.Name(Fight->Wild)); if (Place >= 0) Line.ReplaceInline(TEXT("{w1}"), *BoxSaid(*FString::Printf(TEXT("box%d"), Place / BOX_SIZE))); }
-		Fight->Shows.Add({ EShow::Say, 0, 0, 0, Told });
-	}
+	else { Register(Fight->Wild.Index); if (Story.Party.Num() < 6 || Story.FreePlace() >= 0) bToName = true; else Stow(); }
 }
 
 // ---- drawing ----
@@ -538,7 +534,7 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 		Picture(TEXT("effects"), TEXT("ui"), FIntRect(0, 0, 48, 48) + FIntPoint(Frame * 48, F.Effect * 48), FMath::RoundToFloat(B.X - 24 * Big), FMath::RoundToFloat((A.Y + B.Y) / 2 - 24 * Big), Big);
 	}
 	if (G.Parade >= 0) { DrawSparks(G, S); return DrawParade(G, S); }
-	DrawSparks(G, S); Plate(G, 1, FMath::Max(1, S - 2)); Plate(G, 0, FMath::Max(1, S - 1));
+	DrawSparks(G, S); Plate(G, 1, FMath::Max(1, S - 2)); if (G.Board != EBoard::Name) Plate(G, 0, FMath::Max(1, S - 1));
 	const bool bTalks = G.Pages.Num() > 0; if (bTalks || G.Board == EBoard::None) // what happens, line under line, and the team
 	{
 		const int Big = S; float Y = FMath::RoundToFloat(H * 0.69f) - 6 * S;
@@ -562,11 +558,11 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 		return;
 	}
 	const TArray<FCell> Cells = G.Cells();
-	if (G.Board == EBoard::Offer)
+	if (G.Board == EBoard::Offer || G.Board == EBoard::Name)
 	{
 		const int Ui = FMath::Max(1, FMath::FloorToInt(FMath::Min(W / 480, H / 270)));
 		const float Y = FMath::FloorToFloat((H - 270 * Ui) / 2);
-		const FString Prompt = TEXT("Will you switch your Pok\u00E9mon?");
+		const FString Prompt = G.Board == EBoard::Name ? G.Word(TEXT("caught")).Replace(TEXT("\n"), TEXT(" ")).Replace(TEXT("{w0}"), *G.Dex.Name(G.Fight->Wild)) : FString(TEXT("Will you switch your Pok\u00E9mon?"));
 		const float Bottom = Y + 235 * Ui, Start = W - (Wide(Prompt) + 25) * Ui;
 		Slant(Start, Bottom - 70 * Ui, W - Start, 20, Ui, 11, Colour(TEXT("29292D")));
 		Write(Prompt, Start + 17 * Ui, Bottom - 68 * Ui, Ui, 99, 1, true);

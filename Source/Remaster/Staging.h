@@ -4,6 +4,15 @@
 
 class ARemasterGame; class ARemasterHUD; class FJsonObject; class UStaticMeshComponent;
 
+// The board to write a name on: with the controller, the arrows or the keyboard's own letters. For the player (Opening.cpp) and for Pokemon (Nickname.cpp)
+struct FNameBoard
+{
+	static constexpr int LINES = 7;
+	FString Typed; int Longest = 7, Across = 9, Down = LINES; bool bNeeded = true; // Down LINES: the row with BACK and OK; bNeeded: OK wants a letter
+	bool Type(ARemasterGame& G); // true: OK
+	void Draw(ARemasterHUD& On, int S, float X, float Y, const FString& Title, float Clock, float A) const; // 232 by 218 of the letters' pixels
+};
+
 struct FStaging
 {
 	struct FShot { FVector At; float Down, Sharp, Blur; }; // Sharp: how far off the picture is in focus
