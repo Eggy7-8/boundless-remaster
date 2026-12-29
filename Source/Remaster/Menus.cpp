@@ -229,37 +229,7 @@ void ARemasterGame::Resume()
 	UE_LOG(LogRemasterMenu, Display, TEXT("goes on: zone %d at %d,%d, %d in the party, %d kinds of item, %d flags"), Zone, Hero.At.X, Hero.At.Y, Story.Party.Num(), Story.Bag.Num(), Story.Flags.Num());
 }
 
-// ---- the pause menu ----
-
-static FIntPoint PauseAt(int What)
-{
-	switch (What)
-	{
-	case DO_PARTY: return FIntPoint(144, 119);
-	case DO_BAG: return FIntPoint(240, 119);
-	case DO_SAVE: return FIntPoint(336, 119);
-	case DO_FIGHT: return FIntPoint(55, 192);
-	case DO_BUTTONS: return FIntPoint(424, 56);
-	default: return FIntPoint(424, 192);
-	}
-}
-
-void ARemasterGame::MovePause(const TArray<FCell>& Cells, FIntPoint Direction)
-{
-	const FIntPoint From = PauseAt(Cells[Row].Type);
-	int Best = Row, Cost = MAX_int32;
-	for (int i = 0; i < Cells.Num(); i++)
-	{
-		if (i == Row) continue;
-		const FIntPoint Delta = PauseAt(Cells[i].Type) - From;
-		const int Forward = Delta.X * Direction.X + Delta.Y * Direction.Y;
-		const int Side = FMath::Abs(Delta.X * Direction.Y - Delta.Y * Direction.X);
-		// Wrap only when there is no button ahead.
-		const int Score = Forward > 0 ? Forward + 2 * Side : 2048 + 4 * Forward + 2 * Side;
-		if (Score < Cost) { Cost = Score; Best = i; }
-	}
-	Row = Best;
-}
+// ---- the pause menu (drawn and walked through in Pause.cpp) ----
 
 TArray<FCell> ARemasterGame::MenuRows() const // Type: the row's icon, which also says what it does
 {
@@ -486,59 +456,9 @@ void ARemasterHUD::Disc(float X, float Y, int R, int S, FLinearColor Ink)
 	}
 }
 
-void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
-{
-	const float W = Canvas->SizeX, H = Canvas->SizeY;
-	const int S = FMath::Max(1, FMath::FloorToInt(FMath::Min(W / 480, H / 270)));
-	const float X0 = FMath::FloorToFloat((W - 480 * S) / 2), Y0 = FMath::FloorToFloat((H - 270 * S) / 2);
-	const FLinearColor Accent = Hex(TEXT("D1C3EF"), Alpha);
-	DrawRect(Hex(TEXT("202126"), 0.64f * Alpha), 0, 0, W, H);
-	for (int y = 0; y < H; y += 2 * S)
-	{
-		const int Drift = (FMath::FloorToInt(H) - y) / (3 * S) * S;
-		for (const float At : { X0 - 38 * S, X0 + 280 * S })
-		{
-			DrawRect(Hex(TEXT("FFFFFF"), 0.11f * Alpha), At + Drift, y, 33 * S, 2 * S);
-			DrawRect(Hex(TEXT("FFFFFF"), 0.18f * Alpha), At + Drift + 37 * S, y, 3 * S, 2 * S);
-		}
-	}
-	DrawRect(Hex(TEXT("151518"), 0.94f * Alpha), 0, 0, W, Y0 + 29 * S);
-	DrawRect(Hex(TEXT("65656B"), Alpha), 0, Y0 + 28 * S, W, S);
-	DrawRect(Accent, X0 + 15 * S, Y0 + 7 * S, 3 * S, 14 * S);
-	const FString Time = FDateTime::Now().ToString(TEXT("%H:%M"));
-	Write(Time, X0 + 25 * S, Y0 + 6 * S, S, 99, Alpha, true);
-	const FString Place = Fit(G.Dex.Places.FindRef(G.Zone), 366);
-	Write(Place, X0 + (462 - Wide(Place)) * S, Y0 + 6 * S, S, 99, Alpha, true);
-
-	const TArray<FCell> Cells = G.MenuRows();
-	for (int i = 0; i < Cells.Num(); i++)
-	{
-		const FCell& Cell = Cells[i];
-		const FIntPoint Pos = PauseAt(Cell.Type);
-		const float X = X0 + Pos.X * S, Y = Y0 + Pos.Y * S;
-		const bool bLarge = Cell.Type == DO_PARTY || Cell.Type == DO_BAG || Cell.Type == DO_SAVE, bOn = i == G.Row;
-		const int R = bLarge ? 30 : 16, IconSize = bLarge ? 2 * S : S;
-		Disc(X, Y + 3 * S, R, S, Hex(TEXT("080809"), 0.72f * Alpha));
-		Disc(X, Y, R, S, bOn ? Accent : Hex(TEXT("8C8D93"), Alpha));
-		Disc(X, Y, R - 2, S, Hex(bOn ? TEXT("141418") : TEXT("45464B"), Alpha));
-		Icon(Cell.Type, X - 8 * IconSize, Y - 8 * IconSize, IconSize, Alpha);
-		if (bOn) for (int k = 0; k < 7; k++)
-			DrawRect(Accent, X - (R + 11 - k) * S, Y + (k - 6) * S, S, (13 - 2 * k) * S);
-		const FString Label = Fit(Cell.Type == DO_BUTTONS ? FString(TEXT("Button layout")) : Cell.Text, bLarge ? 91 : 98);
-		const int Half = (Wide(Label) + 1) / 2;
-		DrawRect(Hex(TEXT("151518"), 0.90f * Alpha), X - (Half + 5) * S, Y + (R + 4) * S, (2 * Half + 10) * S, 18 * S);
-		Write(Label, X - Half * S, Y + (R + 5) * S, S, 99, Alpha, true);
-	}
-	DrawRect(Hex(TEXT("151518"), 0.94f * Alpha), 0, Y0 + 245 * S, W, H - Y0 - 245 * S);
-	if (Cells.IsValidIndex(G.Row) && Cells[G.Row].Type == DO_BUTTONS)
-		Write(Cells[G.Row].Text, X0 + 18 * S, Y0 + 250 * S, S, 99, Alpha, true);
-	const FString Help = G.Named(TEXT("{btn:A} Choose   {btn:B} Back"));
-	Write(Help, X0 + (462 - Wide(Help)) * S, Y0 + 250 * S, S, 99, Alpha, true);
-}
-
 void ARemasterHUD::DrawChoices(const ARemasterGame& G, const TArray<FString>& Choices, int Selected, int S, float Top, float Bottom, FLinearColor Accent)
 {
-	const float Right = G.OnShow == EScreen::Shop ? FMath::FloorToFloat((Canvas->SizeX + 480 * S) / 2.f) : Canvas->SizeX;
+	const float Right = Canvas->SizeX;
 	const int Step = FMath::Clamp(FMath::FloorToInt((Bottom - Top) / S) / FMath::Max(1, Choices.Num()), 20, 23);
 	const int Tall = Step - 3, Lean = 11;
 	const float Y = Bottom - Choices.Num() * Step * S;
@@ -553,7 +473,7 @@ void ARemasterHUD::DrawChoices(const ARemasterGame& G, const TArray<FString>& Ch
 		Slant(X, At + S, Reach * S, Tall, S, Lean, Hex(TEXT("080809"), 0.8f));
 		Slant(X, At, Reach * S, Tall, S, Lean, bOn ? Accent : Hex(TEXT("29292D")));
 		DrawRect(bOn ? Hex(TEXT("242429")) : Accent, X + (Lean + 5) * S, At + (Tall / 2 - 2) * S, 3 * S, 5 * S);
-		Write(Fit(G.Named(Choices[i]), Width - 42), X + (Lean + 14) * S, At + S, S, 999, 1, !bOn);
+		Write(Fit(G.Named(Choices[i]), Width - 42), X + (Lean + 14) * S, At + S, S, 999, 1, !bOn || G.OnShow == EScreen::Shop); // white on the shop's aqua: the dark letters turn brown on it
 	}
 }
 
@@ -658,88 +578,6 @@ void ARemasterHUD::DrawLesson(const ARemasterGame& G, int S)
 	const TArray<FCell> Cells = G.LessonCells(); const int W = 316;
 	const FString Prompt = FString::Printf(TEXT("Which move should %s forget?"), *G.Dex.Name(G.Mine()[G.Student]));
 	List((Canvas->SizeX - W * S) / 2, (Canvas->SizeY - 168 * S) / 2, W, S, Prompt, Cells, G.LessonRow, 1);
-}
-
-
-void ARemasterHUD::DrawShop(const ARemasterGame& G, int S, float X0, float Y0)
-{
-	const float W = Canvas->SizeX, H = Canvas->SizeY;
-	const auto X = [&](int Px) { return X0 + Px * S; };
-	const auto Y = [&](int Py) { return Y0 + Py * S; };
-	const auto Put = [&](const FString& Text, int Px, int Py, bool bLight = true) { Write(Text, X(Px), Y(Py), S, 999, 1, bLight); };
-	const FLinearColor Accent = Hex(TEXT("E0A81E")), Dark = Hex(TEXT("242429")), Rim = Hex(TEXT("4A4D5A"));
-	DrawRect(Hex(TEXT("101013"), 0.92f), 0, 0, W, H);
-	for (int i = 0; i < 18; i++)
-	{
-		DrawRect(Hex(TEXT("29292D")), X(23 + 2 * (17 - i)), Y(38 + i * 11), 174 * S, 11 * S);
-	}
-	DrawRect(Accent, 0, Y(31), W, S);
-	Put(G.bShopCounter ? TEXT("Pok\u00E9 Mart") : G.bShopSell ? TEXT("SELL FROM BAG") : TEXT("BUY"), 18, 8);
-	const FString Money = FString::Printf(TEXT("Money  $%d"), G.Story.Money);
-	Put(Money, 464 - Wide(Money), 8);
-
-	if (G.ShopClerk)
-	{
-		const FIntRect Box(0, 0, G.ClerkFrame.Width(), G.ClerkFrame.Height());
-		Front(FString::FromInt(G.ShopClerk), TEXT("sprites"), G.ClerkFrame, Box, X(111), Y(151), S * 4, S, 155, 111);
-	}
-	if (G.bShopCounter)
-	{
-		Put(TEXT("What would you like to do?"), 24, 169);
-		return;
-	}
-
-	const TCHAR* Pockets[] = { TEXT("Items"), TEXT("Medicine"), TEXT("TMs"), TEXT("Berries"), TEXT("Key Items") };
-	const TArray<int> List = G.ShopGoods();
-	const FString Heading = G.bShopSell ? FString::Printf(TEXT("<  %s  >"), Pockets[G.ShopPocket]) : FString(TEXT("In stock"));
-	Put(Heading, 228, 37);
-	if (!List.Num()) Put(G.bShopSell ? TEXT("This pocket is empty.") : TEXT("Stock is unavailable."), 228, 67);
-	for (int i = 0; i < 7 && List.IsValidIndex(G.ShopTop + i); i++)
-	{
-		const int Item = List[G.ShopTop + i], Py = 58 + i * 25;
-		const bool bOn = G.ShopTop + i == G.ShopRow;
-		const int Px = bOn ? 216 : 225;
-		Slant(X(Px), Y(Py + 1), (461 - Px) * S, 22, S, 10, Hex(TEXT("080809")));
-		Slant(X(Px), Y(Py), (461 - Px) * S, 22, S, 10, bOn ? Accent : Dark);
-		const int Price = G.ShopPrice(Item);
-		const FString Cost = Price ? FString::Printf(TEXT("$%d"), Price) : FString(TEXT("--"));
-		Put(Fit(G.Dex.Items[Item], 413 - Px - Wide(Cost)), Px + 20, Py + 3, !bOn);
-		Put(Cost, 450 - Wide(Cost), Py + 3, !bOn);
-	}
-	if (List.Num() > 7)
-	{
-		DrawRect(Dark, X(474), Y(58), 3 * S, 172 * S);
-		DrawRect(Accent, X(474), Y(58) + 172.f * S * G.ShopTop / List.Num(), 3 * S, 172.f * S * 7 / List.Num());
-	}
-	if (List.IsValidIndex(G.ShopRow))
-	{
-		const int Item = List[G.ShopRow];
-		Panel(X(12), Y(151), 204, 84, S, FIntVector4(4, 7, 4, 7), Dark, Rim);
-		Put(FString::Printf(TEXT("In Bag  %d"), G.Story.Bag.FindRef(Item)), 22, 154);
-		if (G.Dex.ItemSaid.IsValidIndex(Item))
-		{
-			const TArray<FString> Lines = Fold(G.Dex.ItemSaid[Item], 185);
-			for (int i = 0; i < 4 && Lines.IsValidIndex(i); i++) Put(Fit(Lines[i], 185), 22, 170 + i * 15);
-		}
-	}
-	if (!G.Pages.Num() && !G.ShopCount)
-	{
-		const FString Help = G.Named(G.bShopSell ? TEXT("Left / Right Pocket   {btn:A} Choose   {btn:B} Back") : TEXT("{btn:A} Choose   {btn:B} Back"));
-		Put(Help, 464 - Wide(Help), 245);
-	}
-	if (!G.ShopCount) return;
-
-	DrawRect(FLinearColor(0, 0, 0, 0.65f), 0, 0, W, H);
-	Panel(X(151), Y(72), 178, 115, S, FIntVector4(7, 10, 7, 10), Dark, Accent);
-	const auto Mid = [&](const FString& Text, int Py) { Put(Text, 240 - Wide(Text) / 2, Py); };
-	const bool bConfirm = G.ConfirmingTrade();
-	Mid(bConfirm ? (G.bShopSell ? TEXT("Confirm sale") : TEXT("Confirm purchase")) : TEXT("How many?"), 77);
-	Mid(Fit(G.Dex.Items[G.ShopItem], 157), 96);
-	if (!bConfirm) Mid(TEXT("\u25B2"), 113);
-	Mid(FString::Printf(TEXT("x%d"), G.ShopCount), 128);
-	if (!bConfirm) Mid(TEXT("\u25BC"), 141);
-	Mid(FString::Printf(TEXT("Total  $%d"), G.ShopPrice(G.ShopItem) * G.ShopCount), 164);
-	if (!bConfirm) Put(G.Named(TEXT("Up / Down 1   Left / Right 10   {btn:A} Continue   {btn:B} Back")), 95, 245);
 }
 
 

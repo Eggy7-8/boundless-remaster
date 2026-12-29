@@ -856,7 +856,7 @@ void ARemasterHUD::DrawHUD()
 	{
 		const int Ui = FMath::Max(1, FMath::FloorToInt(FMath::Min(W / 480, H / 270)));
 		const float Y = FMath::FloorToFloat((H - 270 * Ui) / 2);
-		const FLinearColor Accent = FLinearColor(FColor::FromHex(G->OnShow == EScreen::Party ? TEXT("9DDACD") : (G->OnShow == EScreen::Bag || G->OnShow == EScreen::Shop) ? TEXT("E0A81E") : TEXT("9FC5F2")));
+		const FLinearColor Accent = FLinearColor(FColor::FromHex(G->OnShow == EScreen::Party ? TEXT("9DDACD") : G->OnShow == EScreen::Shop ? TEXT("2A918F") : G->OnShow == EScreen::Bag ? TEXT("E0A81E") : TEXT("9FC5F2")));
 		const float Top = G->OnShow == EScreen::Party ? Y + 126 * Ui : bHigh && G->Pages.Num() ? 66 * S : Y + 47 * Ui;
 		const float Bottom = G->Pages.Num() && !bHigh ? H - 66 * S : Y + 235 * Ui;
 		DrawChoices(*G, G->Rows, G->Row, Ui, Top, Bottom, Accent);

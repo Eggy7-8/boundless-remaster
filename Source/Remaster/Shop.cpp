@@ -1,12 +1,14 @@
-// The clerk's counter, stock and Bag sales.
+// The clerk's counter, stock and Bag sales, and how they look: after Gamma Emerald's shop, with Delibird behind it.
 #include "RemasterGame.h"
 #include "Dom/JsonObject.h"
+#include "Engine/Canvas.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRemasterShop, Log, All);
 
 namespace
 {
-constexpr int MAX_STACK = 999, MAX_CASH = MAX_int32 / 2;
+constexpr int MAX_STACK = 999, MAX_CASH = MAX_int32 / 2, DELIBIRD = 225;
+constexpr double SHUT = 0.22, HELD = 0.45, DONE = 0.68; // the two halves: shut after, begin to open after, gone after
 
 int Price(const FDex::FGood& Good, bool bSell)
 {
@@ -86,14 +88,31 @@ void ARemasterGame::OpenShop(int Id, int Person)
 	}
 	if (!ShopStock.Num()) UE_LOG(LogRemasterShop, Warning, TEXT("no stock for this clerk; run convert/shop.py with the ROM"));
 	OnShow = EScreen::Shop;
-	ShopCounter();
+	bShopLeaving = false;
+	ShopWipe = -DONE;
+	ShopHad = Story.Money;
+	ShopAct = 0;
+	ShopCounter(TEXT("greet"));
 }
 
-void ARemasterGame::ShopCounter()
+void ARemasterGame::ShopCounter(const TCHAR* Words)
 {
 	bShopCounter = true;
 	ShopCount = 0;
-	Question(EAsk::Shop, FString(), { TEXT("Buy"), TEXT("Sell"), TEXT("Cancel") }, 2);
+	Question(EAsk::Shop, ShopLine(Words), { TEXT("Buy"), TEXT("Sell"), TEXT("Cancel") }, 2);
+}
+
+FString ARemasterGame::ShopLine(const TCHAR* Which, const TArray<FString>& With) const // the ROM's own words, as convert/shop.py writes them
+{
+	const FObj* Said; FString Line;
+	if (ShopData.IsValid() && ShopData->TryGetObjectField(TEXT("said"), Said)) (*Said)->TryGetStringField(Which, Line);
+	for (int i = 0; i < With.Num(); i++) Line.ReplaceInline(*FString::Printf(TEXT("{w%d}"), i), *With[i]);
+	return Line;
+}
+
+void ARemasterGame::ShopDoes(int Act, const FString& Words) // Act: what Delibird makes of it, 1 a purchase, 2 a sale, 3 no
+{
+	ShopAct = Act; ShopWord = Words; ShopActed = GetWorld()->GetTimeSeconds();
 }
 
 TArray<int> ARemasterGame::ShopGoods() const
@@ -110,52 +129,240 @@ void ARemasterGame::AnswerShop(EAsk What)
 	if (What == EAsk::Shop)
 	{
 		if (Chosen == 2) { OnShow = EScreen::None; return; }
-		bShopCounter = false;
 		bShopSell = Chosen == 1;
-		ShopRow = ShopTop = ShopPocket = 0;
-		if (!bShopSell && !ShopStock.Num()) Say({ TEXT("Stock is unavailable.") });
+		ShopRow = ShopTop = ShopPocket = ShopAct = 0;
+		ShopWord.Reset();
+		ShopWipe = GetWorld()->GetTimeSeconds(); // the halves close; PlayShop changes what is behind them
+		ShopListed = ShopWipe + HELD;
 		return;
 	}
 	if (Chosen == 0)
 	{
+		const int Before = Story.Money;
+		const FString Name = Dex.Items[ShopItem];
 		if (Trade(Story, ShopItem, Dex.Goods[ShopItem], bShopSell, ShopCount))
 		{
 			UE_LOG(LogRemasterShop, Display, TEXT("%s %d; owned %d, money %d"), bShopSell ? TEXT("sold") : TEXT("bought"), ShopCount, Story.Bag.FindRef(ShopItem), Story.Money);
-			Say({ bShopSell ? TEXT("Sale complete.") : TEXT("Purchase complete.") });
+			ShopHad = Before;
+			ShopDoes(bShopSell ? 2 : 1, bShopSell ? ShopLine(TEXT("sold"), { Name, FString::FromInt(Story.Money - Before) }) : ShopLine(TEXT("thanks")));
 		}
-		else Say({ TEXT("The trade could not be completed.") });
+		else ShopDoes(3, TEXT("The trade could not be completed."));
 	}
 	ShopCount = 0;
 }
 
 void ARemasterGame::PlayShop(int Along, int Across)
 {
+	const double Now = GetWorld()->GetTimeSeconds(), Since = Now - ShopWipe;
+	if (bShopLeaving)
+	{
+		if (Since >= SHUT) bShopCounter = true;
+		if (Since >= DONE) { bShopLeaving = false; ShopCounter(TEXT("again")); }
+		return;
+	}
+	if (bShopCounter && Since >= SHUT) bShopCounter = false;
+	if (Since < DONE) return;
+
 	if (ShopCount)
 	{
 		const int Most = Limit(Story, ShopItem, Dex.Goods[ShopItem], bShopSell);
 		ShopCount = FMath::Clamp(ShopCount - Along + Across * 10, 1, Most);
 		if (Cancel()) ShopCount = 0;
-		else if (Confirm()) Question(EAsk::Trade, FString(), { TEXT("Yes"), TEXT("No") }, 1, 1);
+		else if (Confirm()) Question(EAsk::Trade, FString(), { bShopSell ? TEXT("Sell") : TEXT("Buy"), TEXT("Back") }, 1, 1);
 		return;
 	}
 
-	if (Cancel()) return ShopCounter();
+	if (Cancel()) { bShopLeaving = true; ShopWipe = Now; return; }
 	if (bShopSell && Across)
 	{
 		ShopPocket = (ShopPocket + Across + 5) % 5;
 		ShopRow = ShopTop = 0;
+		ShopWord.Reset(); ShopListed = Now;
 	}
 	const TArray<int> List = ShopGoods();
+	const int Was = ShopRow;
 	ShopRow = FMath::Clamp(ShopRow + Along, 0, FMath::Max(0, List.Num() - 1));
 	ShopTop = FMath::Clamp(ShopTop, FMath::Max(0, ShopRow - 6), ShopRow);
+	if (ShopRow != Was) ShopWord.Reset();
 	if (!Confirm() || !List.IsValidIndex(ShopRow)) return;
 	ShopItem = List[ShopRow];
 	const FDex::FGood& Good = Dex.Goods[ShopItem];
-	if (!Price(Good, bShopSell)) return Say({ TEXT("That item cannot be sold.") });
+	if (!Price(Good, bShopSell)) return ShopDoes(3, ShopLine(TEXT("cant"), { Dex.Items[ShopItem] }));
 	if (!Limit(Story, ShopItem, Good, bShopSell))
 	{
-		if (bShopSell) return Say({ TEXT("Your wallet is full.") });
-		return Say({ StackSpace(Good, Story.Bag.FindRef(ShopItem)) ? TEXT("You don't have enough money.") : TEXT("There is no room for more of that item.") });
+		if (bShopSell) return ShopDoes(3, TEXT("Your wallet is full."));
+		return ShopDoes(3, ShopLine(StackSpace(Good, Story.Bag.FindRef(ShopItem)) ? TEXT("broke") : TEXT("full")));
 	}
+	ShopWord.Reset();
 	ShopCount = 1;
+}
+
+// ---- drawing: a middle of 480 by 270 pixels, the ground and the bars go on to the screen's edges ----
+
+void ARemasterHUD::DrawShop(const ARemasterGame& G, int S, float X0, float Y0)
+{
+	const float W = Canvas->SizeX, H = Canvas->SizeY;
+	const double Now = GetWorld()->GetTimeSeconds(), Since = Now - G.ShopWipe;
+	const auto X = [&](float V) { return X0 + FMath::RoundToFloat(V * S); };
+	const auto Y = [&](float V) { return Y0 + FMath::RoundToFloat(V * S); };
+	const auto Ink = [](const TCHAR* Digits, float A = 1) { FLinearColor C(FColor::FromHex(Digits)); C.A = A; return C; };
+	const auto Put = [&](const FString& Text, float Px, float Py, float A = 1, bool bLight = true) { Write(Text, X(Px), Y(Py), S, 999, A, bLight); };
+	const auto Mid = [&](const FString& Text, float Px, float Py) { Put(Text, Px - Wide(Text) / 2, Py); };
+	const auto Ease = [](double T) { return float(1 - FMath::Square(1 - FMath::Clamp(T, 0.0, 1.0))); };
+	const FLinearColor Teal = Ink(TEXT("1D5358")), Lit = Ink(TEXT("2B8785")), Aqua = Ink(TEXT("6FD6CF")), Grey = Ink(TEXT("393C44")), Night = Ink(TEXT("131418"));
+	const auto* Both = G.Dex.Pictures.Find(DELIBIRD);
+	const FDex::FPicture* Bird = Both && Both->Num() ? &(*Both)[0] : nullptr;
+
+	if (!G.bShopCounter)
+	{
+		const float Act = float(Now - G.ShopActed), In = Ease((Now - G.ShopListed) / 0.25);
+		const bool bDid = G.ShopAct && Act < 1.2f, bSold = G.ShopAct == 1 || G.ShopAct == 2;
+		DrawRect(Night, 0, 0, W, H);
+		const int Square = 12 * S;
+		for (int Row = 0; Row * Square < H; Row++) for (float V = FMath::Fmod(X0, 2.f * Square) - 2 * Square + (Row & 1) * Square; V < W; V += 2 * Square)
+			DrawRect(Ink(TEXT("1B1D23")), V, Row * Square, Square, Square);
+
+		// the seller: hops for a trade, shakes its head at what cannot be
+		if (Bird)
+		{
+			const float Hop = bDid && bSold && Act < 0.8f ? FMath::Abs(FMath::Sin(Act * PI / 0.4f)) * (G.ShopAct == 1 ? 12 : 6) : 0;
+			const float Shake = bDid && !bSold && Act < 0.5f ? FMath::Sin(Act * 38) * 5 * (1 - Act * 2) : 0;
+			const int F = Bird->At(Now * (bDid && bSold ? 150 : 60));
+			Front(FString::Printf(TEXT("%df"), DELIBIRD), TEXT("mons"), FIntRect(F * Bird->Size.X, 0, (F + 1) * Bird->Size.X, Bird->Size.Y), Bird->Box,
+				X(112 + Shake - 90 * (1 - In)), Y(179 - Hop), S * 3, S, 175, 156);
+			if (bDid && G.ShopAct == 1) for (int k = 0; k < 9; k++) // sparks
+			{
+				const float Turn = k * 0.7f + 0.2f, Far = 52 + Act * 46 + (k % 3) * 9, Px = 112 + FMath::Cos(Turn) * Far, Py = 100 - FMath::Sin(Turn) * Far * 0.8f, A = FMath::Max(0.f, 1 - Act);
+				DrawRect(Ink(k % 2 ? TEXT("6FD6CF") : TEXT("F2EBC0"), A), X(Px - 3), Y(Py), 7 * S, S);
+				DrawRect(Ink(k % 2 ? TEXT("6FD6CF") : TEXT("F2EBC0"), A), X(Px), Y(Py - 3), S, 7 * S);
+			}
+		}
+
+		// what is chosen: its name, and what it is or what the seller says to it
+		const TArray<int> List = G.ShopGoods();
+		if (List.IsValidIndex(G.ShopRow))
+		{
+			const int Item = List[G.ShopRow];
+			const bool bSays = !G.ShopWord.IsEmpty();
+			DrawRect(Ink(TEXT("08090B"), 0.6f), X(12), Y(164), 210 * S, 82 * S);
+			Slant(X(10), Y(161), 196 * S, 19, S, 9, bSays ? Lit : Teal);
+			const FString Held = FString::Printf(TEXT("In Bag: %d"), G.Story.Bag.FindRef(Item));
+			Put(Fit(G.Dex.Items[Item], 176 - Wide(Held)), 22, 163);
+			Put(Held, 200 - Wide(Held), 163);
+			DrawRect(bSays ? Aqua : Lit, X(10), Y(182), 210 * S, 61 * S);
+			DrawRect(Ink(TEXT("15373B")), X(11), Y(183), 208 * S, 59 * S);
+			const TArray<FString> Lines = Fold(bSays ? G.ShopWord : G.Dex.ItemSaid.IsValidIndex(Item) ? G.Dex.ItemSaid[Item] : FString(), 196);
+			for (int i = 0; i < 4 && Lines.IsValidIndex(i); i++) Put(Fit(Lines[i], 196), 16, 184 + i * 14);
+		}
+		else if (!G.ShopWord.IsEmpty()) Put(G.ShopWord, 16, 184);
+
+		// the goods: arrow-headed strips that come in one after another, the chosen one further out
+		if (!List.Num()) Put(G.bShopSell ? TEXT("This pocket is empty.") : TEXT("Stock is unavailable."), 272, 60);
+		const auto Strip = [&](float Left, float Top, float Wd, FLinearColor Fill)
+		{
+			for (int r = 0; r < 23; r++) { const float Cut = FMath::Abs(r - 11) * 0.8f; DrawRect(Fill, X(Left + Cut), Y(Top + r), (Wd - Cut) * S, S); }
+		};
+		for (int i = 0; i < 7 && List.IsValidIndex(G.ShopTop + i); i++)
+		{
+			const int Item = List[G.ShopTop + i];
+			const bool bOn = G.ShopTop + i == G.ShopRow;
+			const float Slide = 240 * (1 - Ease((Now - G.ShopListed - i * 0.055) / 0.22));
+			const float Left = (bOn ? 244 : 262) + Slide, Top = 42 + i * 28;
+			Strip(Left + 2, Top + 3, 462 - Left + Slide, Ink(TEXT("060708"), 0.7f));
+			if (bOn) Strip(Left - 2, Top - 1, 466 - Left + Slide, Aqua);
+			Strip(Left, Top, 462 - Left + Slide, bOn ? Lit : Teal);
+			for (int r = 0; r < 11; r++) DrawRect(bOn ? Aqua : Lit, X(Left + 4 + (r < 6 ? 5 - r : r - 5)), Y(Top + 6 + r), 3 * S, S); // the arrow's mark
+			DrawRect(bOn ? Ink(TEXT("1A4548")) : Grey, X(412 + Slide), Y(Top + 2), 48 * S, 19 * S);
+			const int Cost = G.ShopPrice(Item);
+			const FString Asks = Cost ? FString::Printf(TEXT("$%d"), Cost) : FString(TEXT("--"));
+			Picture(TEXT("items"), TEXT("ui"), FIntRect(0, 0, 32, 32) + FIntPoint(Item % 32 * 32, Item / 32 * 32), X(Left + 13), Y(Top - 5), S);
+			const FString Owned = G.bShopSell && G.ShopPocket != 4 ? FString::Printf(TEXT("x%d"), G.Story.Bag.FindRef(Item)) : FString();
+			Put(Fit(G.Dex.Items[Item], 406 - int(Left - Slide) - 46 - Wide(Owned)), Left + 46, Top + 3);
+			Put(Owned, 407 + Slide - Wide(Owned), Top + 3);
+			Put(Asks, 456 + Slide - Wide(Asks), Top + 3);
+		}
+		if (List.Num() > 7)
+		{
+			DrawRect(Grey, X(469), Y(42), 2 * S, 194 * S);
+			DrawRect(Aqua, X(469), Y(42 + 194.f * G.ShopTop / List.Num()), 2 * S, FMath::RoundToFloat(194.f * 7 / List.Num()) * S);
+		}
+
+		// money at the upper left, the sign at the upper right, the keys below
+		const float Count = bSold ? Ease(Act / 0.5) : 1;
+		DrawRect(Grey, 0, Y(4), X(92), 19 * S);
+		Slant(X(86), Y(4), 6 * S, 19, S, 8, Grey);
+		DrawRect(Aqua, 0, Y(23), X(92), S);
+		Put(FString::Printf(TEXT("$%d"), FMath::RoundToInt(FMath::Lerp(float(G.ShopHad), float(G.Story.Money), Count))), 8, 6);
+		if (bDid && bSold)
+		{
+			const FString Change = FString::Printf(TEXT("%s$%d"), G.ShopAct == 1 ? TEXT("-") : TEXT("+"), FMath::Abs(G.Story.Money - G.ShopHad));
+			const float A = FMath::Min(1.f, (1.2f - Act) * 3), Py = 26 + Act * 8;
+			DrawRect(Ink(G.ShopAct == 1 ? TEXT("96303C") : TEXT("24705F"), A), X(6), Y(Py), (Wide(Change) + 8) * S, 16 * S);
+			Put(Change, 10, Py, A);
+		}
+		Slant(X(330), 0, W - X(330), 30, S, -16, Grey);
+		Slant(X(346), Y(30), W - X(346), 2, S, -1, Aqua);
+		Write(TEXT("SHOP"), X(391) - Wide(TEXT("SHOP")) * S / 2, Y(1), 2 * S, 99, 1, true);
+		if (G.bShopSell)
+		{
+			const TCHAR* Pockets[] = { TEXT("Items"), TEXT("Medicine"), TEXT("TMs"), TEXT("Berries"), TEXT("Key Items") };
+			Mid(FString::Printf(TEXT("<  %s  >"), Pockets[G.ShopPocket]), 290, 6);
+		}
+		DrawRect(Ink(TEXT("2A2C33")), 0, Y(249), W, H - Y(249));
+		DrawRect(Grey, 0, Y(249), W, S);
+		for (int i = 0; i < 6; i++) Slant(X(8 + i * 8), Y(254), 3 * S, 11, S, 7, Grey);
+		if (!G.ShopCount)
+		{
+			const FString Help = G.Named(G.bShopSell ? TEXT("Left / Right Pocket   {btn:A} Sell   {btn:B} Back") : TEXT("{btn:A} Buy   {btn:B} Back"));
+			Put(Help, 462 - Wide(Help), 251);
+		}
+
+		// how many: all else dims, the number stands between two arrows
+		if (G.ShopCount)
+		{
+			DrawRect(Ink(TEXT("050608"), 0.72f), 0, 0, W, H);
+			const bool bSure = G.ConfirmingTrade();
+			const FString Name = G.Dex.Items[G.ShopItem], Number = FString::FromInt(G.ShopCount), Total = FString::FromInt(G.ShopPrice(G.ShopItem) * G.ShopCount);
+			const TArray<FString> Lines = Fold(bSure ? G.ShopLine(G.bShopSell ? TEXT("pay") : TEXT("total"), G.bShopSell ? TArray<FString>{ Total } : TArray<FString>{ Name, Number, Total })
+				: G.ShopLine(G.bShopSell ? TEXT("sellhow") : TEXT("how"), { Name }), 220);
+			const int Tall = 12 + 15 * Lines.Num();
+			DrawRect(Lit, X(124), Y(40), 232 * S, Tall * S);
+			DrawRect(Ink(TEXT("17191E")), X(125), Y(41), 230 * S, (Tall - 2) * S);
+			for (int i = 0; i < Lines.Num(); i++) Mid(Lines[i], 240, 45 + i * 15);
+			const float Bob = FMath::RoundToFloat(FMath::Sin(Now * 6));
+			if (!bSure) for (int r = 0; r < 7; r++)
+			{
+				DrawRect(Aqua, X(239 - r * 1.6f), Y(105 + r - Bob), (2 + r * 3.2f) * S, S);
+				DrawRect(Aqua, X(239 - r * 1.6f), Y(161 - r + Bob), (2 + r * 3.2f) * S, S);
+			}
+			Disc(X(240), Y(136), 20, S, Lit);
+			Disc(X(240), Y(136), 18, S, Ink(TEXT("17191E")));
+			Write(Number, X(240) - Wide(Number) * S, Y(120), 2 * S, 99, 1, true);
+			DrawRect(Grey, X(180), Y(174), 120 * S, 19 * S);
+			Mid(TEXT("$") + Total, 240, 176);
+			if (!bSure)
+			{
+				const FString Help = G.Named(TEXT("Up / Down 1   Left / Right 10   {btn:A} OK   {btn:B} Back"));
+				Put(Help, 462 - Wide(Help), 251);
+			}
+		}
+	}
+
+	// two halves, red and dark, that close over the picture and meet in the seller's face
+	if (Since < DONE)
+	{
+		const float Part = Since < SHUT ? Ease(Since / SHUT) : Since < HELD ? 1 : 1 - FMath::Square(float((Since - HELD) / (DONE - HELD)));
+		const float Edge = FMath::CeilToFloat(H / 2 * Part);
+		DrawRect(Ink(TEXT("A82A3A")), 0, 0, W, Edge);
+		DrawRect(Ink(TEXT("2B2D33")), 0, H - Edge, W, Edge);
+		DrawRect(Night, 0, Edge - S, W, S);
+		DrawRect(Night, 0, H - Edge, W, S);
+		if (Bird)
+		{
+			const float Left = FMath::RoundToFloat(W / 2 - 14.5f * 3 * S);
+			const FString Name = FString::Printf(TEXT("%df"), DELIBIRD);
+			Picture(Name, TEXT("mons"), FIntRect(13, 8, 44, 20), Left, Edge - 36 * S, 3 * S);
+			Picture(Name, TEXT("mons"), FIntRect(13, 20, 40, 32), Left, H - Edge, 3 * S);
+		}
+	}
 }

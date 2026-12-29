@@ -144,7 +144,7 @@ assert 'severely' in stats['down3'][0][0][0] and "won't" in stats['top'][6][0][0
 assert len({g[100] for g in data['growth']}) >= 6 and data['growth'][0][100] == 1000000 and sum(p is not None for p in data['pokemon']) == 1546
 
 shutil.rmtree(OUT / 'mons', ignore_errors=True); (OUT / 'mons').mkdir(); (OUT / 'battle').mkdir(exist_ok=True); data['pictures'] = {}
-for i in sorted({g[0] for w in wild.values() for g in w['slots']} | set(STARTERS) | {m[0] for t in FOES for m in trainers[t]['team']}):
+for i in sorted({g[0] for w in wild.values() for g in w['slots']} | set(STARTERS) | {m[0] for t in FOES for m in trainers[t]['team']} | {225}):      # 225: Delibird, for the shop
     sides = []
     for back in (0, 1):
         try: shown = moving(i, back)

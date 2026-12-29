@@ -4,7 +4,7 @@
 """
 import json, struct, sys
 from pathlib import Path
-from nds import Rom, overlays
+from nds import Rom, overlays, pages, text
 
 
 def shops(rom):
@@ -27,7 +27,19 @@ def shops(rom):
         if any(not 0 < item < item_count for item in row):
             raise ValueError(f'Poké Mart stock record {i} contains an invalid item')
         rows.append(row)
-    return dict(badges=badges, stock=rows)
+    return dict(badges=badges, stock=rows, said=said(rom))
+
+
+def said(rom):
+    """The clerk's own words: the mart's and the Bag's message files."""
+    story = rom.narc('a/0/0/3'); mart, clerk, bag = text(story[610]), text(story[614]), text(rom.narc('a/0/0/2')[6])
+    line = lambda m: ' '.join(' '.join(pages(m)).split())
+    lines = {k: line(m) for k, m in dict(greet=clerk[0], again=clerk[2], broke=mart[0], how=mart[2], total=mart[5], full=mart[10],
+                                          cant=bag[77], sellhow=bag[78], pay=bag[79], sold=bag[80]).items()}
+    lines['thanks'] = line(mart[8]).split(' You put')[0]      # the TM Case's line, without the case
+    if not lines['greet'].startswith('Welcome!') or lines['thanks'] != 'Here you are! Thank you!' or '{w2}' not in lines['total']:
+        raise ValueError('Black 2 mart messages are not where they were')
+    return lines
 
 
 def write_shops(rom, out):

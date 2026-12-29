@@ -97,6 +97,8 @@ public:
 	int ShopClerk = 0, ShopPocket = 0, ShopRow = 0, ShopTop = 0, ShopItem = 0, ShopCount = 0;
 	FIntRect ClerkFrame;
 	bool bShopCounter = false, bShopSell = false;
+	double ShopWipe = -9, ShopListed = 0, ShopActed = -9; bool bShopLeaving = false; int ShopAct = 0, ShopHad = 0; FString ShopWord; // when the halves closed, the goods came in, the seller last did something; ShopHad: the money before it
+	FString ShopLine(const TCHAR* Which, const TArray<FString>& With = {}) const;
 	TArray<int> ShopGoods() const;
 	int ShopPrice(int Item) const;
 	bool ConfirmingTrade() const { return Asked == EAsk::Trade; }
@@ -185,7 +187,7 @@ private:
 	FSaveFileState SaveSource, OwnSave, OwnBackup, AskedSave, AskedBackup; // identities of the files read, written or offered for replacement
 	FString SaveFile() const; bool ReadSave(); ESaveResult WriteSave(bool bApproved); void Resume();
 	FObj ShopData; TArray<int> ShopStock;
-	void OpenShop(int Id, int Person); void ShopCounter(); void PlayShop(int Along, int Across); void AnswerShop(EAsk What);
+	void OpenShop(int Id, int Person); void ShopCounter(const TCHAR* Words); void ShopDoes(int Act, const FString& Words); void PlayShop(int Along, int Across); void AnswerShop(EAsk What);
 	static void CheckShop();
 	void Pick(int What); void Turn(EScreen To); void Question(EAsk What, const FString& Text, const TArray<FString>& Answers, int IfCancelled, int First = 0); void Answered(); void PlayScreen();
 	bool Confirm() const; bool Cancel() const; bool Running() const; float Pace() const; float Steep() const; void Drift(float Seconds);
@@ -216,6 +218,7 @@ private:
 	void Trainer(const ARemasterGame& G, int Look, float X, float FeetY, int Big, float Time, int Rows = 999);
 	void DrawScreen(const ARemasterGame& G);
 	void DrawPause(const ARemasterGame& G, float Alpha);
+	double PauseSince = 0, PauseSeen = -9; // when the pause menu came up, and when it was last drawn
 	void DrawParty(const ARemasterGame& G, int S, float X, float Y, int Selected, const FString& Prompt, bool bCanBack = true);
 	void DrawShop(const ARemasterGame& G, int S, float X0, float Y0);
 	void DrawChoices(const ARemasterGame& G, const TArray<FString>& Choices, int Selected, int S, float Top, float Bottom, FLinearColor Accent);

@@ -59,13 +59,13 @@
    "lookout's skyline",
    "rooms' camera",
    "Alder's jump",
-   "seamless ways between places"
+   "seamless ways between places",
+   "shop with Delibird"
   ],
   "todo": [
    "professor's opening",
    "starter choice",
    "move animations",
-   "shop with Delibird",
    "Bianca's lesson",
    "weather",
    "battle stages by place",
@@ -78,7 +78,7 @@
    880
   ],
   "pokemon": [
-   121,
+   122,
    1372
   ],
   "moves": [

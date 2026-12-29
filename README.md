@@ -2,7 +2,7 @@
 
 An HD-2D remaster of Pokemon Boundless Black 2 in Unreal Engine 5.9. Private hobby project, in work.
 
-![19% done](notes/progress.svg)
+![20% done](notes/progress.svg)
 
 100% is the full game, from the first scene to what comes after the League.
 
@@ -11,9 +11,9 @@ An HD-2D remaster of Pokemon Boundless Black 2 in Unreal Engine 5.9. Private hob
 | Story | 25% | `██░░░░░░░░░░░░░░░░░░` 9% | 1 of 11 parts of the story |
 | Places | 25% | `░░░░░░░░░░░░░░░░░░░░` 2% | 22 of 880 zones |
 | Battle rules | 15% | `█████░░░░░░░░░░░░░░░` 24% | 341 of 758, 12 of 326 moves and abilities |
-| Pokemon | 10% | `██░░░░░░░░░░░░░░░░░░` 9% | 121 of 1372 with their moving pictures |
+| Pokemon | 10% | `██░░░░░░░░░░░░░░░░░░` 9% | 122 of 1372 with their moving pictures |
 | Menus and systems | 15% | `████████░░░░░░░░░░░░` 42% | 11 of 26 systems |
-| Look and scenes | 10% | `███████████░░░░░░░░░` 56% | 10 of 18 scenes and effects |
+| Look and scenes | 10% | `████████████░░░░░░░░` 61% | 11 of 18 scenes and effects |
 
 Now playable: from a new game in Aspertia City to the first badge and Route 20.
 
@@ -74,10 +74,10 @@ Now playable: from a new game in Aspertia City to the first badge and Route 20.
 - [x] rooms' camera
 - [x] Alder's jump
 - [x] seamless ways between places
+- [x] shop with Delibird
 - [ ] professor's opening
 - [ ] starter choice
 - [ ] move animations
-- [ ] shop with Delibird
 - [ ] Bianca's lesson
 - [ ] weather
 - [ ] battle stages by place
