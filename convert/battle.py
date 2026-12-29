@@ -136,6 +136,6 @@ for i in sorted({g[0] for g in grass} | set(STARTERS)):
         sides.append(dict(size=[w, h], box=[*box[:3], low], frames=len(strip), steps=steps))
     data['pictures'][i] = sides      # box: left, top, right, bottom of what is drawn at first: its feet stand on the ground
 actors = rom.narc('a/0/4/7')[0]; at = next(p for p in range(4, len(actors), 28) if U16(actors, p) == BALL); t = Textures(rom.narc('a/0/4/8')[U16(actors, at + 16)])
-im = t.image(next(iter(t.tex)), next(iter(t.pal))); im = im.crop(im.getbbox()); im.save(OUT / 'mons' / 'ball.png'); im.save(OUT / 'ui' / 'ball.png'); patch().save(OUT / 'mons' / 'stand.png'); sky().save(OUT / 'mons' / 'sky.png')
+im = t.image(next(iter(t.tex)), next(iter(t.pal))); im = im.crop(im.getbbox()); im.save(OUT / 'mons' / 'ball.png'); im.save(OUT / 'ui' / 'ball.png'); shutil.copy(OUT.parent / 'notes' / 'chatgpt' / 'icons.png', OUT / 'ui' / 'icons.png'); patch().save(OUT / 'mons' / 'stand.png'); sky().save(OUT / 'mons' / 'sky.png')
 (OUT / 'battle' / 'battle.json').write_text(json.dumps(data, ensure_ascii=False), 'utf8')
 print(len(data['pictures']), 'Pokemon with pictures;', ', '.join('%s %d-%d' % (name[a], b, c) for a, b, c in grass), '; ball', im.size)

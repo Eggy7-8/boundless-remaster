@@ -85,7 +85,7 @@ void ARemasterGame::BeginPlay()
 	FString Play; if (FParse::Value(FCommandLine::Get(), TEXT("-Play="), Play)) Play.ParseIntoArrayWS(Script);
 	ScriptWait = 4; // time for textures and shaders
 	AtOnce(9600); // the ROM's own list of what a new game starts with
-	int Start[3] = { 428, 13, 5 }; FString At; // the player's room
+	int Start[3] = { 427, 0, 0 }; FString At;
 	const bool bNew = !FCString::Strifind(FCommandLine::Get(), TEXT("-At="));
 	FString Set; if (FParse::Value(FCommandLine::Get(), TEXT("-Set="), Set, false)) // for tests: 40A1:3 a variable, F745:1 a flag, P501:5 a Pokemon and its level, I4:5 five of item 4
 	{
@@ -93,8 +93,11 @@ void ARemasterGame::BeginPlay()
 		for (const FString& One : All) { FString K, V; if (!One.Split(TEXT(":"), &K, &V)) continue; if (K[0] == 'P') Story.Party.Add(Dex.Make(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V), Luck)); else if (K[0] == 'I') Story.Bag.Add(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V)); else if (K[0] != 'F') Story.Vars.Add(FParse::HexNumber(*K), FCString::Atoi(*V)); else if (V == TEXT("1")) Story.Flags.Add(FCString::Atoi(*K.Mid(1))); else Story.Flags.Remove(FCString::Atoi(*K.Mid(1))); }
 	}
 	if (FParse::Value(FCommandLine::Get(), TEXT("-At="), At, false)) { TArray<FString> P; At.ParseIntoArray(P, TEXT(",")); for (int i = 0; i < P.Num() && i < 3; i++) Start[i] = FCString::Atoi(*P[i]); }
-	Load(Start[0], { Start[1], Start[2] }, SOUTH); Fade = 1; if (bNew) Begin(17); // Mom comes home
+	if (bNew) return Title();
+	Load(Start[0], { Start[1], Start[2] }, SOUTH); Fade = 1;
 }
+
+void ARemasterGame::NewGame() { bTitle = false; Guests.Reset(); Load(428, { 13, 5 }, SOUTH); Fade = 1; Begin(17); } // the player's room; Mom comes home
 
 // ---- the scene ----
 
@@ -334,6 +337,7 @@ bool ARemasterGame::Pressed(FName A, FName B, FName C) const
 {
 	const APlayerController* P = GetWorld()->GetFirstPlayerController(); return P->WasInputKeyJustPressed(A) || P->WasInputKeyJustPressed(B) || (!C.IsNone() && P->WasInputKeyJustPressed(C));
 }
+void ARemasterGame::SwapButtons() { bPlayStationLayout = !bPlayStationLayout; GConfig->SetBool(TEXT("Remaster"), TEXT("PlayStationLayout"), bPlayStationLayout, GGameUserSettingsIni); GConfig->Flush(false, GGameUserSettingsIni); }
 bool ARemasterGame::Confirm() const { return Pressed(bPlayStationLayout ? TEXT("Gamepad_FaceButton_Bottom") : TEXT("Gamepad_FaceButton_Right"), TEXT("Z"), TEXT("Enter")); }
 bool ARemasterGame::Cancel() const { return Pressed(bPlayStationLayout ? TEXT("Gamepad_FaceButton_Right") : TEXT("Gamepad_FaceButton_Bottom"), TEXT("X"), TEXT("BackSpace")); }
 bool ARemasterGame::Running() const { return Down(bPlayStationLayout ? TEXT("Gamepad_FaceButton_Right") : TEXT("Gamepad_FaceButton_Bottom"), TEXT("X"), TEXT("LeftShift")); }
@@ -367,8 +371,8 @@ FString ARemasterGame::Named(const FString& Text) const
 
 TArray<FString> ARemasterGame::MenuRows() const
 {
-	TArray<FString> R = { TEXT("Continue"), Named(TEXT("Buttons: {btn:A} confirms, {btn:B} runs")), TEXT("Quit to desktop") };
-	if (Zone == 427) R.Insert(TEXT("Wild battle"), 1); // shortcut: from the menu, in the city only, until a route with tall grass is built
+	TArray<FString> R = { bTitle ? TEXT("New game") : TEXT("Continue"), Named(TEXT("Buttons: {btn:A} confirms, {btn:B} runs")), TEXT("Quit to desktop") };
+	if (Zone == 427 && !bTitle) R.Insert(TEXT("Wild battle"), 1); // shortcut: from the menu, in the city only, until a route with tall grass is built
 	return R;
 }
 
@@ -431,6 +435,7 @@ void ARemasterGame::Live(FFigure& F, float Seconds, bool bFree)
 void ARemasterGame::Look(float Seconds)
 {
 	if (Fight) return Aim();
+	if (bTitle) return Frame(FVector(0, 640, 200), 4, 690, 9);
 	FVector At = Place(Hero); const FVector2D Goal = bAway ? Watched : FVector2D(At) / TILE;
 	if (bAway && WatchFor > 0) { Eyes = FMath::Lerp(Eyes, Goal, FMath::Min(1.f, Seconds / WatchFor)); WatchFor -= Seconds; } else Eyes = bAway || !Runner.On() ? Goal : FMath::Vector2DInterpTo(Eyes, Goal, Seconds, 8);
 	At.X = Eyes.X * TILE; At.Y = Eyes.Y * TILE; CameraHeight = FMath::FInterpTo(CameraHeight, At.Z / TILE, Seconds, 8); At.Z = CameraHeight * TILE + 90;
@@ -459,18 +464,19 @@ void ARemasterGame::Tick(float Seconds)
 {
 	Super::Tick(Seconds); if (!Stage) return;
 	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds);
-	MenuOpen = FMath::Clamp(MenuOpen + (bMenu ? Seconds : -Seconds) * 8, 0.f, 1.f);
+	MenuOpen = FMath::Clamp(MenuOpen + (bMenu || (bTitle && bAsked) ? Seconds : -Seconds) * 8, 0.f, 1.f);
 	if (Going >= 0) { Fade += Seconds * 5; if (Fade >= 1.2f) { const int To = Going; Going = -1; Load(To, Arrive, ArriveFacing); Fade = 1; } Look(Seconds); return; }
-	if (Turning) { Fade += Seconds * 4; if (Fade >= 1.1f) { Turning > 0 ? Open() : Close(); Turning = 0; Fade = 1; } Look(Seconds); return; }
+	if (Turning) { Fade += Seconds * 4; if (Fade >= 1.1f) { Turning > 1 ? NewGame() : Turning > 0 ? Open() : Close(); Turning = 0; Fade = 1; } Look(Seconds); return; }
 	Fade = FMath::FInterpConstantTo(Fade, FadeTo, Seconds, 3);
 	if (Fight) { Play(Seconds); return Look(Seconds); }
+	if (bTitle) { PlayTitle(Seconds); return Look(Seconds); }
 	if (bMenu)
 	{
 		const int Last = MenuRows().Num();
 		if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up"))) Row = (Row + Last - 1) % Last;
 		if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down"))) Row = (Row + 1) % Last;
 		if (Cancel() || Pressed(TEXT("Gamepad_Special_Right"), TEXT("Escape")) || (Confirm() && Row == 0)) bMenu = false;
-		else if (Confirm() && Row == Last - 2) { bPlayStationLayout = !bPlayStationLayout; GConfig->SetBool(TEXT("Remaster"), TEXT("PlayStationLayout"), bPlayStationLayout, GGameUserSettingsIni); GConfig->Flush(false, GGameUserSettingsIni); }
+		else if (Confirm() && Row == Last - 2) SwapButtons();
 		else if (Confirm() && Row == Last - 1) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
 		else if (Confirm()) { bMenu = false; Seek(); }
 	}
@@ -572,6 +578,8 @@ UTexture2D* ARemasterHUD::Art(const TCHAR* Name)
 	TObjectPtr<UTexture2D>& T = Arts.FindOrAdd(Name); if (!T) T = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Boundless/ui/T_%s.T_%s"), Name, Name)); return T;
 }
 
+void ARemasterHUD::Icon(int Which, float X, float Y, int S, float Alpha) { if (UTexture2D* T = Art(TEXT("icons"))) DrawTexture(T, X, Y, 16 * S, 16 * S, Which % 8 / 8.f, Which / 8 * 16.f / T->GetSizeY(), 1 / 8.f, 16.f / T->GetSizeY(), FLinearColor(1, 1, 1, Alpha)); }
+
 void ARemasterHUD::Shape(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Ink)
 {
 	const int Top = FMath::Max(Cuts.X, Cuts.Y), Low = FMath::Max(Cuts.Z, Cuts.W);
@@ -631,8 +639,9 @@ void ARemasterHUD::DrawHUD()
 	Super::DrawHUD(); const ARemasterGame* G = GetWorld()->GetAuthGameMode<ARemasterGame>(); if (!G) return;
 	const float W = Canvas->SizeX, H = Canvas->SizeY; const int S = FMath::Max(1, FMath::RoundToInt(H / 288)); const auto Ease = [](float T) { return 1 - FMath::Square(1 - T); };
 	if (G->Fight) DrawFight(*G, S);
+	if (G->bTitle) DrawTitle(*G, S);
 	if (G->Fade > 0) DrawRect(FLinearColor(0, 0, 0, FMath::Min(1.f, G->Fade)), 0, 0, W, H);
-	if (G->Fight) return;
+	if (G->Fight || G->bTitle) return;
 	const bool bHigh = Project(G->Feet()).Y > H * 0.6f; // the talk goes to the top when it would cover the player
 	for (const auto& B : G->Bubbles())
 	{

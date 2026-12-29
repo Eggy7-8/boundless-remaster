@@ -11,7 +11,7 @@ Double-click `Play.bat` in the project folder. Turn the PS5 controller on first 
 | Menu, with "Quit to desktop" | Options | Escape |
 | Choose an answer | D-pad or left stick, then cross | arrows, then Z |
 
-It starts a new game each time: there is no saving yet. Trainer battles count as won for now.
+It opens on the title screen: cross, then "New game". It starts a new game each time: there is no saving yet. Trainer battles count as won for now.
 
 Wild battle: Options, then "Wild battle", while in the city.
 
@@ -26,6 +26,7 @@ Paths: engine `C:\Users\blake\Epic Games\UE_5.9`, this project `C:\Users\blake\D
    `python -X utf8 convert\aspertia.py "C:\Users\blake\Documents\Boundless Deluxe\roms\Boundless Black 2 v1.1.0.nds"`
    Pokemon, moves, trainers and encounters, into `extracted/data/`: the same with `convert\data.py`.
    The wild battle, into `extracted/battle/` and `extracted/mons/`: the same with `convert\battle.py`, always after `aspertia.py`.
+   The title screen's art: the same with `convert\title.py`, always after `battle.py`.
 2. Compile the C++ (about 30 seconds): `...\UE_5.9\Engine\Build\BatchFiles\Build.bat BoundlessRemasterEditor Win64 Development "-Project=<project>\BoundlessRemaster.uproject"`
 3. Files to Unreal assets (writes `Content/Boundless/`), after step 1 changed models, textures or sprites:
    `...\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe "<project>\BoundlessRemaster.uproject" -run=pythonscript "-script=<project>/convert/unreal_import.py" -unattended -nosplash -AllowCommandletRendering`

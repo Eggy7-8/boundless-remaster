@@ -137,8 +137,7 @@ void ARemasterGame::Stand(float Seconds)
 		To(F.Hp, F.Mon.Now, Dex.Most(F.Mon) * 1.5f); To(F.Exp, F.ExpTo, 1.5f); To(F.Size, F.SizeTo, 4); To(F.Sunk, F.SunkTo, 2.5f); To(F.Act, 0, F.Category == 2 ? 2 : 3.3f); To(F.Hurt, 0, 3);
 		const FDex::FPicture& Q = Dex.Pictures[F.Mon.Index][1 - Who]; const FIntRect& Box = Q.Box; const float Tall = PIXEL * F.Size / FMath::Cos(FMath::DegreesToRadians(LOW)), Wide = PIXEL * F.Size;
 		if (F.Mon.Status != EStatus::Frozen && F.SunkTo == 0) F.Time += Seconds * (F.Mon.Status == EStatus::Well ? 60 : 30); // slower when it is not well
-		int Tick = int(F.Time) % Q.Long, Step = 0; while (Tick >= Q.Steps[Step].Value) Tick -= Q.Steps[Step++].Value;
-		F.Look->SetScalarParameterValue(TEXT("Frame"), Q.Steps[Step].Key);
+		F.Look->SetScalarParameterValue(TEXT("Frame"), Q.At(F.Time));
 		FVector P = Spot(Who, (Box.Max.Y - Q.Size.Y / 2.f) * Tall - F.Sunk * Box.Height() * Tall * 1.2f); P.X -= ((Box.Min.X + Box.Max.X) / 2.f - Q.Size.X / 2.f) * Wide;
 		const float Swing = FMath::Sin(PI * F.Act); if (F.Category == 1) P += (SPOTS[!Who] - SPOTS[Who]) * Swing * 0.22f; else P.Z += FMath::Abs(FMath::Sin(2 * PI * F.Act)) * 14;
 		P.X += FMath::Sin(Clock * 60) * 9 * F.Hurt;
@@ -148,10 +147,15 @@ void ARemasterGame::Stand(float Seconds)
 
 void ARemasterGame::Aim()
 {
+	Frame(ARENA + EYE, LOW, 850, 14);
+}
+
+void ARemasterGame::Frame(FVector At, float Down, float Sharp, float Blur) // a low camera; Sharp: how far off the picture is in focus
+{
 	FVector2D Screen(16, 9); if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Screen); const float Aspect = Screen.X / FMath::Max(Screen.Y, 1.);
-	const FRotator Turn(-LOW, -90, 0); Camera->SetWorldLocationAndRotation(ARENA + EYE, Turn); Camera->SetAspectRatio(Aspect);
+	Camera->SetWorldLocationAndRotation(At, FRotator(-Down, -90, 0)); Camera->SetAspectRatio(Aspect);
 	Camera->SetFieldOfView(2 * FMath::RadiansToDegrees(FMath::Atan(FMath::Tan(FMath::DegreesToRadians(NARROW / 2)) * Aspect)));
-	Camera->PostProcessSettings.DepthOfFieldFocalDistance = 850; Camera->PostProcessSettings.DepthOfFieldSensorWidth = 14 * Aspect;
+	Camera->PostProcessSettings.DepthOfFieldFocalDistance = Sharp; Camera->PostProcessSettings.DepthOfFieldSensorWidth = Blur * Aspect;
 }
 
 // ---- choosing ----
@@ -211,7 +215,7 @@ void ARemasterHUD::Plate(const ARemasterGame& G, int Who, int S) // hangs over i
 	const FLinearColor Fill = Colour(TEXT("D2D2D8")), Edge = Colour(TEXT("FFFFFF")), Dark = FLinearColor(0.12f, 0.12f, 0.14f);
 	Panel(X, Y, W, H, S, FIntVector4(2, 2, 5, 5), Fill, Edge); for (int k = 0; k < 6; k++) DrawRect(Edge, X + (W / 2 - 6 + k) * S, Y + (H - 1 + k) * S, (12 - 2 * k) * S, S); // the tip
 	DrawRect(Colour(TEXT("C2C2CA")), X + 3 * S, Y + 19 * S, (W - 6) * S, S);
-	const FString Level = FString::Printf(TEXT("Lv.%d"), M.Level); float At = X + 8 * S; if (M.Gender < 2) { Write(M.Gender ? TEXT("\u2640") : TEXT("\u2642"), At, Y + 4 * S, S, 1, 1); At += 10 * S; }
+	const FString Level = FString::Printf(TEXT("Lv.%d"), M.Level); float At = X + 8 * S; if (M.Gender < 2) { Icon(33 + M.Gender, At - 3 * S, Y + 3 * S, S); At += 13 * S; }
 	Write(G.Dex.Name(M), At, Y + 4 * S, S, 99, 1); Write(Level, X + (W - 8 - Wide(Level)) * S, Y + 4 * S, S, 99, 1);
 	const TCHAR* Ills[] = { TEXT("HP"), TEXT("PAR"), TEXT("SLP"), TEXT("FRZ"), TEXT("BRN"), TEXT("PSN") }; const TCHAR* Inks[] = { TEXT("1E7A6A"), TEXT("B08A10"), TEXT("6E6E8C"), TEXT("3A8FB0"), TEXT("C2501E"), TEXT("8A3A9A") };
 	const FString Tag = Ills[(int)M.Status]; const float Part = F.Hp / G.Dex.Most(M), Line = Y + 21 * S; DrawRect(Dark, X + 8 * S, Line, (W - 16) * S, 9 * S); // the bar, with its name in front
@@ -253,7 +257,7 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 	{
 		const int Wide1 = 190; return List(Right - Wide1 * S, Low - (28 + Cells.Num() * 21) * S, Wide1, S, G.Board == EBoard::Balls ? TEXT("Bag") : G.Fight->bMustSwitch ? TEXT("Which Pok\u00E9mon is next?") : TEXT("Pok\u00E9mon"), Cells, G.Row, 1);
 	}
-	const bool bMoves = G.Board == EBoard::Moves; const int Bw = bMoves ? 112 : 96, Bh = bMoves ? 36 : 28, Gap = 6, Cut = 12; const float X0 = Right - (2 * Bw + Gap) * S, Y0 = Low - (2 * Bh + Gap) * S;
+	const bool bMoves = G.Board == EBoard::Moves; const int Bw = bMoves ? 112 : 114, Bh = bMoves ? 36 : 28, Gap = 6, Cut = 12; const float X0 = Right - (2 * Bw + Gap) * S, Y0 = Low - (2 * Bh + Gap) * S;
 	const TCHAR* Faces[] = { TEXT("D8203A"), TEXT("2A8A3A"), TEXT("D8852A"), TEXT("2F57BE") }; const float Pulse = 0.75f + 0.25f * FMath::Sin(GetWorld()->GetTimeSeconds() * 6);
 	for (int i = 0; i < 4; i++)
 	{
@@ -261,8 +265,8 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 		if (!Cells.IsValidIndex(i)) { Panel(X, Y, Bw, Bh, S, Cuts, FLinearColor(0.02f, 0.021f, 0.028f, 0.8f), FLinearColor(0.05f, 0.052f, 0.065f, 0.8f)); continue; }
 		const FCell& C = Cells[i]; FLinearColor Face = Colour(bMoves ? COLOURS[C.Type] : Faces[i]) * (bMoves ? 0.55f : 1.f) * (bOn ? 1.f : 0.62f) * (C.bOff ? 0.4f : 1.f); Face.A = 1; FLinearColor Edge = bOn ? FLinearColor(Pulse, Pulse, Pulse) : Face * 0.45f; Edge.A = 1;
 		Panel(X, Y, Bw, Bh, S, Cuts, Face, Edge); FLinearColor Shade = Face * 0.78f; Shade.A = 1; DrawRect(Shade, X + 3 * S, Y + (Bh / 2) * S, (Bw - 6) * S, S); // a seam, as on Black 2's buttons
-		if (!bMoves) { const int Big = S + S / 2; Write(C.Text, X + (Bw * S - Wide(C.Text) * Big) / 2, Y + (Bh * S - 14 * Big) / 2, Big, 99, 1, true); continue; }
-		Write(C.Text, X + 9 * S, Y + 3 * S, S, 99, 1, true); Write(C.Note, X + 9 * S, Y + 18 * S, S, 99, 0.9f, true); if (C.Hint.Len()) Write(C.Hint, X + (Bw - 9 - Wide(C.Hint)) * S, Y + (i == 0 ? 3 : 18) * S, S, 99, 1, true);
+		if (!bMoves) { const int Icons[] = { 21, 26, 22, 24 }; Icon(Icons[i], X + 7 * S, Y + 6 * S, S, bOn ? 1 : 0.7f); const int Big = S + S / 2; Write(C.Text, X + 10 * S + (Bw * S - Wide(C.Text) * Big) / 2, Y + (Bh * S - 14 * Big) / 2, Big, 99, 1, true); continue; }
+		Icon(C.Type, X + (Bw - 21) * S, Y + (Bh - 20) * S, S, i == G.Row ? 1 : 0.7f); Write(C.Text, X + 9 * S, Y + 3 * S, S, 99, 1, true); Write(C.Note, X + 9 * S, Y + 18 * S, S, 99, 0.9f, true); if (C.Hint.Len()) Write(C.Hint, X + (Bw - 24 - Wide(C.Hint)) * S, Y + 18 * S, S, 99, 1, true);
 	}
 	const float Mx = X0 + (Bw + Gap / 2) * S, My = Y0 + (Bh + Gap / 2) * S; Panel(Mx - 13 * S, My - 11 * S, 26, 22, S, FIntVector4(8, 8, 8, 8), FLinearColor(0.02f, 0.021f, 0.028f), FLinearColor(0.07f, 0.072f, 0.09f));
 	DrawRect(FLinearColor(0.12f, 0.125f, 0.15f), Mx - 5 * S, My - S, 10 * S, 2 * S); DrawRect(FLinearColor(0.12f, 0.125f, 0.15f), Mx - S, My - 5 * S, 2 * S, 10 * S);

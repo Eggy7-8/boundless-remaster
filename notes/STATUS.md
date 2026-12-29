@@ -15,6 +15,10 @@ Aspertia City (zone 427) and its rooms: walking, collisions, doors, stairs, peop
   Running Shoes, Town Map. `convert/aspertia.py` writes the scripts, texts and triggers (`extracted/game/story.json`, `scenes.json`);
   `convert/commands.json` lists each command's name and operands. A command the game does not do yet is skipped by its size and logged once
   as "left out". Unknown ones (1000 and 1011, from Boundless's own plugins) stop that script: seen only in the Center's and the city's setup.
+- **Title screen** (`Title.cpp`, art from `convert/title.py`): after the user's picture `pictures/gamma-emerald/10-title.webp`. Nate from behind and
+  five Pokemon in the rain, Black Kyurem glowing far off, among ruins. New game, Buttons, Quit. The ROM's picture of Nate ends at the thighs, so he
+  stands close to the camera. Test scripts without `-At` start here: begin them with `W2 A W0.5 A`.
+- **Icons** in battle (types, commands, male and female) are ChatGPT's, `notes/chatgpt/icons.png`; `battle.py` copies them to `extracted/ui/`.
 - **Wild battle**: "Wild battle" in the menu, in the city. `convert/battle.py` takes the grass of Route 19, moves, types, growth, messages and the
   animated pictures from the ROM; `Battle.cpp` has the rules and no pictures, `BattleScreen.cpp` the show. With no Pokemon yet, one is lent.
   Fight, switch, Poke Balls, run, exp and levels work. 5,000 random battles run through with no rule broken (`-BattleCheck`). At 3440x1440: 114 fps.
@@ -37,5 +41,12 @@ Aspertia City (zone 427) and its rooms: walking, collisions, doors, stairs, peop
   After the trainers' teams come 57 extra lists that look like natures, IVs and EVs (HP Atk Def Spe SpA SpD); whose they are is not known.
 - `battle-rules.md`: its ten examples add up. Its guess about types is settled by the chart in Boundless's own code: Ghost and Dark do plain
   damage to Steel, all else as it says. Not used yet, and Boundless's other battle changes are still unknown.
+
+- `evolutions.json`: right for methods 0 to 28. Boundless has its own as well, not in the list: 32 to 39 and 41 to 45 (`a/0/1/9`). Guesses from
+  who uses them: 32 level by day, 33 level by night, 35 level in rain, 36/37 friendship by day/night, 38 1,000 steps, 39 friendship of 160.
+- `battle-items.json`: all 93 names and numbers match the ROM. Not in it: the balls 492 to 500 (Fast, Level, Lure, Heavy, Love, Friend, Moon, Sport, Park).
+- `move-effects.json`: what 340 moves do. Its numbers are Black 2's; Boundless changed 29 powers, 14 PP, 6 accuracies, 5 priorities and some types,
+  so take numbers only from `moves.json`. Moves 560 and up are Boundless's own and not covered.
+- Gamma Emerald itself is in the user's Downloads. Its file list was read, nothing was run or taken out: it is another maker's art. We follow its look only.
 
 Not done: doors and moving signs don't move, no sound, no saving, and Running Shoes don't matter yet (you can always run). Next: `PLAN.md`, "Order".

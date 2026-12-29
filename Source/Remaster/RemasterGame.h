@@ -61,6 +61,8 @@ public:
 	struct FGlyph { int Index = 0, Left = 0, Step = 6; };
 	TMap<TCHAR, FGlyph> Font; FIntPoint Cell = FIntPoint(12, 15);
 
+	bool bTitle = false, bAsked = false; float TitleTime = 0; // the title screen: Title.cpp; bAsked: its menu is open
+
 	// a wild battle: BattleScreen.cpp
 	FDex Dex; TUniquePtr<FBattle> Fight; FFighter Fighters[2]; EBoard Board = EBoard::None;
 	TArray<FCell> Cells() const; // what can be chosen, two in a row
@@ -74,6 +76,8 @@ private:
 	void Seek(); void Open(); void Close(); void Play(float Seconds); void Show(const FShow& S); void Choose(); void Stand(float Seconds); void Aim();
 	TArray<FMon>& Team() { return Lent.Num() ? Lent : Story.Party; }
 	void Clear(bool bClear);
+	void Title(); void PlayTitle(float Seconds); void NewGame(); struct FGuest { int Kind; UMaterialInstanceDynamic* Look; }; TArray<FGuest> Guests; UMaterialInstanceDynamic* Lit = nullptr; // the Pokemon on the title screen; Lit: the ice of the one far off
+	void Frame(FVector At, float Down, float Sharp, float Blur);
 	UStaticMeshComponent* Figure(const FString& Name);
 
 	UPROPERTY() TObjectPtr<UStaticMesh> Plane;
@@ -121,6 +125,7 @@ private:
 	int Wanted() const;
 	bool Down(FName A, FName B, FName C = NAME_None) const;
 	bool Pressed(FName A, FName B, FName C = NAME_None) const;
+	void SwapButtons();
 	bool Confirm() const; bool Cancel() const; bool Running() const;
 
 	// -Play="R5 U3 A S:name": presses the controller's buttons by itself, for tests without a window
@@ -144,6 +149,8 @@ private:
 	void Bar(float X, float Y, float W, float H, int S, float Part, FLinearColor Ink);
 	void Plate(const ARemasterGame& G, int Who, int S);
 	void DrawFight(const ARemasterGame& G, int S);
+	void DrawTitle(const ARemasterGame& G, int S);
+	void Icon(int Which, float X, float Y, int S, float Alpha = 1); // of notes/chatgpt/icons.json
 	int Wide(const FString& Text) const;
 	void Write(const FString& Text, float X, float Y, int Scale, int Count, float Alpha, bool bLight = false);
 	UTexture2D* Art(const TCHAR* Name);

@@ -33,5 +33,5 @@ Against Black 2, Boundless changed or added 1,120 map pieces, 1,443 Pokemon reco
 
 ## Order
 
-1. Aspertia City: done. 2. Script interpreter and the rest of Aspertia's story start: done, for the user to look at. 3. Pokemon data and one wild battle: done. Then the title screen.
+1. Aspertia City: done. 2. Script interpreter and the rest of Aspertia's story start: done, for the user to look at. 3. Pokemon data and one wild battle: done. The title screen: done.
 4. Menus and saving. 5. Route 19 to Floccesy, then town by town.

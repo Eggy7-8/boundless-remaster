@@ -220,7 +220,7 @@ def _render(files, base, female, shiny):
     cells = parts(c,info,pixels,pal)
     child = sequences(get(b'RNAN',b'KNBA'))
     roots = sequences(get(b'RAMN',b'KNBA'))
-    check(len(roots)==1,'expected exactly one NMAR sequence')
+    check(roots,'no NMAR sequence')       # trainers have more than one: the first is standing still
     m = get(b'RCMN',b'KBCM')
     count,_,table,nodes = read(m,'HHII')
     timeline = []

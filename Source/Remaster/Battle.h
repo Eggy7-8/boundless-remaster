@@ -25,7 +25,7 @@ struct FMon
 struct FDex
 {
 	TArray<FKind> Kinds; TArray<FMove> Moves; TArray<TArray<int>> Growth, Chart; TArray<FString> Types, Abilities, Items;
-	struct FMeet { int Index, Low, High; }; TArray<FMeet> Grass; TArray<int> Starters; struct FPicture { FIntPoint Size; FIntRect Box; int Frames = 1, Long = 1; TArray<TPair<int, int>> Steps; }; TMap<int, TArray<FPicture>> Pictures; // the front, the back; Box: what is drawn of it; Steps: frame, 60ths of a second
+	struct FMeet { int Index, Low, High; }; TArray<FMeet> Grass; TArray<int> Starters; struct FPicture { FIntPoint Size; FIntRect Box; int Frames = 1, Long = 1; TArray<TPair<int, int>> Steps; int At(float Time) const { int Tick = int(Time) % Long, Step = 0; while (Tick >= Steps[Step].Value) Tick -= Steps[Step++].Value; return Steps[Step].Key; } }; TMap<int, TArray<FPicture>> Pictures; // the front, the back; Box: what is drawn of it; Steps: frame, 60ths of a second
 	TMap<FString, FSaid> Said; TMap<FString, TArray<FSaid>> Both; TMap<FString, TArray<TArray<FSaid>>> Stats; TArray<TArray<FSaid>> Used; // Both, Stats, Used: the player's, the wild one's
 
 	bool Load(const FString& Path);
