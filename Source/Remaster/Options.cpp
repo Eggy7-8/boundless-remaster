@@ -32,6 +32,7 @@ void ARemasterGame::WriteOptions() const
 
 void ARemasterGame::ShowWindow() const // three quarters of the monitor, or all of it without a border
 {
+	if (Testing()) return;
 	UGameUserSettings* U = GEngine ? GEngine->GetGameUserSettings() : nullptr; if (!U) return;
 	const FIntPoint All = U->GetDesktopResolution(); U->SetFullscreenMode(Options.bWindow ? EWindowMode::Windowed : EWindowMode::WindowedFullscreen);
 	U->SetScreenResolution(Options.bWindow ? All * 3 / 4 : All); U->ApplyResolutionSettings(false);

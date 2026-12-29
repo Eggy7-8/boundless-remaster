@@ -18,7 +18,8 @@ struct FStaging
 	struct FShot { FVector At; float Down, Sharp, Blur; }; // Sharp: how far off the picture is in focus
 	FStaging(ARemasterGame& Game) : G(Game) {}
 	virtual ~FStaging() {}
-	virtual bool Tick(float Seconds) = 0; // false: it is over
+	virtual bool Tick(float Seconds) = 0;
+	virtual bool IsNaming() const { return false; } // false: it is over
 	virtual FShot Shot() const = 0; // what the camera is drawn to
 	virtual void Draw(ARemasterHUD& On, int S) = 0;
 	void Look(float Seconds);

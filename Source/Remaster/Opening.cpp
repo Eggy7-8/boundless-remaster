@@ -172,6 +172,7 @@ struct FOpening : FStaging
 		}
 		Board = FMath::FInterpConstantTo(Board, Step == TYPE ? 1.f : 0.f, Seconds, 5.f); Pose(Seconds); return true;
 	}
+	bool IsNaming() const override { return Step == TYPE; }
 
 	void Toss(float Seconds, bool bHurry) // she throws her Ball up as in the original; then it flies on by itself, opens, and the Pokemon drops out of it
 	{

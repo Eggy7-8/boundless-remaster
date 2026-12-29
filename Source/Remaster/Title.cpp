@@ -18,7 +18,7 @@ void ARemasterGame::Title()
 	if (Day) { Day->Destroy(); Day = nullptr; }
 	Beyond.Reset(); Base = FVector::ZeroVector; Known.Reset(); Banner = -1;
 	Stage = GetWorld()->SpawnActor<AActor>(); Stage->SetRootComponent(NewObject<USceneComponent>(Stage, TEXT("Root"))); Stage->GetRootComponent()->RegisterComponent();
-	Speaker->Music(TUNE_TITLE); ReadSave(); bTitle = true; bAsked = false; TitleTime = 0; Row = 0; Fade = 1; Guests.Reset();
+	Speaker->Music(TUNE_TITLE); if (ReadSave()) WarmTravel(Saved.Zone); bTitle = true; bAsked = false; TitleTime = 0; Row = 0; Fade = 1; Guests.Reset();
 	const auto Put = [&](const TCHAR* Name, FVector2D Pixels, float Size, FVector Feet, bool bFlip = false) // Size: cm to a pixel; Feet: the middle of its lower edge
 	{
 		UStaticMeshComponent* C = Figure(Name); C->SetRelativeTransform(FTransform(FRotationMatrix::MakeFromXZ(FVector(1, 0, 0), FVector(0, 1, 0)).ToQuat(), Feet + FVector(0, 0, Pixels.Y * Size / 2), FVector(Pixels.X * Size, Pixels.Y * Size, 100) / 100));
@@ -83,7 +83,7 @@ void ARemasterHUD::DrawTitle(const ARemasterGame& G, int S)
 	if (G.MenuOpen > 0)
 	{
 		const TArray<FCell> Cells = G.MenuRows(); const float A = 1 - FMath::Square(1 - G.MenuOpen);
-		List(FMath::RoundToFloat(W - 220 * S + (1 - A) * 20 * S), FMath::RoundToFloat(H - (28 + Cells.Num() * 21 + 10) * S), 210, S, TEXT("Boundless"), Cells, G.Row, A, true);
+		List(FMath::RoundToFloat(W - 220 * S + (1 - A) * 20 * S), FMath::RoundToFloat(H - (28 + Cells.Num() * 21 + 10) * S), 210, S, G.SaveNotice.IsEmpty() ? FString(TEXT("Boundless")) : G.SaveNotice, Cells, G.Row, A, true);
 	}
 	else if (T > 1 && FMath::Frac(T * 0.8f) < 0.7f) { const FString Ask = G.Named(TEXT("Press {btn:A}")); const float X = FMath::RoundToFloat((W - Wide(Ask) * S) / 2), Y = H - 30 * S; Shape(X - 14 * S, Y - 3 * S, Wide(Ask) + 28, 21, S, FIntVector4(4, 4, 4, 4), FLinearColor(0.006f, 0.008f, 0.016f, 0.75f)); Write(Ask, X, Y, S, 99, 1, true); }
 }

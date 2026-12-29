@@ -1,4 +1,5 @@
 #include "RemasterGame.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -81,6 +82,7 @@ void ARemasterGame::BeginPlay()
 	Read(TEXT("shop.json"), ShopData); if (!Read(TEXT("options.json"), Extra)) UE_LOG(LogRemaster, Error, TEXT("extracted/game/options.json is missing: run convert/options.py"));
 	if (FObj D; Read(TEXT("dex.json"), D)) LoadDex(D); if (FObj D; Zukan && Read(TEXT("card.json"), D)) LoadCard(D);
 	ReadFieldItems();
+	if (FParse::Param(FCommandLine::Get(), TEXT("SaveCheck"))) { CheckSaves(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("FieldItemsCheck"))) { CheckFieldItems(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("ShopCheck"))) { Data.Reset(); CheckShop(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("BoxCheck"))) { const FObj Scenes = Data; Data.Reset(); CheckBoxes(Scenes, Dex); CheckNames(Scenes, Dex); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
@@ -128,18 +130,40 @@ void ARemasterGame::ApplySeason(UStaticMeshComponent* C, const TMap<FString, TAr
 				C->SetMaterial(i, Mat);
 }
 
+static void AddZoneMeshes(const FObj& Scene, TArray<FSoftObjectPath>& Paths)
+{
+	for (const auto& V : Scene->GetArrayField(TEXT("models")))
+	{
+		const FString Name = V->AsObject()->GetStringField(TEXT("mesh"));
+		Paths.AddUnique(FSoftObjectPath(FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), *Name, *Name)));
+	}
+}
+
+void ARemasterGame::WarmTravel(int To)
+{
+	if (WarmingZone == To) return;
+	const FObj* Scene;
+	if (!Data->GetObjectField(TEXT("scenes"))->TryGetObjectField(FString::FromInt(To), Scene)) return;
+	WarmingZone = To;
+	TArray<FSoftObjectPath> Paths; AddZoneMeshes(*Scene, Paths);
+	TravelAhead = Paths.Num() ? UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths) : nullptr;
+}
+
 void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a stage of their own
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(BuildFieldGeometry);
+	TMap<FString, UStaticMesh*> Meshes;
 	Stage = GetWorld()->SpawnActor<AActor>(); Stage->SetRootComponent(NewObject<USceneComponent>(Stage, TEXT("Root"))); Stage->GetRootComponent()->SetRelativeLocation(Base); Stage->GetRootComponent()->RegisterComponent();
 	for (const auto& V : S->GetArrayField(TEXT("models")))
 	{
 		const FObj M = V->AsObject(); const FString Name = M->GetStringField(TEXT("mesh")); const auto& P = M->GetArrayField(TEXT("at"));
-		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), *Name, *Name));
+		UStaticMesh** Found = Meshes.Find(Name);
+		UStaticMesh* Mesh = Found ? *Found : Meshes.Add(Name, LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), *Name, *Name)));
 		if (!Mesh) { UE_LOG(LogRemaster, Error, TEXT("no model %s"), *Name); continue; }
 		UStaticMeshComponent* C = Add<UStaticMeshComponent>(Stage); C->SetStaticMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetRelativeLocation(FVector(P[0]->AsNumber(), P[2]->AsNumber(), P[1]->AsNumber()) * TILE);
 		if (M->HasField(TEXT("mirror"))) C->SetRelativeScale3D(FVector(-1, 1, 1));
-		C->SetRelativeRotation(FRotator(0, -M->GetNumberField(TEXT("yaw")), 0)); C->bCastShadowAsTwoSided = true; C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid; C->RegisterComponent(); ApplySeason(C, SeasonMats);
+		C->SetRelativeRotation(FRotator(0, -M->GetNumberField(TEXT("yaw")), 0)); C->bCastShadowAsTwoSided = true; C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid; ApplySeason(C, SeasonMats); C->RegisterComponent();
 		const TArray<TSharedPtr<FJsonValue>>* Glows; if (M->TryGetArrayField(TEXT("lamps"), Glows)) for (const auto& G : *Glows)
 		{
 			const auto& At = G->AsArray(); Lamp(C, FVector(At[0]->AsNumber(), At[2]->AsNumber(), At[1]->AsNumber()));
@@ -149,9 +173,12 @@ void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a 
 
 void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Visit)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(LoadFieldZone);
+	const double Started = FPlatformTime::Seconds(); double Built = Started;
+	ON_SCOPE_EXIT { if (FParse::Param(FCommandLine::Get(), TEXT("ProfileField"))) UE_LOG(LogRemaster, Display, TEXT("zone timing %d: geometry through %.2f ms, total %.2f ms"), NewZone, (Built - Started) * 1000, (FPlatformTime::Seconds() - Started) * 1000); };
 	const FObj S = Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(NewZone));
 	if (Stage) Stage->Destroy();
-	Lamps.Reset(); Beyond.Reset(); bOutside = S->GetBoolField(TEXT("outside")); if (!bOutside || Visit) bRiding = false; Base = bOutside ? FVector(S->GetIntegerField(TEXT("x0")), S->GetIntegerField(TEXT("z0")), 0) * TILE : FVector::ZeroVector; Build(S);
+	Lamps.Reset(); Beyond.Reset(); bOutside = S->GetBoolField(TEXT("outside")); if (!bOutside || Visit) bRiding = false; Base = bOutside ? FVector(S->GetIntegerField(TEXT("x0")), S->GetIntegerField(TEXT("z0")), 0) * TILE : FVector::ZeroVector; Build(S); Built = FPlatformTime::Seconds();
 	if (!bOutside && Day) { Day->Destroy(); Day = nullptr; }
 	if (!Blend) Sparks.Reset();
 	ReadWeather(S);
@@ -221,8 +248,11 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 			FFigure& F = Beyond.AddDefaulted_GetRef(); F.At = F.From = Here; F.Facing = P->GetIntegerField(TEXT("facing")); F.Raise = O->GetArrayField(TEXT("height"))[T.Y]->AsArray()[T.X]->AsNumber() - Height(Here); Dress(F, Looks);
 		}
 	}
-	TArray<FSoftObjectPath> Next; for (const FBeside& N : Beside) for (const auto& V : Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(N.To))->GetArrayField(TEXT("models"))) { const FString Name = V->AsObject()->GetStringField(TEXT("mesh")); Next.AddUnique(FSoftObjectPath(FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), *Name, *Name))); }
-	Ahead = Next.Num() ? UAssetManager::GetStreamableManager().RequestAsyncLoad(Next) : nullptr; // so that walking over does not stall
+	TArray<FSoftObjectPath> Next;
+	for (const FBeside& N : Beside) AddZoneMeshes(Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(N.To)), Next);
+	BattleAssets(Next);
+	Ahead = Next.Num() ? UAssetManager::GetStreamableManager().RequestAsyncLoad(Next) : nullptr;
+	TravelAhead.Reset(); WarmingZone = INDEX_NONE; // so that walking over does not stall
 	Heavens.Reset(); if (Zone == 427) for (int i = -1; i < 2; i++) // a painted sky, seen from the lookout
 	{
 		UStaticMeshComponent* C = Add<UStaticMeshComponent>(Stage); C->SetStaticMesh(Plane); C->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boundless/materials/MI_clearing_sky.MI_clearing_sky"))); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(false);
@@ -691,7 +721,7 @@ void ARemasterGame::Tick(float Seconds)
 	ON_SCOPE_EXIT { Ring(bChoosing, bReading, bOpen, Was); };
 	MenuOpen = FMath::Clamp(MenuOpen + (bMenu || (bTitle && bAsked) ? Seconds : -Seconds) * 8, 0.f, 1.f);
 	if (!Fight) { Drift(Seconds); if (Banner >= 0 && (Banner += Seconds) > 3.4f) Banner = -1; if (SeasonBanner >= 0 && (SeasonBanner += Seconds) > 2.0f) SeasonBanner = -1; }
-	if (Going >= 0) { Fade += Seconds * 5; if (Fade >= 1.2f) { const int To = Going; Going = -1; Load(To, Arrive, ArriveFacing); Fade = 1; } Look(Seconds); return; }
+	if (Going >= 0) { WarmTravel(Going); Fade += Seconds * 5; if (Fade >= 1.2f) { const int To = Going; Going = -1; Load(To, Arrive, ArriveFacing); Fade = 1; } Look(Seconds); return; }
 	if (Turning == 1 && Versus >= 0 && Versus < 2.2f) { Versus += Seconds; Look(Seconds); return; }
 	if (Turning) { Fade += Seconds * (Turning == 1 && Versus < 0 ? 1.8f : 4); if (Fade >= 1.1f) { Turning > 2 ? Resume() : Turning > 1 ? NewGame() : Turning > 0 ? Open() : Close(); Turning = 0; Fade = 1; } Look(Seconds); return; }
 	if (Evolving) { PlayEvolve(Seconds); return Look(Seconds); }
@@ -796,7 +826,7 @@ bool ARemasterGame::Guide(const FString& Where, int& Way, int& Far) const // the
 void ARemasterGame::RunScript(float Seconds)
 {
 	if (FilmLeft > 0 && (FilmWait -= Seconds) <= 0) { FScreenshotRequest::RequestScreenshot(FPaths::ProjectDir() / TEXT("pictures") / FString::Printf(TEXT("%s%02d.png"), *FilmName, FilmAt++), true, false); FilmWait = FilmStep; FilmLeft--; }
-	Counted++; Slowest = FMath::Max(Slowest, (float)FApp::GetDeltaTime());
+	if (Script.Num()) FrameTimes.Add(float(FApp::GetDeltaTime() * 1000));
 	if (!Script.Num() || (ScriptWait -= Seconds) > 0) return;
 	const FName Runs = bPlayStationLayout ? TEXT("Gamepad_FaceButton_Right") : TEXT("Gamepad_FaceButton_Bottom");
 	if (!ScriptKey.IsNone())
@@ -833,7 +863,7 @@ void ARemasterGame::RunScript(float Seconds)
 		if (!Runner.On() && !Pages.Num() && Going < 0 && !Staging) return;
 		Script.Insert(T, 0); if (Pages.Num() || Rows.Num() || Staging || OnShow == EScreen::Name || (Fight && Board != EBoard::None)) { Shown = 9999; ScriptKey = bPlayStationLayout ? TEXT("Gamepad_FaceButton_Bottom") : TEXT("Gamepad_FaceButton_Right"); Press(ScriptKey, true); ScriptWait = 0.03f; } return;
 	}
-	if (T.StartsWith(TEXT("+:"))) { Grant(T.Mid(2), true); return; }
+	if (T.StartsWith(TEXT("+:"))) { Grant(T.Mid(2), true); for (FMon& M : Story.Party) Dex.Heal(M); return; } // a gift, and everyone well again
 	if (T.StartsWith(TEXT("N:"))) // finds its own way, through scenes and battles; see Guide
 	{
 		const FString Where = T.Mid(2), Again = (bRun ? TEXT("r") : TEXT("")) + T;
@@ -858,12 +888,24 @@ void ARemasterGame::RunScript(float Seconds)
 			: (T == TEXT("A")) == bPlayStationLayout ? FName(TEXT("Gamepad_FaceButton_Bottom")) : FName(TEXT("Gamepad_FaceButton_Right"));
 		Press(ScriptKey, true); ScriptWait = 0.05f;
 	}
+	else if (T.StartsWith(TEXT("E:")) || T.StartsWith(TEXT("J:")) || T.StartsWith(TEXT("JB:"))) ControllerStep(T);
 	else if (T.StartsWith(TEXT("K:"))) { ScriptKey = *T.Mid(2); Press(ScriptKey, true); ScriptWait = 0.05f; }
+	else if (T.StartsWith(TEXT("Z:")) && !Fight && !bTitle && !Staging && !Runner.On())
+	{
+		TArray<FString> Target; T.Mid(2).ParseIntoArray(Target, TEXT(","));
+		if (Target.Num() == 3 && Data->GetObjectField(TEXT("scenes"))->HasField(Target[0]))
+		{
+			Load(FCString::Atoi(*Target[0]), { FCString::Atoi(*Target[1]), FCString::Atoi(*Target[2]) }, SOUTH); Fade = 1;
+		}
+	}
 	else if (T[0] == 'W') ScriptWait = FCString::Atof(*T.Mid(1));
 	else if (T[0] == 'F')
 	{
-		const double Now = FPlatformTime::Seconds(); UE_LOG(LogRemaster, Display, TEXT("frames: %.1f a second, slowest %.1f ms"), Counted / (Now - CountedFrom), Slowest * 1000);
-		Counted = 0; CountedFrom = Now; Slowest = 0;
+		FrameTimes.Sort();
+		const int Worst = FMath::Max(1, (FrameTimes.Num() + 99) / 100); double Total = 0, Tail = 0;
+		for (int i = 0; i < FrameTimes.Num(); ++i) { Total += FrameTimes[i]; if (i >= FrameTimes.Num() - Worst) Tail += FrameTimes[i]; }
+		if (FrameTimes.Num()) UE_LOG(LogRemaster, Display, TEXT("frame times %s: %d frames, avg %.2f ms, 1%% low %.1f fps (%.2f ms), slowest %.2f ms"), *T.Mid(2), FrameTimes.Num(), Total / FrameTimes.Num(), 1000 * Worst / Tail, Tail / Worst, FrameTimes.Last());
+		FrameTimes.Reset();
 		TArray<FInputDeviceId> Pads; IPlatformInputDeviceMapper::Get().GetAllConnectedInputDevices(Pads);
 		for (const FInputDeviceId& Id : Pads) UE_LOG(LogRemaster, Display, TEXT("device %d: %s"), Id.GetId(), *UInputDeviceSubsystem::Get()->GetInputDeviceHardwareIdentifier(Id).ToString());
 		const APlayerController* P = GetWorld()->GetFirstPlayerController(); const FVector X = P->PlayerInput->GetRawVectorKeyValue(EKeys::Gamepad_LeftX), Y = P->PlayerInput->GetRawVectorKeyValue(EKeys::Gamepad_LeftY);

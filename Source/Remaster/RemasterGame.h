@@ -33,7 +33,7 @@ struct FFigure
 struct FFighter
 {
 	FMon Mon; float Hp = 0, Exp = 0, ExpTo = 0; // what the bars show
-	float Size = 0, SizeTo = 0, Sunk = 0, SunkTo = 0, Act = 0, Hurt = 0; int Category = 0, Effect = -1; float EffectTime = 0; // Effect: row of notes/gemini/effects/effects.json; Act, Hurt: what is left of a move, of a blow
+	float Size = 0, SizeTo = 0, Sunk = 0, SunkTo = 0, Act = 0, Hurt = 0; int Category = 0, Effect = -1, Shape = 0; int Seen() const { return Shape ? Shape : Mon.Index; } float EffectTime = 0; // Effect: row of notes/gemini/effects/effects.json; Act, Hurt: what is left of a move, of a blow
 	UStaticMeshComponent* Quad = nullptr; UStaticMeshComponent* Earth = nullptr; UMaterialInstanceDynamic* Look = nullptr; float Time = 0; // Earth: the patch it stands on
 	float Came = -1, Lunge = 0, LungeTo = 0, Stayed = 0; bool bDown = false; // Came: seconds since its Ball was thrown, -1 when it stands; Lunge: how far it has jumped at the other one
 };
@@ -59,7 +59,7 @@ struct FSaveFileState
 	TArray<uint8> Bytes; uint32 Stamp[9] = {}; bool bPresent = false, bKnown = true;
 	bool operator==(const FSaveFileState& R) const { return bKnown && R.bKnown && bPresent == R.bPresent && FMemory::Memcmp(Stamp, R.Stamp, sizeof Stamp) == 0 && Bytes == R.Bytes; }
 };
-enum class ESaveResult { Failed, Written, Other, Unreadable };
+enum class ESaveResult { Failed, Written, Other, Unreadable, Newer };
 // the saved game's bytes, and back: Menus.cpp. Unpack refuses what breaks a rule
 constexpr uint32 SAVE_VERSION = 10; // 8: Pokedex and Trainer Card, 9: nicknames, 10: registered item and Repel
 TArray<uint8> Pack(FSaved& G, int Items, uint32 Version = SAVE_VERSION);
@@ -118,7 +118,7 @@ public:
 
 	// Options.cpp, TownMap.cpp and Nickname.cpp; Extra: extracted/game/options.json. MapAt: the cursor on the Town Map, in its pixels, Cursor the place under it
 	struct FOptions { int Speed = 1, Music = 10, Sounds = 10; bool bScenes = true, bSet = false, bWindow = false; } Options;
-	FObj Extra; FVector2D MapAt = FVector2D::ZeroVector; FNameBoard Namer; int NamingAt = -1; // NamingAt: who in the party, -1 the one just caught
+	FObj Extra; EScreen MapBack = EScreen::None; FVector2D MapAt = FVector2D::ZeroVector; FNameBoard Namer; int NamingAt = -1; // NamingAt: who in the party, -1 the one just caught
 	FString Word(const TCHAR* Key) const; const TArray<TSharedPtr<FJsonValue>>* MapPlace(int I) const; int MapHere() const;
 
 	// The clerk keeps the field script waiting while the counter is open.
@@ -180,8 +180,9 @@ private:
 	TMap<FString, TArray<FString>> SeasonMats;
 	void ApplySeason(UStaticMeshComponent* C, const TMap<FString, TArray<FString>>& Map) const;
 	TArray<FString> Blocked; TArray<TArray<float>> Heights; TArray<FFigure> People; TArray<FSign> Signs; TArray<FDoor> Doors; TArray<FTrigger> Triggers, Waiting; TMap<int, TPair<FIntPoint, int>> Placed; // Placed: where the story puts people before they appear
-	FFigure Hero; float Held = 0, CameraHeight = 0, Slope = 50; FVector Base = FVector::ZeroVector; /* where the zone lies in the world: next to its neighbours */ AActor* Day = nullptr; /* the light outside, kept from zone to zone */ TArray<UMaterialInstanceDynamic*> Heavens; TSharedPtr<struct FStreamableHandle> Ahead; TArray<FFigure> Beyond; /* the people over the border */ float Blend = 0, Banner = -1, SeasonBanner = -1; int SeenSeason = -1; FString Known; /* the place whose name was last shown */ int Going = -1; FIntPoint Arrive; int ArriveFacing = SOUTH;
+	FFigure Hero; float Held = 0, CameraHeight = 0, Slope = 50; FVector Base = FVector::ZeroVector; /* where the zone lies in the world: next to its neighbours */ AActor* Day = nullptr; /* the light outside, kept from zone to zone */ TArray<UMaterialInstanceDynamic*> Heavens; TSharedPtr<struct FStreamableHandle> Ahead, TravelAhead; int WarmingZone = INDEX_NONE; TArray<FFigure> Beyond; /* the people over the border */ float Blend = 0, Banner = -1, SeasonBanner = -1; int SeenSeason = -1; FString Known; /* the place whose name was last shown */ int Going = -1; FIntPoint Arrive; int ArriveFacing = SOUTH;
 
+	void WarmTravel(int To); void BattleAssets(TArray<FSoftObjectPath>& Paths) const;
 	void Build(const FObj& S); void Load(int NewZone, FIntPoint At, int Facing, const FSaved* Visit = nullptr);
 	void ReadWeather(const FObj& S); void Weather(float Seconds); void WeatherLight(const AActor* On, float Sun, float Sky);
 	void StepWeather(const FFigure& F); void WeatherScript(int Code); void CheckWeather();
@@ -232,8 +233,8 @@ private:
 	void Evolve(int Member, int Stone = 0); void Ripen(); void Stroll(); void PlayEvolve(float Seconds); bool AimEvolve(); void EndEvolve(); // Ripen: after a battle; Stroll: a step was walked
 	bool Choosing() const; void Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was); uint32 Spot() const { return HashCombine(HashCombine(Row + Cursor * 64, Pocket + InList * 8), Leaf + Reading * 8 + (int)Board * 64 + ShopRow * 997 + ShopPocket * 7993 + ShopCount * 65537 + DexAt * 31 + DexList * 8191 + CardPick * 127); }
 	FSaved Saved; bool bSaved = false, bSavedFromBackup = false, bDone = false; EAsk Asked = EAsk::No; int MenuAt = 0;
-	FSaveFileState SaveSource, OwnSave, OwnBackup, AskedSave, AskedBackup; // identities of the files read, written or offered for replacement
-	FString SaveFile() const; bool ReadSave(); ESaveResult WriteSave(bool bApproved); void Resume();
+	FString SaveNotice; FSaveFileState SaveSource, OwnSave, OwnBackup, AskedSave, AskedBackup, DamagedMain; // identities of the files read, written or offered for replacement
+	FString SaveFile() const; bool ReadSave(const FString& PathOverride = {}); ESaveResult WriteSave(bool bApproved, const FString& PathOverride = {}); void Resume(); void CheckSaves();
 	FObj ShopData; TArray<int> ShopStock;
 	void OpenShop(int Id, int Person); void ShopCounter(const TCHAR* Words); void ShopDoes(int Act, const FString& Words); void PlayShop(int Along, int Across); void AnswerShop(EAsk What);
 	static void CheckShop();
@@ -241,8 +242,11 @@ private:
 	bool Confirm() const; bool Cancel() const; bool Running() const; float Pace() const; float Steep() const; void Drift(float Seconds);
 
 	// -Play="R5 U3 A S:name": presses the controller's buttons by itself, for tests without a window
-	TArray<FString> Script; float ScriptWait = 0; FName ScriptKey; FIntPoint ScriptGoal; int ScriptSteps = 0, ScriptLost = 0; void Grant(const FString& Set, bool bFirst); bool Guide(const FString& Where, int& Way, int& Far) const; int Counted = 0; double CountedFrom = 0; float Slowest = 0; FString FilmName; float FilmStep = 0, FilmWait = 0; int FilmLeft = 0, FilmAt = 0;
+	TArray<FString> Script; float ScriptWait = 0; FName ScriptKey; FIntPoint ScriptGoal; int ScriptSteps = 0, ScriptLost = 0; void Grant(const FString& Set, bool bFirst); bool Guide(const FString& Where, int& Way, int& Far) const; TArray<float> FrameTimes; FString FilmName; float FilmStep = 0, FilmWait = 0; int FilmLeft = 0, FilmAt = 0;
 	void RunScript(float Seconds);
+	int ControllerWait = 0;
+	bool IsControllerCheckpoint(const FString& Name) const;
+	void ControllerStep(const FString& Token);
 	void Press(FName Key, bool bDown);
 };
 

@@ -103,6 +103,21 @@ both.update({k: T[18][i:i + 3] for k, i in dict(no_changes=195, kept=198, kept1=
     acquired=405, popped=411, fire_up=427, was_hurt=430, alerted=433, shudders=436, frisked=439, breaks_mold=442, loafs=445, mummy=463, bounced=466, maxed=481, tormented=484, pressure=487, slow=496, fast=499, bursting=502, blazing=505, swapped=508,
     whirlwind=547, harsh_light=550, took_light=553, tucked=556, no_ability=565, ringed=601, ring=604, drum=613, slept=638, rises=658, falls=661, charging=664, swap_all=673, swap_attack=676, swap_defense=679, roots=736, root=739, recharges=848, spiked=851, stoned=854,
     freezing_light=863, freezing_air=866, no_escape=872, type=896, cannot_use=905, cursed=1064, curse=1071, same_type=1089, nimble=1102, power=1159, space=1171, electricity=1180, copied=1047, webbed=1195, trapped_self=1168).items()})
+# shields, locks and what comes later
+both.update({k: T[18][i:i + 3] for k, i in dict(guarded=517, guards=523, broke=520, feinted=526, braced=511, encored=559, encore_over=562, taunted=568, taunt_bars=571, taunt_over=574, torment=577, torment_bars=580, seals=586, seal_bars=589,
+    disabled=592, disable_bars=595, disable_over=598, bond=626, bond_took=629, grudge=632, grudge_took=635, wished=700, embargo=727, embargo_over=730, snatches=751, coat=761, coat_back=764, doll=785, doll_hit=791, doll_gone=794,
+    wide_saves=797, quick_saves=800, count=860, unhealed=881, heal_over=884, heal_bars=890, foresaw=1074, doom=1077, took_attack=1080, chop_bars=1162,
+    lost_focus=366, rages=532, flew=529, dived=535, burrowed=538, vanished=541, sprang=544, anchors=454, root_holds=742, stores=745, unleashes=748, fled=767, went_back=770, dragged=845, charged=1022, wish_came=697, moonlight=694, sketched=691).items()})
+# items, Berries, terrains and rooms, and what the last moves say
+both.update({k: T[18][i:i + 3] for k, i in dict(weakened=219, not_stolen=493, exchanged=682, obtained=685, found=733, ate_its=776, flung=779, twisted=857, took=460, harvested=475, pumped=1001, hurries=1025, keen=1028, status_back=1010, burnt=1108, gravity_down=1083, gravity_bars=1086, electric_safe=1186, misty_safe=1189, psychic_safe=1192, belch_bars=1198,
+    uproar=703, uproar_woke=706, uproar_keeps=709, uproar_awake=712, uproars=715, calmed=718, stocked=721, unstocked=724, turned_trick=773, power_split=1096, guard_split=1099, hurled=1140, unhurled=1143, straight_down=1128, sky_free=1125, flames=1105, stole_stages=1165, twice_bars=1174, all_out=1183, salted=1201, salt_hurt=1204, syrup=1207).items()})
+both.update({'berry%d_%d' % (n, s): T[18][i + 3*s:i + 3*s + 3] for n, i in ((1, 935), (2, 956)) for s in range(1, 8)})
+said.update({k: T[19][i] for k, i in dict(untwisted=116, gravity=117, no_gravity=118, turned_into=121, coins=122, wonder=178, no_wonder=179, magic=180, no_magic=181, land1=226, no_land1=227, land2=228, no_land2=229, land3=230, no_land3=231, land4=232, no_land4=233, ions=255).items()})
+both.update({k: [T[19][i], T[19][i + 1], T[19][i + 1]] for k, i in dict(wide=160, quick=162).items()}, only=[T[19][100]]*3); said['perish'], said['waggles'] = T[19][119], T[19][120]
+duos = {k: T[18][i:i + 7] for k, i in dict(aims=651, snatched=754, transforms=644, knocked=1050, stole=1057, received=1111, hurt_by=1031, sky_drop=1118).items()}      # of two that are out: the player's with the player's, a wild one, a trainer's; a wild one's; a trainer's
+assert all('The wild' not in v[0][0] and 'the wild {w1}' in ' '.join(v[1][0].split()) and v[3][0].startswith('The wild') and v[5][0].startswith("The foe's") for v in duos.values()), duos
+assert all(w in ' '.join(both[k][0][0].split()) for k, w in dict(guarded='protected itself', broke='broke through', feinted='feint', encored='received an encore', taunt_over='wore off', seals='sealed', disabled='was disabled', bond='trying to take its foe', bond_took='took its attacker down', grudge='bear a grudge', wished='wish came true',
+    embargo="can't use items", snatches='waits', coat='Magic Coat', coat_back='back', doll='put in a substitute', doll_gone='faded', count='fell to {w1}', heal_bars='Heal Block', took_attack='took the {w1}', chop_bars='Throat Chop', lost_focus='lost its focus', rages='rage is building', flew='flew up', dived='underwater', burrowed='burrowed', vanished='vanished', sprang='sprang', fled='fled from battle', went_back='went back to {w1}', dragged='dragged out', charged='fully charged', only='only {w1}').items())
 assert all(w in ' '.join(both[k][0][0].split()) for k, w in dict(badly='badly', in_love='in love', loves='in love', stoned='stones', webbed='sticky web', type='{w1} type', nervous='nervous', recharges='recharge', cursed='curse', space='space power', no_web='disappeared', same_type="match {w1}'s").items())
 assert all(w in ' '.join(said[k][0].split()) for k, w in dict(sky1='sunlight', sky2='rain', sky3='sandstorm', sky4='hail', clear4='hail stopped', ability="{w0}'s {w1}").items())
 # The binding message is chosen by move number. Messages with two battlers distinguish both sides.
@@ -146,11 +161,12 @@ data = dict(pokemon=[p and dict(name=name[i], friend=p['friendship'], evolves=[[
             wild=wild, starters=STARTERS, said=said, both=both, stats=stats, used=used)
 assert data['pokemon'][25]['weight'] == 60 and data['pokemon'][143]['weight'] == 4600 and all(m['effect'] == 196 for m in (data['moves'][67], data['moves'][447]))
 # for the menus. An item: pocket (0 items, 1 medicine, 2 TMs, 3 berries, 4 key), price, HP (255 all, 254 half, 253 a quarter), PP (127 all), PP of every move, what it cures, wakes the fainted
-goods = [[struct.unpack_from('<H', r, 8)[0] >> 7 & 15, struct.unpack_from('<H', r)[0]*10, r[29], r[30], r[21] >> 1 & 1, r[16], r[17] & 1] for r in rom.narc('a/0/2/4')]
+goods = [[struct.unpack_from('<H', r, 8)[0] >> 7 & 15, struct.unpack_from('<H', r)[0]*10, r[29], r[30], r[21] >> 1 & 1, r[16], r[17] & 1, r[2], r[5], r[6], r[7], struct.unpack_from('<H', r, 8)[0] & 31] for r in rom.narc('a/0/2/4')]
 lines = lambda bank: [' '.join(' '.join(pages(v)).split()) for v in text(banks[bank])]
 places = lines(109)
+both.update(duos); assert all(w in ' '.join(both[k][0][0].split()) for k, w in dict(weakened='weakened the damage', not_stolen='cannot be stolen', exchanged='switched items', found='found one', burnt='burnt up', gravity_bars='because of gravity', psychic_safe='Psychic Terrain', belch_bars='eaten a Berry', twice_bars='twice in a row', salt_hurt='Salt Cure', berry1_1="raised {w0}'s Attack", berry2_7='sharply raised', stole='stole', received='received', hurt_by='is hurt by').items()) and 'grass disappeared' in ' '.join(said['no_land2'][0].split())
 data.update(goods=goods, itemsaid=lines(63), movesaid=lines(402), abilitysaid=lines(375), natures=names['natures'], places={z: places[zones[int(z)*48 + 26]] for z in mine})
-assert goods[17] == [1, 300, 20, 0, 0, 0, 0] and goods[18][5] == 2 and goods[28][2::4] == [254, 1] and goods[4][0] == 0 and goods[155][:3] == [3, 20, 10] and goods[450][0] == 4 and data['places']['427'] == 'Aspertia City'
+assert goods[17][:7] == [1, 300, 20, 0, 0, 0, 0] and goods[201][7:] == [36, 16, 10, 80, 11] and goods[18][5] == 2 and goods[28][2:7:4] == [254, 1] and goods[4][0] == 0 and goods[155][:3] == [3, 20, 10] and goods[450][0] == 4 and data['places']['427'] == 'Aspertia City'
 
 # the trainers: class, name, what they are clever at, money, what they do when beaten (1 heal, 2 give a gift), and of each Pokemon: number, level, IV, gender (1, 2: given), ability (1 to 3: given), item, moves. speech: by trainer, what is said when (0 before, 1 beaten, 2 afterwards)
 clean = lambda s: s.replace('\u2486\u2487', 'Pok\u00e9mon')
@@ -159,7 +175,7 @@ trainers = [t and dict(name='Hugh' if t['name'] == 'Rival' else t['name'], kind=
 speech = {}
 for m, (who, when) in zip(text(banks[381]), struct.iter_unpack('<HH', rom.narc('a/0/8/9')[0])): speech.setdefault(who, {}).setdefault(when, pages(m))
 data.update(trainers=trainers, speech=speech)
-assert speech[180][1][0].startswith('I guess it was I') and trainers[180]['kind'] == 'Youngster' and said['norun'][0].startswith('No!') and all(len(v) == 3 and v[2] for v in both.values())
+assert speech[180][1][0].startswith('I guess it was I') and trainers[180]['kind'] == 'Youngster' and said['norun'][0].startswith('No!') and all(len(v) in (3, 7) and v[2] for v in both.values())
 FOES = sorted({t for t in game['foes'] if t < len(trainers) and trainers[t] and trainers[t]['team']} | {p['script'] - 3000 for s in mine.values() for p in s['people'] if 3000 <= p['script'] < 5000})      # those of the story, and those who stand on the way
 
 said.update({k: pages(text(banks[364])[i]) for k, i in dict(evolving=0, unevolved=1, evolved=2).items()})

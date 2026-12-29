@@ -18,12 +18,13 @@ int ARemasterGame::MapHere() const { int I = -1; const FObj* Here; if (Extra && 
 bool ARemasterGame::OpenMap()
 {
 	if (!Extra) return false;
+	if (OnShow != EScreen::Map) MapBack = OnShow;
 	const auto* P = MapPlace(Cursor = MapHere()); MapAt = P ? FVector2D((*P)[AT_X]->AsNumber(), (*P)[AT_Y]->AsNumber()) : FVector2D(MAP_WIDE, MAP_HIGH) / 2; Turn(EScreen::Map); return true;
 }
 
 void ARemasterGame::PlayMap()
 {
-	if (Cancel()) return Turn(bMenu ? EScreen::Bag : EScreen::None); // or straight from its button
+	if (Cancel()) { Turn(MapBack); if (MapBack == EScreen::None) bMenu = false; return; }
 	if (Confirm()) { OpenMap(); Wipe = 1; return; } // back to where the player is
 	const auto Push = [&](const TCHAR* Name, const TCHAR* Key) { return Down(FName(FString(TEXT("Gamepad_DPad_")) + Name), Name, FName(FString(TEXT("Gamepad_LeftStick_")) + Name)) || Down(Key, NAME_None) ? 1 : 0; };
 	const FVector2D Way = FVector2D(Push(TEXT("Right"), TEXT("D")) - Push(TEXT("Left"), TEXT("A")), Push(TEXT("Down"), TEXT("S")) - Push(TEXT("Up"), TEXT("W"))).GetSafeNormal();

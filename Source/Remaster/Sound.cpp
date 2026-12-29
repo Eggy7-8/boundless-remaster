@@ -1,4 +1,5 @@
 #include "Sound.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Components/AudioComponent.h"
 #include "Dom/JsonObject.h"
 #include "Kismet/GameplayStatics.h"
@@ -23,6 +24,7 @@ void USpeaker::End() { if (IsValid(Voice.Get())) Voice->Stop(); Voice = nullptr;
 
 USpeaker::FHeld USpeaker::Get(const FString& Name, bool bKeep)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(LoadSoundClip);
 	if (bKeep) if (const FHeld* K = Kept.Find(Name)) return *K;
 	TArray<uint8> File; FHeld C; const FString Path = FPaths::ProjectDir() / TEXT("extracted/sound") / Name + TEXT(".wav");
 	if (FFileHelper::LoadFileToArray(File, *Path, FILEREAD_Silent) && File.Num() > 48) { C = MakeShared<FClip, ESPMode::ThreadSafe>(); C->Data.SetNumUninitialized((File.Num() - 44) / 4 * 2); FMemory::Memcpy(C->Data.GetData(), File.GetData() + 44, C->Data.Num() * 2); } // convert/sound.py writes a plain 44 byte head

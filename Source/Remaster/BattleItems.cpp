@@ -1,0 +1,142 @@
+// What Pokemon hold in a battle: Berries, and moves that throw, take, swap or use up an item. What each item does when held or thrown comes from the ROM's item data
+#include "Battle.h"
+#include "BattleEffects.h"
+
+namespace
+{
+enum { Normal, Fighting, Flying, Poison, Ground, Rock, Bug, Ghost, Steel, Fire, Water, Grass, Electric, Psychic, Ice, Dragon, Dark, Fairy };
+enum { FIGY = 14, IAPAPA = 18, OCCA, CHILAN = 35, LIECHI, APICOT = 40, LANSAT, STARF, ENIGMA, MICLE, CUSTAP, JABOCA, ROWAP }; // as the item data numbers what they do
+constexpr int CONTACT = 1, BERRIES = 3;
+const int Sorts[] = { Fire, Water, Electric, Grass, Ice, Fighting, Poison, Ground, Flying, Psychic, Bug, Rock, Ghost, Dragon, Dark, Steel }; // the order of the plates, and of the Berries that weaken an attack
+const int ByNature[] = { ATTACK, DEFENSE, SPEED, SPATTACK, SPDEFENSE };
+}
+
+bool FBattle::Stuck(int Who) // it belongs to this one, and stays
+{
+	const int I = Mon(Who).Item; const auto In = [&](int A, int B) { return I >= A && I <= B; }; const bool bPlate = In(298, 313) || I == 798;
+	return In(137, 148) || In(534, 535) || In(639, 742) || In(774, 779) || I == 880 || (bPlate && Has(Who, TEXT("Multitype"))) || (In(781, 797) && Has(Who, TEXT("RKS System"))) || (I == 112 && Dex.Kinds[Mon(Who).Index].Name == TEXT("Giratina")) || (In(116, 119) && Dex.Kinds[Mon(Who).Index].Name == TEXT("Genesect")); // mail, orbs, Mega Stones, masks
+}
+
+bool FBattle::CanTake(int Who) { return Mon(Who).Item && !Stuck(Who) && (Down(Who) || !Guards(Who, { TEXT("Sticky Hold") })); }
+
+void FBattle::Lose(int Who, bool bForGood)
+{
+	int& I = Mon(Who).Item; if (bForGood && !Who && Owns.IsValidIndex(Active) && Owns[Active] == I) Owns[Active] = 0;
+	I = 0; bLight[Who] = Has(Who, TEXT("Unburden"));
+}
+
+void FBattle::Spend(int Who) { Spent.Add(Key(Who), Mon(Who).Item); Lose(Who, true); }
+
+void FBattle::Gets(int Who, int What, bool bBack) // bBack: what it had used
+{
+	Mon(Who).Item = What; bLight[Who] = false; if (!bBack) return;
+	Spent.Remove(Key(Who)); if (!Who && Brought.IsValidIndex(Active) && Brought[Active] == What) Owns[Active] = What;
+}
+
+void FBattle::Return() // what was only taken comes back; what a wild one had may be kept
+{
+	for (int i = 0; i < Owns.Num(); i++)
+	{
+		FMon& M = Party[i]; if (!Trainer && M.Item) continue;
+		if (End == EEnd::Caught && Owns[i] && Wild.Item == Owns[i]) Wild.Item = 0; // it had taken it
+		M.Item = Owns[i];
+	}
+}
+
+int FBattle::HeldType(int Who, int Number) // of a move that goes by what is held; -1: its own
+{
+	const int I = Item(Who);
+	if (Number == No::Judgment) return I == 798 ? Fairy : I >= 298 && I <= 313 ? Sorts[I - 298] : -1;
+	if (Number == No::TechnoBlast) { const int Drives[] = { Water, Electric, Fire, Ice }; return I >= 116 && I <= 119 ? Drives[I - 116] : -1; }
+	return Number == No::MultiAttack && I >= 781 && I <= 797 ? Fighting + I - 781 : -1;
+}
+
+// ---- Berries ----
+
+void FBattle::Eat(int Who) { const int I = Item(Who); if (!Down(Who) && Dex.Goods.IsValidIndex(I) && Dex.Goods[I].Pocket == BERRIES && !Nervous(Who)) Taste(Who, I, false); }
+
+void FBattle::Eaten(int Who) { Ate.Add(Key(Who)); if (Has(Who, TEXT("Cheek Pouch")) && !Down(Who) && !Sated(Who)) Restore(Who, Part(Who, 3)); }
+
+bool FBattle::Taste(int Who, int What, bool bForced) // its own when it needs it, or another's at once
+{
+	FMon& M = Mon(Who); FVolatile& B = Vol[Who]; FDex::FGood G = Dex.Goods[What]; const FString& Name = Dex.Items[What]; const int Most = Dex.Most(M), Twice = Has(Who, TEXT("Ripen")) ? 2 : 1;
+	const bool bHalf = bForced || M.Now * 2 <= Most, bPinch = bForced || M.Now * (Has(Who, TEXT("Gluttony")) ? 2 : 4) <= Most; const auto Gone = [&] { if (!bForced) Spend(Who); }; const auto Done = [&] { Eaten(Who); return true; };
+	const auto Lift = [&](int Stat, int By)
+	{
+		Gone(); int& S = Stage[Who][Stat]; if (Guards(Who, { TEXT("Contrary") })) return Change(Who, Stat, By, false, true);
+		By = FMath::Min(6 - S, By * (Guards(Who, { TEXT("Simple") }) ? 2 : 1)); S += By; Shows.Add({ EShow::Stat, Who, 1 }); Both(*FString::Printf(TEXT("berry%d_%d"), FMath::Min(By, 2), Stat), Who, Name);
+	};
+	if (G.Hold >= FIGY && G.Hold <= IAPAPA)
+	{
+		const int Hates[] = { ATTACK, SPATTACK, SPEED, SPDEFENSE, DEFENSE }; if (!bHalf || Sated(Who)) return bForced && Done();
+		if (!bForced) Both(TEXT("berry"), Who, Name); Gone(); Restore(Who, Part(Who, 8) * Twice); if (bForced) Both(TEXT("restored"), Who);
+		if (M.Nature / 5 != M.Nature % 5 && ByNature[M.Nature % 5] == Hates[G.Hold - FIGY] && !B.Confused) Confuse(Who, Dex.Moves[109], false);
+		return Done();
+	}
+	if (G.Hold >= LIECHI && G.Hold <= APICOT) { const int Stat = ByNature[G.Hold - LIECHI]; if (!bPinch || Stage[Who][Stat] > 5) return bForced && Done(); Lift(Stat, Twice); return Done(); }
+	if (G.Hold == LANSAT) { if (!bPinch || B.bFocused) return bForced && Done(); B.bFocused = true; Gone(); Both(TEXT("pumped"), Who, Name); return Done(); }
+	if (G.Hold == STARF)
+	{
+		TArray<int> Can; for (int S = ATTACK; S <= SPEED; S++) if (Stage[Who][S] < 6) Can.Add(S); if (!bPinch || !Can.Num()) return bForced && Done();
+		Lift(Can[Below(Can.Num())], 2 * Twice); return Done();
+	}
+	if (G.Hold == MICLE) { if (!bPinch || B.bKeen) return bForced && Done(); B.bKeen = true; Gone(); Both(TEXT("keen"), Who, Name); return Done(); }
+	if (G.Hold == ENIGMA) { if (!bForced) return false; if (!Sated(Who)) { Restore(Who, Part(Who, 4) * Twice); Both(TEXT("restored"), Who); } return Done(); }
+
+	if (!bHalf || B.Unhealed) G.Heal = 0;
+	if (G.PP && !bForced && !M.Moves.ContainsByPredicate([](const FSlot& Slot) { return Slot.PP == 0; })) G.PP = 0;
+	const bool bClears = B.Confused && (G.Cure & 32); FMon Result = M; const FSaid Did = G.Heal || G.PP || G.Cure ? Dex.Recovery(G, Result) : FSaid(); if (Did.IsEmpty() && !bClears) return bForced && Done();
+	const int By = Result.Now - M.Now; const bool bCured = Result.Status != M.Status;
+	if (!bForced) { if (bClears || By) Both(bClears ? TEXT("snapped_berry") : TEXT("berry"), Who, Name); else Say({ FString::Printf(TEXT("%s used its %s."), *Dex.Name(M), *Name) }); }
+	else if (bClears || By) Both(bClears ? TEXT("snapped") : TEXT("restored"), Who);
+	Gone(); if (bClears) B.Confused = 0;
+	if (bCured) { Ill(Who, Result.Status); Both(TEXT("normal"), Who); }
+	if (G.PP && !bCured && !By) { M.Moves = MoveTemp(Result.Moves); Say(Did); }
+	if (By && !Full(Who)) Restore(Who, By * Twice);
+	return Done();
+}
+
+bool FBattle::Softens(int Who, const FMove& V, int Effect)
+{
+	const int H = Berry(Who); if (H < OCCA || H > CHILAN || V.Number == No::Struggle || Covers(!Who, V)) return false;
+	return H == CHILAN ? V.Type == Normal : Effect > 16 && V.Type == Sorts[H - OCCA];
+}
+
+void FBattle::Relish(int Who, const FMove& V, int Effect)
+{
+	const int Foe = !Who, H = Berry(Foe), Twice = Has(Foe, TEXT("Ripen")) ? 2 : 1; const FString Name = Dex.Items[Mon(Foe).Item];
+	if (H == ENIGMA && Effect > 16 && !Down(Foe) && !Sated(Foe)) { Both(TEXT("berry"), Foe, Name); Spend(Foe); Restore(Foe, Part(Foe, 4) * Twice); Eaten(Foe); }
+	if (((H == JABOCA && V.Category == 1) || (H == ROWAP && V.Category == 2)) && !Down(Who) && !Has(Who, TEXT("Magic Guard"))) { Duo(TEXT("hurt_by"), Who, Name); Spend(Foe); Hurt(Who, Part(Who, 8) * Twice); Eaten(Foe); }
+}
+
+// ---- after a hit ----
+
+void FBattle::Loots(int Who, const FMove& V)
+{
+	const int Foe = !Who, It = Mon(Foe).Item; const bool bCan = CanTake(Foe), bBerry = It && Dex.Goods[It].Pocket == BERRIES; const FString& Name = Dex.Items[It];
+	switch (V.Effect)
+	{
+	case Fx::KnockOff: if (bCan) { Duo(TEXT("knocked"), Who, Name); Lose(Foe); } break;
+	case Fx::Steal: if (bCan && !Mon(Who).Item) { Duo(TEXT("stole"), Who, Name); Lose(Foe); Gets(Who, It); } else if (It && !bCan && !Mon(Who).Item) Both(TEXT("not_stolen"), Foe); break;
+	case Fx::Pluck: if (bCan && bBerry) { Both(TEXT("ate_its"), Who, Name); Lose(Foe, true); Taste(Who, It, true); } break;
+	case Fx::Incinerate: if (bCan && bBerry) { Both(TEXT("burnt"), Foe, Name); Lose(Foe, true); } break;
+	case Fx::Fling:
+		if (Down(Foe)) break;
+		if (Dex.Goods[Thrown].Pocket == BERRIES) { Taste(Foe, Thrown, true); break; }
+		if (Guards(Foe, { TEXT("Shield Dust") })) break;
+		switch (Dex.Goods[Thrown].Thrown)
+		{
+		case 24: for (int S = ATTACK; S <= EVASION; S++) Stage[Foe][S] = FMath::Max(0, Stage[Foe][S]); Both(TEXT("status_back"), Foe, Dex.Items[Thrown]); break;
+		case 25: { FVolatile& B = Vol[Foe]; B.bLoves = B.bTormented = false; B.Taunted = B.Encored = B.Disabled = B.Unhealed = 0; Both(TEXT("status_back"), Foe, Dex.Items[Thrown]); break; }
+		case 26: bFlinched[Foe] = true; break;
+		case 27: Afflict(Foe, (int)EStatus::Paralyzed, Who); break;
+		case 28: case 29: Afflict(Foe, (int)EStatus::Poisoned, Who, Dex.Goods[Thrown].Thrown == 29); break;
+		case 30: Afflict(Foe, (int)EStatus::Burned, Who); break;
+		}
+		break;
+	}
+	const auto Grabs = [&](int By) { const int I = Mon(!By).Item; Tell(By); Both(TEXT("took"), !By, Dex.Items[I]); Lose(!By); Gets(By, I); };
+	if (Has(Who, TEXT("Magician")) && V.Effect != Fx::Fling && !Mon(Who).Item && CanTake(Foe)) Grabs(Who);
+	if (V.Flags & CONTACT && Has(Foe, TEXT("Pickpocket")) && !Down(Foe) && !Mon(Foe).Item && CanTake(Who)) Grabs(Foe);
+	if (!Down(Foe)) Eat(Foe);
+}

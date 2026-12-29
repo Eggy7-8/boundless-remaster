@@ -181,7 +181,7 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 		const FInk Ink = Pigment(Look, M ? M->Type : 0);
 		const auto Place = [&](int Who)
 		{
-			const auto* Pics = G.Dex.Pictures.Find(G.Fighters[Who].Mon.Index);
+			const auto* Pics = G.Dex.Pictures.Find(G.Fighters[Who].Seen());
 			return G.Spot(Who, Pics && Pics->IsValidIndex(1 - Who) ? FMath::Clamp((*Pics)[1 - Who].Box.Height() * 2.5f, 44.f, 142.f) : 85);
 		};
 		const FVector A = Place(From), B = Place(To);

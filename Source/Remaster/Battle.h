@@ -14,9 +14,9 @@ struct FMove
 	struct FChange { int Stat, Stages, Chance; }; TArray<FChange> Changes;
 	int Number = 0; bool bPlain = false, bTurned = false; // as it is used: without its added effects for Sheer Force; its type changed by an Ability
 	bool OnSelf() const { return Target == 7 || Target == 1 || Target == 6; }
-	bool AtFoe() const { return !OnSelf() && Target != 2 && (Target < 10 || Target > 12); } // 10 to 12: the field, or a side of it
+	bool AtFoe() const { return !OnSelf() && Target != 2 && Target != 8 && (Target < 10 || Target > 12); } // 8: all; 10 to 12: the field, or a side of it
 };
-struct FSlot { int Move = 0, PP = 0; };
+struct FSlot { int Move = 0, PP = 0; }; using FSlots = TArray<FSlot*, TInlineAllocator<4>>;
 
 // One Pokemon somebody has
 struct FMon
@@ -24,6 +24,7 @@ struct FMon
 	int Index = 0, Level = 1, Exp = 0, Now = 0, Nature = 0, Ability = 0, Item = 0, Sleep = 0, SleepFirst = 0, Gender = 0; // Now: its HP; Gender: 0 male, 1 female, 2 neither
 	int IV[6] = {}, EV[6] = {}; EStatus Status = EStatus::Well; TArray<FSlot> Moves;
 	static constexpr int NICK = 10; FString Nick; // what its Trainer calls it, at most that long; empty: its kind's name
+	int Tag = 0; // which of a trainer's it is, in their battle
 	int Friend = -1, Steps = 0; // friendship, -1: as its kind's at first; Steps: walked in the party since it was caught or evolved
 };
 
@@ -33,7 +34,7 @@ struct FDex
 {
 	TArray<FTrainer> Trainers; TMap<int, TMap<int, FSaid>> Speech; // Speech: by trainer, then 0 before, 1 beaten, 2 afterwards
 	TArray<FMon> Team(int Trainer) const; bool Shown(int Trainer) const; // Shown: all of its Pokemon have pictures
-	struct FGood { int Pocket, Price, Heal, PP, bAll, Cure, bRevive; }; TArray<FGood> Goods; TArray<FString> ItemSaid, MoveSaid, AbilitySaid, Natures; TMap<int, FString> Places; // Heal: 255 all, 254 half, 253 a quarter; PP: 127 all, bAll: of every move
+	struct FGood { int Pocket, Price, Heal, PP, bAll, Cure, bRevive, Hold, Thrown, Weight, Gift, Sort; }; TArray<FGood> Goods; TArray<FString> ItemSaid, MoveSaid, AbilitySaid, Natures; TMap<int, FString> Places; // Heal: 255 all, 254 half, 253 a quarter; PP: 127 all, bAll: of every move; Hold: what it does when it is held; Thrown, Weight: Fling's effect and power; Gift, Sort: Natural Gift's power and type
 	TArray<FKind> Kinds; TArray<FMove> Moves; TArray<TArray<int>> Growth, Chart; TArray<FString> Types, Abilities, Items;
 	struct FMeet { int Index, Low, High; }; struct FGrass { struct FPool { int Rate = 0; TArray<FMeet> Slots; }; TArray<FPool> Seasons; const FPool& Pool() const; }; TMap<int, FGrass> Wild; TArray<int> Starters; struct FPicture { FIntPoint Size; FIntRect Box; int Frames = 1, Long = 1; TArray<TPair<int, int>> Steps; int At(float Time) const { int Tick = int(Time) % Long, Step = 0; while (Tick >= Steps[Step].Value) Tick -= Steps[Step++].Value; return Steps[Step].Key; } }; TMap<int, TArray<FPicture>> Pictures, Faces; // Faces: of trainers, by their Look; the front, the back; Box: what is drawn of it; Steps: frame, 60ths of a second
 	TMap<FString, FSaid> Said; TMap<FString, TArray<FSaid>> Both; TMap<FString, TArray<TArray<FSaid>>> Stats; TArray<TArray<FSaid>> Used; // Both, Stats, Used: the player's, the wild one's, a trainer's
@@ -70,8 +71,8 @@ private:
 	FSaid Grow(FMon& M, TArray<int>& Lessons) const;
 };
 
-enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Caught, Exp, Level, Stat, Beaten, Learn, Weather, Dex }; // Beaten: the trainer, who comes back into the picture
-struct FShow { EShow What; int Who = 0, A = 0, B = 0; FSaid Pages; FMon Mon; int Move = 0; }; // Who: 0 the player's, 1 the other one; A of a Hit: how well it works, 16 is plain; A and B of Learn: party member and new move; A of Dex: whose page; Move: of an Act; Mon: as it was then, for Come and Level
+enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Caught, Exp, Level, Stat, Beaten, Learn, Weather, Dex, Hide, Shape }; // Beaten: the trainer, who comes back into the picture
+struct FShow { EShow What; int Who = 0, A = 0, B = 0; FSaid Pages; FMon Mon; int Move = 0; }; // Who: 0 the player's, 1 the other one; A of a Hit: how well it works, 16 is plain; A and B of Learn: party member and new move; A of Dex: whose page; A of Hide: gone into the air or the ground, or back; A of Shape: whose looks it takes; Move: of an Act; Mon: as it was then, for Come and Level
 
 class FBattle
 {
@@ -83,7 +84,10 @@ public:
 	void Throw(int Ball); bool UseItem(int Item, int Member, int& Left); void Switch(int To); void Run(); // To: -1 keeps the one that is out, when bOffers
 	FMon& Mon(int Who) { return Who ? Wild : Party[Active]; }
 	bool Goes() const { return !bMustSwitch && !bOffers && End == EEnd::No && (Vol[0].Locked || Vol[0].bRest); } // it goes on with its move, or rests, without being asked
-	bool Usable() { return Mon(0).Moves.ContainsByPredicate([](const FSlot& S) { return S.PP > 0; }); }
+	bool Usable() { return Slots(0).ContainsByPredicate([this](const FSlot* S) { return S->PP > 0 && !Barred(0, S->Move).Num(); }); }
+	FSlots Slots(int Who) { FSlots R; TArray<FSlot>& Own = Vol[Who].Shape ? Vol[Who].Moves : Mon(Who).Moves; for (int i = 0; i < Own.Num(); i++) R.Add(i == Vol[Who].MimicAt ? &Vol[Who].Mimic : &Own[i]); return R; } // its moves as they are now
+	FSlot* Known(int Who, int Number) { FSlot** S = Slots(Who).FindByPredicate([&](const FSlot* X) { return X->Move == Number; }); return S ? *S : nullptr; }
+	FSaid Barred(int Who, int Number, bool bNow = false); // what keeps it from using this move, in the game's words; bNow: as it is about to, else when it is chosen
 	bool bSet = false; // the option: a trainer's next one comes without an offer to change
 	bool bDemo = false; // Bianca's lesson: the other one is never knocked out, and their Ball holds
 	TArray<FShow> Shows; int Active = 0; bool bMustSwitch = false, bOffers = false; EEnd End = EEnd::No; FMon Wild; int Trainer = 0; TArray<FMon> Others; // bOffers: before the trainer's next one comes; Wild: also the trainer's that is out; Others: the trainer's still to come
@@ -91,15 +95,23 @@ private:
 	friend struct FDex;
 	const FDex& Dex; TArray<FMon>& Party; FRandomStream Luck; int Tries = 0, Turns = 0; TSet<int> Fought;
 	enum ESide { Reflect, LightScreen, AuroraVeil, Mist, Safeguard, Tailwind, LuckyChant, SideCount };
-	struct FSideField { int Time[SideCount] = {}; int Spikes = 0, PoisonSpikes = 0; bool bRocks = false, bWeb = false; } Sides[2];
+	struct FSideField { int Time[SideCount] = {}, WishIn = 0, WishBy = 0, HitIn = 0, HitMove = 0, HitKey = 0, Gift = 0; FString Wisher; FMon Seer; int Spikes = 0, PoisonSpikes = 0; bool bRocks = false, bWeb = false; } Sides[2]; // Wish: the HP that come, and from whom; Hit: Future Sight, on this side, and who foresaw it; Gift: the move that heals the next one
+	enum class ELand : uint8 { None, Electric, Grassy, Misty, Psychic } Land = ELand::None; enum ERoom { Twisted, Wondrous, Magical, Heavy, RoomCount }; int LandTurns = 0, Rooms[RoomCount] = {}; // Heavy: Gravity
+	TArray<int> Brought, Owns; TMap<int, int> Spent; TSet<int> Ate; int Thrown = 0; // the party's items at first, and those that are not used up; by Key: the last one used, who ate a Berry; Thrown: by Fling, or given to nature
 	ECombatWeather Sky = ECombatWeather::Clear; int SkyTurns = 0; // 0: until another comes
 	TSet<int> Toxic, Once; // by Key: who is badly poisoned; whose Ability has done what it does once a battle
-	int Mover = -1; bool bPierces = false, bFaintSeen[2] = {}; int Pending[2] = {}; // whose move is being carried out, and whether it ignores Abilities; Pending: the moves still to come this turn
+	int Mover = -1; bool bPierces = false, bFaintSeen[2] = {}; int Pending[2] = {}; bool bLast = true; // bLast: nobody moves after the one that does now
+	// whose move is being carried out, and whether it ignores Abilities; Pending: the moves still to come this turn
+	int NextUp = -1, NextSlot = 0; bool bPivot = false, bPasses = false, bHunts = false, bAhead = false; // NextUp: who still moves this turn; bPivot: the player's has left in the middle of it, bPasses: and leaves what it had to the next; bHunts: Pursuit; bAhead: Me First
 	int Stage[2][8] = {}; bool bFlinched[2] = {}, bLight[2] = {};
 	struct FVolatile
 	{
 		int Confused = 0, Bound = 0, Binder = 0, BindPart = 16, Drowsy = 0, Last = 0, Sports = 0, Toxic = 0;
-		int Ability = -1, Types[2] = { -1, -1 }, Locked = 0, Rage = 0, Slow = 0, Took = 0, TookBy = 0, Streak = 0, Acts = 0, Rise = 0; // Ability, Types: if they were changed; Locked: the move it goes on with; Took: HP lost to the last hit of this turn, TookBy: its category
+		int Ability = -1, Types[2] = { -1, -1 }, Locked = 0, Rage = 0, Slow = 0, Took = 0, TookBy = 0, Streak = 0, Acts = 0, Rise = 0;
+		int Guard = 0, Row = 0, Doll = 0, Disabled = 0, DisabledFor = 0, Encored = 0, EncoredFor = 0, Taunted = 0, Unhealed = 0, Embargoed = 0, Choked = 0, Perish = 0, Sure = 0, Biding = 0, Stored = 0; // Guard: the move that shields it this turn, Row: how often in a row; Doll: its substitute's HP; the others: turns left
+		bool bTormented = false, bSeals = false, bBond = false, bGrudge = false, bRages = false, bKeen = false, bFelled = false; int Floats = 0; // bKeen: its next move is aimed better; bFelled: stays on the ground; Floats: Telekinesis
+		int Shape = 0, Stats[6] = {}, MimicAt = -1; FSlot Mimic; TArray<FSlot> Moves; // Shape: whom it has turned into, Moves: with these; Stats: where not its own; Mimic: in the place of one move
+		// Ability, Types: if they were changed; Locked: the move it goes on with; Took: HP lost to the last hit of this turn, TookBy: its category
 		bool bFocused = false, bSeeded = false, bSeen = false, bFlashFire = false, bFresh = true, bMoved = false, bHit = false, bRest = false, bReady = false, bShifted = false, bLoafs = false; // bFresh: came in this turn; bMoved: has had its move this turn; bRest: must recharge; bReady: its power is gathered
 		bool bLoves = false, bHeld = false, bStays = false, bCursed = false, bNightmare = false, bRooted = false, bRinged = false, bCharged = false, bSmall = false, bNimble = false;
 	} Vol[2];
@@ -110,19 +122,35 @@ private:
 	bool Any(int Who, std::initializer_list<const TCHAR*> Names) { for (const TCHAR* N : Names) if (Has(Who, N)) return true; return false; }
 	bool Broken(int Who) { return bPierces && Mover == !Who; } // the attack ignores this one's Ability
 	bool Guards(int Who, std::initializer_list<const TCHAR*> Names) { return !Broken(Who) && Any(Who, Names); }
-	int Item(int Who) { return Has(Who, TEXT("Klutz")) ? 0 : Mon(Who).Item; }
+	int Item(int Who) { return Has(Who, TEXT("Klutz")) || Vol[Who].Embargoed || Rooms[Magical] ? 0 : Mon(Who).Item; }
 	bool Holds(int Who, int What) { return Item(Who) == What; }
 	bool HoldsNamed(int Who, const TCHAR* Name) { return Dex.Items[Item(Who)] == Name; }
-	const int (&Types(int Who))[2] { return Vol[Who].Types[0] >= 0 ? Vol[Who].Types : Dex.Kinds[Mon(Who).Index].Types; }
+	const FKind& Kind(int Who) { return Dex.Kinds[Vol[Who].Shape ? Vol[Who].Shape : Mon(Who).Index]; }
+	int Base(int Who, int S, bool bRaw = false) { if (Rooms[Wondrous] && !bRaw) S = S == DEFENSE ? SPDEFENSE : S == SPDEFENSE ? DEFENSE : S; return Vol[Who].Stats[S] ? Vol[Who].Stats[S] : Dex.Stat(Mon(Who), S); } // before its stages
+	const int (&Types(int Who))[2] { return Vol[Who].Types[0] >= 0 ? Vol[Who].Types : Kind(Who).Types; }
 	bool KindsType(int Who, int Type) { const int (&T)[2] = Types(Who); return T[0] == Type || T[1] == Type; }
 	bool Down(int Who) { return Mon(Who).Now <= 0; }
 	bool Full(int Who) { return Mon(Who).Now >= Dex.Most(Mon(Who)); }
+	bool Sated(int Who) { return Full(Who) || Vol[Who].Unhealed; } // nothing heals it
 	int Part(int Who, int N) { return FMath::Max(1, Dex.Most(Mon(Who)) / N); }
 	bool Sleeps(int Who) { return Mon(Who).Status == EStatus::Asleep || Has(Who, TEXT("Comatose")); }
-	int Key(int Who) { return Who ? 100 + Others.Num() : Active; }
+	int Key(int Who) { return Who ? 100 + Wild.Tag : Active; }
 	void Say(const FSaid& What, const TArray<FString>& Names = {});
 	void Both(const TCHAR* What, int Who, const FString& Second = FString()) { Say(Dex.Both[What][Side(Who)], { Dex.Name(Mon(Who)), Second }); }
+	void Duo(const TCHAR* What, int Who, const FString& Third = FString()) { Say(Dex.Both[What][!Who ? Side(1) : Trainer ? 5 : 3], { Dex.Name(Mon(Who)), Dex.Name(Mon(!Who)), Third }); } // of both that are out
+	FSaid Told(const TCHAR* What, int Who, const FString& Second = FString());
+	// shields, locks and what comes later, in BattleMoves.cpp
+	bool Refuses(int Who, const FMove& V); bool Works(int Who, const FMove& V); bool Shuts(int Who, const FMove& V); bool Covers(int Who, const FMove& V) { return Vol[!Who].Doll && !(V.Flags & 0x2000) && !Has(Who, TEXT("Infiltrator")); } // Fails and Special for them; a shield before the foe; its substitute
+	enum class EAway { Here, Air, Ground, Water, Gone }; EAway Away(int Who); bool Reaches(int Who, const FMove& V); // where it hides during its move; whether this one's move finds the foe there
+	TArray<int> Reserve(int Who); void Leave(int Who); void Trade(int Who, int To, bool bPass, bool bDragged = false); void Pivots(int Who, bool bPass = false); void Hunted(int Who); bool Drags(int Who, bool bPreview = false); void Resume(); // who could come; goes back; another comes; leaves by its own move; Pursuit on the way; Who is driven out; the rest of the turn
+	int Called(int Who, const FMove& V); bool Becomes(int Who, bool bPreview = false); // the move that this one calls, 0: none; turns into the foe
+	void Comes(int Who); void Expire(int Who); // at the end of a turn
+	// what they hold, in BattleItems.cpp
+	bool Stuck(int Who); bool CanTake(int Who); void Lose(int Who, bool bForGood = false); void Spend(int Who); void Gets(int Who, int What, bool bBack = false); void Return(); void Ends(EEnd How) { End = How; Return(); } // Return: the party has its own things again
+	bool Nervous(int Who) { return !Down(!Who) && Any(!Who, { TEXT("Unnerve"), TEXT("As One") }); } int Berry(int Who) { const int I = Item(Who); return Dex.Goods.IsValidIndex(I) && Dex.Goods[I].Pocket == 3 && !Nervous(Who) ? Dex.Goods[I].Hold : 0; } // what its Berry does
+	bool Taste(int Who, int What, bool bForced); void Eaten(int Who); bool Softens(int Who, const FMove& V, int Effect); void Relish(int Who, const FMove& V, int Effect); void Loots(int Who, const FMove& V); int HeldType(int Who, int Number); // Softens: its Berry weakens the attack; Relish: Berries that wait for a hit; Loots: after one
 	// the field, in BattleField.cpp
+	bool SetLand(ELand What, int Who); void Blend(int Who); bool Stands(int Who) { return Grounded(Who) && Away(Who) == EAway::Here; } bool LandKeeps(int Who, EStatus S); bool Falls(int Who); static ELand LandOf(int Number); // Stands: where a terrain works; Falls: out of the air
 	bool Grounded(int Who); ECombatWeather Weather(); bool SetWeather(ECombatWeather What, int Long); void ClearSide(int Who, bool bHazards, bool bScreens); bool LayWeb(int Who); bool LayRocks(int Who); bool LaySpikes(int Who); bool LayPoison(int Who);
 	bool Special(int Who, const FMove& V); bool Fails(int Who, const FMove& V); // moves that do something of their own; whether a status move would do nothing now
 	int Fixed(int Who, const FMove& V); int Might(int Who, const FMove& V, int Power); int Attack(int Who, const FMove& V, bool bCritical); int Guard(int Who, const FMove& V, bool bCritical); int Final(int Who, const FMove& V, bool bCritical, int Effect);
@@ -135,7 +163,7 @@ private:
 	template<class T> bool Proves(int Who, T Do) { const int At = Shows.Num(); if (!Do()) return false; Tell(Who); FShow S = Shows.Pop(); Shows.Insert(MoveTemp(S), At); return true; } // names the Ability first, but only if it did something
 
 	bool Aches(int Who, int N, const TCHAR* Words, const FString& Second = FString()); void Close(int Who);
-	void Spend(int Who) { Mon(Who).Item = 0; bLight[Who] = Has(Who, TEXT("Unburden")); } bool Shielded(int Who) { return Sides[Who].Time[Safeguard] && Mover == !Who && !Has(!Who, TEXT("Infiltrator")); }
+	bool Shielded(int Who) { return Sides[Who].Time[Safeguard] && Mover == !Who && !Has(!Who, TEXT("Infiltrator")); }
 	void Hurt(int Who, int By); void Restore(int Who, int By); void Ill(int Who, EStatus S);
 	int Pace(int Who); int Power(int Who, const FMove& V); int Critical(int Who, const FMove& V); void Clear(int Who);
 	int Side(int Who) const { return !Who ? 0 : Trainer ? 2 : 1; } // whose message
@@ -147,7 +175,7 @@ private:
 	bool CanYawn(int Who); FSlot* Spited(int Who); void Bind(int Who, int Number); void Unbind(int Who, bool bSay);
 	void Use(int Who, int Slot); void Execute(int Who, int Number, bool bBounced = false); void Strike(int Who, const FMove& V, int Number); void Crash(int Who);
 	bool CanAfflict(int Who, EStatus S, int From); bool Afflict(int Who, int Condition, int From = -1, bool bBadly = false); void Change(int Who, int Stat, int By, bool bByOther, bool bSay); // From: who causes it, -1 nobody
-	static int CheckField(const FDex& D, const FMon& Plain);
-	void Eat(int Who); bool Fallen(); bool Over(); void Finish(); void After(); void Reward(); void Gain(int Member, int Exp); void Enter(int To); // Fallen: who fell, told once; Finish: the end of the turn, and what comes next
+	static int CheckMoves(const FDex& D, const FMon& Plain); static int CheckField(const FDex& D, const FMon& Plain);
+	void Eat(int Who); bool Fallen(); bool Over(); void Finish(); void After(); void Reward(); void Gain(int Member, int Exp); void Enter(int To, bool bDragged = false); // Fallen: who fell, told once; Finish: the end of the turn, and what comes next
 	void Settle();
 };

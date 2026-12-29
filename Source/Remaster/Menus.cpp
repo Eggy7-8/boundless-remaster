@@ -186,21 +186,37 @@ FString ARemasterGame::SaveFile() const // tests have one of their own, so that 
 	return FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("saves") / Name + TEXT(".sav"));
 }
 
-bool ARemasterGame::ReadSave()
+static bool NewerSave(const TArray<uint8>& Bytes)
 {
-	const FString Path = SaveFile(); bSaved = false; SaveSource = {}; OwnSave = {}; OwnBackup = {};
+	uint32 Header[3];
+	if (Bytes.Num() < sizeof Header) return false;
+	FMemory::Memcpy(Header, Bytes.GetData(), sizeof Header);
+	return Header[0] == SAVE_MARK && Header[1] > SAVE_VERSION;
+}
+
+bool ARemasterGame::ReadSave(const FString& PathOverride)
+{
+	const FString Path = PathOverride.IsEmpty() ? SaveFile() : PathOverride;
+	bSaved = bSavedFromBackup = false; SaveSource = {}; OwnSave = {}; OwnBackup = {}; DamagedMain = {}; SaveNotice.Reset();
 	for (int i = 0; i < 2; i++)
 	{
 		const FString At = i ? Path + TEXT(".bak") : Path; FSaveFileState File = FileState(At); FSaved G;
-		if (!Unpack(File.Bytes, G, Data, Dex)) { if (File.bPresent) UE_LOG(LogRemasterMenu, Warning, TEXT("%s is unreadable"), *At); continue; }
+		if (NewerSave(File.Bytes)) { SaveNotice = TEXT("Save needs a newer version."); return false; }
+		if (!Unpack(File.Bytes, G, Data, Dex))
+		{
+			if (File.bPresent) { SaveNotice = TEXT("Save could not be read."); UE_LOG(LogRemasterMenu, Warning, TEXT("%s is unreadable"), *At); }
+			if (!i) DamagedMain = MoveTemp(File);
+			continue;
+		}
+		SaveNotice.Reset();
 		Saved = MoveTemp(G); SaveSource = MoveTemp(File); bSavedFromBackup = i != 0; return bSaved = true;
 	}
 	return false;
 }
 
-ESaveResult ARemasterGame::WriteSave(bool bApproved)
+ESaveResult ARemasterGame::WriteSave(bool bApproved, const FString& PathOverride)
 {
-	const FString Path = SaveFile(), Bak = Path + TEXT(".bak"), Lock = Path + TEXT(".lock");
+	const FString Path = PathOverride.IsEmpty() ? SaveFile() : PathOverride, Bak = Path + TEXT(".bak"), Lock = Path + TEXT(".lock");
 	IFileManager& Files = IFileManager::Get(); Files.MakeDirectory(*FPaths::GetPath(Path), true);
 	// Keep the lock file: closing the share-denied handle unlocks the slot, even after process termination.
 	HANDLE Guard = ::CreateFileW(*Lock, GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -208,11 +224,13 @@ ESaveResult ARemasterGame::WriteSave(bool bApproved)
 	ON_SCOPE_EXIT { ::CloseHandle(Guard); };
 	const FSaveFileState Main = FileState(Path), Back = FileState(Bak);
 	FSaved Old, Backup; const bool bMain = Unpack(Main.Bytes, Old, Data, Dex), bBack = Unpack(Back.Bytes, Backup, Data, Dex);
+	if (NewerSave(Main.Bytes) || NewerSave(Back.Bytes)) return ESaveResult::Newer;
 	const bool bOwnMain = bMain && Main == OwnSave;
+	const bool bRepair = bSavedFromBackup && !bMain && Main == DamagedMain && bBack && Back == OwnBackup;
 	const bool bOccupied = Main.bPresent || Back.bPresent, bReadable = Main.bPresent ? bMain : bBack;
 	const bool bOwn = Main.bPresent ? bOwnMain : bBack && Back == OwnBackup;
 	if (bApproved && (!Main.bKnown || !Back.bKnown)) return ESaveResult::Failed;
-	if (bOccupied && (!bOwn || !bReadable) && (!bApproved || !(Main == AskedSave && Back == AskedBackup)))
+	if (bOccupied && !bRepair && (!bOwn || !bReadable) && (!bApproved || !(Main == AskedSave && Back == AskedBackup)))
 	{
 		AskedSave = Main; AskedBackup = Back; return bReadable ? ESaveResult::Other : ESaveResult::Unreadable;
 	}
@@ -229,19 +247,19 @@ ESaveResult ARemasterGame::WriteSave(bool bApproved)
 	FSaved Again; const FSaveFileState Fresh = FileState(New);
 	if (Fresh.Bytes != D || !Unpack(Fresh.Bytes, Again, Data, Dex)) return ESaveResult::Failed;
 
-	// Copy borrowed or unreadable files aside before replacing anything. Keep the current backup until the new primary is in place.
+	// Protect the previous good primary before publishing the new one.
 	if (Main.bPresent && !bOwnMain && !::CopyFileW(*Path, *(Path + TEXT(".replaced-") + Id), true)) return ESaveResult::Failed;
 	if (bMain && Back.bPresent && (!bBack || !(Back == OwnBackup)) && !::CopyFileW(*Bak, *(Bak + TEXT(".replaced-") + Id), true)) return ESaveResult::Failed;
 	if (bMain && !StageBytes(Previous, Main.Bytes)) return ESaveResult::Failed;
-	bool bCommitted = false; ON_SCOPE_EXIT { if (bMain && !bCommitted) ::DeleteFileW(*Previous); };
+	ON_SCOPE_EXIT { if (bMain) ::DeleteFileW(*Previous); };
 	if (!(Main == FileState(Path)) || !(Back == FileState(Bak))) return ESaveResult::Failed;
-	if (!::MoveFileExW(*New, *Path, MOVEFILE_WRITE_THROUGH | (Main.bPresent ? MOVEFILE_REPLACE_EXISTING : 0))) return ESaveResult::Failed;
-	bCommitted = true;
 	if (bMain)
 	{
-		if (::MoveFileExW(*Previous, *Bak, MOVEFILE_WRITE_THROUGH | (Back.bPresent ? MOVEFILE_REPLACE_EXISTING : 0))) OwnBackup = FileState(Bak);
-		else UE_LOG(LogRemasterMenu, Warning, TEXT("could not update %s; the previous primary is at %s"), *Bak, *Previous);
+		if (!::MoveFileExW(*Previous, *Bak, MOVEFILE_WRITE_THROUGH | (Back.bPresent ? MOVEFILE_REPLACE_EXISTING : 0))) return ESaveResult::Failed;
+		OwnBackup = FileState(Bak);
 	}
+	if (!::MoveFileExW(*New, *Path, MOVEFILE_WRITE_THROUGH | (Main.bPresent ? MOVEFILE_REPLACE_EXISTING : 0))) return ESaveResult::Failed;
+	bSavedFromBackup = false;
 	Saved = MoveTemp(G); bSaved = true; OwnSave = FileState(Path);
 	UE_LOG(LogRemasterMenu, Display, TEXT("saved: zone %d at %d,%d, %d in the party, %d kinds of item, %d flags"), Zone, Hero.At.X, Hero.At.Y, Story.Party.Num(), Story.Bag.Num(), Story.Flags.Num());
 	return ESaveResult::Written;
@@ -251,6 +269,7 @@ void ARemasterGame::Resume()
 {
 	if (bSavedFromBackup) OwnBackup = SaveSource; else OwnSave = SaveSource;
 	bTitle = false; MenuOpen = 0; Guests.Reset(); Story = Saved.Story; Played = Saved.Played; Load(Saved.Zone, Saved.At, Saved.Facing, &Saved);
+	if (bSavedFromBackup) Say({ TEXT("Loaded your backup save.") });
 	UE_LOG(LogRemasterMenu, Display, TEXT("goes on: zone %d at %d,%d, %d in the party, %d kinds of item, %d flags"), Zone, Hero.At.X, Hero.At.Y, Story.Party.Num(), Story.Bag.Num(), Story.Flags.Num());
 }
 
@@ -314,6 +333,7 @@ void ARemasterGame::Answered()
 		const ESaveResult Result = WriteSave(Was == EAsk::Over);
 		if (Result == ESaveResult::Other || Result == ESaveResult::Unreadable)
 			return Question(EAsk::Over, Result == ESaveResult::Unreadable ? TEXT("This slot contains a save the game cannot read.\nReplace it with this one?") : TEXT("There is a save from another journey.\nReplace it with this one?"), { TEXT("Yes"), TEXT("No") }, 1, 1);
+		if (Result == ESaveResult::Newer) return Say({ TEXT("This save needs a newer version.") });
 		if (Result == ESaveResult::Written) Speaker->Play(SE_SAVE);
 		Say({ Result == ESaveResult::Written ? *(Story.Name + TEXT(" saved the game.")) : TEXT("The game could not be saved.\nPlease try again.") });
 	}
