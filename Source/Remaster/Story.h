@@ -25,6 +25,8 @@ struct FStory
 	bool AddEgg(const FDex& Dex, int Species, int Steps, FRandomStream& Random);
 	TArray<int> WalkCare(const FDex& Dex);
 	int RegisteredItem = 0, RepelSteps = 0;
+	TMap<int, int> Sought; int Chain = 0, ChainKind = 0; // the DexNav: search levels by Pokemon, and how often in a row it was the same one
+	TMap<int, int> Records, Medals; int MedalRank = 0; // Medals.cpp. Records: counts by the ROM's number; Medals: by number, how far, and the day
 	TArray<FMon> Party; int RestZone = 428; FIntPoint RestAt = FIntPoint(13, 5); // Rest: where they were healed last, and wake up after a lost battle
 	struct { bool bOn = false, bMoves = true; int Sprite = 0, Script = 0; } Friend; // who walks behind the player
 };

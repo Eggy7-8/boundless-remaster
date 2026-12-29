@@ -2,6 +2,7 @@
 // The kinds and the numbers of friendship are Black 2's: github.com/fuddlesworth/pokebw2, src/pml/pml_evolution_check.c and pml_pokemon_friendship.c.
 // Boundless's own, from 32 on, are told by a man in its bank 395 of texts, which convert/data.py compares.
 #include "RemasterGame.h"
+#include "BattleFieldFx.h"
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/PointLightComponent.h"
@@ -297,7 +298,40 @@ bool ARemasterHUD::DrawEvolve(const ARemasterGame& G, int S)
 		EggMark(FMath::RoundToFloat(Foot.X + (5 * Shake - 12) * Scale), FMath::RoundToFloat(Foot.Y - 24 * Scale), Scale);
 	}
 	DrawSparks(G, S);
-	if (E.Flash > 0) DrawRect(FLinearColor(0.30f, 0.52f, 0.54f, 0.62f * FMath::Square(E.Flash)), 0, 0, W, H);
+	if (const FVector Mid = Project(G.Spot(1, E.Tall * 0.48f)); Mid.Z > 0)
+	{
+		const float Cm = FMath::Abs(Project(G.Spot(1, E.Tall * 0.48f) + FVector(0, 0, 100)).Y - Mid.Y) / 100.f;
+		const float Px = FMath::Max<float>(S, Cm * 18.f);
+		if (E.Step == EStep::Change && !E.bHatch)
+		{
+			if (E.Time < 2.2f)
+			{
+				const float RU = E.Time / 2.2f;
+				const FVector RP = Project(G.Spot(1, E.Tall * (0.1f + 0.8f * RU)));
+				if (RP.Z > 0) FBattleFieldFx::StampRomFx(*this, ERomFx::HealRing, RP.X, RP.Y, (3.2f - RU) * Px, FLinearColor(0.32f, 0.72f, 0.76f, 0.65f * FMath::Sin(PI * RU)));
+			}
+			if (E.Pale > 0.08f)
+			{
+				FBattleFieldFx::StampRomFx(*this, (int(E.Clock * 8) & 1) ? ERomFx::EvoSwirl : ERomFx::EvoGlow, Mid.X, Mid.Y, 5.8f * Px * E.Pale, FLinearColor(0.30f, 0.72f, 0.76f, 0.42f * E.Pale));
+				for (int i = 0; i < 6; i++)
+				{
+					const float A = E.Clock * 4.2f + i * (PI / 3.f), Rad = (105.f - 50.f * FMath::Frac(E.Clock * 0.9f + i / 6.f)) * Cm;
+					FBattleFieldFx::StampRomFx(*this, (i & 1) ? ERomFx::Star : ERomFx::Sparkle, Mid.X + FMath::Cos(A) * Rad * 1.4f, Mid.Y + FMath::Sin(A) * Rad, 1.55f * Px, FLinearColor(0.46f, 0.84f, 0.84f, 0.84f * E.Pale));
+				}
+			}
+		}
+		else if (E.Step == EStep::Shown && E.Time < 1.15f)
+		{
+			const float U = E.Time / 1.15f;
+			FBattleFieldFx::StampRomFx(*this, ERomFx::HealRing, Mid.X, Mid.Y, (2.4f + U * 3.8f) * Px, FLinearColor(0.36f, 0.78f, 0.80f, 0.68f * (1.f - U)));
+			for (int i = 0; i < 8; i++)
+			{
+				const float A = i * (PI / 4.f) + 0.2f, Far = (24.f + U * 125.f) * Cm;
+				FBattleFieldFx::StampRomFx(*this, (i & 1) ? ERomFx::Sparkle : ERomFx::Star, Mid.X + FMath::Cos(A) * Far * 1.3f, Mid.Y + FMath::Sin(A) * Far * 0.9f, (1.4f - 0.5f * U) * Px, FLinearColor(0.48f, 0.84f, 0.84f, 0.82f * (1.f - U)));
+			}
+		}
+	}
+	if (E.Flash > 0) DrawRect(FLinearColor(0.30f, 0.52f, 0.54f, 0.42f * FMath::Square(E.Flash)), 0, 0, W, H);
 	const float In = FMath::SmoothStep(0.f, 1.f, FMath::Max(E.Dim, E.Pale)); // black strips, the lower one tilted, close in while it changes
 	if (In > 0) for (const bool bLow : { false, true })
 	{

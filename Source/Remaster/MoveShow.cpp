@@ -1,4 +1,5 @@
 #include "RemasterGame.h"
+#include "BattleFieldFx.h"
 #include "Engine/Canvas.h"
 
 namespace
@@ -7,7 +8,10 @@ enum class ELook : uint8
 {
 	None, Tackle, Scratch, Pound, Dash, Bite, Water, Shell, Ember, FireRush, Whip, Twister, Drain, Growl, Leer, Tail, Sand,
 	Work, Shock, Static, Gust, Wing, Needle, Thread, BugBite, Rock, Tremor, Quake, Mind, Guard, Sonic, Kick, Chop,
-	Beam, Missile, Fall, Rise, Wave, Slash, Fist, Powder, Aura, Stat, Count
+	Beam, Missile, Fall, Rise, Wave, Slash, Fist, Powder, Aura, Stat,
+	// Expanded distinct looks for top-met story moves & clean type/shape fallbacks
+	Peck, Claw, Slap, Mud, Roll, Bubble, Sludge, Smoke, Ghost, Wisp, EyeLook, Charm, BellSound, Focus, Shield, BugSwarm, Star, Crush, LeafCut, Ice, TailSlam, Hazard,
+	Count
 };
 
 ELook LookOf(int Number, const FMove& M)
@@ -21,28 +25,55 @@ ELook LookOf(int Number, const FMove& M)
 	case 17: return ELook::Wing;
 	case 22: return ELook::Whip;
 	case 28: return ELook::Sand;
+	case 31: return ELook::Peck;       // Fury Attack
 	case 33: return ELook::Tackle;
+	case 34: case 36: case 29: case 175: return ELook::Crush; // Body Slam, Take Down, Headbutt, Flail
 	case 39: return ELook::Tail;
 	case 40: return ELook::Needle;
 	case 43: return ELook::Leer;
-	case 44: return ELook::Bite;
+	case 44: case 158: case 242: return ELook::Bite; // Bite, Hyper Fang, Crunch
 	case 45: return ELook::Growl;
 	case 48: return ELook::Sonic;
+	case 50: case 316: return ELook::EyeLook;        // Disable, Odor Sleuth
 	case 52: return ELook::Ember;
-	case 55: return ELook::Water;
+	case 55: case 240: case 346: case 487: case 392: case 352: return ELook::Water; // Water Gun, Rain Dance, Water Sport, Soak, Aqua Ring, Water Pulse
+	case 61: case 145: return ELook::Bubble;         // BubbleBeam, Bubble
+	case 64: return ELook::Peck;
 	case 67: return ELook::Kick;
 	case 71: return ELook::Drain;
+	case 74: case 116: case 268: case 99: return ELook::Focus; // Growth, Focus Energy, Charge, Rage
+	case 75: return ELook::LeafCut;                  // Razor Leaf
 	case 81: return ELook::Thread;
 	case 84: return ELook::Shock;
-	case 86: return ELook::Static;
+	case 86: case 209: case 609: return ELook::Static; // Thunder Wave, Spark, Nuzzle
 	case 88: return ELook::Rock;
 	case 89: return ELook::Quake;
 	case 93: return ELook::Mind;
-	case 98: return ELook::Dash;
+	case 98: case 228: case 425: return ELook::Dash; // Quick Attack, Pursuit, Shadow Sneak
+	case 101: case 122: case 174: case 310: case 109: return ELook::Ghost; // Night Shade, Lick, Curse, Astonish, Confuse Ray
+	case 103: case 312: case 215: return ELook::BellSound; // Screech, Aromatherapy, Heal Bell
+	case 106: case 182: case 334: return ELook::Shield;    // Harden, Protect, Iron Defense
+	case 108: return ELook::Smoke;                         // SmokeScreen
 	case 111: return ELook::Guard;
+	case 124: case 139: case 491: case 51: case 123: return ELook::Sludge; // Sludge, Poison Gas, Acid Spray, Acid, Smog
+	case 129: case 584: return ELook::Star;                // Swift, Fairy Wind
+	case 154: case 232: return ELook::Claw;                // Fury Swipes, Metal Claw
+	case 185: case 372: case 681: case 251: return ELook::Crush; // Faint Attack, Assurance, Power Trip, Beat Up
+	case 189: case 300: return ELook::Mud;                 // Mud-Slap, Mud Sport
+	case 191: case 390: case 446: return ELook::Hazard;    // Spikes, Toxic Spikes, Stealth Rock
+	case 205: return ELook::Roll;                          // Rollout
+	case 210: case 314: return ELook::Claw;                // Fury Cutter, Air Cutter
 	case 222: return ELook::Tremor;
+	case 249: return ELook::Crush;                         // Rock Smash
+	case 252: case 3: return ELook::Slap;                  // Fake Out, DoubleSlap
+	case 261: return ELook::Wisp;                          // Will-O-Wisp
+	case 270: case 589: case 608: return ELook::Charm;     // Helping Hand, Play Nice, Baby-Doll Eyes
+	case 275: return ELook::LeafCut;                       // Ingrain
+	case 342: case 401: return ELook::TailSlam;            // Poison Tail, Aqua Tail
+	case 406: return ELook::Wave;                          // Dragon Pulse
 	case 450: return ELook::BugBite;
 	case 488: return ELook::FireRush;
+	case 522: return ELook::BugSwarm;                      // Struggle Bug
 	case 526: return ELook::Work;
 	case 534: return ELook::Shell;
 	case 536: return ELook::Twister;
@@ -51,32 +82,70 @@ ELook LookOf(int Number, const FMove& M)
 	if (!M.Category)
 	{
 		if (Named(TEXT("Powder")) || Named(TEXT("Spore"))) return ELook::Powder;
-		if (M.Flags & 256) return ELook::Wave;
+		if (Named(TEXT("Smoke")) || Named(TEXT("Haze")) || Named(TEXT("Mist"))) return ELook::Smoke;
+		if (Named(TEXT("Shield")) || Named(TEXT("Protect")) || Named(TEXT("Guard")) || Named(TEXT("Barrier")) || Named(TEXT("Defense"))) return ELook::Shield;
+		if (Named(TEXT("Dance")) || Named(TEXT("Focus")) || Named(TEXT("Calm")) || Named(TEXT("Bulk")) || Named(TEXT("Work")) || Named(TEXT("Hone"))) return ELook::Focus;
+		if (Named(TEXT("Kiss")) || Named(TEXT("Charm")) || Named(TEXT("Attract")) || Named(TEXT("Heart")) || Named(TEXT("Heal"))) return ELook::Charm;
+		if (Named(TEXT("Eye")) || Named(TEXT("Look")) || Named(TEXT("Glare"))) return ELook::EyeLook;
+		if (M.Flags & 256) return ELook::BellSound;
+		if (M.Type == 3) return ELook::Sludge;
+		if (M.Type == 7) return ELook::Ghost;
+		if (M.Type == 9) return ELook::Wisp;
+		if (M.Type == 10) return ELook::Water;
+		if (M.Type == 11) return ELook::LeafCut;
+		if (M.Type == 12) return ELook::Static;
 		return M.Changes.IsEmpty() ? ELook::Aura : ELook::Stat;
 	}
 	if (M.Drain > 0) return ELook::Drain;
-	if (Named(TEXT("Fang")) || Named(TEXT("Bite"))) return ELook::Bite;
-	if (Named(TEXT("Punch"))) return ELook::Fist;
-	if (Named(TEXT("Kick"))) return ELook::Kick;
+	if (Named(TEXT("Fang")) || Named(TEXT("Bite")) || Named(TEXT("Crunch")) || Named(TEXT("Jaw"))) return ELook::Bite;
+	if (Named(TEXT("Punch")) || Named(TEXT("Hammer")) || Named(TEXT("Fist"))) return ELook::Fist;
+	if (Named(TEXT("Kick")) || Named(TEXT("Stomp"))) return ELook::Kick;
+	if (Named(TEXT("Slap")) || Named(TEXT("Palm"))) return ELook::Slap;
+	if (Named(TEXT("Claw")) || Named(TEXT("Slash")) || Named(TEXT("Cutter")) || Named(TEXT("Razor")) || Named(TEXT("Scissor"))) return ELook::Claw;
+	if (Named(TEXT("Tail"))) return ELook::TailSlam;
+	if (Named(TEXT("Peck")) || Named(TEXT("Horn")) || Named(TEXT("Drill")) || Named(TEXT("Jab"))) return ELook::Peck;
+	if (Named(TEXT("Mud"))) return ELook::Mud;
+	if (Named(TEXT("Bubble"))) return ELook::Bubble;
+	if (Named(TEXT("Roll")) || Named(TEXT("Wheel")) || Named(TEXT("Spin"))) return ELook::Roll;
 	if (M.Flags & 256 || Named(TEXT("Pulse")) || Named(TEXT("Wave"))) return ELook::Wave;
 	if (Named(TEXT("Beam")) || Named(TEXT("Cannon")) || Named(TEXT("Laser"))) return ELook::Beam;
 	if (Named(TEXT("Meteor")) || Named(TEXT("Blizzard")) || Named(TEXT("Thunder")) || Named(TEXT("Drop"))) return ELook::Fall;
-	if (M.Category == 1 && M.Flags & 1)
+	if (M.Category == 1 && (M.Flags & 1))
 	{
-		if (Named(TEXT("Rush")) || Named(TEXT("Charge")) || Named(TEXT("Dash"))) return ELook::Dash;
-		return M.Type == 0 || M.Type == 1 ? ELook::Fist : ELook::Slash;
+		if (Named(TEXT("Rush")) || Named(TEXT("Charge")) || Named(TEXT("Dash")) || Named(TEXT("Blitz")) || Named(TEXT("Jet"))) return ELook::Dash;
+		switch (M.Type)
+		{
+		case 1: return ELook::Fist;
+		case 2: return ELook::Wing;
+		case 3: return ELook::Sludge;
+		case 6: return ELook::BugSwarm;
+		case 7: return ELook::Ghost;
+		case 9: return ELook::FireRush;
+		case 10: return ELook::Water;
+		case 11: return ELook::LeafCut;
+		case 12: return ELook::Static;
+		case 14: return ELook::Ice;
+		case 17: return ELook::Star;
+		default: return ELook::Crush;
+		}
 	}
 	switch (M.Type)
 	{
 	case 2: return ELook::Gust;
+	case 3: return ELook::Sludge;
 	case 4: return ELook::Rise;
 	case 5: return ELook::Rock;
+	case 6: return ELook::BugSwarm;
+	case 7: return ELook::Ghost;
+	case 8: return ELook::Shield;
 	case 9: return ELook::Ember;
 	case 10: return ELook::Water;
+	case 11: return ELook::LeafCut;
 	case 12: return ELook::Shock;
 	case 13: return ELook::Mind;
-	case 14: return ELook::Fall;
-	default: return M.Category == 1 || M.Type == 3 || M.Type == 6 || M.Type == 11 ? ELook::Missile : ELook::Beam;
+	case 14: return ELook::Ice;
+	case 17: return ELook::Star;
+	default: return M.Category == 1 ? ELook::Crush : ELook::Beam;
 	}
 }
 
@@ -86,8 +155,9 @@ bool Lunges(ELook Look, const FMove& M)
 	{
 	case ELook::Tackle: case ELook::Scratch: case ELook::Pound: case ELook::Dash: case ELook::Bite:
 	case ELook::Shell: case ELook::FireRush: case ELook::Wing: case ELook::BugBite: case ELook::Kick:
-	case ELook::Chop: return true;
-	case ELook::Slash: case ELook::Fist: return (M.Flags & 1) != 0;
+	case ELook::Chop: case ELook::Peck: case ELook::Crush: case ELook::Roll: case ELook::TailSlam:
+	case ELook::Slap: return true;
+	case ELook::Slash: case ELook::Fist: case ELook::Claw: return (M.Flags & 1) != 0;
 	default: return false;
 	}
 }
@@ -104,11 +174,15 @@ FInk Pigment(ELook Look, int Type)
 	const TCHAR* Hex = Colours[FMath::Clamp(Type, 0, int(UE_ARRAY_COUNT(Colours)) - 1)];
 	switch (Look)
 	{
-	case ELook::Tackle: Hex = TEXT("D9954D"); break;
-	case ELook::Growl: case ELook::Work: Hex = TEXT("CB8C54"); break;
-	case ELook::Leer: Hex = TEXT("C97862"); break;
-	case ELook::Guard: case ELook::Thread: Hex = TEXT("AAB8AD"); break;
-	case ELook::Sonic: Hex = TEXT("9E9FC5"); break;
+	case ELook::Tackle: case ELook::Crush: Hex = TEXT("D9954D"); break;
+	case ELook::Growl: case ELook::Work: case ELook::Focus: Hex = TEXT("CB8C54"); break;
+	case ELook::Leer: case ELook::EyeLook: Hex = TEXT("C97862"); break;
+	case ELook::Guard: case ELook::Thread: case ELook::Shield: Hex = TEXT("AAB8AD"); break;
+	case ELook::Sonic: case ELook::BellSound: Hex = TEXT("9E9FC5"); break;
+	case ELook::Mud: Hex = TEXT("8F6A44"); break;
+	case ELook::Sludge: Hex = TEXT("9C52B5"); break;
+	case ELook::Wisp: Hex = TEXT("5EA8E0"); break;
+	case ELook::Smoke: Hex = TEXT("8C909A"); break;
 	default: break;
 	}
 	const FLinearColor Ink(FColor::FromHex(Hex));
@@ -133,7 +207,12 @@ bool ARemasterGame::CheckMoveShows() const
 		Wrong += Look <= ELook::None || Look >= ELook::Count;
 		Looks.Add(Look);
 	}
-	const TPair<int, ELook> Examples[] = { {33, ELook::Tackle}, {55, ELook::Water}, {86, ELook::Static}, {88, ELook::Rock}, {89, ELook::Quake}, {534, ELook::Shell}, {536, ELook::Twister} };
+	const TPair<int, ELook> Examples[] = {
+		{33, ELook::Tackle}, {55, ELook::Water}, {86, ELook::Static}, {88, ELook::Rock}, {89, ELook::Quake}, {534, ELook::Shell}, {536, ELook::Twister},
+		{189, ELook::Mud}, {64, ELook::Peck}, {205, ELook::Roll}, {209, ELook::Static}, {609, ELook::Static}, {124, ELook::Sludge}, {139, ELook::Sludge},
+		{108, ELook::Smoke}, {61, ELook::Bubble}, {242, ELook::Bite}, {310, ELook::Ghost}, {154, ELook::Claw}, {116, ELook::Focus}, {106, ELook::Shield},
+		{261, ELook::Wisp}, {608, ELook::Charm}, {522, ELook::BugSwarm}, {129, ELook::Star}, {75, ELook::LeafCut}, {252, ELook::Slap}, {50, ELook::EyeLook}
+	};
 	for (const auto& Example : Examples)
 		Wrong += !Dex.Moves.IsValidIndex(Example.Key) || LookOf(Example.Key, Dex.Moves[Example.Key]) != Example.Value;
 	UE_LOG(LogTemp, Display, TEXT("Move shows: %d numbers, %d effects, %d wrong"), Dex.Moves.Num(), Looks.Num(), Wrong);
@@ -152,8 +231,8 @@ void ARemasterGame::StartMoveShow(const FShow& S)
 	int Whom = S.Who ^ 1; for (int i = Showing; i < Fight->Shows.Num() && Fight->Shows[i].What != EShow::Act; i++) if (const FShow& Then = Fight->Shows[i]; Then.What == EShow::Hit && Then.Who != S.Who) { Whom = Then.Who; break; }
 	MoveShow = { S.Move, S.Who, Clock, Beat, Whom }; Fighters[S.Who].Whom = Whom;
 	FFighter& F = Fighters[S.Who]; F.Act = 1; F.Category = M.Category;
-	if (bLunge) { F.LungeTo = 1; F.Stayed = Look == ELook::Dash ? 0.2f : 0; }
-	ShotAt = M.OnSelf() || Look == ELook::Tail ? S.Who : bLunge ? Whom : -1;
+	if (bLunge) { F.LungeTo = 1; F.Stayed = Look == ELook::Dash || Look == ELook::Roll ? 0.2f : 0; }
+	ShotAt = M.OnSelf() || Look == ELook::Tail || Look == ELook::Focus || Look == ELook::Shield ? S.Who : bLunge ? Whom : -1;
 	ShotLeft = Beat + (M.Category ? 0.55f : 0.26f);
 }
 
@@ -177,7 +256,7 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 		if (Cue.Long <= 0 || G.Clock >= Cue.At + Cue.Long) return;
 		const FMove* M = G.Dex.Moves.IsValidIndex(Cue.Number) ? &G.Dex.Moves[Cue.Number] : nullptr;
 		const ELook Look = M ? LookOf(Cue.Number, *M) : ELook::Pound;
-		const int From = bHit ? Cue.Whom : Cue.Who, To = bHit ? Cue.Who : Cue.Whom; const bool bIts = From & 1; // Whom: the other one of the two
+		const int From = bHit ? Cue.Whom : Cue.Who, To = bHit ? Cue.Who : Cue.Whom; const bool bIts = From & 1;
 		const float T = Unit((G.Clock - Cue.At) / Cue.Long), Alpha = bHit ? Unit((1 - T) * 3) : Unit((1 - T) * 5);
 		const FInk Ink = Pigment(Look, M ? M->Type : 0);
 		const auto Place = [&](int Who)
@@ -202,6 +281,12 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 		{
 			const FVector Q = Project(P);
 			if (Q.Z > 0) Rect(FVector2D(Q), Pixel(P), Size, Size, Colour);
+		};
+		const auto Rom = [&](const FVector& P, ERomFx Slot, float Scale, FLinearColor Tint = FLinearColor(0.92f, 0.92f, 0.92f), bool bFlip = false)
+		{
+			const FVector Q = Project(P); if (Q.Z <= 0) return;
+			Tint.A *= Alpha;
+			FBattleFieldFx::StampRomFx(*this, Slot, Q.X, Q.Y, Pixel(P) * 11.f * Scale, Tint, bFlip);
 		};
 		const auto Stamp = [&](const FVector& P, TArrayView<const char* const> Rows, int Size, bool bFlip = false, bool bInvert = false)
 		{
@@ -266,8 +351,9 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 		{
 			switch (M ? M->Type : 0)
 			{
-			case 9: Stamp(P, Flame, Size); break;
-			case 10: case 14: Stamp(P, Drop, Size); break;
+			case 9: Rom(P, ERomFx(int(T * 10) % 3), Size * 0.65f); break;
+			case 10: Stamp(P, Drop, Size); break;
+			case 14: Rom(P, ERomFx::Icicle, Size * 0.7f); break;
 			case 12: Bolt(P + FVector(0, 0, 46), P - FVector(0, 0, 40), int(T * 12), 14); break;
 			default: Stamp(P, Stone, Size); break;
 			}
@@ -296,34 +382,72 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 		{
 			switch (Look)
 			{
-			case ELook::Scratch:
+			case ELook::Scratch: case ELook::Claw:
+				Rom(B, ERomFx::Claw3, 1.4f, Ink.Main, bIts);
 				for (int I = 0; I < 3; ++I) Slash(Side * (-43 + 27 * I), 64 - I * 9 - T * 28, Side * 51, -100, 3);
 				break;
 			case ELook::Chop: Slash(-Side * 42, 93 - T * 75, Side * 68, -137, 6); Chips(7, 85, 72); break;
-			case ELook::Kick: Slash(-Side * 100, -44, Side * 164, 22, 5); Chips(9, 110, 30); break;
+			case ELook::Peck:
+				Rom(At(0, 10), ERomFx::Spike, 1.2f, Ink.Light, bIts);
+				for (int I = -1; I <= 1; ++I) Slash(-Side * 58, I * 24, Side * 116, I * -12, 4);
+				Chips(7, 75, 55); break;
+			case ELook::Slap:
+				Rom(At(Side * (18 - 32 * T), 12), T < 0.5f ? ERomFx::SlapRed : ERomFx::Burst, 1.3f, Ink.Light, bIts);
+				Chips(7, 85, 70); break;
+			case ELook::Kick:
+				Rom(At(0, 0), ERomFx::Foot, 1.2f, Ink.Main, bIts);
+				Slash(-Side * 100, -44, Side * 164, 22, 5); Chips(9, 110, 30); break;
 			case ELook::Shell:
 				Stamp(At(-Side * (22 - 32 * T), 26 - 35 * T), Shell, 3, bIts);
 				Slash(-Side * 43, 66, Side * 106, -116, 3); Chips(8, 90, 74); break;
+			case ELook::Roll:
+				Rom(At(Side * (20 - 40 * T), -8), ERomFx::Stone, 1.45f, Ink.Light);
+				Rom(At(0, 12), ERomFx::Burst, 1.25f, Ink.Main); Chips(10, 95, 75); break;
+			case ELook::TailSlam:
+				Rom(At(0, 10), ERomFx::Arc, 1.55f, Ink.Main, bIts);
+				Chips(9, 95, 70); break;
 			case ELook::Wing: case ELook::Slash:
 				for (int I = 0; I < 2; ++I) Slash(-Side * 76, 40 - I * 43, Side * 139, -55 + I * 34, 5 - I * 2);
 				Chips(8, 109, 82); break;
 			case ELook::Bite: case ELook::BugBite:
-				for (int I = -1; I <= 1; ++I)
-				{
-					const double Gap = 60 * (1 - Unit(T * 3.2)) + 16;
-					Stamp(At(I * 29, Gap), Fang, Look == ELook::Bite ? 2 : 1, I > 0);
-					Stamp(At(I * 29, -Gap), Fang, Look == ELook::Bite ? 2 : 1, I < 0, true);
-				}
+			{
+				const float Gap = 54 * (1 - Unit(T * 3.0f)) + 16;
+				Rom(At(0, Gap), ERomFx::FangDn, 1.4f, Ink.Light);
+				Rom(At(0, -Gap), ERomFx::FangUp, 1.4f, Ink.Light);
 				Chips(6, 70, 35); break;
-			case ELook::Water:
-				for (int I = 0; I < 9; ++I) Stamp(At((I - 4) * (10 + 19 * T), Bell(T) * (46 + I % 3 * 22) - T * 55), Drop, 1, I % 2 != 0);
-				break;
+			}
+			case ELook::Water: case ELook::Bubble:
+				for (int I = -2; I <= 2; ++I) Rom(At(I * (16 + 22 * T), Bell(T) * 42 - T * 48), Look == ELook::Bubble ? ERomFx::Bubble : ERomFx::WaterDrop, 1.15f, FLinearColor(0.65f, 0.88f, 1.f), bIts);
+				Chips(8, 90, 65); break;
+			case ELook::Mud:
+				for (int I = -2; I <= 2; ++I) Rom(At(I * (18 + 20 * T), Bell(T) * 35 - T * 42), ERomFx::Smoke, 1.15f, FLinearColor(0.44f, 0.28f, 0.16f));
+				Chips(9, 92, 62); break;
+			case ELook::Sludge:
+				for (int I = -2; I <= 2; ++I) Rom(At(I * (16 + 20 * T), Bell(T) * 38 - T * 36), I % 2 ? ERomFx::Poison0 : ERomFx::Poison1, 1.2f);
+				Chips(8, 88, 65); break;
 			case ELook::Ember: case ELook::FireRush:
-				for (int I = -2; I <= 2; ++I) Stamp(At(I * (20 + T * 25), Bell(T) * (24 + 11 * FMath::Abs(I))), Flame, I == 0 ? 3 : 2, I > 0);
+				for (int I = -2; I <= 2; ++I) Rom(At(I * (20 + T * 24), Bell(T) * (24 + 10 * FMath::Abs(I))), ERomFx(I == 0 ? 2 : 0), I == 0 ? 1.45f : 1.05f, FLinearColor(0.95f, 0.88f, 0.78f), I > 0);
 				Chips(10, 105, 90); break;
-			case ELook::Shock:
+			case ELook::Shock: case ELook::Static:
+				Rom(At(0, 12), T < 0.5f ? ERomFx::Bolt0 : ERomFx::Bolt1, 1.45f, FLinearColor(0.94f, 0.84f, 0.35f));
 				Bolt(At(-62, 82), At(57, -62), int(T * 12), 35);
 				Bolt(At(66, 45), At(-53, -26), int(T * 15), 26); Chips(7, 95, 63); break;
+			case ELook::Ghost:
+				Rom(At(0, 18), ERomFx::GhostFace, 1.35f, FLinearColor(0.84f, 0.56f, 0.96f));
+				Rom(At(0, -10), ERomFx::ShadowOrb, 1.2f, FLinearColor(0.56f, 0.24f, 0.84f)); Chips(8, 85, 72); break;
+			case ELook::BugSwarm:
+				for (int I = 0; I < 4; ++I) Rom(At(FMath::Cos(I * 1.6 + T * 9) * 52, FMath::Sin(I * 1.6 + T * 9) * 38), ERomFx::Bee, 1.05f, FLinearColor(0.95f, 0.95f, 0.95f), I % 2 != 0);
+				Chips(7, 82, 65); break;
+			case ELook::LeafCut:
+				Rom(At(0, 8), ERomFx::GSlash, 1.45f, FLinearColor(0.85f, 0.95f, 0.85f), bIts);
+				for (int I = -1; I <= 1; ++I) Rom(At(I * (22 + T * 24), Bell(T) * 30), ERomFx::LeafBite, 1.05f);
+				break;
+			case ELook::Ice:
+				Rom(At(0, 18), ERomFx::Frost, 1.45f, FLinearColor(0.75f, 0.94f, 1.f));
+				Rom(At(-26, -8), ERomFx::Icicle, 1.1f); Chips(8, 85, 68); break;
+			case ELook::Star:
+				for (int I = -2; I <= 2; ++I) Rom(At(I * 22, FMath::Sin(I * 2 + T * 7) * 32), I % 2 ? ERomFx::Sparkle : ERomFx::Star, 1.1f, Ink.Light);
+				Chips(8, 90, 72); break;
 			case ELook::Quake: Ground(142, 11, 0.48f + T * 0.52f); break;
 			case ELook::Tremor: Ground(102, 8, 0.48f + T * 0.52f); break;
 			case ELook::Rise: Ground(82, 6, 0.48f + T * 0.52f); break;
@@ -339,16 +463,19 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 				for (int I = 0; I < 9; ++I) Stamp(At(FMath::Cos(I * 2.4 + T * 4) * (37 + T * 85), FMath::Sin(I * 2.4) * 55 + T * 38), Leaf, 1 + (I % 4 == 0), I % 2 != 0);
 				break;
 			case ELook::Needle:
-				for (int I = -1; I <= 1; ++I) Slash(-Side * 60, I * 31 + 9, Side * 96, I * 12 - 14, 2);
+				for (int I = -1; I <= 1; ++I) { Rom(At(I * 22, I * 16), ERomFx::Spike, 1.0f, Ink.Light, bIts); Slash(-Side * 60, I * 31 + 9, Side * 96, I * 12 - 14, 2); }
 				Chips(8, 74, 70); break;
 			case ELook::Dash:
+				Rom(At(0, 8), ERomFx::Starburst, 1.25f, Ink.Light);
 				for (int I = -1; I <= 1; ++I) Slash(-Side * (100 - T * 75), I * 25, Side * (170 - T * 87), 8, 2);
 				Chips(6, 112, 64); break;
 			default:
 			{
-				const bool bSlam = Look == ELook::Pound || Look == ELook::Fist;
+				const bool bSlam = Look == ELook::Pound || Look == ELook::Fist || Look == ELook::Crush;
 				const int Count = Look == ELook::Tackle ? 9 : bSlam ? 5 : 6;
 				const FVector Centre = B + FVector(0, 0, bSlam ? 17 - T * 45 : 0);
+				if (Look == ELook::Fist) Rom(At(0, 12), ERomFx::Fist, 1.35f, FLinearColor(0.95f, 0.90f, 0.85f), bIts);
+				else if (Look == ELook::Crush) Rom(At(0, 8), ERomFx::Burst, 1.35f, Ink.Light);
 				for (int I = 0; I < Count; ++I)
 				{
 					const double Angle = I * 2 * PI / Count, Reach = (bSlam ? 58 : 88) * (0.42 + T);
@@ -363,19 +490,165 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 		if (M && Lunges(Look, *M))
 		{
 			const float Travel = FMath::InterpEaseInOut(0.f, 1.f, Unit(T * 1.12f), 1.6f);
-			if (Look == ELook::Dash || Look == ELook::Tackle || Look == ELook::Wing || Look == ELook::FireRush)
+			if (Look == ELook::Dash || Look == ELook::Tackle || Look == ELook::Wing || Look == ELook::FireRush || Look == ELook::Roll || Look == ELook::Static)
 				for (int I = 0; I < 8; ++I)
 				{
 					const float U = Travel - I * 0.036f; if (U <= 0) continue;
 					const FVector P = Flow(U, Side * (I % 3 - 1) * 21, Bell(U) * 105 + (I % 4 - 1) * 24);
-					if (Look == ELook::FireRush) Stamp(P, Flame, I <= 2 ? 2 : 1, bIts);
+					if (Look == ELook::FireRush) Rom(P, ERomFx(I % 3), I <= 2 ? 1.15f : 0.85f, FLinearColor::White, bIts);
+					else if (Look == ELook::Roll) Rom(P, ERomFx::Stone, 1.25f, Ink.Light);
+					else if (Look == ELook::Static) Rom(P, ERomFx(int(ERomFx::Bolt0) + (I & 1)), 1.0f, FLinearColor(0.95f, 0.86f, 0.35f));
 					else Line(P - FVector(Side * (32 + I * 4), 0, 0), P, I < 3 ? 2 : 1, I % 2 ? Ink.Main : Ink.Light);
 				}
 			return;
 		}
 		switch (Look)
 		{
-		case ELook::Water: case ELook::Ember: case ELook::Needle: case ELook::Rock: case ELook::Missile: case ELook::Sand: case ELook::Powder:
+		case ELook::Water:
+			for (int I = 0; I < 10; ++I)
+			{
+				const float U = T * 1.45f - I * 0.048f; if (U <= 0 || U > 1) continue;
+				const FVector P = Flow(U, FMath::Sin(I * 2.48) * (24 + 18 * U), Bell(U) * 24 + FMath::Cos(I * 2.48) * 16);
+				Rom(P, ERomFx::WaterDrop, I < 4 ? 1.25f : 0.9f, FLinearColor(0.75f, 0.92f, 1.f), bIts);
+			}
+			break;
+		case ELook::Bubble:
+			for (int I = 0; I < 10; ++I)
+			{
+				const float U = T * 1.4f - I * 0.055f; if (U <= 0 || U > 1) continue;
+				const FVector P = Flow(U, FMath::Sin(I * 3.1 + T * 5) * 28, Bell(U) * 32 + FMath::Cos(I * 2.3) * 18);
+				Rom(P, ERomFx::Bubble, 0.95f + (I % 3) * 0.25f);
+			}
+			break;
+		case ELook::Mud:
+			for (int I = 0; I < 10; ++I)
+			{
+				const float U = T * 1.55f - I * 0.045f; if (U <= 0 || U > 1) continue;
+				const FVector P = Flow(U, FMath::Sin(I * 2.7) * 36 * U, Bell(U) * 58 + (I % 3 - 1) * 12);
+				Rom(P, ERomFx::Smoke, 1.1f, FLinearColor(0.44f, 0.28f, 0.16f));
+			}
+			break;
+		case ELook::Sludge:
+			if (M && !M->Category)
+			{
+				for (int I = 0; I < 10; ++I)
+				{
+					const float U = T * 1.35f - I * 0.05f; if (U <= 0 || U > 1) continue;
+					const FVector P = Flow(U, FMath::Sin(I * 2.2 + T * 3) * 52, Bell(U) * 44 + (I % 3 - 1) * 18);
+					Rom(P, I % 3 == 0 ? ERomFx::Mist : ERomFx(int(ERomFx::Poison0) + (I & 1)), 1.15f, FLinearColor(0.84f, 0.56f, 0.96f));
+				}
+			}
+			else
+			{
+				for (int I = 0; I < 9; ++I)
+				{
+					const float U = T * 1.45f - I * 0.05f; if (U <= 0 || U > 1) continue;
+					const FVector P = Flow(U, FMath::Sin(I * 2.4) * 26, Bell(U) * 62 + FMath::Cos(I * 2.4) * 14);
+					Rom(P, ERomFx(int(ERomFx::Poison0) + (I & 1)), 1.15f);
+				}
+			}
+			break;
+		case ELook::Smoke:
+			for (int I = 0; I < 10; ++I)
+			{
+				const float U = T * 1.45f - I * 0.04f; if (U <= 0 || U > 1) continue;
+				const FVector P = Flow(U, FMath::Sin(I * 2.5) * 62 * U, Bell(U) * 42 + FMath::Cos(I * 2.5) * 42 * U);
+				Rom(P, I % 2 ? ERomFx::Smoke : ERomFx::Mist, 1.35f, FLinearColor(0.62f, 0.65f, 0.72f));
+			}
+			break;
+		case ELook::Wisp:
+			for (int I = 0; I < 4; ++I)
+			{
+				const float U = Unit(T * 1.35f - I * 0.08f);
+				const FVector P = Flow(U, FMath::Cos(I * 1.6 + U * 10) * 44, FMath::Sin(I * 1.6 + U * 10) * 32 + 24);
+				Rom(P, ERomFx(int(ERomFx::BFlame0) + (I & 1)), 1.25f);
+			}
+			break;
+		case ELook::Ghost:
+			for (int I = 0; I < 5; ++I)
+			{
+				const float U = Unit(T * 1.45f - I * 0.07f);
+				const FVector P = Flow(U, FMath::Sin(U * 8 + I) * 34, Bell(U) * 40);
+				Rom(P, I == 0 ? ERomFx::GhostFace : ERomFx::ShadowOrb, 1.15f, FLinearColor(0.62f, 0.28f, 0.88f));
+			}
+			break;
+		case ELook::LeafCut:
+			for (int I = 0; I < 9; ++I)
+			{
+				const float U = T * 1.55f - I * 0.045f; if (U <= 0 || U > 1) continue;
+				const FVector P = Flow(U, FMath::Sin(I * 2.5) * (24 + 28 * U), Bell(U) * 28 + FMath::Cos(I * 2.5) * 20);
+				Rom(P, I % 2 ? ERomFx::Leaf : ERomFx::LeafBite, 1.1f, FLinearColor::White, bIts);
+			}
+			break;
+		case ELook::Ice:
+			for (int I = 0; I < 8; ++I)
+			{
+				const float U = T * 1.5f - I * 0.05f; if (U <= 0 || U > 1) continue;
+				const FVector P = Flow(U, FMath::Sin(I * 2.3) * 34, Bell(U) * 35 + FMath::Cos(I * 2.3) * 22);
+				Rom(P, I % 2 ? ERomFx::Frost : ERomFx::Icicle, 1.1f, FLinearColor(0.78f, 0.94f, 1.f));
+			}
+			break;
+		case ELook::Star:
+			for (int I = 0; I < 10; ++I)
+			{
+				const float U = T * 1.5f - I * 0.045f; if (U <= 0 || U > 1) continue;
+				const FVector P = Flow(U, FMath::Sin(I * 2.1) * 42 * (1 - U * 0.5f), Bell(U) * 68 + FMath::Cos(I * 2.1) * 24);
+				Rom(P, I % 3 == 0 ? ERomFx::Star : ERomFx::Sparkle, 1.1f, Ink.Light);
+			}
+			break;
+		case ELook::BugSwarm:
+			for (int I = 0; I < 8; ++I)
+			{
+				const float U = T * 1.45f - I * 0.05f; if (U <= 0 || U > 1) continue;
+				const FVector P = Flow(U, FMath::Sin(I * 2.6 + T * 12) * 36, Bell(U) * 42 + FMath::Cos(I * 2.6) * 22);
+				Rom(P, ERomFx::Bee, 1.0f, FLinearColor::White, bIts);
+			}
+			break;
+		case ELook::Hazard:
+			for (int I = 0; I < 6; ++I)
+			{
+				const float U = Unit(T * 1.45f - I * 0.06f);
+				const FVector P = Flow(U, (I - 2.5f) * 34 * U, Bell(U) * 145 - U * 35);
+				Rom(P, Cue.Number == 446 ? ERomFx::SharpRock : ERomFx::Spike, 1.1f, Cue.Number == 390 ? FLinearColor(0.68f, 0.34f, 0.88f) : FLinearColor(0.84f, 0.84f, 0.88f));
+			}
+			break;
+		case ELook::EyeLook:
+			Rom(B + FVector(0, 0, 26), T < 0.65f ? ERomFx::Eye : ERomFx::RedX, 1.45f);
+			Line(A + FVector(0, 0, 22), Flow(Unit(T * 2.2f), 0, 22), 2, Ink.Main);
+			break;
+		case ELook::Charm:
+			for (int I = 0; I < 6; ++I)
+			{
+				const float U = Unit(T * 1.35f - I * 0.07f);
+				const FVector P = (M && M->OnSelf() ? A : B) + FVector(FMath::Cos(I * 1.2 + T * 4) * 52, 0, -10 + U * 72);
+				Rom(P, I % 2 ? ERomFx::Heart : ERomFx::Petal, 1.05f, Ink.Light);
+			}
+			break;
+		case ELook::BellSound:
+			if (Cue.Number == 215 || Cue.Number == 312) Rom(A + FVector(0, 0, 72 + FMath::Sin(T * 18) * 14), ERomFx::Bell, 1.35f);
+			for (int I = 0; I < 4; ++I)
+			{
+				const float U = Unit(T * 1.3f - I * 0.1f);
+				Rom(Flow(U, FMath::Sin(I * 2.2 + T * 6) * 44, Bell(U) * 46), I % 2 ? ERomFx::Note1 : ERomFx::Note2, 1.05f, Ink.Light);
+			}
+			Ripples(3, 72, 68);
+			break;
+		case ELook::Focus:
+		{
+			const bool bGrowth = Cue.Number == 74, bCharge = Cue.Number == 268;
+			for (int I = 0; I < 6; ++I)
+			{
+				const float U = FMath::Fmod(T * 1.4f + I * 0.16f, 1.f);
+				const FVector P = A + FVector(FMath::Cos(I * 1.1 + T * 5) * 48, 0, -12 + U * 88);
+				Rom(P, bGrowth ? ERomFx::Leaf : bCharge ? ERomFx::Bolt0 : (I % 2 ? ERomFx::Anger : ERomFx::Flame0), 1.1f);
+			}
+			break;
+		}
+		case ELook::Shield:
+			Ring(A, 55 + Bell(T) * 28, 55 + Bell(T) * 28, 3, Ink.Light);
+			Rom(A + FVector(0, 0, 12), ERomFx::CRing, 1.55f, Ink.Main);
+			break;
+		case ELook::Ember: case ELook::Needle: case ELook::Rock: case ELook::Missile: case ELook::Sand: case ELook::Powder:
 		{
 			const bool bCloud = Look == ELook::Sand || Look == ELook::Powder;
 			const int Count = bCloud ? 27 : Look == ELook::Rock ? 6 : 13;
@@ -387,11 +660,10 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 				const FVector P = Flow(U, FMath::Sin(I * 2.48) * Spread, Bell(U) * Lift + FMath::Cos(I * 2.48) * Spread * 0.55);
 				switch (Look)
 				{
-				case ELook::Water: Stamp(P, Drop, I < 6 ? 2 : 1, bIts); break;
-				case ELook::Ember: Stamp(P, Flame, I % 3 != 0 ? 1 : 2, bIts); break;
-				case ELook::Rock: Stamp(P, Stone, 2 + (I == 0)); break;
+				case ELook::Ember: Rom(P, ERomFx(I % 3), I < 5 ? 1.25f : 0.9f, FLinearColor(0.95f, 0.90f, 0.80f), bIts); break;
+				case ELook::Rock: Rom(P, I % 2 ? ERomFx::Stone : ERomFx::SharpRock, 1.2f); break;
 				case ELook::Needle: Line(P - FVector(Side * 28, 0, 14), P, 2, Ink.Edge); Dot(P, 2, Ink.Light); break;
-				case ELook::Missile: Stamp(P, M && M->Type == 11 ? TArrayView<const char* const>(Leaf) : TArrayView<const char* const>(Stone), 1, bIts); break;
+				case ELook::Missile: Rom(P, ERomFx::Starburst, 1.0f, Ink.Light); break;
 				default: Dot(P, I % 4 == 0 ? 3 : 1, I % 2 ? Ink.Main : Ink.Light); break;
 				}
 			}
@@ -426,7 +698,7 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 		{
 			const FVector P = Flow(Unit(T * 1.9f), 0, 0);
 			Ring(P, 15 + T * 63, 25 + T * 48, 2, Ink.Main);
-			Bolt(P + FVector(-42, 0, 39), P + FVector(48, 0, -34), int(T * 12), 20); break;
+			Rom(P, T < 0.5f ? ERomFx::Bolt0 : ERomFx::Bolt1, 1.25f, FLinearColor(0.95f, 0.86f, 0.35f)); break;
 		}
 		case ELook::Growl: Ripples(3, 56, 48); if (T > 0.55f) Chips(9, 66, 76); break;
 		case ELook::Sonic: Ripples(5, 73, 91); break;
@@ -451,7 +723,7 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 				const float U = Unit(T * 1.5f);
 				const double Angle = I * 0.57 + T * 17, Level = I / 27.0, Wide = 23 + Level * (Look == ELook::Twister ? 96 : 71);
 				const FVector P = Flow(U, FMath::Cos(Angle) * Wide, Level * 170 - 72 + FMath::Sin(Angle) * 16);
-				if (Look == ELook::Twister && I % 3 == 0) Stamp(P, Leaf, I % 2 + 1, bIts);
+				if (Look == ELook::Twister && I % 3 == 0) Stamp(P, Leaf, I % 2 + 1, From != 0);
 				else Line(P, P + FVector(FMath::Sin(Angle) * 37, 0, 6), 1 + (I % 4 == 0), Ink.Main);
 			}
 			break;

@@ -3,8 +3,11 @@
 #include "Engine/Canvas.h"
 
 // where each entry stands on the 480 by 270 middle
-static FIntPoint PauseAt(int What)
+static FIntPoint PauseAt(int What, const TArray<FCell>& Cells)
 {
+	const auto Has = [&](int Which) { return Cells.ContainsByPredicate([&](const FCell& C) { return C.Type == Which; }); };
+	if (const int Above[] = { DO_DEX, NAV_ITEM, DO_PARTY, DO_BAG, DO_SAVE }; Has(NAV_ITEM)) for (int i = 0; i < 5; i++) if (Above[i] == What) return FIntPoint(48 + 96 * i, 82);
+	if (const int Below[] = { DO_CARD, MEDAL_ITEM, DO_FIGHT, DO_BUTTONS, DO_QUIT }; Has(MEDAL_ITEM)) for (int i = 0; i < 5; i++) if (Below[i] == What) return FIntPoint(52 + 94 * i, 228);
 	switch (What)
 	{
 	case DO_DEX: return FIntPoint(69, 82);
@@ -20,12 +23,12 @@ static FIntPoint PauseAt(int What)
 
 void ARemasterGame::MovePause(const TArray<FCell>& Cells, FIntPoint Direction)
 {
-	const FIntPoint From = PauseAt(Cells[Row].Type);
+	const FIntPoint From = PauseAt(Cells[Row].Type, Cells);
 	int Best = Row, Cost = MAX_int32;
 	for (int i = 0; i < Cells.Num(); i++)
 	{
 		if (i == Row) continue;
-		const FIntPoint Delta = PauseAt(Cells[i].Type) - From;
+		const FIntPoint Delta = PauseAt(Cells[i].Type, Cells) - From;
 		const int Forward = Delta.X * Direction.X + Delta.Y * Direction.Y;
 		const int Side = FMath::Abs(Delta.X * Direction.Y - Delta.Y * Direction.X);
 		// Wrap only when there is no button ahead.
@@ -68,6 +71,7 @@ void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
 		}
 	}
 
+	const auto Item = [&](int Which, float Px, float Py, float Light) { if (Alpha > 0.6f) Picture(TEXT("items"), TEXT("ui"), FIntRect(0, 0, 32, 32) + FIntPoint(Which % 32 * 32, Which / 32 * 32), Px, Py, S, Light); };
 	// hexagons, flat above and below: filled, or only their outline
 	const auto Hexagon = [&](float Cx, float Cy, int Wd, int Ht, FLinearColor Colour, bool bRing = false)
 	{
@@ -98,8 +102,8 @@ void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
 	for (int i = 0; i < Cells.Num(); i++)
 	{
 		const FCell& Cell = Cells[i];
-		const FIntPoint Pos = PauseAt(Cell.Type);
-		const bool bLarge = Cell.Type == DO_DEX || Cell.Type == DO_PARTY || Cell.Type == DO_BAG || Cell.Type == DO_SAVE, bOn = i == G.Row;
+		const FIntPoint Pos = PauseAt(Cell.Type, Cells);
+		const bool bLarge = Cell.Type == DO_DEX || Cell.Type == DO_PARTY || Cell.Type == DO_BAG || Cell.Type == DO_SAVE || Cell.Type == NAV_ITEM, bOn = i == G.Row;
 		const float In = Come(i);
 		const FString Label = Cell.Type == DO_QUIT ? FString(TEXT("Quit")) : Cell.Text;
 		if (bLarge)
@@ -111,7 +115,7 @@ void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
 			Hexagon(Px, Py, Wd - (bOn ? 6 : 2), Ht - (bOn ? 6 : 2), bOn ? Ink(TEXT("1B5B5E")) : Sheet);
 			if (bOn) Hexagon(Px, Py, Wd + 10, Ht + 8, Faint, true);
 			else Hexagon(Px, Py, Wd - 12, Ht - 12, Ink(TEXT("5CCFC9"), 0.12f), true);
-			Icon(Cell.Type, X(Px - 16), Y(Py - 16), 2 * S, Alpha * (bOn ? 1 : 0.75f));
+			if (Cell.Type == NAV_ITEM) Item(NAV_ITEM, X(Px - 16), Y(Py - 16), bOn ? 1 : 0.75f); else Icon(Cell.Type, X(Px - 16), Y(Py - 16), 2 * S, Alpha * (bOn ? 1 : 0.75f));
 			Slant(X(Px - 50), Y(Py + 37), 92 * S, 19, S, 9, bOn ? Lit : Sheet);
 			DrawRect(bOn ? Aqua : Deep, X(Px - 50), Y(Py + 56), 92 * S, (bOn ? 2 : 1) * S);
 			Put(Fit(Label, 84), Px - Wide(Label) / 2, Py + 39);
@@ -123,14 +127,15 @@ void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
 		}
 		else
 		{
-			const float Px = Pos.X - (bOn ? 60 : 56) + 320 * (1 - In), Py = Pos.Y - 11;
-			const int Wd = bOn ? 114 : 106;
+			const bool bFive = Cells.ContainsByPredicate([](const FCell& C) { return C.Type == MEDAL_ITEM; }); // the narrower ones
+			const float Px = Pos.X - (bFive ? bOn ? 49 : 46 : bOn ? 60 : 56) + 320 * (1 - In), Py = Pos.Y - 11;
+			const int Wd = (bOn ? 114 : 106) - (bFive ? 20 : 0), Text = bFive ? 26 : 32;
 			Slant(X(Px + 2), Y(Py + 3), Wd * S, 23, S, 10, Ink(TEXT("000000"), 0.5f));
 			Slant(X(Px), Y(Py), Wd * S, 23, S, 10, bOn ? Lit : Sheet);
 			DrawRect(bOn ? Aqua : Deep, X(Px), Y(Py + 23), Wd * S, (bOn ? 2 : 1) * S);
 			if (bOn) DrawRect(Ink(TEXT("1B5B5E")), X(Px + 6), Y(Py), 22 * S, 23 * S);
-			Icon(Cell.Type, X(Px + 9), Y(Py + 4), S, Alpha);
-			Put(Fit(Label, Wd - 38), Px + 32, Py + 4);
+			if (Cell.Type == MEDAL_ITEM) Item(Cell.Type, X(Px - 1), Y(Py - 5), 1); else Icon(Cell.Type, X(Px + Text - 23), Y(Py + 4), S, Alpha);
+			Put(Fit(Label, Wd - Text - 6), Px + Text, Py + 4);
 		}
 	}
 

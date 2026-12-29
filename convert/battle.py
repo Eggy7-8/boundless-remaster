@@ -147,11 +147,11 @@ stats = {k: [T[18][i + s*3:i + s*3 + 3] for s in range(7)] for k, i in dict(up1=
 used = [T[16][m*3:m*3 + 3] for m in range(len(moves))]
 
 zones = rom.narc('a/0/1/2')[0]; game = json.loads((OUT / 'game' / 'scenes.json').read_text('utf8')); mine = game['scenes']
-wild, surf, fishing, dark = {}, {}, {}, {}      # by zone: [spring..winter] or [all_year]
+wild, surf, fishing, dark, shaking, rippling = {}, {}, {}, {}, {}, {}      # by zone: [spring..winter] or [all_year]
 for z in map(int, mine):
     number = struct.unpack_from('<H', zones, z*48 + 20)[0] & 0x1FFF; enc = number < len(encounters) and encounters[number]
     keys = ('spring', 'summer', 'autumn', 'winter') if enc and 'spring' in enc else ('all_year',)
-    for dst, kind in ((wild, 'grass'), (surf, 'surf'), (fishing, 'fishing'), (dark, 'dark_grass')):
+    for dst, kind in ((wild, 'grass'), (surf, 'surf'), (fishing, 'fishing'), (dark, 'dark_grass'), (shaking, 'shaking_grass'), (rippling, 'rippling_surf')):
         blocks = [enc[k]['groups'][kind] for k in keys] if enc else []
         if blocks and any(s['species'] for b in blocks for s in b['slots']):
             dst[z] = [dict(rate=g['rate'], slots=[[index(s['species'], s['form']), s['min_level'], s['max_level']] for s in g['slots']]) for g in blocks]
@@ -167,7 +167,7 @@ data = dict(pokemon=[p and dict(name=name[i], friend=p['friendship'], evolves=[[
                         gender=p['gender_ratio'], abilities=p['abilities'], held=p['held_items'], learns=[[l['move'], l['level']] for l in p['learns']]) for i, p in enumerate(pokemon)],
             moves=[dict({k: m[k] for k in KEEP}, stats=[[s['stat'], s['stages'], s['chance']] for s in m['stat_changes'] if s['stat']]) for m in moves],
             growth=[list(struct.unpack('<101I', f)) for f in rom.narc('a/0/1/7')], chart=names['chart'], types=names['types'], abilities=names['abilities'], items=names['items'],
-            wild=wild, surf=surf, fishing=fishing, dark=dark, starters=STARTERS, said=said, both=both, stats=stats, used=used)
+            wild=wild, surf=surf, fishing=fishing, dark=dark, shaking=shaking, rippling=rippling, starters=STARTERS, said=said, both=both, stats=stats, used=used)
 assert data['pokemon'][25]['weight'] == 60 and data['pokemon'][143]['weight'] == 4600 and all(m['effect'] == 196 for m in (data['moves'][67], data['moves'][447]))
 # for the menus. An item: pocket (0 items, 1 medicine, 2 TMs, 3 berries, 4 key), price, HP (255 all, 254 half, 253 a quarter), PP (127 all), PP of every move, what it cures, wakes the fainted
 goods = [[struct.unpack_from('<H', r, 8)[0] >> 7 & 15, struct.unpack_from('<H', r)[0]*10, r[29], r[30], r[21] >> 1 & 1, r[16], r[17] & 1, r[2], r[5], r[6], r[7], struct.unpack_from('<H', r, 8)[0] & 31] for r in rom.narc('a/0/2/4')]

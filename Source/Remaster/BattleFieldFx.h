@@ -40,7 +40,7 @@ struct FBattleFieldFx
 private:
 	AActor* StageActor = nullptr;
 	FBattleFieldSnap State;
-	float Clock = 0, MorphLeft[4] = {}, DollHit[4] = {}, DollScale[4] = {};
+	float Clock = 0, MorphLeft[4] = {}, DollHit[4] = {}, DollScale[4] = {}, LevelLeft[4] = {};
 	uint8 LastLand = 255;
 	uint16 LastScreens[2] = { 0xFFFF, 0xFFFF };
 

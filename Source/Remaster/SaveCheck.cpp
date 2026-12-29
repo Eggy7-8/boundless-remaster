@@ -28,7 +28,7 @@ void ARemasterGame::CheckSaves()
 	FRandomStream Seed(17);
 	FMon Sample = Dex.Make(498, 8, Seed); Sample.Nick = TEXT("Sample");
 	Example.Story.Party.Add(Sample); Example.Story.Own(Sample.Index); Example.Story.Stored.Add(BOX_SIZE + 1, Sample);
-	Example.Story.RepelSteps = 23;
+	Example.Story.RepelSteps = 23; Example.Story.Sought.Add(504, 7); Example.Story.Chain = 3; Example.Story.ChainKind = 504; Example.Story.Records.Add(4, 90); Example.Story.Medals.Add(254, 4); Example.Story.MedalRank = 2;
 	for (uint32 Version = 1; Version <= SAVE_VERSION; ++Version)
 	{
 		const FString At = Root / FString::Printf(TEXT("test-v%u.sav"), Version);
@@ -37,7 +37,8 @@ void ARemasterGame::CheckSaves()
 			&& Saved.Story.Party.Num() == 1 && Saved.Story.Party[0].Index == Sample.Index
 			&& Saved.Story.Stored.Num() == (Version >= 6 ? 1 : 0)
 			&& Saved.Story.Party[0].Nick == (Version >= 9 ? Sample.Nick : FString())
-			&& Saved.Story.RepelSteps == (Version >= 10 ? 23 : 0);
+			&& Saved.Story.RepelSteps == (Version >= 10 ? 23 : 0)
+			&& Saved.Story.Sought.FindRef(504) == (Version >= 11 ? 7 : 0) && Saved.Story.Chain == (Version >= 11 ? 3 : 0) && Saved.Story.Records.FindRef(4) == (Version >= 11 ? 90 : 0) && Saved.Story.Medals.FindRef(254) == (Version >= 11 ? 4 : 0) && Saved.Story.MedalRank == (Version >= 11 ? 2 : 0);
 		Check(bPass, FString::Printf(TEXT("version %u failed to load"), Version));
 		if (bPass) UE_LOG(LogRemasterSaveCheck, Display, TEXT("version %u loaded"), Version);
 	}

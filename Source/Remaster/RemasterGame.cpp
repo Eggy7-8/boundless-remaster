@@ -81,10 +81,10 @@ void ARemasterGame::BeginPlay()
 	}
 	Read(TEXT("shop.json"), ShopData); if (!Read(TEXT("options.json"), Extra)) UE_LOG(LogRemaster, Error, TEXT("extracted/game/options.json is missing: run convert/options.py"));
 	if (FObj D; Read(TEXT("dex.json"), D)) LoadDex(D); if (FObj D; Zukan && Read(TEXT("card.json"), D)) LoadCard(D);
-	ReadFieldItems();
+	ReadFieldItems(); ReadWalk();
 	if (FParse::Param(FCommandLine::Get(), TEXT("EggCheck"))) { CheckEggs(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("SaveCheck"))) { CheckSaves(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
-	if (FParse::Param(FCommandLine::Get(), TEXT("OwnCheck"))) { CheckOwn(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
+	if (FParse::Param(FCommandLine::Get(), TEXT("OwnCheck"))) { CheckWalk(); CheckOwn(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("FieldItemsCheck"))) { CheckFieldItems(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("ShopCheck"))) { Data.Reset(); CheckShop(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("BoxCheck"))) { const FObj Scenes = Data; Data.Reset(); CheckBoxes(Scenes, Dex); CheckNames(Scenes, Dex); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
@@ -217,7 +217,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	}
 	if (LooksDown) Slope = LooksDown;
 	const FBox Box = Stage->GetComponentsBoundingBox(true); Room = FBox2D(FVector2D(Box.Min), FVector2D(Box.Max));
-	Hero = FFigure(); Hero.At = Hero.From = At; Hero.Facing = Facing; Hero.Id = 255; Dress(Hero, FieldSprite());
+	Buddy = FFigure(); Hero = FFigure(); Hero.At = Hero.From = At; Hero.Facing = Facing; Hero.Id = 255; Dress(Hero, FieldSprite());
 	if (bSurfing) { SurfMount = NewObject<UStaticMeshComponent>(Stage); SurfMount->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Boundless/meshes/hero_ride.hero_ride"))); SurfMount->SetCollisionEnabled(ECollisionEnabled::NoCollision); SurfMount->SetMobility(EComponentMobility::Movable); SurfMount->RegisterComponent(); }
 	const auto Scripts = [&](const TCHAR* Key) { for (const auto& V : S->GetArrayField(Key)) AtOnce((int)V->AsNumber()); };
 	if (Visit && Visit->bVisit)
@@ -315,7 +315,7 @@ void ARemasterGame::Route(FFigure& F, FIntPoint To, int Frames, bool bAcrossFirs
 
 void ARemasterGame::Follow(FIntPoint To)
 {
-	FFigure* F = Who(254); if (!F || F->At == To) return;
+	BuddyTo(To); FFigure* F = Who(254); if (!F || F->At == To) return;
 	F->Quad->SetVisibility(true); const FIntPoint Way = To - F->At; F->Facing = F->Home = Way.X < 0 ? WEST : Way.X > 0 ? EAST : Way.Y < 0 ? NORTH : SOUTH; F->From = F->At; F->At = To; F->Speed = Hero.Speed; F->Moving = Hero.Moving;
 }
 
@@ -333,7 +333,7 @@ void ARemasterGame::Act(FFigure& F, float Seconds)
 		const auto Walk = [&](int Way, int Frames, int Tiles = 1)
 		{
 			F.From = F.At; F.At += STEP[Way] * Tiles; F.Speed = 30.f / Frames; F.Moving = FMath::Max(1 + Over, 0.01f); Over = 0;
-			if (F.Id == 255 && Story.Friend.bOn && Story.Friend.bMoves) Follow(F.From);
+			if (F.Id == 255) { if (Story.Friend.bOn && Story.Friend.bMoves) Follow(F.From); else BuddyTo(F.From); }
 		};
 		const auto Jump = [&](int Frames) { F.Hop = F.HopFor = Frames / 30.f; };
 		const auto Mark = [&](TCHAR What) { F.Bubble = What; F.BubbleLeft = F.Pause = 0.8f; };
@@ -606,7 +606,7 @@ void ARemasterGame::Say(const TArray<FString>& What) { if (What.Num()) { Pages =
 
 void ARemasterGame::Talk()
 {
-	if (TalkFieldMove()) return;
+	if (TalkBuddy() || TalkFieldMove()) return;
 	const FIntPoint T = Hero.At + STEP[Hero.Facing], Behind = T + STEP[Hero.Facing];
 	if (Ground(T) == 'P') { Begin(10090); return; } // the PC: a tile, not a person or a sign
 	for (const FFigure& F : People) if (F.At == T && F.Script) { Begin(F.Script, F.Id); return; }
@@ -640,8 +640,8 @@ bool ARemasterGame::Cross(FIntPoint T) // over the edge into the next zone, with
 	const FIntPoint To = T + Origin - FIntPoint(There->GetIntegerField(TEXT("x0")), There->GetIntegerField(TEXT("z0"))), Step = T - Hero.At;
 	if (!Walls.IsValidIndex(To.Y) || !Walls[To.Y].IsValidIndex(To.X)) return false;
 	const TCHAR Dst = Walls[To.Y][To.X]; if (bSurfing ? Dst != '~' : !Open(Dst)) return false;
-	const float Left = Hero.Moving, High = CameraHeight, Leans = Slope; const double Began = FPlatformTime::Seconds(); const int Steps = Hero.Steps; { TGuardValue<float> Soft(Blend, 2.5f); Load(B->To, To, Hero.Facing); }
-	Hero.From = To - Step; Hero.Steps = Steps; Hero.Speed = bSurfing ? 8.f : Pace(); Hero.Moving = FMath::Max(1 + Left, 0.01f); CameraHeight = High; Slope = Leans;
+	const float Left = Hero.Moving, High = CameraHeight, Leans = Slope; const double Began = FPlatformTime::Seconds(); const int Steps = Hero.Steps; const FIntPoint Behind = Buddy.At + Origin; const bool bBehind = BuddyOut(); { TGuardValue<float> Soft(Blend, 2.5f); Load(B->To, To, Hero.Facing); }
+	Hero.From = To - Step; Hero.Steps = Steps; Hero.Speed = bSurfing ? 8.f : Pace(); Hero.Moving = FMath::Max(1 + Left, 0.01f); CameraHeight = High; Slope = Leans; if (bBehind) { TickBuddy(0); Buddy.At = Buddy.From = Behind - Origin; BuddyTo(Hero.From); }
 	UE_LOG(LogRemaster, Display, TEXT("walked into zone %d in %.0f ms"), Zone, (FPlatformTime::Seconds() - Began) * 1000); return true;
 }
 
@@ -681,7 +681,7 @@ void ARemasterGame::Walk(float Seconds)
 		if (Hero.Moving > 0) return Pose(Hero, Hero.Speed > WALK);
 		Hero.Steps++; Stroll(); StepWeather(Hero);
 		bHatchStep = !Hatches.IsEmpty(); // finish the hatch before tile scripts can change the party
-		const bool bInterrupted = !bHatchStep && (Stepped() || Seen() || Rustle()); StepRepel(); if (bInterrupted || bRepelExpired || bHatchStep) { Hero.Moving = Held = 0; Hero.From = Hero.At; return Pose(Hero, false); } // what is left over goes into the next step, so that a run stays even
+		const bool bInterrupted = !bHatchStep && (Stepped() || Seen() || NavStep() || Rustle()); StepRepel(); if (bInterrupted || bRepelExpired || bHatchStep) { Hero.Moving = Held = 0; Hero.From = Hero.At; return Pose(Hero, false); } // what is left over goes into the next step, so that a run stays even
 	}
 	const int Way = Wanted();
 	if (Way < 0) { Hero.Moving = Held = 0; return Pose(Hero, false); }
@@ -704,7 +704,7 @@ void ARemasterGame::Live(FFigure& F, float Seconds, bool bFree)
 	if (!bFree || F.Id == 254 || !F.Ways.Num() || (F.Wait -= Seconds) > 0) return;
 	F.Wait = FMath::RandRange(1, 4) * 16 / 30.f; F.Facing = F.Home = F.Ways[FMath::RandHelper(F.Ways.Num())];
 	const FIntPoint To = F.At + STEP[F.Facing], Away = To - F.Start;
-	if (F.bWalks && FMath::Abs(Away.X) <= F.Area.X && FMath::Abs(Away.Y) <= F.Area.Y && Free(To) && Hero.At != To && (Hero.Moving <= 0 || Hero.From != To)) { F.From = F.At; F.At = To; F.Speed = WALK; F.Moving = 1; }
+	if (F.bWalks && FMath::Abs(Away.X) <= F.Area.X && FMath::Abs(Away.Y) <= F.Area.Y && Free(To) && Hero.At != To && (!BuddyOut() || Buddy.At != To) && (Hero.Moving <= 0 || Hero.From != To)) { F.From = F.At; F.At = To; F.Speed = WALK; F.Moving = 1; }
 	Pose(F, false);
 }
 
@@ -749,7 +749,7 @@ void ARemasterGame::Look(float Seconds)
 		const FVector From = Place(F) - Lens; const float Tall = F.Quad->GetRelativeScale3D().Y * TILE;
 		F.Look->SetScalarParameterValue(TEXT("Lean"), -Round.UnrotateVector(From).X * Tall * FMath::Sin(FMath::DegreesToRadians(Slope)) / (From | Turn.Vector()));
 	};
-	Straighten(Hero); for (FFigure& F : People) Straighten(F); for (FFigure& F : Beyond) Straighten(F);
+	Straighten(Hero); if (Buddy.Quad && Walker) Straighten(Buddy); for (FFigure& F : People) Straighten(F); for (FFigure& F : Beyond) Straighten(F);
 	// the same height of world on every screen: a wider one only sees more to the sides
 	Camera->SetAspectRatio(Aspect); // Unreal takes the angle below as this shape's
 	Camera->SetFieldOfView(2 * FMath::RadiansToDegrees(FMath::Atan(FMath::Tan(FMath::DegreesToRadians(VIEW / 2)) * Aspect)));
@@ -760,12 +760,13 @@ void ARemasterGame::Tick(float Seconds)
 {
 	Super::Tick(Seconds); if (Boot >= 0) { Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); return PlayBoot(Seconds); }
 	if (!Stage) return;
+	TickBuddy(FMath::Min(Seconds, 0.1f));
 	if ((bOutside || Fight) && !bTitle && !Staging && FMath::Abs(HourNow() - LitFor) > 0.015f) Daylight(); // once a minute
-	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); if (!bTitle && !Staging && !Evolving) Weather(Seconds); SoundLeft -= Seconds; if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);
+	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); if (!bTitle && !Staging && !Evolving) Weather(Seconds); SoundLeft -= Seconds; if (HealFx.bOn && (HealFx.Time += Seconds) >= HealFx.Dur) HealFx.bOn = false; if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);
 	const bool bChoosing = Choosing(), bReading = Pages.Num() && !Fight && !bChoosing, bOpen = bMenu || bAsked; const uint32 Was = Spot() + Page * 7919 + Pages.Num();
 	ON_SCOPE_EXIT { Ring(bChoosing, bReading, bOpen, Was); };
 	MenuOpen = FMath::Clamp(MenuOpen + (bMenu || (bTitle && bAsked) ? Seconds : -Seconds) * 8, 0.f, 1.f);
-	if (!Fight) { Drift(Seconds); if (Banner >= 0 && (Banner += Seconds) > 3.4f) Banner = -1; if (SeasonBanner >= 0 && (SeasonBanner += Seconds) > 2.0f) SeasonBanner = -1; }
+	if (!Fight) { Drift(Seconds); TickNav(Seconds); if (Banner >= 0 && (Banner += Seconds) > 3.4f) Banner = -1; if (SeasonBanner >= 0 && (SeasonBanner += Seconds) > 2.0f) SeasonBanner = -1; }
 	if (Going >= 0) { WarmTravel(Going); Fade += Seconds * 5; if (Fade >= 1.2f) { const int To = Going; Going = -1; Load(To, Arrive, ArriveFacing); Fade = 1; } Look(Seconds); return; }
 	if (Turning == 1 && Versus >= 0 && Versus < 2.2f) { Versus += Seconds; Look(Seconds); return; }
 	if (Turning) { Fade += Seconds * (Turning == 1 && Versus < 0 ? 1.8f : 4); if (Fade >= 1.1f) { Turning > 2 ? Resume() : Turning > 1 ? NewGame() : Turning > 0 ? Open() : Close(); Turning = 0; Fade = 1; } Look(Seconds); return; }
@@ -805,6 +806,7 @@ void ARemasterGame::Tick(float Seconds)
 	else if (Staging) {}
 	else if (OnShow != EScreen::None) PlayScreen();
 	else if (Runner.On()) {}
+	else if (BuddyTalks(Seconds)) {}
 	else if (Spotter >= 0)
 	{
 		FFigure* F = Who(Spotter); if (F) Act(*F, Seconds);
@@ -1044,10 +1046,12 @@ void ARemasterHUD::DrawHUD()
 	if (G->Turning == 1 && G->Versus >= 0) DrawVersus(*G, S);
 	if (G->Turning == 1 && G->Versus < 0) DrawClosing(G->Fade); else if (G->Fade > 0) DrawRect(FLinearColor(0, 0, 0, FMath::Min(1.f, G->Fade)), 0, 0, W, H);
 	if (G->Fight || G->bTitle) return;
-	DrawSparks(*G, S); if (G->Banner >= 0 && G->OnShow == EScreen::None && !G->bMenu) DrawPlace(*G, S);
+	DrawSparks(*G, S); DrawHealFx(*G, S); if (G->Banner >= 0 && G->OnShow == EScreen::None && !G->bMenu) DrawPlace(*G, S);
 	if (G->SeasonBanner >= 0 && G->OnShow == EScreen::None && !G->bMenu) DrawSeason(*G, S);
 	if (G->OnShow != EScreen::None) DrawScreen(*G);
 	const bool bHigh = !G->Staging && G->OnShow == EScreen::None && Project(G->Feet()).Y > H * 0.6f; // the talk goes to the top when it would cover the player
+	FVector At; int Face = 0; if (G->Feels(At, Face)) if (const FVector P = Project(At); P.Z > 0) Picture(TEXT("emotes"), TEXT("ui"), FIntRect(Face * 16, 0, Face * 16 + 16, 16), P.X - 16 * S, P.Y - 32 * S, 2 * S);
+	if (G->OnShow == EScreen::None && !G->bMenu) DrawNavMark(*G, S);
 	for (const auto& B : G->Bubbles())
 	{
 		const FVector P = Project(B.Key); const float Side = 22 * S; if (P.Z <= 0) continue;

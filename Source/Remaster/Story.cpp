@@ -250,7 +250,7 @@ void FRunner::Step()
 	case 0x140: Game.bAway = false; return;
 	case 0xC2: return Move(A[0], A[1], A[2], A[3] & 3);
 	case 0xC4: return Move(A[0], A[1], A[3], A[4] & 3, A[2]);
-	case 0x12F: return Pause(1);
+	case 0x12F: if (!bNow) return Pause(Game.PlayHealFx(A[0], Person)); return;
 	// what the player has
 	case 0xB5: S.Bag.FindOrAdd(A[0]) += A[1]; Var(A[2]) = 1; return;
 	case 0xB6: { int& Has = S.Bag.FindOrAdd(A[0]); Var(A[2]) = Has >= A[1]; Has = FMath::Max(0, Has - A[1]); if (!Has && S.RegisteredItem == A[0]) S.RegisteredItem = 0; return; }

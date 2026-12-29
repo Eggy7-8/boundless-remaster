@@ -63,7 +63,7 @@ bool FDex::Load(const FString& Path)
 			for (const auto& B : P.Value->AsArray()) { auto& Pool = W.Seasons.AddDefaulted_GetRef(); Pool.Rate = B->AsObject()->GetIntegerField(TEXT("rate")); for (const auto& V : B->AsObject()->GetArrayField(TEXT("slots"))) { int G[3]; Ints(V->AsArray(), G, 3); Pool.Slots.Add({ G[0], G[1], G[2] }); } }
 		}
 	};
-	ReadPools(TEXT("wild"), Wild); ReadPools(TEXT("surf"), SurfWild); ReadPools(TEXT("fishing"), FishWild); ReadPools(TEXT("dark"), DarkWild);
+	ReadPools(TEXT("wild"), Wild); ReadPools(TEXT("surf"), SurfWild); ReadPools(TEXT("fishing"), FishWild); ReadPools(TEXT("dark"), DarkWild); ReadPools(TEXT("shaking"), Shaking); ReadPools(TEXT("rippling"), Rippling);
 	Types = Words(D->GetArrayField(TEXT("types"))); Abilities = Words(D->GetArrayField(TEXT("abilities"))); Items = Words(D->GetArrayField(TEXT("items"))); Starters = Row(D->GetArrayField(TEXT("starters")));
 	for (const auto& V : D->GetArrayField(TEXT("goods"))) { const auto& G = V->AsArray(); const auto N = [&](int i) { return (int)G[i]->AsNumber(); }; Goods.Add({ N(0), N(1), N(2), N(3), N(4), N(5), N(6), N(7), N(8), N(9), N(10), N(11) }); }
 	const auto Texts = [&](const TCHAR* Field, TArray<FString>& Out) { for (const auto& V : D->GetArrayField(Field)) Out.Add(V->AsString()); };

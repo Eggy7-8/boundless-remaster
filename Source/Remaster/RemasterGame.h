@@ -41,9 +41,9 @@ enum class EWeather : uint8 { Clear, Rain, Fog, Leaves, Petals, Snow, Sun, Sand,
 struct FSpark { FVector At, Go; float Left, Life, Size, Fall; FLinearColor Ink; int Kind; }; // Kind: 0 a square, 1 dust, 2 a thin ray, 3 a spike of a burst; Size in cm
 enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer, Name, Target }; // Offer: change before the trainer's next one comes? Name: does the caught one get a nickname? Target: whom of four the move goes at
 struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
-enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop, Boxes, Options, Map, Name, Dex, DexPage, Card };
+enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop, Boxes, Options, Map, Name, Dex, DexPage, Card, Nav };
 enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit, Shop, Trade, Box, KeyItem, FieldMove, Own }; // what the question on the screen is about
-enum { DO_FIGHT = 21, DO_NEW = 23, DO_DEX = 25, DO_PARTY, DO_BAG, DO_RESUME, DO_CARD = DO_RESUME /* its icon; the one stands only on the title, the other only in the field */, DO_SAVE, DO_BUTTONS, DO_QUIT = 32 }; // the menu's rows, by their icon; DO_BUTTONS: the layout on the title, all options in the game
+enum { DO_FIGHT = 21, DO_NEW = 23, DO_DEX = 25, DO_PARTY, DO_BAG, DO_RESUME, DO_CARD = DO_RESUME /* its icon; the one stands only on the title, the other only in the field */, DO_SAVE, DO_BUTTONS, DO_QUIT = 32, NAV_ITEM = 431, MEDAL_ITEM = 627 /* these two by their item */ }; // the menu's rows, by their icon; DO_BUTTONS: the layout on the title, all options in the game
 struct FSavedPerson
 {
 	int Id = 0, Sprite = 0, Facing = 0, Home = 0; FIntPoint At = FIntPoint::ZeroValue, Start = FIntPoint::ZeroValue;
@@ -61,7 +61,7 @@ struct FSaveFileState
 };
 enum class ESaveResult { Failed, Written, Other, Unreadable, Newer };
 // the saved game's bytes, and back: Menus.cpp. Unpack refuses what breaks a rule
-constexpr uint32 SAVE_VERSION = 10; // 8: Pokedex and Trainer Card, 9: nicknames, 10: registered item and Repel
+constexpr uint32 SAVE_VERSION = 11; // 8: Pokedex and Trainer Card, 9: nicknames, 10: registered item and Repel
 TArray<uint8> Pack(FSaved& G, int Items, uint32 Version = SAVE_VERSION);
 bool Unpack(const TArray<uint8>& Bytes, FSaved& G, const FObj& Data, const FDex& Dex);
 struct FDoor { int To, Door, Way, X, Z, W, H; };
@@ -115,6 +115,10 @@ public:
 	void StartMachine(int Item); void TeachMachine();
 	void AskKeyItem(); void AnswerKeyItem(); bool IsFieldItem(int Item) const; void UseFieldItem(int Item);
 	void OwnRules(); void AskOwn(bool bRelearn); void AnswerOwn(); void CheckOwn(); bool Switched(int Var) const; bool AutoRun() const; bool RepelsAll() const; TArray<int> OwnMoves; // Own.cpp. OwnMoves: those the relearner offers; none: a Bottle Cap asks for a stat
+	FFigure Buddy; TSharedPtr<struct FWalkTalk> Walker; bool bBuddyPops = false; void ReadWalk(); FMon* Lead(); bool BuddyOut() const; void BuddyTo(FIntPoint To); void TickBuddy(float Seconds); bool TalkBuddy(); void StartTurn(); bool BuddyTalks(float Seconds); void Felt(TArray<uint8>& R, const FMon& M) const; int Answering(const FMon& M, FRandomStream& With) const; bool Feels(FVector& Where, int& Picture) const; void CheckWalk(); // Walking.cpp: the Pokemon behind the player
+	// DexNav.cpp. Stars: its perfect stats; bFight: in the battle with it
+	struct FNav { bool bOn = false, bFight = false, bWater = false; int Zone = 0, Steps = 0, Stars = 0; FIntPoint At = FIntPoint::ZeroValue; FMon Mon; float Beat = 0; } Nav; int NavPick = 0;
+	TArray<const FDex::FMeet*> NavSlots(bool bWater) const; TArray<int> NavKinds(bool bWater) const; FMon NavMeet(int Index, bool bWater, int& Stars); bool NavSeek(int Index, bool bWater); void NavMeets(); void NavEnds(bool bKept); bool NavStep(); void TickNav(float Seconds); FVector NavAt() const; void OpenNav(); void PlayNav(int Along, int Across); void CheckNav();
 	bool RegisteredShortcut(); bool RepelAllows(const FMon& Wild) const; void StepRepel();
 	int FieldSprite() const; int FieldMusic() const; void DressHero(); void Dismount();
 	const TMap<int, int>& Bag() const;
@@ -213,6 +217,8 @@ private:
 	bool UseRod(int Item); void TickFishing(float Seconds);
 	void UpdateSurfVisuals(float Seconds); void UpdateWaterEffects(float Seconds);
 	void PlayCutFx(); void PlayCutIn(int PartyIdx); void SpawnWaterTests(); void CheckWater();
+	struct FHealFxState { bool bOn = false; int Count = 0; float Time = 0, Dur = 2.4f; FVector At = FVector::ZeroVector; } HealFx;
+	float PlayHealFx(int Count, int PersonId);
 	TWeakObjectPtr<class UMaterialParameterCollection> Wind;
 	FRandomStream WeatherLuck{1729};
 	void Light(); void Lamp(USceneComponent* On, FVector At); void Daylight(); float SunScale = 1, SkyScale = 1, LitFor = -1; UMaterialInstanceDynamic* Above = nullptr; /* the battle's painted sky */ TArray<class UPointLightComponent*> Lamps; // Daylight: what the clock makes of the light; LitFor: the hour it was made for
@@ -290,6 +296,7 @@ private:
 	UCanvas* HudCanvas() const { return Canvas; }
 	// drawn in pixels as big as the letters'; Cuts: how much of the corners is cut off, from the upper left one clockwise
 	void Shape(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Ink);
+	void DrawNav(const ARemasterGame& G, int S, float X0, float Y0); void DrawNavMark(const ARemasterGame& G, int S);
 	void Panel(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Fill, FLinearColor Edge);
 	void Box(float X, float Y, float W, float H, int S, float Alpha);
 	void List(float X, float Y, int W, int S, const FString& Title, const TArray<FCell>& Cells, int Row, float Alpha, bool bIcons = false);
@@ -297,7 +304,7 @@ private:
 	void Plate(const ARemasterGame& G, int Who, int S);
 	void DrawFight(const ARemasterGame& G, int S);
 	void DrawTitle(const ARemasterGame& G, int S);
-	bool DrawFieldSpark(const FSpark& P, FVector At, float Cm, float Rest, FLinearColor Ink, int S); void DrawWeather(const ARemasterGame& G, int S); void DrawBoot(const ARemasterGame& G); void DrawSparks(const ARemasterGame& G, int S); void DrawParade(const ARemasterGame& G, int S); void DrawVersus(const ARemasterGame& G, int S); void DrawClosing(float Part); void DrawPlace(const ARemasterGame& G, int S); void DrawSeason(const ARemasterGame& G, int S);
+	bool DrawFieldSpark(const FSpark& P, FVector At, float Cm, float Rest, FLinearColor Ink, int S); void DrawHealFx(const ARemasterGame& G, int S); void DrawWeather(const ARemasterGame& G, int S); void DrawBoot(const ARemasterGame& G); void DrawSparks(const ARemasterGame& G, int S); void DrawParade(const ARemasterGame& G, int S); void DrawVersus(const ARemasterGame& G, int S); void DrawClosing(float Part); void DrawPlace(const ARemasterGame& G, int S); void DrawSeason(const ARemasterGame& G, int S);
 	void DrawMoveShow(const ARemasterGame& G); bool DrawEvolve(const ARemasterGame& G, int S);
 	void Trainer(const ARemasterGame& G, int Look, float X, float FeetY, int Big, float Time, int Rows = 999);
 	void DrawScreen(const ARemasterGame& G);

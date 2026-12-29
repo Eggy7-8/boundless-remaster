@@ -120,7 +120,7 @@ void FBattleFieldFx::Reset(const ARemasterGame& G, AActor* Stage)
 	Clock = 0.f;
 	LastLand = 255;
 	LastScreens[0] = LastScreens[1] = 0xFFFF;
-	for (int i = 0; i < 4; i++) MorphLeft[i] = DollHit[i] = DollScale[i] = 0.f;
+	for (int i = 0; i < 4; i++) MorphLeft[i] = DollHit[i] = DollScale[i] = LevelLeft[i] = 0.f;
 	if (G.Fight) Apply(G, G.Fight->VisualNow());
 }
 
@@ -164,6 +164,9 @@ void FBattleFieldFx::OnShow(const ARemasterGame& G, const FShow& S)
 	case EShow::Shape:
 		if (S.Who >= 0 && S.Who < 4) MorphLeft[S.Who] = 0.75f;
 		break;
+	case EShow::Level:
+		if (S.Who >= 0 && S.Who < 4) LevelLeft[S.Who] = 1.05f;
+		break;
 	case EShow::Hit:
 		if (S.Who >= 0 && S.Who < 4 && State.Mon[S.Who].Doll > 0) DollHit[S.Who] = 1.f;
 		break;
@@ -175,6 +178,7 @@ void FBattleFieldFx::OnShow(const ARemasterGame& G, const FShow& S)
 			::Swap(DollScale[S.Who], DollScale[Mate]);
 			::Swap(DollHit[S.Who], DollHit[Mate]);
 			::Swap(MorphLeft[S.Who], MorphLeft[Mate]);
+			::Swap(LevelLeft[S.Who], LevelLeft[Mate]);
 			::Swap(State.Mon[S.Who], State.Mon[Mate]);
 		}
 		break;
@@ -266,6 +270,7 @@ void FBattleFieldFx::Tick(ARemasterGame& G, float Seconds)
 	{
 		MorphLeft[Who] = FMath::Max(0.f, MorphLeft[Who] - Seconds);
 		DollHit[Who] = FMath::Max(0.f, DollHit[Who] - Seconds * 3.5f);
+		LevelLeft[Who] = FMath::Max(0.f, LevelLeft[Who] - Seconds);
 
 		const bool bHasDoll = State.Mon[Who].Doll > 0 && G.Fighters[Who].Quad != nullptr && G.Fighters[Who].Size > 0.05f;
 		if (bHasDoll && !DollQuad[Who])
@@ -516,6 +521,26 @@ void FBattleFieldFx::DrawFront(ARemasterHUD& H, const ARemasterGame& G, int Scal
 			}
 		}
 
+		if (LevelLeft[Who] > 0.f)
+		{
+			const float U = 1.f - LevelLeft[Who] / 1.05f;
+			const float Fade = FMath::Clamp(LevelLeft[Who] * 2.2f, 0.f, 1.f);
+			for (int RingIdx = 0; RingIdx < 2; RingIdx++)
+			{
+				const float RU = FMath::Clamp(U - RingIdx * 0.14f, 0.f, 1.f);
+				const FVector RP = H.Project(Base + FVector(0, 0, 14.f + RU * 86.f));
+				if (RP.Z > 0) StampRomFx(H, ERomFx::HealRing, RP.X, RP.Y, (52.f - RU * 14.f) * Px * RowScale, FLinearColor(0.90f, 0.76f, 0.30f, (RingIdx ? 0.52f : 0.78f) * Fade));
+			}
+			for (int i = 0; i < 6; i++)
+			{
+				const float SpU = FMath::Frac(U * 1.25f + i / 6.f);
+				const float A = Clock * 6.2f + i * (PI / 3.f);
+				const float Rad = 44.f * (1.f - 0.35f * SpU);
+				const FVector SP = H.Project(Base + FVector(FMath::Cos(A) * Rad, FMath::Sin(A) * 26.f, 18.f + SpU * 96.f));
+				if (SP.Z > 0) StampRomFx(H, (i & 1) ? ERomFx::Star : ERomFx::Sparkle, SP.X, SP.Y, 17.f * Px * RowScale, FLinearColor(0.90f, 0.80f, 0.38f, 0.86f * Fade * FMath::Sin(PI * SpU)));
+			}
+		}
+
 		const auto& M = State.Mon[Who];
 		if (!G.Fighters[Who].Quad || G.Fighters[Who].Size < 0.1f) continue;
 
@@ -664,5 +689,73 @@ void FBattle::PushField()
 		bLastSnap = true;
 		FieldSnaps.Add(Now);
 		Shows.Add({ EShow::Field, 0, FieldSnaps.Num() - 1 });
+	}
+}
+
+float ARemasterGame::PlayHealFx(int Count, int PersonId)
+{
+	if (FFigure* N = Who(PersonId))
+	{
+		N->Facing = NORTH;
+		Pose(*N, false);
+		HealFx.At = Base + FVector((N->At.X + 0.5f) * 100.f, (N->At.Y - 1.55f) * 100.f, Height(N->At) * 100.f + 78.f);
+	}
+	else HealFx.At = Feet() + FVector(0, -200.f, 78.f);
+
+	HealFx.Count = FMath::Clamp(Count, 1, 6);
+	const float Len = Speaker->Play(1300, true);
+	HealFx.Dur = FMath::Clamp(Len > 0.2f ? Len : 2.5f, 2.0f, 2.85f);
+	HealFx.Time = 0.f;
+	HealFx.bOn = true;
+	return FMath::Max(1.8f, HealFx.Dur - 0.15f);
+}
+
+void ARemasterHUD::DrawHealFx(const ARemasterGame& G, int S)
+{
+	if (!G.HealFx.bOn) return;
+	const FVector Ctr = Project(G.HealFx.At);
+	if (Ctr.Z <= 0) return;
+	const float Cm = FMath::Abs(Project(G.HealFx.At + FVector(0, 0, 100)).Y - Ctr.Y) / 100.f;
+	const float T = G.HealFx.Time, Dur = G.HealFx.Dur;
+	const float Fade = FMath::Clamp((Dur - T) * 3.f, 0.f, 1.f);
+	const float Px = FMath::Max(float(S), FMath::RoundToFloat(Cm * 2.2f));
+
+	// Four subtle chimes timed over 0.65..1.95s of the Center jingle
+	float Beat = 0.f;
+	for (float BeatAt : { 0.68f, 1.00f, 1.32f, 1.66f })
+		if (T >= BeatAt && T < BeatAt + 0.28f) Beat = FMath::Max(Beat, FMath::Sin(PI * (T - BeatAt) / 0.28f));
+	if (T >= 1.68f && T < 2.18f) Beat = FMath::Max(Beat, 0.65f * FMath::Sin(PI * (T - 1.68f) / 0.50f));
+
+	// Soft matte aqua ring pulsing on the tray center
+	if (Beat > 0.02f)
+		FBattleFieldFx::StampRomFx(*this, ERomFx::HealRing, Ctr.X, Ctr.Y, (52.f + Beat * 16.f) * Px * 0.6f, FLinearColor(0.32f, 0.80f, 0.68f, 0.62f * Beat * Fade));
+
+	// Crisp pixel Poke Balls on the 2x3 tray slots
+	static const FVector2D TraySlots[6] = {
+		{ -24.f, -20.f }, { 24.f, -20.f }, { -30.f, 0.f }, { 30.f, 0.f }, { -24.f, 20.f }, { 24.f, 20.f }
+	};
+	for (int i = 0; i < G.HealFx.Count; i++)
+	{
+		if (T < i * 0.08f) continue;
+		const float Pop = FMath::Clamp((T - i * 0.08f) / 0.12f, 0.f, 1.f);
+		const FVector P = Project(G.HealFx.At + FVector(TraySlots[i].X, TraySlots[i].Y, (1.f - Pop) * 16.f));
+		if (P.Z <= 0) continue;
+		const float R = Px * 3.2f;
+		const FLinearColor TopCol = Beat > 0.2f ? FLinearColor::LerpUsingHSV(FLinearColor(0.76f, 0.22f, 0.18f, Fade), FLinearColor(0.90f, 0.74f, 0.30f, Fade), Beat * 0.75f) : FLinearColor(0.76f, 0.22f, 0.18f, Fade);
+		DrawPixelRect(*this, P.X - R, P.Y - R, R * 2.f, R, TopCol);
+		DrawPixelRect(*this, P.X - R, P.Y, R * 2.f, R, FLinearColor(0.86f, 0.86f, 0.84f, Fade));
+		DrawPixelRect(*this, P.X - R, P.Y - Px * 0.5f, R * 2.f, Px, FLinearColor(0.10f, 0.10f, 0.12f, Fade));
+		DrawPixelRect(*this, P.X - Px * 0.6f, P.Y - Px * 0.6f, Px * 1.2f, Px * 1.2f, Beat > 0.2f ? FLinearColor(0.92f, 0.82f, 0.40f, Fade) : FLinearColor(0.86f, 0.86f, 0.84f, Fade));
+	}
+
+	// Short floating ROM musical notes during the jingle
+	for (int n = 0; n < 3; n++)
+	{
+		const float Start = 0.68f + n * 0.34f;
+		if (T < Start || T > Start + 0.95f) continue;
+		const float NU = (T - Start) / 0.95f;
+		const FVector NP = Project(G.HealFx.At + FVector((n - 1) * 32.f + FMath::Sin(NU * 5.f) * 6.f, 0, 22.f + NU * 56.f));
+		if (NP.Z > 0)
+			FBattleFieldFx::StampRomFx(*this, (n & 1) ? ERomFx::Note2 : ERomFx::Note1, NP.X, NP.Y, 18.f * Px, FLinearColor(0.46f, 0.86f, 0.72f, 0.86f * FMath::Sin(PI * NU) * Fade));
 	}
 }

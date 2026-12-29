@@ -72,6 +72,11 @@ static void Boxes(FArchive& Ar, FStory& S, uint32 Version)
 	if (Ar.IsSaving()) { for (auto& P : S.Stored) { int Place = P.Key; Ar << Place; PartyMon(Ar, P.Value, Version); } return; }
 	for (int i = 0; i < K && !Ar.IsError(); i++) { int Place = 0; FMon M; Ar << Place; PartyMon(Ar, M, Version); if (!Between(Place, 0, BOXES * BOX_SIZE - 1) || S.Stored.Contains(Place)) Ar.SetError(); else S.Stored.Add(Place, MoveTemp(M)); }
 }
+static void OwnFields(FArchive& Ar, FStory& S, const uint32 Version) // the DexNav and the Medals
+{
+	if (Version < 11) return;
+	Entries(Ar, S.Sought, ROM_WORD, 8); Ar << S.Chain << S.ChainKind; Entries(Ar, S.Records, ROM_WORD, 8); Entries(Ar, S.Medals, 255, 8); Ar << S.MedalRank;
+}
 static void All(FArchive& Ar, FSaved& G, uint32 Version, int Items)
 {
 	FStory& S = G.Story; Ar << G.Zone << G.At.X << G.At.Y << G.Facing << G.Played;
@@ -112,7 +117,7 @@ static void SaveEggs(FArchive& Ar, FStory& S, uint32 Version)
 
 TArray<uint8> Pack(FSaved& G, int Items, uint32 Version)
 {
-	TArray<uint8> Body, D; { FMemoryWriter Out(Body); All(Out, G, Version, Items); if (Version >= 9) SaveNicknames(Out, G.Story); FieldItemSave(Out, G.Story, Version); SaveEggs(Out, G.Story, Version); }
+	TArray<uint8> Body, D; { FMemoryWriter Out(Body); All(Out, G, Version, Items); if (Version >= 9) SaveNicknames(Out, G.Story); FieldItemSave(Out, G.Story, Version); OwnFields(Out, G.Story, Version); SaveEggs(Out, G.Story, Version); }
 	const uint32 Head[] = { SAVE_MARK, Version, FCrc::MemCrc32(Body.GetData(), Body.Num()) }; D.Append((const uint8*)Head, sizeof Head); D.Append(Body); return D;
 }
 static bool Bad(int Line) { UE_LOG(LogRemasterMenu, Warning, TEXT("a save breaks the rule in line %d"), Line); return false; }
@@ -120,7 +125,7 @@ bool Unpack(const TArray<uint8>& D, FSaved& G, const FObj& Data, const FDex& Dex
 {
 	if (D.Num() < 12 || D.Num() > MAX_SAVE) return false;
 	uint32 Head[3]; FMemory::Memcpy(Head, D.GetData(), sizeof Head); if (Head[0] != SAVE_MARK || (Head[1] < 1 || Head[1] > SAVE_VERSION) || Head[2] != FCrc::MemCrc32(D.GetData() + 12, D.Num() - 12)) return false;
-	FMemoryReader In(D); In.Seek(12); All(In, G, Head[1], Dex.Items.Num()); if (Head[1] >= 9 && !In.IsError()) SaveNicknames(In, G.Story); if (!In.IsError()) FieldItemSave(In, G.Story, Head[1]); if (!In.IsError()) SaveEggs(In, G.Story, Head[1]); if (In.IsError() || In.Tell() != D.Num()) return Bad(__LINE__);
+	FMemoryReader In(D); In.Seek(12); All(In, G, Head[1], Dex.Items.Num()); if (Head[1] >= 9 && !In.IsError()) SaveNicknames(In, G.Story); if (!In.IsError()) FieldItemSave(In, G.Story, Head[1]); if (!In.IsError()) OwnFields(In, G.Story, Head[1]); if (!In.IsError()) SaveEggs(In, G.Story, Head[1]); if (In.IsError() || In.Tell() != D.Num()) return Bad(__LINE__);
 
 	const FObj Scenes = Data->GetObjectField(TEXT("scenes")), Sprites = Data->GetObjectField(TEXT("sprites")); const FObj *Here, *Rest;
 	const auto TileIn = [](const FObj& Scene, FIntPoint T, int Edge = 0) { return Between(T.X, -Edge, Scene->GetIntegerField(TEXT("w")) - 1 + Edge) && Between(T.Y, -Edge, Scene->GetIntegerField(TEXT("h")) - 1 + Edge); };
@@ -135,6 +140,10 @@ bool Unpack(const TArray<uint8>& D, FSaved& G, const FObj& Data, const FDex& Dex
 	const auto Item = [&](int I) { return Dex.Items.IsValidIndex(I) && Dex.Goods.IsValidIndex(I) && Dex.ItemSaid.IsValidIndex(I); };
 	for (const auto& V : S.Bag) if (!Item(V.Key) || !Between(V.Value, 0, MAX_int32 / 2)) return Bad(__LINE__);
 	if (!Between(S.RepelSteps, 0, 250) || (S.RegisteredItem && (!Item(S.RegisteredItem) || Dex.Goods[S.RegisteredItem].Pocket != 4 || S.Bag.FindRef(S.RegisteredItem) <= 0))) return Bad(__LINE__);
+	for (const auto& V : S.Sought) if (!Dex.Kinds.IsValidIndex(V.Key) || !Between(V.Value, 0, 999)) return Bad(__LINE__);
+	for (const auto& V : S.Records) if (!Between(V.Key, 0, ROM_WORD) || V.Value < 0) return Bad(__LINE__);
+	for (const auto& V : S.Medals) if (!Between(V.Key, 0, 254) || V.Value < 0) return Bad(__LINE__);
+	if (!Between(S.Chain, 0, 999) || !Between(S.ChainKind, 0, Dex.Kinds.Num() - 1) || !Between(S.MedalRank, 0, 4)) return Bad(__LINE__);
 	TArray<const FMon*> Owned; for (const FMon& M : S.Party) Owned.Add(&M); for (const auto& P : S.Stored) Owned.Add(&P.Value);
 	for (int Slot = 0; Slot < 2; ++Slot) if (S.Care.Resident[Slot].IsSet())
 	{
@@ -313,6 +322,7 @@ TArray<FCell> ARemasterGame::MenuRows() const // Type: the row's icon, which als
 	{
 		if (Story.Party.Num()) Add(TEXT("Pokémon"), DO_PARTY);
 		if (Zukan && Story.Seen.Num()) Add(TEXT("Pokédex"), DO_DEX);
+		if (Story.Bag.FindRef(NAV_ITEM) > 0) Add(Dex.Items[NAV_ITEM], NAV_ITEM);
 		Add(TEXT("Bag"), DO_BAG); Add(TEXT("Save"), DO_SAVE); if (Card) Add(TEXT("Card"), DO_CARD);
 		if (int Tested; Zone == 427 || FParse::Value(FCommandLine::Get(), TEXT("-Foe="), Tested)) Add(TEXT("Wild battle"), DO_FIGHT); // shortcut: from the menu, in the city only, until a route with tall grass is built
 	}
@@ -332,6 +342,7 @@ void ARemasterGame::Pick(int What)
 	else if (What == DO_BUTTONS) { Cursor = 0; Turn(EScreen::Options); }
 	else if (What == DO_DEX) OpenDex();
 	else if (What == DO_CARD) OpenCard();
+	else if (What == NAV_ITEM) OpenNav();
 	else if (What == DO_SAVE) { Turn(EScreen::Save); Question(EAsk::Save, TEXT("Would you like to save the game?"), { TEXT("Yes"), TEXT("No") }, 1); }
 	else Question(EAsk::Quit, TEXT("Quit to the desktop?\nWhat you did since saving is lost."), { TEXT("Yes"), TEXT("No") }, 1, 1);
 }
@@ -454,6 +465,7 @@ void ARemasterGame::PlayScreen()
 	if (OnShow == EScreen::Name) return PlayNaming();
 	if (OnShow == EScreen::Dex || OnShow == EScreen::DexPage) return PlayDex(Along, Across, Side);
 	if (OnShow == EScreen::Card) return PlayCard(Across);
+	if (OnShow == EScreen::Nav) return PlayNav(Along, Across);
 	if (OnShow == EScreen::Save) return Turn(EScreen::None); // its question is answered and its message read
 	if (OnShow == EScreen::Party)
 	{
@@ -724,6 +736,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 	if (G.OnShow == EScreen::Name) return DrawNaming(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Dex || G.OnShow == EScreen::DexPage) return DrawDex(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Card) return DrawCard(G, S, X0, Y0);
+	if (G.OnShow == EScreen::Nav) return DrawNav(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Save)
 	{
 		DrawRect(FLinearColor(0, 0, 0, 0.45f), 0, 0, W, H); Panel(X(120), Y(22), 240, 158, S, FIntVector4(12, 12, 12, 12), Dark, Rim); Panel(X(130), Y(29), 84, 22, S, Cut, Hex(TEXT("1E6CB8")), Hex(TEXT("58A8F0"))); Mid(TEXT("SAVE"), 172, 32);

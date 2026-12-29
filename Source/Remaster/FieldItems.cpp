@@ -174,6 +174,7 @@ void ARemasterGame::Dismount() { bRiding = false; DressHero(); if (RidingTune >=
 void ARemasterGame::UseFieldItem(int Item)
 {
 	if (Story.Bag.FindRef(Item) <= 0 || (Item == 442 && OpenMap())) return; // 442: the Town Map
+	if (Item == NAV_ITEM) return OpenNav();
 	if (Item >= 445 && Item <= 447) { UseRod(Item); return; }
 	if (Bicycle && Item == Bicycle)
 	{

@@ -203,7 +203,7 @@ void ARemasterGame::Close()
 	if (Fight->End == FBattle::EEnd::Caught && !Lent.Num()) Story.Keep(Dex, Fight->Wild);
 	bWon = Fight->End == FBattle::EEnd::Won; if (Fight->End == FBattle::EEnd::Lost && !Foe && !Lent.Num()) Wake(); // against a trainer the story goes on first
 	const FMon& M = Team()[0]; UE_LOG(LogRemasterBattle, Display, TEXT("battle over: %s; first is %s, level %d, %d of %d HP; %d in the party, %d balls"), Ends[(int)Fight->End], *Dex.Name(M), M.Level, M.Now, Dex.Most(M), Story.Party.Num(), Story.Bag.FindRef(4));
-	Ripen();
+	NavEnds(Fight->End == FBattle::EEnd::Won || Fight->End == FBattle::EEnd::Caught); Ripen();
 	for (FFighter& F : Fighters) { if (F.Quad) F.Quad->DestroyComponent(); if (F.Earth) F.Earth->DestroyComponent(); F = FFighter(); }
 	Speaker->Music(FieldMusic(), true);
 	Stage->Destroy(); Stage = Field; Field = nullptr; Stage->SetActorHiddenInGame(false); if (Day) Day->SetActorHiddenInGame(false); Above = nullptr; SunScale = SkyScale = 1; LitFor = -1; Camera->PostProcessSettings = FieldLook; Ball = Ball2 = nullptr; for (int i = 0; i < 2; i++) Face[i] = Me[i] = nullptr; Sparks.Reset(); Parade = Versus = -1; Fight.Reset(); Foe = Foe2 = Ally = 0; bPaired = false; Lent.Reset(); Pages.Reset(); Board = EBoard::None;

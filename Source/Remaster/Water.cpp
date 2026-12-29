@@ -391,7 +391,7 @@ void ARemasterGame::UpdateWaterEffects(float Seconds)
 			F.Reflect->SetStaticMesh(Plane); F.Reflect->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			F.Reflect->SetCastShadow(false);
 			auto* Dyn = F.Reflect->CreateAndSetMaterialInstanceDynamicFromMaterial(0, ReflectBase);
-			if (UTexture* Tex = LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("/Game/Boundless/sprites/T_%d.T_%d"), F.Sprite, F.Sprite), nullptr, LOAD_NoWarn))
+			if (UTexture* Tex = LoadObject<UTexture>(nullptr, *(F.Id == 253 ? FString::Printf(TEXT("/Game/Boundless/mons/T_w%d.T_w%d"), F.Sprite, F.Sprite) : FString::Printf(TEXT("/Game/Boundless/sprites/T_%d.T_%d"), F.Sprite, F.Sprite)), nullptr, LOAD_NoWarn))
 				Dyn->SetTextureParameterValue(TEXT("Tex"), Tex);
 			Dyn->SetScalarParameterValue(TEXT("Frames"), F.Frames);
 			F.Reflect->RegisterComponent();
@@ -410,7 +410,7 @@ void ARemasterGame::UpdateWaterEffects(float Seconds)
 		F.Reflect->SetRelativeLocation(FVector(P.X, P.Y + (Ground(T) == '~' ? 52.f : 65.f), Z));
 	};
 	SyncReflect(Hero);
-	for (FFigure& F : People) SyncReflect(F);
+	SyncReflect(Buddy); for (FFigure& F : People) SyncReflect(F);
 }
 
 void ARemasterGame::SpawnWaterTests()
