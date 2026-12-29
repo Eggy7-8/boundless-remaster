@@ -33,7 +33,7 @@ struct FDex
 	struct FMeet { int Index, Low, High; }; struct FGrass { int Rate = 0; TArray<FMeet> Slots; }; TMap<int, FGrass> Wild; TArray<int> Starters; struct FPicture { FIntPoint Size; FIntRect Box; int Frames = 1, Long = 1; TArray<TPair<int, int>> Steps; int At(float Time) const { int Tick = int(Time) % Long, Step = 0; while (Tick >= Steps[Step].Value) Tick -= Steps[Step++].Value; return Steps[Step].Key; } }; TMap<int, TArray<FPicture>> Pictures, Faces; // Faces: of trainers, by their Look; the front, the back; Box: what is drawn of it; Steps: frame, 60ths of a second
 	TMap<FString, FSaid> Said; TMap<FString, TArray<FSaid>> Both; TMap<FString, TArray<TArray<FSaid>>> Stats; TArray<TArray<FSaid>> Used; // Both, Stats, Used: the player's, the wild one's, a trainer's
 
-	bool Load(const FString& Path);
+	FString Player = TEXT("Nate"); bool Load(const FString& Path);
 	FMon Make(int Index, int Level, FRandomStream& Luck) const;
 	FMon Meet(FRandomStream& Luck, int Zone = 437) const; // out of a zone's grass
 	int Stat(const FMon& M, int Which) const;

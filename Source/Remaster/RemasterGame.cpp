@@ -104,7 +104,8 @@ void ARemasterGame::BeginPlay()
 	Load(Start[0], { Start[1], Start[2] }, SOUTH); Fade = 1;
 }
 
-void ARemasterGame::NewGame() { bTitle = false; Guests.Reset(); OwnSave = {}; OwnBackup = {}; Load(428, { 13, 5 }, SOUTH); Fade = 1; Begin(17); } // the player's room; Mom comes home
+void ARemasterGame::NewGame() { bTitle = false; MenuOpen = 0; Guests.Reset(); OwnSave = {}; OwnBackup = {}; Staging = FStaging::Opening(*this); if (!Staging) Begun(); }
+void ARemasterGame::Begun() { Load(428, { 13, 5 }, SOUTH); Fade = 1; Begin(17); } // the player's room; Mom comes home
 
 // ---- the scene ----
 
@@ -605,6 +606,7 @@ float ARemasterGame::Steep() const // how far down the camera looks
 
 void ARemasterGame::Look(float Seconds)
 {
+	if (Staging) return Staging->Look(Seconds);
 	if (Fight) return Aim();
 	if (bTitle) return Frame(FVector(0, 640, 200), 4, 690, 9);
 	FVector At = Place(Hero); const FVector2D Goal = bAway ? Watched : FVector2D(At) / TILE;
@@ -636,7 +638,7 @@ void ARemasterGame::Look(float Seconds)
 void ARemasterGame::Tick(float Seconds)
 {
 	Super::Tick(Seconds); if (!Stage) return;
-	if ((bOutside || Fight) && !bTitle && FMath::Abs(HourNow() - LitFor) > 0.015f) Daylight(); // once a minute
+	if ((bOutside || Fight) && !bTitle && !Staging && FMath::Abs(HourNow() - LitFor) > 0.015f) Daylight(); // once a minute
 	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); SoundLeft -= Seconds; if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);
 	const bool bChoosing = Choosing(), bReading = Pages.Num() && !Fight && !bChoosing, bOpen = bMenu || bAsked; const uint32 Was = Spot() + Page * 7919 + Pages.Num();
 	ON_SCOPE_EXIT { Ring(bChoosing, bReading, bOpen, Was); };
@@ -649,6 +651,7 @@ void ARemasterGame::Tick(float Seconds)
 	if (Fight) { Play(Seconds); return Look(Seconds); }
 	if (bTitle) { PlayTitle(Seconds); return Look(Seconds); }
 	Played += Seconds; Wipe = FMath::Min(1.f, Wipe + Seconds * 6);
+	if (Staging && !Staging->Tick(Seconds)) { Staging.Reset(); return Look(Seconds); }
 	if (bMenu)
 	{
 		const TArray<FCell> Cells = MenuRows();
@@ -676,6 +679,7 @@ void ARemasterGame::Tick(float Seconds)
 			else if (!bHold) Pages.Reset();
 		}
 	}
+	else if (Staging) {}
 	else if (OnShow != EScreen::None) PlayScreen();
 	else if (Runner.On()) {}
 	else if (Spotter >= 0)
@@ -692,7 +696,7 @@ void ARemasterGame::Tick(float Seconds)
 	Look(Seconds);
 }
 
-// ---- tests: U/D/L/R<tiles>, r<way><tiles> running, A B M buttons, G through a whole scene and its battles, C<row> or CB answers the next question, W<seconds>, P:<text> picks the row of a menu or question that begins so, T waits for a battle's next choice (or its end), X fights it to the end with the first move, F frame rate, S:<name> picture, V:<name>,<seconds>,<count> pictures all the while, Q quit ----
+// ---- tests: U/D/L/R<tiles>, r<way><tiles> running, A B M buttons, G through a whole scene and its battles, C<row> or CB answers the next question, W<seconds>, P:<text> picks the row of a menu or question that begins so, T waits for a battle's next choice (or its end), X fights it to the end with the first move, Y like G but only until the opening or the choice of a Pokemon begins, F frame rate, K:<name> any key of the keyboard, S:<name> picture, V:<name>,<seconds>,<count> pictures all the while, Q quit ----
 
 void ARemasterGame::Press(FName Key, bool bDown)
 {
@@ -734,10 +738,11 @@ void ARemasterGame::RunScript(float Seconds)
 		if (T == TEXT("X") && bAsks) { ScriptKey = bPlayStationLayout ? TEXT("Gamepad_FaceButton_Bottom") : TEXT("Gamepad_FaceButton_Right"); Press(ScriptKey, true); ScriptWait = 0.03f; }
 		return;
 	}
-	if (T == TEXT("G")) // goes on through a scene, answering with the first row, until the player can walk
+	if (T == TEXT("Y") && Staging) return;
+	if (T == TEXT("G") || T == TEXT("Y")) // goes on through a scene, answering with the first row, until the player can walk
 	{
-		if (!Runner.On() && !Pages.Num() && Going < 0) return;
-		Script.Insert(T, 0); if (Pages.Num() || Rows.Num() || (Fight && Board != EBoard::None)) { Shown = 9999; ScriptKey = bPlayStationLayout ? TEXT("Gamepad_FaceButton_Bottom") : TEXT("Gamepad_FaceButton_Right"); Press(ScriptKey, true); ScriptWait = 0.03f; } return;
+		if (!Runner.On() && !Pages.Num() && Going < 0 && !Staging) return;
+		Script.Insert(T, 0); if (Pages.Num() || Rows.Num() || Staging || (Fight && Board != EBoard::None)) { Shown = 9999; ScriptKey = bPlayStationLayout ? TEXT("Gamepad_FaceButton_Bottom") : TEXT("Gamepad_FaceButton_Right"); Press(ScriptKey, true); ScriptWait = 0.03f; } return;
 	}
 	const int N = FCString::Atoi(*T.Mid(1)); int Way = INDEX_NONE;
 	if (T.Len() > 1 && FString(TEXT("UDLR")).FindChar(T[0], Way))
@@ -751,6 +756,7 @@ void ARemasterGame::RunScript(float Seconds)
 			: (T == TEXT("A")) == bPlayStationLayout ? FName(TEXT("Gamepad_FaceButton_Bottom")) : FName(TEXT("Gamepad_FaceButton_Right"));
 		Press(ScriptKey, true); ScriptWait = 0.05f;
 	}
+	else if (T.StartsWith(TEXT("K:"))) { ScriptKey = *T.Mid(2); Press(ScriptKey, true); ScriptWait = 0.05f; }
 	else if (T[0] == 'W') ScriptWait = FCString::Atof(*T.Mid(1));
 	else if (T[0] == 'F')
 	{
@@ -835,12 +841,13 @@ void ARemasterHUD::DrawHUD()
 	const float W = Canvas->SizeX, H = Canvas->SizeY; const int S = FMath::Max(1, FMath::RoundToInt(H / 288)); const auto Ease = [](float T) { return 1 - FMath::Square(1 - T); };
 	if (G->Fight) DrawFight(*G, S);
 	if (G->bTitle) DrawTitle(*G, S);
+	if (G->Staging) G->Staging->Draw(*this, S);
 	if (G->Turning == 1 && G->Versus >= 0) DrawVersus(*G, S);
 	if (G->Turning == 1 && G->Versus < 0) DrawClosing(G->Fade); else if (G->Fade > 0) DrawRect(FLinearColor(0, 0, 0, FMath::Min(1.f, G->Fade)), 0, 0, W, H);
 	if (G->Fight || G->bTitle) return;
 	DrawSparks(*G, S); if (G->Banner >= 0 && G->OnShow == EScreen::None && !G->bMenu) DrawPlace(*G, S);
 	if (G->OnShow != EScreen::None) DrawScreen(*G);
-	const bool bHigh = G->OnShow == EScreen::None && Project(G->Feet()).Y > H * 0.6f; // the talk goes to the top when it would cover the player
+	const bool bHigh = !G->Staging && G->OnShow == EScreen::None && Project(G->Feet()).Y > H * 0.6f; // the talk goes to the top when it would cover the player
 	for (const auto& B : G->Bubbles())
 	{
 		const FVector P = Project(B.Key); const float Side = 22 * S; if (P.Z <= 0) continue;

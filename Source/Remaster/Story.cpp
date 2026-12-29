@@ -67,7 +67,7 @@ bool FRunner::Ready(float Seconds)
 	{
 	case EWait::Time: case EWait::Camera: Left -= Seconds; return Left <= 0;
 	case EWait::Message: return !Game.Pages.Num() || (Game.bHold && Game.Page == Game.Pages.Num() - 1 && Game.Shown >= Game.Letters(Game.Pages.Last()));
-	case EWait::Choice: if (Game.Rows.Num()) return false; Var(Answer) = Game.Chosen; UE_LOG(LogStory, Display, TEXT("answer: %d"), Game.Chosen); return true;
+	case EWait::Choice: if (Game.Rows.Num() || Game.Staging) return false; Var(Answer) = Game.Chosen; UE_LOG(LogStory, Display, TEXT("answer: %d"), Game.Chosen); return true;
 	case EWait::Walk: return !Game.Hero.Busy() && !Game.People.ContainsByPredicate([](const FFigure& F) { return F.Queue.Num() || (F.Moving > 0) || F.Pause > 0; });
 	case EWait::Fade: return FMath::IsNearlyEqual(Game.Fade, Game.FadeTo, 0.01f);
 	case EWait::Zone: return Game.Going < 0;
@@ -191,9 +191,10 @@ void FRunner::Step()
 	case 0xAD: case 0xAE: case 0xB2: Game.Offer.Reset(); Game.Values.Reset(); Game.Row = A[2]; Game.OnCancel = A[3] & 1 ? CANCELLED : -1; Answer = A[4]; return;
 	case 0xAF: { const TArray<FString> T = Pages(P.Text, A[0]); Game.Offer.Add(T.Num() ? T[0] : FString()); Game.Values.Add(A[2]); return; }
 	case 0xB0: case 0xB1: if (Game.Offer.Num()) { Game.Ask(TArray<FString>(Game.Offer), TArray<int>(Game.Values), Game.Row, Game.OnCancel); Wait = EWait::Choice; } return;
-	case 0x153: Game.Say({ TEXT("Which Pok\u00E9mon do you choose?") }); Game.bHold = true; Game.Ask({ Name(TEXT("species"), 495), Name(TEXT("species"), 498), Name(TEXT("species"), 501) }, { 0, 1, 2 }, 0, -1); Answer = A[0]; Wait = EWait::Choice; return;
+	case 0x153: Answer = A[0]; Wait = EWait::Choice; if ((Game.Staging = FStaging::Starters(Game)).IsValid()) return;
+		Game.Say({ TEXT("Which Pok\u00E9mon do you choose?") }); Game.bHold = true; Game.Ask({ Name(TEXT("species"), 495), Name(TEXT("species"), 498), Name(TEXT("species"), 501) }, { 0, 1, 2 }, 0, -1); Answer = A[0]; Wait = EWait::Choice; return;
 	// names put into the text
-	case 0x4C: Words.Add(A[0], TEXT("Nate")); return;
+	case 0x4C: Words.Add(A[0], S.Name); return;
 	case 0x290: Words.Add(A[0], TEXT("Hugh")); return;
 	case 0x4D: case 0x4E: case 0x4F: Words.Add(A[0], Name(TEXT("items"), A[1])); return;
 	case 0x50: { int Move = 0; Game.Tale->GetObjectField(TEXT("tms"))->TryGetNumberField(FString::FromInt(A[1]), Move); Words.Add(A[0], Name(TEXT("moves"), Move)); return; } // of a TM

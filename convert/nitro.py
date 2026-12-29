@@ -86,7 +86,7 @@ ARGS = {0x10:1,0x11:0,0x12:1,0x13:1,0x14:1,0x15:0,0x16:16,0x17:12,0x18:16,0x19:1
 
 class Model:
     """parts: [(material number, billboard, [three (position, uv, colour, normal) each])]"""
-    def __init__(s, d):
+    def __init__(s, d, pose=None):      # pose: a matrix for each node, instead of the model's own
         b = block(d, b'MDL0'); s.name, p = table(d, b + 8)[0]; m = b + U32(d, p); s.parts = []
         sbc, mat, shp = (m + U32(d, m + i) for i in (4, 8, 12)); s.scale = FX(d, m + 0x1C)
         nodes = [m + 0x40 + U32(d, q) for _, q in table(d, m + 0x40)]
@@ -117,10 +117,15 @@ class Model:
                 n = d[p]; p += 3; dst = src = None
                 if fl & 1: dst = d[p]; p += 1
                 if fl & 2: src = d[p]; p += 1
-                cur = mul(stack[src] if src is not None else cur, node_matrix(d, nodes[n]))
+                cur = mul(stack[src] if src is not None else cur, pose[n] if pose else node_matrix(d, nodes[n]))
                 if dst is not None: stack[dst] = cur
             elif op in (7, 8): bill = True; p += 1 + (fl & 1) + (fl >> 1 & 1)
-            elif op == 9: p += 2 + d[p + 1] * 3
+            elif op == 9:                   # where several bones pull at the skin: each from how it stood when the skin was put on
+                dst, count = d[p], d[p + 1]; p += 2; cur = [0]*12
+                for _ in range(count):
+                    q = m + U32(d, m + 16) + d[p + 1]*84; v = [FX(d, q + i*4) for i in range(12)]; back = [v[i + j*3] for i in range(3) for j in range(4)]
+                    cur = [a + b*d[p + 2]/256 for a, b in zip(cur, mul(stack[d[p]], back))]; p += 3
+                stack[dst] = cur
             elif op == 10: p += 8
             elif op == 11: scaled = 1 if fl & 1 else s.scale
             elif op in (12, 13): p += 2
@@ -143,7 +148,7 @@ class Model:
             for op in ops:
                 if not op: continue
                 a = struct.unpack_from('<%dI' % ARGS[op], d, p); p += 4 * ARGS[op]
-                if op == 0x14: cur = stack[a[0] & 31]; S = [scale]*3
+                if op == 0x14: cur = stack[a[0] & 31]; S = [1]*3          # the scale comes again after it, as 0x1B
                 elif op == 0x1B: S = [S[i] * (((a[i] ^ 0x80000000) - 0x80000000) / 4096) for i in range(3)]
                 elif op == 0x20: col = rgb(a[0])
                 elif op == 0x21: nrm = turn(cur, [s10(a[0] >> i*10) / 512 for i in range(3)])

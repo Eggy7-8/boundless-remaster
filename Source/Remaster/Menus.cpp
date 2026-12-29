@@ -20,7 +20,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogRemasterMenu, Log, All);
 
 // ---- the saved game ----
 
-static constexpr uint32 SAVE_MARK = 0x584C4442, SAVE_VERSION = 4; // "BDLX"
+static constexpr uint32 SAVE_MARK = 0x584C4442, SAVE_VERSION = 5; // "BDLX"
 static constexpr int MAX_SAVE = 1024 * 1024, ROM_WORD = 0xFFFF, PEOPLE = 255;
 
 static bool Between(int N, int Low, int High) { return N >= Low && N <= High; }
@@ -71,6 +71,7 @@ static void All(FArchive& Ar, FSaved& G, uint32 Version, int Items)
 	Ar << S.Money << S.Difficulty; const int N = Count(Ar, S.Party.Num(), 6, Version >= 4 ? 93 : 89); if (Ar.IsLoading()) S.Party.SetNum(N);
 	for (FMon& M : S.Party) { if (Ar.IsError()) break; PartyMon(Ar, M, Version); }
 	Ar << S.Friend.bOn << S.Friend.bMoves << S.Friend.Sprite << S.Friend.Script; if (Version > 1) Ar << S.RestZone << S.RestAt.X << S.RestAt.Y;
+	if (Version >= 5) { TArray<int> Letters; for (const TCHAR L : S.Name) Letters.Add(L); Array(Ar, Letters, 7, 4); if (Ar.IsLoading() && Letters.Num()) { S.Name.Reset(); for (const int L : Letters) S.Name.AppendChar(TCHAR(L)); } } // before that everyone was Nate
 	G.bVisit = Version >= 3;
 	if (G.bVisit) { Ar << G.Tune; Array(Ar, G.People, PEOPLE, 48); Array(Ar, G.Waiting, ROM_WORD + 1, 4); Entries(Ar, G.Placed, PEOPLE, 16); }
 }
@@ -225,7 +226,7 @@ ESaveResult ARemasterGame::WriteSave(bool bApproved)
 void ARemasterGame::Resume()
 {
 	if (bSavedFromBackup) OwnBackup = SaveSource; else OwnSave = SaveSource;
-	bTitle = false; Guests.Reset(); Story = Saved.Story; Played = Saved.Played; Load(Saved.Zone, Saved.At, Saved.Facing, &Saved);
+	bTitle = false; MenuOpen = 0; Guests.Reset(); Story = Saved.Story; Played = Saved.Played; Load(Saved.Zone, Saved.At, Saved.Facing, &Saved);
 	UE_LOG(LogRemasterMenu, Display, TEXT("goes on: zone %d at %d,%d, %d in the party, %d kinds of item, %d flags"), Zone, Hero.At.X, Hero.At.Y, Story.Party.Num(), Story.Bag.Num(), Story.Flags.Num());
 }
 
@@ -284,7 +285,7 @@ void ARemasterGame::Answered()
 		if (Result == ESaveResult::Other || Result == ESaveResult::Unreadable)
 			return Question(EAsk::Over, Result == ESaveResult::Unreadable ? TEXT("This slot contains a save the game cannot read.\nReplace it with this one?") : TEXT("There is a save from another journey.\nReplace it with this one?"), { TEXT("Yes"), TEXT("No") }, 1, 1);
 		if (Result == ESaveResult::Written) Speaker->Play(SE_SAVE);
-		Say({ Result == ESaveResult::Written ? TEXT("Nate saved the game.") : TEXT("The game could not be saved.\nPlease try again.") });
+		Say({ Result == ESaveResult::Written ? *(Story.Name + TEXT(" saved the game.")) : TEXT("The game could not be saved.\nPlease try again.") });
 	}
 	else if (Was == EAsk::Mon)
 	{
@@ -605,7 +606,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 	if (G.OnShow == EScreen::Save)
 	{
 		DrawRect(FLinearColor(0, 0, 0, 0.45f), 0, 0, W, H); Panel(X(120), Y(22), 240, 158, S, FIntVector4(12, 12, 12, 12), Dark, Rim); Panel(X(130), Y(29), 84, 22, S, Cut, Hex(TEXT("1E6CB8")), Hex(TEXT("58A8F0"))); Mid(TEXT("SAVE"), 172, 32);
-		DrawRect(Hex(TEXT("3A90E8")), X(130), Y(54), 220 * S, S); Put(TEXT("Nate"), 134, 59); Ends(Dex.Places.FindRef(G.Zone), 346, 59);
+		DrawRect(Hex(TEXT("3A90E8")), X(130), Y(54), 220 * S, S); Put(G.Story.Name, 134, 59); Ends(Dex.Places.FindRef(G.Zone), 346, 59);
 		const TPair<FString, FString> Lines[] = { { TEXT("Badges"), FString::FromInt(G.Story.Badges.Num()) }, { TEXT("Money"), FString::Printf(TEXT("$%d"), G.Story.Money) }, { TEXT("Play time"), Hours(G.Played) } };
 		for (int i = 0; i < 3; i++) { Shape(X(130), Y(78 + i * 20), 220, 18, S, FIntVector4(2, 2, 2, 2), Deep); Put(Lines[i].Key, 137, 79 + i * 20); Ends(Lines[i].Value, 343, 79 + i * 20); }
 		for (int i = 0; i < Party.Num(); i++) Mini(Party[i], 135 + i * 35, 142);
@@ -653,7 +654,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 		if (G.Leaf == 0)
 		{
 			const TCHAR* Ills[] = { TEXT("Healthy"), TEXT("Paralyzed"), TEXT("Asleep"), TEXT("Frozen"), TEXT("Burned"), TEXT("Poisoned") }; const TArray<int>& Grow = Dex.Growth[K.Growth]; const int From = Grow[M.Level], Next = M.Level < 100 ? Grow[M.Level + 1] : From;
-			const TPair<FString, FString> Lines[] = { { TEXT("Species"), Dex.Name(M) }, { TEXT("Type"), FString() }, { TEXT("Nature"), Dex.Natures[M.Nature] }, { TEXT("Trainer"), TEXT("Nate") }, { TEXT("Status"), M.Now <= 0 ? TEXT("Fainted") : Ills[(int)M.Status] } };
+			const TPair<FString, FString> Lines[] = { { TEXT("Species"), Dex.Name(M) }, { TEXT("Type"), FString() }, { TEXT("Nature"), Dex.Natures[M.Nature] }, { TEXT("Trainer"), G.Story.Name }, { TEXT("Status"), M.Now <= 0 ? TEXT("Fainted") : Ills[(int)M.Status] } };
 			Plate(108, 38, 182, 92, FIntVector4(0, 24, 0, 0)); for (int i = 0; i < 5; i++) { Put(Lines[i].Key, 18, 41 + i * 17); Put(Lines[i].Value, 116, 41 + i * 17, false); }
 			for (int i = 0; i < (K.Types[0] == K.Types[1] ? 1 : 2); i++) { Icon(K.Types[i], X(115 + i * 80), Y(57), S); Put(Dex.Types[K.Types[i]], 134 + i * 80, 58, false); }
 			Put(TEXT("Exp. Points"), 18, 144); Plate(108, 142, 182, 19, FIntVector4(8, 0, 0, 0)); Put(FString::FromInt(M.Exp), 120, 144, false); Put(TEXT("To next level"), 18, 168); Plate(108, 166, 182, 19, FIntVector4(8, 0, 0, 0)); Put(FString::FromInt(FMath::Max(0, Next - M.Exp)), 120, 168, false);

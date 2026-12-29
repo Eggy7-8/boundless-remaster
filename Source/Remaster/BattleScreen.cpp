@@ -61,7 +61,7 @@ void ARemasterGame::Seek() // out of the menu; and again when the question of a 
 	else if (!Story.Party.Num())
 	{
 		TArray<FString> Names = { TEXT("Not now") }; TArray<int> Numbers = { 0 }; for (int K : Dex.Starters) { Names.Insert(Dex.Kinds[K].Name, Names.Num() - 1); Numbers.Insert(K, Numbers.Num() - 1); }
-		Say({ TEXT("Nate has no Pok\u00E9mon yet.\nBorrow one for this battle?") }); Ask(Names, Numbers, 0, 0); bLending = true; return;
+		Say({ Story.Name + TEXT(" has no Pok\u00E9mon yet.\nBorrow one for this battle?") }); Ask(Names, Numbers, 0, 0); bLending = true; return;
 	}
 	FParse::Value(FCommandLine::Get(), TEXT("-Foe="), Foe); // for tests
 	Turning = 1; bWon = false; Speaker->Music(Tune(), false, 0); Versus = Foe && (Tune() == TUNE_LEADER || Tune() == TUNE_RIVAL) && Dex.Faces.Contains(Dex.Trainers[Foe].Look) ? 0 : -1;
@@ -71,7 +71,7 @@ int ARemasterGame::Tune() const { return !Foe ? TUNE_WILD : Dex.Trainers[Foe].Na
 
 void ARemasterGame::Settle() // the money of a battle that is over; still to be said
 {
-	const auto Tell = [&](const TCHAR* What, int Sum) { FSaid P = Dex.Said[What]; for (FString& S : P) { S.ReplaceInline(TEXT("{w0}"), TEXT("Nate")); S.ReplaceInline(TEXT("{w1}"), *FString::FromInt(Sum)); } Fight->Shows.Add({ EShow::Say, 0, 0, 0, P }); };
+	const auto Tell = [&](const TCHAR* What, int Sum) { FSaid P = Dex.Said[What]; for (FString& S : P) { S.ReplaceInline(TEXT("{w0}"), *Story.Name); S.ReplaceInline(TEXT("{w1}"), *FString::FromInt(Sum)); } Fight->Shows.Add({ EShow::Say, 0, 0, 0, P }); };
 	if (Fight->End == FBattle::EEnd::Won && Foe) { const FTrainer& T = Dex.Trainers[Foe]; const int Sum = T.Money * 4 * T.Team.Last()[1]; Story.Money += Sum; Tell(TEXT("won"), Sum); }
 	if (Fight->End != FBattle::EEnd::Lost || Lent.Num()) return;
 	const int By[] = { 8, 16, 24, 36, 48, 64, 80, 100, 120 }; int Level = 1; for (const FMon& M : Story.Party) Level = FMath::Max(Level, M.Level);
@@ -86,7 +86,7 @@ void ARemasterGame::Wake() // after a lost battle, where they were healed last
 
 void ARemasterGame::Open()
 {
-	const int Seed = Luck.RandHelper(1 << 30); Fight = Foe ? MakeUnique<FBattle>(Dex, Team(), Foe, Seed) : MakeUnique<FBattle>(Dex, Team(), bMet ? Met : Dex.Meet(Luck, Zone), Seed); bMet = false;
+	Dex.Player = Story.Name; const int Seed = Luck.RandHelper(1 << 30); Fight = Foe ? MakeUnique<FBattle>(Dex, Team(), Foe, Seed) : MakeUnique<FBattle>(Dex, Team(), bMet ? Met : Dex.Meet(Luck, Zone), Seed); bMet = false;
 	Clearing(); // shortcut: also in caves, rooms and on beaches; when the story gets to one
 	for (int Who = 0; Who < 2; Who++) { FFighter& F = Fighters[Who]; F = FFighter(); F.Earth = Figure(TEXT("stand")); F.Earth->SetRelativeLocationAndRotation(Spot(Who, 2) - FVector(0, 20, 0), FRotator::ZeroRotator); F.Earth->SetRelativeScale3D(Who ? FVector(3.1f, 3.1f, 1) : FVector(3.5f, 3.5f, 1)); F.Earth->SetCastShadow(false); F.Earth->SetVisibility(true); }
 	Face = nullptr; if (Foe && Dex.Faces.Contains(Dex.Trainers[Foe].Look)) { const int Look = Dex.Trainers[Foe].Look; Face = Figure(FString::Printf(TEXT("t%d"), Look)); Face->CreateDynamicMaterialInstance(0)->SetScalarParameterValue(TEXT("Frames"), Dex.Faces[Look][0].Frames); FaceAt = FaceTo = 1; FaceTime = 0; }
@@ -394,7 +394,7 @@ void ARemasterHUD::DrawVersus(const ARemasterGame& G, int S) // the band over th
 	if (T > 0.5f) Trainer(G, Who.Look, Mid + Side + (1 - In(0.5f, 0.3f)) * W * 0.6f, Top + Tall, Big, T - 0.5f, Rows);
 	if (T > 0.75f && G.Dex.Faces.Contains(0)) Trainer(G, 0, Mid - Side - (1 - In(0.75f, 0.3f)) * W * 0.6f, Top + Tall, Big, 0, Rows);
 	if (T > 0.3f) { const int V = FMath::RoundToInt(S * (5 + 9 * (1 - In(0.3f, 0.2f)))); const FString Text = TEXT("VS"); const float X = Mid - Wide(Text) * V / 2, Y = Top + Tall / 2 - 8 * V; Slant(X - 14 * S, Top + Tall / 2 - 24 * S, Wide(Text) * V + 14 * S, 48, S, 14, FLinearColor(0.01f, 0.01f, 0.015f)); Write(Text, X, Y, V, 9, 1, true); }
-	if (T > 0.8f) { Write(TEXT("Nate"), Mid - Side - Wide(TEXT("Nate")) * S, Top + Tall + 8 * S, 2 * S, 9, 1, true); Write(Who.Name, Mid + Side - Wide(Who.Name) * S, Top + Tall + 8 * S, 2 * S, 99, 1, true); }
+	if (T > 0.8f) { Write(G.Story.Name, Mid - Side - Wide(G.Story.Name) * S, Top + Tall + 8 * S, 2 * S, 9, 1, true); Write(Who.Name, Mid + Side - Wide(Who.Name) * S, Top + Tall + 8 * S, 2 * S, 99, 1, true); }
 	const float White = In(1.95f, 0.25f); if (White > 0) DrawRect(FLinearColor(1, 1, 1, White), 0, 0, W, H);
 }
 

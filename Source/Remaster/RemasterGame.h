@@ -5,6 +5,7 @@
 #include "GameFramework/HUD.h"
 #include "Sound.h"
 #include "Story.h"
+#include "Staging.h"
 #include "RemasterGame.generated.h"
 
 class FJsonObject; class UStaticMesh; class UStaticMeshComponent; class UMaterialInstanceDynamic; class UCameraComponent; class UTexture2D;
@@ -65,7 +66,7 @@ UCLASS()
 class ARemasterGame : public AGameModeBase
 {
 	GENERATED_BODY()
-	friend class FRunner; friend class ARemasterHUD;
+	friend class FRunner; friend class ARemasterHUD; friend struct FStaging; friend struct FOpening; friend struct FStarters;
 public:
 	ARemasterGame();
 	virtual void BeginPlay() override;
@@ -132,7 +133,7 @@ private:
 	void FinishChoice(); void BattleMessage(const FSaid& What);
 	void MovePause(const TArray<FCell>& Cells, FIntPoint Direction);
 	void Clearing(); FPostProcessSettings FieldLook; // the camera's, for after the battle
-	void Title(); void PlayTitle(float Seconds); void NewGame(); struct FGuest { int Kind; UMaterialInstanceDynamic* Look; }; TArray<FGuest> Guests; UMaterialInstanceDynamic* Lit = nullptr; // the Pokemon on the title screen; Lit: the ice of the one far off
+	void Title(); void PlayTitle(float Seconds); void NewGame(); void Begun(); TUniquePtr<FStaging> Staging; struct FGuest { int Kind; UMaterialInstanceDynamic* Look; }; TArray<FGuest> Guests; UMaterialInstanceDynamic* Lit = nullptr; // the Pokemon on the title screen; Lit: the ice of the one far off
 	void Frame(FVector At, float Down, float Sharp, float Blur, float Yaw = 0);
 	UStaticMeshComponent* Figure(const FString& Name);
 
@@ -209,6 +210,7 @@ class ARemasterHUD : public AHUD
 public:
 	virtual void DrawHUD() override;
 private:
+	friend struct FOpening; friend struct FStarters;
 	// drawn in pixels as big as the letters'; Cuts: how much of the corners is cut off, from the upper left one clockwise
 	void Shape(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Ink);
 	void Panel(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Fill, FLinearColor Edge);

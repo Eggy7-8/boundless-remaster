@@ -1,0 +1,25 @@
+// A scene with a stage of its own over the game: Professor Juniper's opening (Opening.cpp), Bianca's case with the first Pokemon (Starters.cpp).
+#pragma once
+#include "CoreMinimal.h"
+
+class ARemasterGame; class ARemasterHUD; class FJsonObject; class UStaticMeshComponent;
+
+struct FStaging
+{
+	struct FShot { FVector At; float Down, Sharp, Blur; }; // Sharp: how far off the picture is in focus
+	FStaging(ARemasterGame& Game) : G(Game) {}
+	virtual ~FStaging() {}
+	virtual bool Tick(float Seconds) = 0; // false: it is over
+	virtual FShot Shot() const = 0; // what the camera is drawn to
+	virtual void Draw(ARemasterHUD& On, int S) = 0;
+	void Look(float Seconds);
+	static TUniquePtr<FStaging> Opening(ARemasterGame& G); // nothing when convert/opening.py was not run
+	static TUniquePtr<FStaging> Starters(ARemasterGame& G);
+protected:
+	ARemasterGame& G; TSharedPtr<FJsonObject> Data; int Step = 0; float Time = 0, Clock = 0, Rate = 1.6f; FShot Lens; bool bCut = true; // Time: since this step began; Rate: how fast the camera follows
+	bool Read(); TArray<FString> Said(const TCHAR* Key) const;
+	void Go(int To) { Step = To; Time = 0; }
+	bool Past(float T, float Seconds) const { return Time >= T && Time - Seconds < T; }
+	void Stand(UStaticMeshComponent* C, FVector2D Pixels, float Cm, FVector Feet, float Tilt = 0) const; // Cm: to a pixel
+	void Flash(FVector At, float Size); void Dust(FVector At, float Size); // as a Ball opens; where something lands. Size: 1 for one a metre tall
+};

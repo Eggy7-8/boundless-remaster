@@ -2,8 +2,8 @@
 
 The measure for all of it: Gamma Emerald (`notes/video/gamma-emerald.md`), in Black 2's style. Tick off only what was seen working.
 
-- [ ] Intro: cinematic, as in Gamma Emerald. The professor's opening is missing, a new game just drops you into the world.
-- [ ] Choosing the starter: the original scene, remastered.
+- [x] Intro: cinematic, as in Gamma Emerald. The professor's opening is missing, a new game just drops you into the world.
+- [x] Choosing the starter: the original scene, remastered.
 - [x] Bianca on the lookout: the camera must tilt up to the skyline.
 - [x] A Trainer's challenge: more cinematic.
 - [x] Battles too plain: camera movement, animations; study the video's battles in depth.

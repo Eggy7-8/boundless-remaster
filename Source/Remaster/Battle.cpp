@@ -578,7 +578,7 @@ bool FBattle::Fallen()
 		if (!Party.ContainsByPredicate([&](const FMon& M) { return M.Now > 0 && &M != &Mon(0); })) { Next(); return true; }
 		const FTrainer& T = Dex.Trainers[Trainer]; bOffers = true; Say({ Dex.Said[TEXT("next")][0] }, { T.Kind, T.Name, Dex.Name(Others[0]) }); return true;
 	}
-	if (!Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; })) { End = EEnd::Lost; Say(Dex.Said[TEXT("out")], { TEXT("Nate") }); if (Trainer) Say(Dex.Said[TEXT("lostto")], { Dex.Trainers[Trainer].Kind, Dex.Trainers[Trainer].Name }); }
+	if (!Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; })) { End = EEnd::Lost; Say(Dex.Said[TEXT("out")], { Dex.Player }); if (Trainer) Say(Dex.Said[TEXT("lostto")], { Dex.Trainers[Trainer].Kind, Dex.Trainers[Trainer].Name }); }
 	else bMustSwitch = true;
 	return true;
 }
@@ -674,7 +674,7 @@ bool FBattle::UseItem(int Item, int Member, int& Left)
 	if (Stat != INDEX_NONE && (Member != Active || M.Now <= 0 || Stage[0][Stat] >= 6)) return false;
 	const FSaid Did = Stat == INDEX_NONE ? Dex.Use(Item, M) : FSaid();
 	if (Stat == INDEX_NONE && Did.IsEmpty() && !bCuresConfusion) return false;
-	Left--; Shows.Reset(); Say({ FString::Printf(TEXT("Nate used %s."), *Dex.Items[Item]) });
+	Left--; Shows.Reset(); Say({ FString::Printf(TEXT("%s used %s."), *Dex.Player, *Dex.Items[Item]) });
 	if (Did.Num()) Say(Did);
 	if (Member == Active)
 	{
@@ -689,7 +689,7 @@ bool FBattle::UseItem(int Item, int Member, int& Left)
 
 void FBattle::Throw(int Ball)
 {
-	Shows.Reset(); if (Trainer) return Say(Dex.Said[TEXT("blocked")]); const FString& Name = Dex.Items[Ball]; Say({ FString::Printf(TEXT("Nate threw a %s!"), *Name) });
+	Shows.Reset(); if (Trainer) return Say(Dex.Said[TEXT("blocked")]); const FString& Name = Dex.Items[Ball]; Say({ FString::Printf(TEXT("%s threw a %s!"), *Dex.Player, *Name) });
 	const int Hold = Name == TEXT("Master Ball") ? 65536 : FDex::Hold(Dex.Most(Wild), Wild.Now, Dex.Kinds[Wild.Index].Catch, Name == TEXT("Ultra Ball") ? 8192 : Name == TEXT("Great Ball") ? 6144 : 4096, Wild.Status);
 	int Good = 0; while (Good < 3 && Below(65536) < Hold) Good++;
 	Shows.Add({ EShow::Ball, 1, Good, Good == 3 });
