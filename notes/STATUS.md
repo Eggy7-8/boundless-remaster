@@ -1,5 +1,13 @@
 # Where it stands (28 Dec 2026)
 
+## 28 December 2026, late night: the user's list after playing
+
+- `notes/FEEDBACK.md` is the list, with what is done. Done tonight: moving battle camera and Trainer's challenge, lookout's skyline, rooms' camera, seamless ways between zones, Alder's jump, Running Shoes, shop with Delibird, pause menu, move animations, Juniper's opening with a typed name (`Opening.cpp`), the starter scene (`Starters.cpp`). Saves are version 5.
+- Converters in this order: aspertia, data, battle, title, opening, sound; then `import.ps1`.
+- Tests: `V:<name>,<seconds>,<count>` takes a row of pictures; `K:<key>`; `Y` goes on until such a scene begins. `test.ps1` passes `-Multiprocess`, so it no longer waits for other builds.
+- Not checked: sound by ear, a real controller, the stall on the first walk into a town after the preload, Alder's jump since the slower camera return, saving after a purchase, a whole run from new game to badge.
+- Helpers at work: Bianca's lesson and PC, battle stages, evolving, weather and water, trainer card, Pokedex, options with Town Map.
+
 ## 28 December 2026, late: Bag in battle, fifth move, the videos, GitHub
 
 - The Bag works in battle (medicine, berries, X items, balls) and a fifth move asks which one to forget (`notes/chatgpt/growing`). Seen in the game: X Attack, Razor Shell for Water Sport. A Potion used in battle is only covered by `-BattleCheck`.
