@@ -238,6 +238,8 @@ void FRunner::Step()
 	case 0xD5: Var(A[0]) = S.Badges.Contains(A[1]); return;
 	case 0xD6: S.Badges.Add(A[0]); return;
 	case 0x103: Var(A[0]) = S.Party.Num(); return;
+	case 0x101: Var(A[0]) = S.Party.IsValidIndex(A[1]) && S.Party[A[1]].Now == Game.Dex.Most(S.Party[A[1]]); return;
+	case 0x24E: Var(A[0]) = S.Party.IsValidIndex(A[1]) && !S.Party[A[1]].Moves.ContainsByPredicate([&](const FSlot& M) { return M.PP < Game.Dex.Moves[M.Move].PP; }); return;
 	case 0x104: for (FMon& M : S.Party) Game.Dex.Heal(M); if (!Game.bOutside) { S.RestZone = Game.Zone; S.RestAt = Game.Hero.At; } return;
 	case 0x10C: if (S.Party.Num() < 6) S.Party.Add(Game.Dex.Make(A[1], A[3], Game.Luck)); Var(A[0]) = 1; UE_LOG(LogStory, Display, TEXT("%s joins, level %d"), *Name(TEXT("species"), A[1]), A[3]); return;
 	case 0x105: case 0x10D: case 0x110: Var(A[0]) = 0; return;    // shortcut: no nickname, always the first Pokemon and the first nature; when Pokemon are real
