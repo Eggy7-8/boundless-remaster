@@ -6,7 +6,10 @@
 - Battle places: woods, street, ranch, Gym, cave, harbour, club, room, water. `-Arena=0` to `8` in a test opens one of them anywhere. The sky turns grey in rain, fog and snow.
 - The cave is drawn by `convert/cave_art.py` (dripstone, crystals, a misty hall behind); the ROM's own cave ground is only a blurred gradient, its colours were kept.
 - The first battle after an import can start before its pictures are ready (names and Pokemon missing in a test): run it again.
-- Helpers at work: Castelia to the third badge, Pokedex and Trainer Card (saves 8), options, Town Map and nicknames (saves 9), seasons, battle weather and abilities.
+- In since then: battle weather and Abilities, Pokedex and Trainer Card (saves 8), options, Town Map and nicknames (saves 9), TMs, key items, Bicycle and Repel (saves 10), the four seasons (`-Season=0` to `3`; December is winter), Trainers who choose moves that work, held Berries that heal. The next saved field needs version 11.
+- Converters, strictly: aspertia, data, battle, then title and opening (battle empties their folder), sound, shop, options, pokedex, card, boot; then `import.ps1`.
+- Helpers at work: Castelia to the third badge, Surf with fishing and Cut, the missing moves, safe saves with speed and controller.
+- Not checked: sound by ear, a real controller, a whole run from a new game to the second badge, an older real save with version 10.
 
 ## 28 December 2026, late night: the user's list after playing
 

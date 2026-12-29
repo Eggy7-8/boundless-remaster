@@ -101,6 +101,7 @@ def save_model(name, data, outdoor, *banks):
                 if a == {0}: continue                       # another season's flowers or snow
         else: im = Image.new('RGBA', (8, 8), M['diffuse'] + (255,))
         if M['alpha'] < 31: kind = 'glass'
+        if M['tex'] and 'kisetu_yuki' in M['tex']: kind = 'cutout'      # snow on the ground: see-through it takes no light and looks like a grey stain
         if M['tex'] and 'light_hikari' in M['tex']:       # painted glow of lamps: the new game has real light, in the same places
             for t in tris:
                 at = [sum(v[0][i] for v in t)/3/UNIT for i in range(3)]
