@@ -156,7 +156,7 @@ void ARemasterGame::StepWeather(const FFigure& F)
 			Sparks.Add({ Foot + FVector(0, 0, Kind == LEAF ? 31 : 2), Go, Life, Life, Size, Kind == LEAF ? 210.f : 70.f, Ink, Kind });
 		}
 	};
-	if (Tile == '"')
+	if (Tile == '"' || Tile == ':')
 	{
 		PressGrass[NextPress] = { At, 0.39f }; NextPress = (NextPress + 1) % UE_ARRAY_COUNT(PressGrass);
 		ScatterStep(4, LEAF, 0.53f, 9, FLinearColor(0.34f, 0.56f, 0.18f, 0.88f));

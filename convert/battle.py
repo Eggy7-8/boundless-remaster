@@ -117,7 +117,10 @@ both.update({k: T[18][i:i + 3] for k, i in dict(weakened=219, new_look=222, not_
 both.update({'berry%d_%d' % (n, s): T[18][i + 3*s:i + 3*s + 3] for n, i in ((1, 935), (2, 956)) for s in range(1, 8)})
 said.update({k: T[19][i] for k, i in dict(untwisted=116, gravity=117, no_gravity=118, turned_into=121, coins=122, wonder=178, no_wonder=179, magic=180, no_magic=181, land1=226, no_land1=227, land2=228, no_land2=229, land3=230, no_land3=231, land4=232, no_land4=233, ions=255).items()})
 both.update({k: [T[19][i], T[19][i + 1], T[19][i + 1]] for k, i in dict(wide=160, quick=162).items()}, only=[T[19][100]]*3); said['perish'], said['waggles'] = T[19][119], T[19][120]
-duos = {k: T[18][i:i + 7] for k, i in dict(aims=651, snatched=754, transforms=644, knocked=1050, stole=1057, received=1111, hurt_by=1031, sky_drop=1118).items()}      # of two that are out: the player's with the player's, a wild one, a trainer's; a wild one's; a trainer's
+both.update({k: T[18][i:i + 3] for k, i in dict(avoids_ally=469, center=670, helps=1044, postponed=1131, kind_offer=1134, switched=1137, sea_hurt=1156).items()})      # two against two
+both.update({k: [T[19][i], T[19][i + 1], T[19][i + 1]] for k, i in dict(rainbow=164, no_rainbow=166, fire_sea=168, no_fire_sea=170, swamp=172, no_swamp=174).items()})
+said.update({k: T[19][i] for k, i in dict(appeared_two=2, challenged_two=9, go_two=12, sent_two=15, defeated_two=45, lostto_two=51, no_effect=68, joined=187).items()}); said['no_aim'] = pages(text(banks[1])[44]); said.update(what_will=T[19][69], in_battle=pages(text(banks[2])[86]), selected=pages(text(banks[2])[103]))
+duos = {k: T[18][i:i + 7] for k, i in dict(waits=1146, aims=651, snatched=754, transforms=644, knocked=1050, stole=1057, received=1111, hurt_by=1031, sky_drop=1118).items()}      # of two that are out: the player's with the player's, a wild one, a trainer's; a wild one's; a trainer's
 assert all('The wild' not in v[0][0] and 'the wild {w1}' in ' '.join(v[1][0].split()) and v[3][0].startswith('The wild') and v[5][0].startswith("The foe's") for v in duos.values()), duos
 assert all(w in ' '.join(both[k][0][0].split()) for k, w in dict(guarded='protected itself', broke='broke through', feinted='feint', encored='received an encore', taunt_over='wore off', seals='sealed', disabled='was disabled', bond='trying to take its foe', bond_took='took its attacker down', grudge='bear a grudge', wished='wish came true',
     embargo="can't use items", snatches='waits', coat='Magic Coat', coat_back='back', doll='put in a substitute', doll_gone='faded', count='fell to {w1}', heal_bars='Heal Block', took_attack='took the {w1}', chop_bars='Throat Chop', lost_focus='lost its focus', rages='rage is building', flew='flew up', dived='underwater', burrowed='burrowed', vanished='vanished', sprang='sprang', fled='fled from battle', went_back='went back to {w1}', dragged='dragged out', charged='fully charged', only='only {w1}').items())
@@ -144,11 +147,11 @@ stats = {k: [T[18][i + s*3:i + s*3 + 3] for s in range(7)] for k, i in dict(up1=
 used = [T[16][m*3:m*3 + 3] for m in range(len(moves))]
 
 zones = rom.narc('a/0/1/2')[0]; game = json.loads((OUT / 'game' / 'scenes.json').read_text('utf8')); mine = game['scenes']
-wild, surf, fishing = {}, {}, {}      # by zone: [spring..winter] or [all_year]
+wild, surf, fishing, dark = {}, {}, {}, {}      # by zone: [spring..winter] or [all_year]
 for z in map(int, mine):
     number = struct.unpack_from('<H', zones, z*48 + 20)[0] & 0x1FFF; enc = number < len(encounters) and encounters[number]
     keys = ('spring', 'summer', 'autumn', 'winter') if enc and 'spring' in enc else ('all_year',)
-    for dst, kind in ((wild, 'grass'), (surf, 'surf'), (fishing, 'fishing')):
+    for dst, kind in ((wild, 'grass'), (surf, 'surf'), (fishing, 'fishing'), (dark, 'dark_grass')):
         blocks = [enc[k]['groups'][kind] for k in keys] if enc else []
         if blocks and any(s['species'] for b in blocks for s in b['slots']):
             dst[z] = [dict(rate=g['rate'], slots=[[index(s['species'], s['form']), s['min_level'], s['max_level']] for s in g['slots']]) for g in blocks]
@@ -164,7 +167,7 @@ data = dict(pokemon=[p and dict(name=name[i], friend=p['friendship'], evolves=[[
                         gender=p['gender_ratio'], abilities=p['abilities'], held=p['held_items'], learns=[[l['move'], l['level']] for l in p['learns']]) for i, p in enumerate(pokemon)],
             moves=[dict({k: m[k] for k in KEEP}, stats=[[s['stat'], s['stages'], s['chance']] for s in m['stat_changes'] if s['stat']]) for m in moves],
             growth=[list(struct.unpack('<101I', f)) for f in rom.narc('a/0/1/7')], chart=names['chart'], types=names['types'], abilities=names['abilities'], items=names['items'],
-            wild=wild, surf=surf, fishing=fishing, starters=STARTERS, said=said, both=both, stats=stats, used=used)
+            wild=wild, surf=surf, fishing=fishing, dark=dark, starters=STARTERS, said=said, both=both, stats=stats, used=used)
 assert data['pokemon'][25]['weight'] == 60 and data['pokemon'][143]['weight'] == 4600 and all(m['effect'] == 196 for m in (data['moves'][67], data['moves'][447]))
 # for the menus. An item: pocket (0 items, 1 medicine, 2 TMs, 3 berries, 4 key), price, HP (255 all, 254 half, 253 a quarter), PP (127 all), PP of every move, what it cures, wakes the fainted
 goods = [[struct.unpack_from('<H', r, 8)[0] >> 7 & 15, struct.unpack_from('<H', r)[0]*10, r[29], r[30], r[21] >> 1 & 1, r[16], r[17] & 1, r[2], r[5], r[6], r[7], struct.unpack_from('<H', r, 8)[0] & 31] for r in rom.narc('a/0/2/4')]
@@ -176,11 +179,12 @@ assert goods[17][:7] == [1, 300, 20, 0, 0, 0, 0] and goods[201][7:] == [36, 16, 
 
 # the trainers: class, name, what they are clever at, money, what they do when beaten (1 heal, 2 give a gift), and of each Pokemon: number, level, IV, gender (1, 2: given), ability (1 to 3: given), item, moves. speech: by trainer, what is said when (0 before, 1 beaten, 2 afterwards)
 clean = lambda s: s.replace('\u2486\u2487', 'Pok\u00e9mon')
-trainers = [t and dict(name='Hugh' if t['name'] == 'Rival' else t['name'], kind=clean(names['classes'][t['trainer_class']]), look=t['trainer_class'], ai=t['ai_flags'], money=t['money'], act=t['heals'] == 1 or (t['reward'] and 2), gift=t['reward'],
+trainers = [t and dict(name='Hugh' if t['name'] == 'Rival' else t['name'], kind=clean(names['classes'][t['trainer_class']]), look=t['trainer_class'], ai=t['ai_flags'], money=t['money'], act=t['heals'] == 1 or (t['reward'] and 2), gift=t['reward'], two=t['style'] == 1,
     team=[[index(m['species'], m['form']), m['level'], m['difficulty']*31//255, m['gender'], m['ability'], m.get('item', 0), *(v for v in m.get('moves', []) if v)] for m in t['party']]) for t in load('trainers')]
 speech = {}
 for m, (who, when) in zip(text(banks[381]), struct.iter_unpack('<HH', rom.narc('a/0/8/9')[0])): speech.setdefault(who, {}).setdefault(when, pages(m))
 data.update(trainers=trainers, speech=speech)
+assert trainers[175]['two'] and not trainers[180]['two'] and all(w in ' '.join(said[k][0].split()) for k, w in dict(appeared_two='and {w1} appeared', go_two='{w0} and {w1}', sent_two='and', joined='joined').items()) and 'kind offer' in both['kind_offer'][0][0] and 'rainbow' in both['rainbow'][0][0]
 assert speech[180][1][0].startswith('I guess it was I') and trainers[180]['kind'] == 'Youngster' and said['norun'][0].startswith('No!') and all(len(v) in (3, 7) and v[2] for v in both.values())
 FOES = sorted({t for t in game['foes'] if t < len(trainers) and trainers[t] and trainers[t]['team']} | {p['script'] - 3000 for s in mine.values() for p in s['people'] if 3000 <= p['script'] < 5000})      # those of the story, and those who stand on the way
 
@@ -201,7 +205,7 @@ def grown(some):
     while new: new = {e[2] for i in new for e in data['pokemon'][i]['evolves']} - some; some = some | new
     return some
 shutil.rmtree(OUT / 'mons', ignore_errors=True); (OUT / 'mons').mkdir(); (OUT / 'battle').mkdir(exist_ok=True); data['pictures'] = {}
-for i in sorted(grown({g[0] for tbl in (wild, surf, fishing) for w in tbl.values() for b in w for g in b['slots']} | set(STARTERS)) | set(DEMO) | {m[0] for t in FOES for m in trainers[t]['team']} | {225}):      # 225: Delibird, for the shop
+for i in sorted(grown({g[0] for tbl in (wild, surf, fishing, dark) for w in tbl.values() for b in w for g in b['slots']} | set(STARTERS)) | set(DEMO) | {m[0] for t in FOES for m in trainers[t]['team']} | {225}):      # 225: Delibird, for the shop
     sides = []
     for back in (0, 1):
         try: shown = moving(i, back)
@@ -263,7 +267,8 @@ for look in sorted({trainers[t]['look'] for t in FOES}):
     w, h = strip[0].size; sheet = Image.new('RGBA', (w*len(strip), h)); boxes = [im.getbbox() for im in strip]; assert all(boxes) and w*len(strip) <= 16384, look
     for k, im in enumerate(strip): sheet.paste(im, (k*w, 0))
     sheet.save(OUT / 'mons' / ('t%d.png' % look)); data['faces'][look] = dict(size=[w, h], box=[*boxes[0][:3], max(b[3] for b in boxes)], frames=len(strip), steps=steps)
-for key, group in ((0, 0), (TEACHER, 6)):      # the throws seen from behind: the player's, and Bianca's for the lesson
+PARTNERS = {145: 5, 197: 16, 10: 2, 12: 4, 11: 3, 0: 0, 1: 1, 238: 33, 4: 34}       # who fights beside the player, by class: Hugh, Cheren, Chili, Cress, Cilan, Nate, Rosa, Lyra, Silver; their backs
+for key, group in ((0, 0), (TEACHER, 6), *((2000 + look, g) for look, g in PARTNERS.items())):      # the throws seen from behind: the player's, Bianca's for the lesson, and the partners'
     f = rom.narc('a/0/7/2')[group*8:group*8 + 8]; strip = []; steps = []
     for im, t in render([b'', b'', f[1], b'', *f[2:6], f[6], *[b'']*9, f[7], b''], 'front', act=1)[0]: strip.append(im); steps += [len(strip) - 1, t]
     w, h = strip[0].size; sheet = Image.new('RGBA', (w*len(strip), h)); [sheet.paste(im, (k*w, 0)) for k, im in enumerate(strip)]; sheet.save(OUT / 'mons' / ('t%d.png' % key)); data['faces'][key] = dict(size=[w, h], box=strip[0].getbbox(), frames=len(strip), steps=steps)

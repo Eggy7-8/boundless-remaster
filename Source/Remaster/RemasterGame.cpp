@@ -377,12 +377,10 @@ bool ARemasterGame::Stepped()
 
 bool ARemasterGame::Seen() // by a trainer who has not been beaten: they come over, and then their script runs
 {
-	if (!Story.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; })) return false;
+	if (!Story.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; })) return false; if (SeenByTwo()) return true;
 	for (FFigure& F : People)
 	{
-		if (!F.Sight || F.Moving > 0 || F.Script < 3000 || F.Script >= 5000 || Story.Beaten.Contains(F.Script - 3000)) continue;
-		int Far = 1; while (Far <= F.Sight && F.At + STEP[F.Facing] * Far != Hero.At && Free(F.At + STEP[F.Facing] * Far)) Far++;
-		if (Far > F.Sight || F.At + STEP[F.Facing] * Far != Hero.At) continue;
+		const int Far = F.Script < 5000 ? Sees(F) : 0; if (!Far || (Dex.Trainers.IsValidIndex(F.Script - 3000) && Dex.Trainers[F.Script - 3000].bTwo)) continue; // a pair: SeenByTwo
 		F.Home = F.Facing; F.Queue.Add({ 75, 1 }); if (Far > 1) F.Queue.Add({ 8 + F.Facing, Far - 1 }); // the mark, then their steps
 		Spotter = F.Id; Hero.Moving = Held = 0; Hero.From = Hero.At; Pose(Hero, false); UE_LOG(LogRemaster, Display, TEXT("seen by trainer %d from %d tiles"), F.Script - 3000, Far); return true;
 	}
@@ -660,6 +658,7 @@ bool ARemasterGame::Rustle() // a step in tall grass or on water
 		if (Story.RepelSteps) { FMon Wild = Dex.Meet(Luck, Zone, 1); if (!RepelAllows(Wild)) return false; Met = MoveTemp(Wild); bMet = true; }
 		WildKind = 1; Seek(); return true;
 	}
+	if (On == ':') return Rustles(3); if (Alongside() && On == '"') return Rustles(0);
 	const FDex::FGrass* W = Dex.Wild.Find(Zone); if (!W || On != '"' || Luck.RandHelper(100) >= W->Pool().Rate) return false;
 	if (Story.RepelSteps)
 	{
@@ -897,7 +896,7 @@ void ARemasterGame::RunScript(float Seconds)
 	}
 	if (T == TEXT("T") || T == TEXT("X"))
 	{
-		const bool bAsks = Fight && (Board != EBoard::None || OnShow == EScreen::Name) && !Pages.Num(); if (!Fight && !Turning) return;
+		const bool bAsks = Fight && (Board != EBoard::None || Lesson || OnShow == EScreen::Name) && !Pages.Num(); if (!Fight && !Turning) return;
 		if (T == TEXT("X") || !bAsks) Script.Insert(T, 0);
 		if (T == TEXT("X") && bAsks) { ScriptKey = bPlayStationLayout ? TEXT("Gamepad_FaceButton_Bottom") : TEXT("Gamepad_FaceButton_Right"); Press(ScriptKey, true); ScriptWait = 0.03f; }
 		return;
@@ -906,7 +905,7 @@ void ARemasterGame::RunScript(float Seconds)
 	if (T == TEXT("G") || T == TEXT("Y")) // goes on through a scene, answering with the first row, until the player can walk
 	{
 		if (!Runner.On() && !Pages.Num() && Going < 0 && !Staging) return;
-		Script.Insert(T, 0); if (Pages.Num() || Rows.Num() || Staging || OnShow == EScreen::Name || (Fight && Board != EBoard::None)) { Shown = 9999; ScriptKey = bPlayStationLayout ? TEXT("Gamepad_FaceButton_Bottom") : TEXT("Gamepad_FaceButton_Right"); Press(ScriptKey, true); ScriptWait = 0.03f; } return;
+		Script.Insert(T, 0); if (Pages.Num() || Rows.Num() || Staging || OnShow == EScreen::Name || (Fight && (Board != EBoard::None || Lesson))) { Shown = 9999; ScriptKey = bPlayStationLayout ? TEXT("Gamepad_FaceButton_Bottom") : TEXT("Gamepad_FaceButton_Right"); Press(ScriptKey, true); ScriptWait = 0.03f; } return;
 	}
 	if (T.StartsWith(TEXT("+:"))) { Grant(T.Mid(2), true); for (FMon& M : Story.Party) Dex.Heal(M); return; } // a gift, and everyone well again
 	if (T.StartsWith(TEXT("N:"))) // finds its own way, through scenes and battles; see Guide

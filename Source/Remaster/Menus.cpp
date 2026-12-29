@@ -433,6 +433,7 @@ void ARemasterGame::PlayScreen()
 		if (Fight)
 		{
 			int& Left = (Lent.Num() ? LentBag : Story.Bag).FindChecked(Using);
+			if (Fight->bDouble) return GiveItem(Using, Cursor);
 			if (!Fight->UseItem(Using, Cursor, Left)) return BattleMessage({ TEXT("It won't have any effect.") });
 			return FinishChoice();
 		}
@@ -476,17 +477,18 @@ void ARemasterGame::PlayScreen()
 			const int Item = L[InList];
 			if (Item >= 1 && Item <= 4)
 			{
-				if (Fight->Trainer) return BattleMessage(Dex.Said[TEXT("blocked")]);
+				if (Fight->Trainer) return BattleMessage(Dex.Said[TEXT("blocked")]); if (Fight->bDouble) return GiveItem(Item, -1);
 				(Lent.Num() ? LentBag : Story.Bag).FindChecked(Item)--; Fight->Throw(Item); return FinishChoice();
 			}
 			// shortcut: the four original ball choices and single-stat X items, until the other battle item effects are implemented
 			if (!Dex.BattleItem(Item)) return BattleMessage({ TEXT("You can't use this item in battle.") });
 			if (Dex.XStat(Item) != INDEX_NONE)
 			{
+				if (Fight->bDouble) return GiveItem(Item, Fight->Member(Asking));
 				if (!Fight->UseItem(Item, Fight->Active, (Lent.Num() ? LentBag : Story.Bag).FindChecked(Item))) return BattleMessage({ TEXT("It won't have any effect.") });
 				return FinishChoice();
 			}
-			Using = Item; bGive = false; Cursor = Fight->Active; return Turn(EScreen::Party);
+			Using = Item; bGive = false; Cursor = FMath::Max(0, Fight->Member(Asking)); return Turn(EScreen::Party);
 		}
 		if (Pocket == 2) return StartMachine(L[InList]);
 		if (Pocket == 4) return AskKeyItem();
@@ -585,7 +587,7 @@ void ARemasterHUD::DrawParty(const ARemasterGame& G, int S, float X0, float Y0, 
 	for (int i = 0; i < Party.Num() && i < 6; i++)
 	{
 		const FMon& M = Party[i];
-		const bool bOn = i == Selected, bOut = M.Now <= 0, bOff = bOut || (bSwitch && i == G.Fight->Active);
+		const bool bOn = i == Selected, bOut = M.Now <= 0, bOff = bOut || (bSwitch && G.Out(i));
 		const int Px = bOn ? 30 : 18, Py = 41 + 32 * i;
 		const float Alpha = bOff ? 0.63f : 1;
 		Slant(X(Px), Y(Py + 2), 217 * S, 29, S, 10, Hex(TEXT("0D0D0F")));

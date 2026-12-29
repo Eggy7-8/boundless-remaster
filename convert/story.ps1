@@ -11,7 +11,7 @@ $pieces = @(    # what it should reach, and the way there
     @(489, '+: rN:z440 W1 G rN:z439 W1 G +: rN:z437 W1 G rN:z438 rN:z427 W1 G rN:z436 W1 G +: rN:z489 W1 G'),
     @(447, '+: rN:p1 A W1 G rN:p2 A W1 G +: rN:p0 A W1 G W1 G rN:z436 rN:z427 W1 G rN:z438 rN:z437 W1 G +: rN:z439 rN:26,21 W1 C1 W1 G rN:z446 W1 G +: rN:31,6 W1 G rN:33,20 W1 G +: rN:z447 W1 G'),
     @(457, '+: rN:z448 W1 G rN:14,11 W1 G rN:z456 rN:z457 W1 G rN:p3 A W1 G'),
-    @(457, '+:P68:70 rN:p5 A W1 G rN:p6 A W1 G'),
+    @(457, '+:P68:70 rN:p5 A W1 G +: rN:p6 A W1 G'),
     @(457, '+: rN:p7 A W1 G rN:p4 A W1 G rN:p3 A W1 G'),
     @(448, '+: rN:z456 rN:z448 W1 G rN:z455 W1 G rN:9,3 W1 G rN:p1 A W1 G +: rN:z502 W1 G rN:p1 A W1 G rN:p2 A W1 G +: rN:p0 A W1 G W1 G rN:z455 W1 G rN:z448 W1 G rN:47,30 W1 G'),
     @(448, "+: rN:p9 A W1 G $strong rN:z447 rN:z446 W1 G rN:p22 A W1 G +: rN:z447 rN:z448 W1 G rN:47,30 W1 G"),

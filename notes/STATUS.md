@@ -12,7 +12,9 @@
 - `convert/story.ps1` plays the story by itself from New game to the ship at Virbank: it went through whole on 29 December.
 - Not made: medals (Mr. Medal gives "0 Hint Medals"), Pokestar Studios.
 - Castelia to the Insect Badge is in (`Castelia.cpp`, `convert/castelia.py`, `notes/helpers/castelia/`): the city, sewers, Gym and the ship over; `convert/story.ps1` has 15 pieces. At night the deep streets get more light from the sky (`Daylight`), and Burgh's Gym less sun (`Light`).
-- Helpers at work: Nimbasa to the fourth badge, double battles, effects in battle.
+- Two against two is in (`BattleDouble.cpp`, `BattleScreenTwo.cpp`, `notes/helpers/doubles/README.md`): pairs of Trainers, a friend at the player's side, pairs in dark grass. A Trainer without pictures (no built place has them) is passed over with a message, by `FDex::Shown`.
+- In the story check a Pokemon handed over with `+:P…` must be healed between battles, or its first move runs out and the run hangs; one that lives in no built place has no picture (a grey board, tests only).
+- Helpers at work: Nimbasa to the fourth badge, effects in battle.
 - Not checked: sound by ear, a real controller, an older real save with version 10.
 
 ## 28 December 2026, late night: the user's list after playing

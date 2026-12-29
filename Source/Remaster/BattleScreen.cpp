@@ -19,9 +19,9 @@ DEFINE_LOG_CATEGORY_STATIC(LogRemasterBattle, Log, All);
 namespace
 {
 const FVector ARENA(0, 0, 0);
-const FVector SPOTS[2] = { FVector(-165, 0, 0), FVector(120, -760, 0) }; // as in convert/clearing.py; the player's Pokemon, the wild one
+const FVector SPOTS[2] = { FVector(-165, 0, 0), FVector(120, -760, 0) }, SPOTS4[4] = { FVector(-352, 20, 0), FVector(500, -760, 0), FVector(-98, -30, 0), FVector(165, -790, 0) }; // as in convert/clearing.py; the player's Pokemon, the wild one
 constexpr float PIXEL = 5;                                  // cm to a pixel of a Pokemon's picture
-constexpr float LOW = 6, NARROW = 35; const FVector EYE(0, 640, 230); // the camera: down, upright angle of view, place
+constexpr float LOW = 6, NARROW = 35; const FVector EYE(0, 640, 230), EYE4(0, 900, 262); // the camera: down, upright angle of view, place
 constexpr float PARADE = 2.7f, LET_GO = 0.66f, OPENS = 1.02f, FALLS = 0.3f, HIGH = 250; // seconds: of a trainer before the stripes; till the player lets the Ball go, till it opens, of the Pokemon's drop from HIGH cm
 constexpr float FLY = 0.55f, CLOSE = 0.35f, SHAKE = 0.6f;   // seconds of a thrown ball
 const TCHAR* COLOURS[] = { TEXT("A8A77A"), TEXT("C22E28"), TEXT("A98FF3"), TEXT("A33EA1"), TEXT("E2BF65"), TEXT("B6A136"), TEXT("A6B91A"), TEXT("735797"), TEXT("B7B7CE"),
@@ -29,7 +29,7 @@ const TCHAR* COLOURS[] = { TEXT("A8A77A"), TEXT("C22E28"), TEXT("A98FF3"), TEXT(
 const FDex::FPicture StandIn = { FIntPoint(32, 40), FIntRect(0, 0, 32, 40) };
 const FDex::FPicture& PictureOf(const FDex& Dex, int Index, int Who)
 {
-	const auto* Pair = Dex.Pictures.Find(Index); return Pair && Pair->IsValidIndex(1 - Who) ? (*Pair)[1 - Who] : StandIn;
+	const auto* Pair = Dex.Pictures.Find(Index); return Pair && Pair->IsValidIndex(~Who & 1) ? (*Pair)[~Who & 1] : StandIn;
 }
 FLinearColor Colour(const TCHAR* Hex) { return FLinearColor(FColor::FromHex(Hex)); }
 float Any(float Low, float High) { return FMath::FRand() * (High - Low) + Low; } // for the looks only: the rules have their own luck
@@ -87,7 +87,7 @@ EBattleStage StageFor(int Zone, bool bFieldOutside = true, bool bOnWater = false
 }
 }
 
-FVector ARemasterGame::Spot(int Who, float Up) const { return ARENA + SPOTS[Who] + FVector(0, 0, Up); }
+FVector ARemasterGame::Spot(int Who, float Up) const { return ARENA + (Fight && Fight->bDouble ? SPOTS4[Who] : SPOTS[Who]) + FVector(0, 0, Up); }
 
 UStaticMeshComponent* ARemasterGame::Figure(const FString& Name)
 {
@@ -164,7 +164,7 @@ int ARemasterGame::Tune() const { return !Foe ? TUNE_WILD : Dex.Trainers[Foe].Na
 void ARemasterGame::Settle() // the money of a battle that is over; still to be said
 {
 	const auto Tell = [&](const TCHAR* What, int Sum) { FSaid P = Dex.Said[What]; for (FString& S : P) { S.ReplaceInline(TEXT("{w0}"), *Story.Name); S.ReplaceInline(TEXT("{w1}"), *FString::FromInt(Sum)); } Fight->Shows.Add({ EShow::Say, 0, 0, 0, P }); };
-	if (Fight->End == FBattle::EEnd::Won && Foe) { const FTrainer& T = Dex.Trainers[Foe]; const int Sum = T.Money * 4 * T.Team.Last()[1]; Story.Money += Sum; Tell(TEXT("won"), Sum); }
+	if (Fight->End == FBattle::EEnd::Won && Foe) { int Sum = 0; for (int By : { Foe, Foe2 }) if (By) { const FTrainer& T = Dex.Trainers[By]; Sum += T.Money * 4 * T.Team.Last()[1]; } Story.Money += Sum; Tell(TEXT("won"), Sum); }
 	if (Fight->End == FBattle::EEnd::Won && Fight->Coins) { Story.Money += Fight->Coins; Tell(TEXT("picked_up"), Fight->Coins); }
 	if (Fight->End != FBattle::EEnd::Lost || Lent.Num()) return;
 	const int By[] = { 8, 16, 24, 36, 48, 64, 80, 100, 120 }; int Level = 1; for (const FMon& M : Story.Party) Level = FMath::Max(Level, M.Level);
@@ -179,18 +179,18 @@ void ARemasterGame::Wake() // after a lost battle, where they were healed last
 
 void ARemasterGame::Open()
 {
-	Dex.Player = Story.Name; const int Seed = Luck.RandHelper(1 << 30); const ECombatWeather Outside = WantedWeather == EWeather::Rain ? ECombatWeather::Rain : WantedWeather == EWeather::Snow ? ECombatWeather::Hail : ECombatWeather::Clear; Fight = Foe ? MakeUnique<FBattle>(Dex, Team(), Foe, Seed, Outside) : MakeUnique<FBattle>(Dex, Team(), bMet ? Met : Dex.Meet(Luck, Zone, WildKind), Seed, Outside); bMet = false; WeatherOnStage.Reset();
+	Dex.Player = Story.Name; const int Seed = Luck.RandHelper(1 << 30); const ECombatWeather Outside = WantedWeather == EWeather::Rain ? ECombatWeather::Rain : WantedWeather == EWeather::Snow ? ECombatWeather::Hail : ECombatWeather::Clear; Fight = Pairing(Seed, Outside); if (!Fight) Fight = Foe ? MakeUnique<FBattle>(Dex, Team(), Foe, Seed, Outside) : MakeUnique<FBattle>(Dex, Team(), bMet ? Met : Dex.Meet(Luck, Zone, WildKind), Seed, Outside); bMet = false; WeatherOnStage.Reset();
 	const EBattleStage Where = StageFor(Zone, bOutside, bSurfing || WildKind > 0); Fight->Place = Where == EBattleStage::Cave ? FBattle::InCave : Where == EBattleStage::Water ? FBattle::OnWater : Where == EBattleStage::Clearing || Where == EBattleStage::Ranch ? FBattle::InGrass : FBattle::InTown;
-	Fight->bDemo = bDemo; Fight->bSet = Options.bSet; bToName = false; Thrower = bDemo ? 1000 : 0; bDemo = false;
+	Fight->bDemo = bDemo; Fight->bSet = Options.bSet; bToName = false; Thrower[0] = bDemo ? 1000 : 0; Thrower[1] = Fight->Partner ? Backs(Fight->Partner) : -1; bDemo = false;
 	Levels.Reset(); for (const FMon& M : Story.Party) Levels.Add(M.Level);
 	Clearing(); // shortcut: also in caves, rooms and on beaches; when the story gets to one
 	const TCHAR* Stand = bSurfing || WildKind > 0 ? TEXT("stand_water") : StandFor(Zone, !Field || bOutside);
-	for (int Who = 0; Who < 2; Who++) { FFighter& F = Fighters[Who]; F = FFighter(); F.Earth = Figure(Stand); F.Earth->SetRelativeLocationAndRotation(Spot(Who, 2) - FVector(0, 20, 0), FRotator::ZeroRotator); F.Earth->SetRelativeScale3D(Who ? FVector(3.1f, 3.1f, 1) : FVector(3.5f, 3.5f, 1)); F.Earth->SetCastShadow(false); F.Earth->SetVisibility(true); }
-	Face = nullptr; if (Foe && Dex.Faces.Contains(Dex.Trainers[Foe].Look)) { const int Look = Dex.Trainers[Foe].Look; Face = Figure(FString::Printf(TEXT("t%d"), Look)); Face->CreateDynamicMaterialInstance(0)->SetScalarParameterValue(TEXT("Frames"), Dex.Faces[Look][0].Frames); FaceAt = FaceTo = 1; FaceTime = 0; }
-	Me = nullptr; if (Dex.Faces.Contains(Thrower)) { Me = Figure(FString::Printf(TEXT("t%d"), Thrower)); Me->CreateDynamicMaterialInstance(0)->SetScalarParameterValue(TEXT("Frames"), Dex.Faces[Thrower][0].Frames); } MeAt = MeTo = 0; MeTime = -1;
-	Sparks.Reset(); MoveShow = MoveHit = {}; Jolt = ShotLeft = 0; bCut = true; Parade = Face ? 0 : -1;
-	Ball = Figure(TEXT("ball")); BallTime = -1; Board = EBoard::None; Showing = 0; Beat = 0.5f; Rest = 0; FMemory::Memzero(Picked); Pages.Reset(); Log.Reset();
-	if (Parade >= 0) { Log.Add({ Fight->Shows[0].Pages[0] }); Showing = 1; } // said before the stripes
+	for (int Who = 0; Who < (Fight->bDouble ? 4 : 2); Who++) { FFighter& F = Fighters[Who]; F = FFighter(); F.Earth = Figure(Stand); F.Earth->SetRelativeLocationAndRotation(Spot(Who, 2) - FVector(0, 20, 0), FRotator::ZeroRotator); F.Earth->SetRelativeScale3D(Who & 1 ? FVector(3.1f, 3.1f, 1) : FVector(3.5f, 3.5f, 1)); F.Earth->SetCastShadow(false); F.Earth->SetVisibility(true); }
+	const auto Person = [&](int Look) -> UStaticMeshComponent* { if (!Dex.Faces.Contains(Look)) return nullptr; UStaticMeshComponent* C = Figure(FString::Printf(TEXT("t%d"), Look)); C->CreateDynamicMaterialInstance(0)->SetScalarParameterValue(TEXT("Frames"), Dex.Faces[Look][0].Frames); return C; };
+	for (int i = 0; i < 2; i++) { const int By = i ? Foe2 : Foe; Face[i] = By ? Person(Dex.Trainers[By].Look) : nullptr; FaceAt[i] = FaceTo[i] = 1; Me[i] = Person(Thrower[i]); MeAt[i] = MeTo[i] = 0; MeTime[i] = -1; } FaceTime = 0;
+	Sparks.Reset(); MoveShow = MoveHit = {}; Jolt = ShotLeft = 0; bCut = true; Parade = Face[0] ? 0 : -1;
+	Ball = Figure(TEXT("ball")); Ball2 = Figure(TEXT("ball")); BallTime = -1; Board = EBoard::None; Showing = 0; Beat = 0.5f; Rest = 0; FMemory::Memzero(Picked); LastMove[0] = LastMove[1] = Asking = 0; Pages.Reset(); Log.Reset();
+	if (Parade >= 0) { Log.Add({ FString::Join(Fight->Shows[0].Pages, TEXT("\n")) }); Showing = 1; } // said before the stripes
 	Hero.Quad->SetHiddenInGame(true); for (FFigure& F : People) F.Quad->SetHiddenInGame(true);
 	UE_LOG(LogRemasterBattle, Display, TEXT("%s %s, level %d, %d HP, against %s, level %d"), Foe ? *Dex.Trainers[Foe].Name : TEXT("wild"), *Dex.Name(Fight->Wild), Fight->Wild.Level, Fight->Wild.Now, *Dex.Name(Fight->Mon(0)), Fight->Mon(0).Level);
 }
@@ -202,9 +202,9 @@ void ARemasterGame::Close()
 	bWon = Fight->End == FBattle::EEnd::Won; if (Fight->End == FBattle::EEnd::Lost && !Foe && !Lent.Num()) Wake(); // against a trainer the story goes on first
 	const FMon& M = Team()[0]; UE_LOG(LogRemasterBattle, Display, TEXT("battle over: %s; first is %s, level %d, %d of %d HP; %d in the party, %d balls"), Ends[(int)Fight->End], *Dex.Name(M), M.Level, M.Now, Dex.Most(M), Story.Party.Num(), Story.Bag.FindRef(4));
 	Ripen();
-	for (FFighter& F : Fighters) { if (F.Quad) F.Quad->DestroyComponent(); F.Earth->DestroyComponent(); F = FFighter(); }
+	for (FFighter& F : Fighters) { if (F.Quad) F.Quad->DestroyComponent(); if (F.Earth) F.Earth->DestroyComponent(); F = FFighter(); }
 	Speaker->Music(FieldMusic(), true);
-	Stage->Destroy(); Stage = Field; Field = nullptr; Stage->SetActorHiddenInGame(false); if (Day) Day->SetActorHiddenInGame(false); Above = nullptr; SunScale = SkyScale = 1; LitFor = -1; Camera->PostProcessSettings = FieldLook; Ball = Face = Me = nullptr; Sparks.Reset(); Parade = Versus = -1; Fight.Reset(); Foe = 0; Lent.Reset(); Pages.Reset(); Board = EBoard::None;
+	Stage->Destroy(); Stage = Field; Field = nullptr; Stage->SetActorHiddenInGame(false); if (Day) Day->SetActorHiddenInGame(false); Above = nullptr; SunScale = SkyScale = 1; LitFor = -1; Camera->PostProcessSettings = FieldLook; Ball = Ball2 = nullptr; for (int i = 0; i < 2; i++) Face[i] = Me[i] = nullptr; Sparks.Reset(); Parade = Versus = -1; Fight.Reset(); Foe = Foe2 = Ally = 0; bPaired = false; Lent.Reset(); Pages.Reset(); Board = EBoard::None;
 	Hero.Quad->SetHiddenInGame(false); for (FFigure& F : People) F.Quad->SetHiddenInGame(false); WildKind = 0;
 }
 
@@ -212,9 +212,9 @@ void ARemasterGame::Close()
 
 void ARemasterGame::Play(float Seconds)
 {
-	Clock += Seconds; Stand(Seconds); const FFighter& Own = Fighters[0];
+	Clock += Seconds; Stand(Seconds); const auto Weak = [&](const FFighter& Own) { return Own.Quad && Own.Mon.Now > 0 && Own.Hp * 5 <= Dex.Most(Own.Mon); };
 	if (Parade >= 0) { Parade = Confirm() ? FMath::Max(Parade + Seconds, PARADE - 0.4f) : Parade + Seconds; if (Parade < PARADE) return; Parade = -1; }
-	if (bWon) Speaker->Music(!Foe ? TUNE_WON : Tune() == TUNE_LEADER ? TUNE_BEAT_LEADER : TUNE_BEAT); else if (Own.Quad && Own.Mon.Now > 0 && Own.Hp * 5 <= Dex.Most(Own.Mon)) Speaker->Music(TUNE_PINCH, false, 0.1f); else Speaker->Music(Tune(), true, 0.1f);
+	if (bWon) Speaker->Music(!Foe ? TUNE_WON : Tune() == TUNE_LEADER ? TUNE_BEAT_LEADER : TUNE_BEAT); else if (Weak(Fighters[0]) || (!Ally && Weak(Fighters[2]))) Speaker->Music(TUNE_PINCH, false, 0.1f); else Speaker->Music(Tune(), true, 0.1f);
 	if (Pages.Num())
 	{
 		const bool bAll = Shown >= Letters(Pages[Page]), bPress = Confirm() || Cancel(); Shown = bPress ? 9999 : Shown + Seconds * Reads(); if (!bAll) return;
@@ -228,7 +228,8 @@ void ARemasterGame::Play(float Seconds)
 	if (Beat > 0 || Lesson || Pages.Num()) return;
 	if (Fight->End != FBattle::EEnd::No && Board == EBoard::None) { if (bToName) { bToName = false; Board = EBoard::Name; Row = 0; } else Turning = -1; return; }
 	if (Board == EBoard::None && Fight->bDemo) return Teach();
-	if (Fight->Goes()) { Fight->Fight(-1); return FinishChoice(); }
+	if (Fight->bDouble && Board == EBoard::None && !Fight->bMustSwitch && AskPair()) return;
+	if (!Fight->bDouble && Fight->Goes()) { Fight->Fight(-1); return FinishChoice(); }
 	if (Board == EBoard::None) { Board = Fight->bMustSwitch ? EBoard::Party : Fight->bOffers ? EBoard::Offer : EBoard::Commands; Row = FMath::Max(0, Cells().IndexOfByPredicate([](const FCell& C) { return !C.bOff; })); return; }
 	Choose();
 }
@@ -239,21 +240,21 @@ void ARemasterGame::Show(const FShow& S)
 	const auto Dress = [&] // the picture
 	{
 		if (F.Quad) F.Quad->DestroyComponent(); const int Index = F.Seen(); const FDex::FPicture& Q = PictureOf(Dex, Index, S.Who);
-		F.Quad = Figure(&Q == &StandIn ? FString() : FString::Printf(TEXT("%d%s"), Index, S.Who ? TEXT("f") : TEXT("b")));
+		F.Quad = Figure(&Q == &StandIn ? FString() : FString::Printf(TEXT("%d%s"), Index, S.Who & 1 ? TEXT("f") : TEXT("b")));
 		F.Look = &Q == &StandIn ? nullptr : F.Quad->CreateDynamicMaterialInstance(0); if (F.Look) F.Look->SetScalarParameterValue(TEXT("Frames"), Q.Frames);
 	};
 	switch (S.What)
 	{
 	case EShow::Say: if (Fight->End == FBattle::EEnd::Away) Speaker->Play(SE_FLEE);
-	{ const FShow* Then = Showing < Fight->Shows.Num() ? &Fight->Shows[Showing] : nullptr; Say(S.Pages); Rest = 0; if (Then && Then->What == EShow::Come && !Then->Who) MeTo = 1; Log.Add({ Pages[0], Then && Then->What == EShow::Act ? Then->Who : -1 }); } for (const FString& P : S.Pages) UE_LOG(LogRemasterBattle, Display, TEXT("  %s"), *P.Replace(TEXT("\n"), TEXT(" "))); break;
+	{ const FShow* Then = Showing < Fight->Shows.Num() ? &Fight->Shows[Showing] : nullptr; Say(S.Pages); Rest = 0; if (Then && Then->What == EShow::Come && !(Then->Who & 1)) MeTo[Then->Who && Ally] = 1; Log.Add({ Pages[0], Then && Then->What == EShow::Act ? Then->Who : -1 }); } for (const FString& P : S.Pages) UE_LOG(LogRemasterBattle, Display, TEXT("  %s"), *P.Replace(TEXT("\n"), TEXT(" "))); break;
 	case EShow::Come:
 	{
-		if (S.Who) { FaceTo = 1; if (!Fight->bDemo) Story.Seen.Add(S.Mon.Index); } // steps back, and stays
-		if (!S.Who || Foe) { F.Came = S.Who ? LET_GO : 0; F.bDown = false; if (!S.Who) { MeTo = 1; MeTime = 0; } } else { F.Came = -1; Speaker->Cry(S.Mon.Index); }
-		F.Mon = S.Mon; F.Hp = S.Mon.Now; F.Exp = F.ExpTo = Part(S.Mon.Exp); F.Size = F.SizeTo = S.Who && !Foe; F.Lunge = F.LungeTo = 0; F.Effect = -1; F.Sunk = F.SunkTo = 0; F.Shape = 0; Dress();
-		Beat = F.Came < 0 ? 0.5f : OPENS + FALLS + 0.45f - F.Came; break;
+		const bool bIts = S.Who & 1; const int Own = S.Who && Ally; if (bIts) { FaceTo[S.Who == 3 && Foe2] = 1; if (!Fight->bDemo) Story.Seen.Add(S.Mon.Index); } // steps back, and stays
+		if (!bIts || Foe) { F.Came = bIts ? LET_GO : 0; F.bDown = false; if (!bIts) { MeTo[Own] = 1; MeTime[Own] = 0; } } else { F.Came = -1; Speaker->Cry(S.Mon.Index); }
+		F.Mon = S.Mon; F.Hp = S.Mon.Now; F.Exp = F.ExpTo = Part(S.Mon.Exp); F.Size = F.SizeTo = bIts && !Foe; F.Lunge = F.LungeTo = 0; F.Effect = -1; F.Sunk = F.SunkTo = 0; F.Shape = 0; Dress();
+		Beat = F.Came < 0 ? 0.5f : OPENS + FALLS + 0.45f - F.Came; if (Showing < Fight->Shows.Num() && Fight->Shows[Showing].What == EShow::Come && (Fight->Shows[Showing].Who ^ S.Who) == 2) Beat = 0.16f; break; // two at once
 	}
-	case EShow::Beaten: FaceTo = 0; Beat = 0.4f; break;
+	case EShow::Beaten: FaceTo[S.Who == 3 && Foe2] = 0; Beat = 0.4f; break;
 	case EShow::Leave: F.SizeTo = 0; Scatter(Spot(S.Who, 90), FLinearColor(1, 0.25f, 0.2f), 16, 160, 0); Beat = 0.35f; break;
 	case EShow::Act: StartMoveShow(S); break;
 	case EShow::Hit: Speaker->Play(S.A > 16 ? SE_STRONG : S.A < 16 ? SE_WEAK : SE_HIT); F.Hurt = 1; HitMoveShow(S); break;
@@ -261,14 +262,15 @@ void ARemasterGame::Show(const FShow& S)
 	case EShow::Hp: if (S.A > F.Mon.Now) { Shine(19); Speaker->Play(SE_HEAL); } Beat = 0.25f + FMath::Abs(F.Hp - S.A) / Dex.Most(F.Mon) / 1.5f; F.Mon.Now = S.A; break;
 	case EShow::Status: F.Mon.Status = (EStatus)S.A; break;
 	case EShow::Shape: F.Shape = S.A; Dress(); Scatter(Spot(S.Who, 90), FLinearColor(0.9f, 0.9f, 1), 24, 160, 0); Beat = 0.5f; break;
-	case EShow::Hide: F.SunkTo = S.A; Puff(Spot(S.Who, 8), S.Who ? 90 : 120); Beat = 0.4f; break;
+	case EShow::Hide: F.SunkTo = S.A; Puff(Spot(S.Who, 8), S.Who & 1 ? 90 : 120); Beat = 0.4f; break;
+	case EShow::Places: { FFighter& With = Fighters[S.Who ^ 2]; Swap(F, With); Swap(F.Earth, With.Earth); for (int W : { S.Who, S.Who ^ 2 }) Puff(Spot(W, 8), 110); Beat = 0.5f; break; }
 	case EShow::Weather: WeatherOnStage = ECombatWeather(S.A); break;
-	case EShow::Faint: Speaker->Play(SE_FAINT); bWon |= S.Who == 1 && Fight->End == FBattle::EEnd::Won; F.SunkTo = 1; Scatter(Spot(S.Who, 70), FLinearColor(0.35f, 0.65f, 1), 40, 130, -40); ShotLeft = 0; Beat = 0.8f; break;
+	case EShow::Faint: Speaker->Play(SE_FAINT); bWon |= (S.Who & 1) && Fight->End == FBattle::EEnd::Won; F.SunkTo = 1; Scatter(Spot(S.Who, 70), FLinearColor(0.35f, 0.65f, 1), 40, 130, -40); ShotLeft = 0; Beat = 0.8f; break;
 	case EShow::Ball: // in the lesson Bianca is seen throwing, and the Ball leaves their hand (BallTime: below 0 till then)
-		Speaker->Play(SE_THROW); BallTime = 0; if (Fight->bDemo) { MeTo = 1; MeTime = 0; BallTime = -LET_GO; } BallShakes = S.A; bBallHolds = S.B != 0; Beat = FLY + CLOSE + SHAKE * S.A + 0.4f - BallTime; break;
+		Speaker->Play(SE_THROW); BallTime = 0; BallAt = S.Who; if (Fight->bDemo) { MeTo[0] = 1; MeTime[0] = 0; BallTime = -LET_GO; } BallShakes = S.A; bBallHolds = S.B != 0; Beat = FLY + CLOSE + SHAKE * S.A + 0.4f - BallTime; break;
 	case EShow::Caught: bWon = true; Speaker->Play(JINGLE_CAUGHT, true); break;
 	case EShow::Exp: F.ExpTo = Part(S.A); Beat = 0.2f + FMath::Abs(F.ExpTo - F.Exp) * 0.7f; break;
-	case EShow::Level: Scatter(Spot(0, 40), FLinearColor(1, 1, 0.8f), 30, 150, -120); ShotAt = 0; ShotLeft = 1.4f; Speaker->Play(JINGLE_LEVEL, true); F.Mon = S.Mon; F.Hp = S.Mon.Now; F.Exp = F.ExpTo = 0; break;
+	case EShow::Level: Scatter(Spot(S.Who, 40), FLinearColor(1, 1, 0.8f), 30, 150, -120); ShotAt = S.Who; ShotLeft = 1.4f; Speaker->Play(JINGLE_LEVEL, true); F.Mon = S.Mon; F.Hp = S.Mon.Now; F.Exp = F.ExpTo = 0; break;
 	case EShow::Learn: StartLesson(S.A, S.B); break;
 	case EShow::Dex: OpenDex(S.A); Beat = 0.1f; break;
 	}
@@ -279,44 +281,46 @@ void ARemasterGame::Stand(float Seconds)
 	const auto To = [&](float& V, float Goal, float Rate) { V = FMath::FInterpConstantTo(V, Goal, Seconds, Rate); };
 	if (BallTime > -1)
 	{
-		BallTime += Seconds; const float Shaken = BallTime - FLY - CLOSE, Whole = SHAKE * BallShakes; const auto Past = [&](float T) { return BallTime >= T && BallTime - Seconds < T; }; Fighters[1].SizeTo = BallTime > FLY && (bBallHolds || Shaken < Whole);
-		const float T = FMath::Min(1.f, BallTime / FLY), Tilt = Shaken > 0 && Shaken < Whole ? FMath::Sin(FMath::Fmod(Shaken, SHAKE) / SHAKE * 2 * PI) * 0.5f : 0; Fighters[1].SizeTo = BallTime < FLY || (!bBallHolds && Shaken >= Whole);
+		BallTime += Seconds; const float Shaken = BallTime - FLY - CLOSE, Whole = SHAKE * BallShakes; const auto Past = [&](float T) { return BallTime >= T && BallTime - Seconds < T; }; FFighter& Its = Fighters[BallAt];
+		const float T = FMath::Min(1.f, BallTime / FLY), Tilt = Shaken > 0 && Shaken < Whole ? FMath::Sin(FMath::Fmod(Shaken, SHAKE) / SHAKE * 2 * PI) * 0.5f : 0; Its.SizeTo = BallTime < FLY || (!bBallHolds && Shaken >= Whole);
 		if (Past(FLY)) Speaker->Play(SE_INTO);
 		for (int i = 0; i < BallShakes; i++) if (Past(FLY + CLOSE + SHAKE * i)) Speaker->Play(SE_SHAKE);
 		if (!bBallHolds && Past(FLY + CLOSE + Whole)) Speaker->Play(SE_OUT);
 		const float Drop = FMath::Clamp((BallTime - FLY) / CLOSE, 0.f, 1.f), Side = 9 * PIXEL;
-		const FVector P = FMath::Lerp(Fight->bDemo ? FVector(-150, 185, 225) : Spot(0, 150), Spot(1, 90), T) + FVector(Tilt * 12, 0, FMath::Sin(PI * T) * 130 - Drop * Drop * (90 - Side / 2)) + FVector(0, 12, 0);
+		const FVector P = FMath::Lerp(Fight->bDemo ? FVector(-150, 185, 225) : Spot(0, 150), Spot(BallAt, 90), T) + FVector(Tilt * 12, 0, FMath::Sin(PI * T) * 130 - Drop * Drop * (90 - Side / 2)) + FVector(0, 12, 0);
 		Ball->SetRelativeTransform(FTransform(Upright(T < 1 ? -T * 4 * PI : Tilt), P, FVector(Side, Side, 100) / 100)); Ball->SetVisibility(BallTime >= 0 && (bBallHolds || Shaken < Whole));
 	}
 	Drift(Seconds); ShotLeft -= Seconds;
-	if (Me)
+	const FVector Near = Fight->bDouble ? EYE4 - EYE : FVector::ZeroVector;
+	for (int i = 0; i < 2; i++) if (Me[i])
 	{
-		To(MeAt, MeTo, 3); if (MeTime >= 0 && (MeTime += Seconds) > LET_GO + 0.45f) MeTo = 0; if (MeAt <= 0) MeTime = -1;
-		const FDex::FPicture& Q = Dex.Faces[Thrower][0]; Cast<UMaterialInstanceDynamic>(Me->GetMaterial(0))->SetScalarParameterValue(TEXT("Frame"), MeTime < 0 ? 0 : Q.At(FMath::Min(MeTime * 60, Q.Long - 1.f)));
-		const float Out = FMath::Square(1 - MeAt); constexpr float Cm = 1.6f; // from the side, where the screen ends
-		Me->SetRelativeTransform(FTransform(Upright(), FVector(-205 - 620 * Out, 190, 22 + Q.Size.Y * Cm / 2), FVector(Q.Size.X * Cm, Q.Size.Y * Cm, 100) / 100)); Me->SetVisibility(MeAt > 0);
+		To(MeAt[i], MeTo[i], 3); if (MeTime[i] >= 0 && (MeTime[i] += Seconds) > LET_GO + 0.45f) MeTo[i] = 0; if (MeAt[i] <= 0) MeTime[i] = -1;
+		const FDex::FPicture& Q = Dex.Faces[Thrower[i]][0]; Cast<UMaterialInstanceDynamic>(Me[i]->GetMaterial(0))->SetScalarParameterValue(TEXT("Frame"), MeTime[i] < 0 ? 0 : Q.At(FMath::Min(MeTime[i] * 60, Q.Long - 1.f)));
+		const float Out = FMath::Square(1 - MeAt[i]); constexpr float Cm = 1.6f; // from the side, where the screen ends
+		Me[i]->SetRelativeTransform(FTransform(Upright(), Near + FVector(-205 + 105 * i - 620 * Out, 190 - 10 * i, 22 + Q.Size.Y * Cm / 2), FVector(Q.Size.X * Cm, Q.Size.Y * Cm, 100) / 100)); Me[i]->SetVisibility(MeAt[i] > 0);
 	}
-	if (Face)
+	FaceTime += Seconds * 60;
+	for (int i = 0; i < 2; i++) if (Face[i])
 	{
-		To(FaceAt, FaceTo, 2.5f); FaceTime += Seconds * 60; const FDex::FPicture& Q = Dex.Faces[Dex.Trainers[Foe].Look][0]; const float Tall = PIXEL / FMath::Cos(FMath::DegreesToRadians(LOW)); // moves once, then stands
-		Cast<UMaterialInstanceDynamic>(Face->GetMaterial(0))->SetScalarParameterValue(TEXT("Frame"), Q.At(FMath::Min(FaceTime, Q.Long - 1.f)));
-		FVector P = Spot(1, (Q.Box.Max.Y - Q.Size.Y / 2.f) * Tall); const float Back = FMath::Min(FaceAt, 1.f); P += FVector(190 * Back + 1400 * (FaceAt - Back), -330 * Back, 0); P.X -= ((Q.Box.Min.X + Q.Box.Max.X) / 2.f - Q.Size.X / 2.f) * PIXEL;
-		Face->SetRelativeTransform(FTransform(Upright(), P, FVector(Q.Size.X * PIXEL, Q.Size.Y * Tall, 100) / 100)); Face->SetVisibility(true);
+		To(FaceAt[i], FaceTo[i], 2.5f); const FDex::FPicture& Q = Dex.Faces[Dex.Trainers[i ? Foe2 : Foe].Look][0]; const float Tall = PIXEL / FMath::Cos(FMath::DegreesToRadians(LOW)); // moves once, then stands
+		Cast<UMaterialInstanceDynamic>(Face[i]->GetMaterial(0))->SetScalarParameterValue(TEXT("Frame"), Q.At(FMath::Min(FaceTime, Q.Long - 1.f)));
+		FVector P = (Foe2 || !Fight->bDouble ? Spot(i * 2 + 1, 0) : Mid(1, 0)) + FVector(0, 0, (Q.Box.Max.Y - Q.Size.Y / 2.f) * Tall); const float Back = FMath::Min(FaceAt[i], 1.f); P += FVector((Fight->bDouble ? Foe2 ? 150 : 0 : 190) * Back + 1400 * (FaceAt[i] - Back), -330 * Back, 0); P.X -= ((Q.Box.Min.X + Q.Box.Max.X) / 2.f - Q.Size.X / 2.f) * PIXEL;
+		Face[i]->SetRelativeTransform(FTransform(Upright(), P, FVector(Q.Size.X * PIXEL, Q.Size.Y * Tall, 100) / 100)); Face[i]->SetVisibility(true);
 	}
-	for (int Who = 0; Who < 2; Who++)
+	for (int Who = 0; Who < 4; Who++)
 	{
-		FFighter& F = Fighters[Who]; if (!F.Quad) continue;
+		FFighter& F = Fighters[Who]; if (!F.Quad) continue; const bool bIts = Who & 1; UStaticMeshComponent* Thrown = Who > 1 ? Ball2 : Ball;
 		float Up = 0;
 		if (F.Came >= 0) // its Ball flies, opens high up, and it drops
 		{
 			const float Was = F.Came; F.Came += Seconds; const auto Past = [&](float T) { return Was < T && F.Came >= T; }; const FVector Apex = Spot(Who, HIGH + 60);
-			if (Past(LET_GO) || (Who && Was == LET_GO)) Speaker->Play(SE_THROW);
+			if (Past(LET_GO) || (bIts && Was == LET_GO)) Speaker->Play(SE_THROW);
 			const float T = (F.Came - LET_GO) / (OPENS - LET_GO); constexpr float Side = 45;
-			if (T >= 0) Ball->SetRelativeTransform(FTransform(Upright(-T * 5 * PI), FMath::Lerp(Who ? Spot(1, 150) + FVector(190, -320, 0) : FVector(-150, 185, 225), Apex, T) + FVector(0, 0, FMath::Sin(PI * T) * 60), FVector(Side, Side, 100) * (Who ? 1 : FMath::Lerp(0.4f, 1.f, T)) / 100));
-			Ball->SetVisibility(T >= 0 && T < 1);
+			if (T >= 0) Thrown->SetRelativeTransform(FTransform(Upright(-T * 5 * PI), FMath::Lerp(bIts ? (Fight->bDouble && !Foe2 ? Mid(1, 150) - FVector(150, 0, 0) : Spot(Who, 150)) + FVector(190, -320, 0) : Near + FVector(-150 + (Who && Ally ? 105 : 0), 185, 225), Apex, T) + FVector(0, 0, FMath::Sin(PI * T) * 60), FVector(Side, Side, 100) * (bIts ? 1 : FMath::Lerp(0.4f, 1.f, T)) / 100));
+			Thrown->SetVisibility(T >= 0 && T < 1);
 			if (Past(OPENS)) { Speaker->Play(SE_OUT); Speaker->Cry(F.Mon.Index); F.SizeTo = 1; F.Size = 0.3f; Scatter(Apex, FLinearColor(0.75f, 0.9f, 1), 34, 330, 0); for (int i = 0; i < 9; i++) { const float A = 2 * PI * (i + Any(0.f, 1.f) * 0.6f) / 9; Sparks.Add({ Apex, FVector(FMath::Cos(A), 0, FMath::Sin(A)) * 900, 0.35f, 0.35f, 5, 0, FLinearColor(0.85f, 0.95f, 1), 2 }); } }
 			Up = HIGH * (1 - FMath::Square(FMath::Clamp((F.Came - OPENS) / FALLS, 0.f, 1.f)));
-			if (Past(OPENS + FALLS)) { Speaker->Play(SE_BUMP); Jolt = 0.7f; Puff(Spot(Who, 8), Who ? 90 : 120); }
+			if (Past(OPENS + FALLS)) { Speaker->Play(SE_BUMP); Jolt = 0.7f; Puff(Spot(Who, 8), bIts ? 90 : 120); }
 			if (F.Came > OPENS + FALLS + 0.15f) F.Came = -1;
 		}
 		To(F.Lunge, F.LungeTo, F.LungeTo ? 3.8f : 3); if (F.Lunge >= 1 && (F.Stayed += Seconds) > 0.42f) F.LungeTo = 0;
@@ -325,28 +329,28 @@ void ARemasterGame::Stand(float Seconds)
 		if (F.Mon.Status != EStatus::Frozen && F.SunkTo == 0) F.Time += Seconds * (F.Mon.Status == EStatus::Well ? 60 : 30); // slower when it is not well
 		if (F.Look) F.Look->SetScalarParameterValue(TEXT("Frame"), Q.At(F.Time));
 		FVector P = Spot(Who, (Box.Max.Y - Q.Size.Y / 2.f) * Tall - F.Sunk * Box.Height() * Tall * 0.3f + Up); P.X -= ((Box.Min.X + Box.Max.X) / 2.f - Q.Size.X / 2.f) * Wide;
-		if (F.Lunge > 0) P += (SPOTS[!Who] + FVector(Who ? 68 : -68, 45, 0) - SPOTS[Who]) * FMath::InterpEaseInOut(0.f, 1.f, F.Lunge, 1.6f) + FVector(0, 0, FMath::Sin(PI * F.Lunge) * 130); else if (F.Category != 1) P.Z += FMath::Abs(FMath::Sin(2 * PI * F.Act)) * 14;
-		P.X += FMath::Sin(Clock * 60) * 9 * F.Hurt + (Who ? 45 : -45) * FMath::Sin(PI * F.Hurt); // thrown back a little
+		if (F.Lunge > 0) P += (Spot(F.Whom, 0) + FVector(bIts ? 68 : -68, 45, 0) - Spot(Who, 0)) * FMath::InterpEaseInOut(0.f, 1.f, F.Lunge, 1.6f) + FVector(0, 0, FMath::Sin(PI * F.Lunge) * 130); else if (F.Category != 1) P.Z += FMath::Abs(FMath::Sin(2 * PI * F.Act)) * 14;
+		P.X += FMath::Sin(Clock * 60) * 9 * F.Hurt + (bIts ? 45 : -45) * FMath::Sin(PI * F.Hurt); // thrown back a little
 		F.Quad->SetRelativeTransform(FTransform(Upright(), P, FVector(Q.Size.X * Wide, Q.Size.Y * Tall, 100) / 100)); F.Quad->SetVisibility(F.Size > 0.02f && F.Sunk < 0.98f && (F.Hurt <= 0 || FMath::Fmod(Clock, 0.12f) < 0.07f));
 	}
 }
 
 void ARemasterGame::Aim()
 {
-	const FFighter &Own = Fighters[0], &Other = Fighters[1]; const float Seconds = FMath::Min(GetWorld()->GetDeltaSeconds(), 0.1f);
-	const FVector Wide = ARENA + EYE + FVector(FMath::Sin(Clock * 0.32f) * 55, FMath::Sin(Clock * 0.21f) * 25, FMath::Sin(Clock * 0.47f) * 10); // never quite still
+	const bool bTwo = Fight->bDouble; const float Far = bTwo ? 330 : 0; const FFighter &Own = Fighters[Fighters[2].Came >= 0 ? 2 : 0], &Other = Fighters[Fighters[3].Came >= 0 ? 3 : 1]; const float Seconds = FMath::Min(GetWorld()->GetDeltaSeconds(), 0.1f);
+	const FVector Wide = ARENA + (bTwo ? EYE4 : EYE) + FVector(FMath::Sin(Clock * 0.32f) * 55, FMath::Sin(Clock * 0.21f) * 25, FMath::Sin(Clock * 0.47f) * 10) * (bTwo ? 0.5f : 1.f); // never quite still
 	FVector To = Wide; float Down = LOW, Rate = 3.2f, Blur = 5; int Of = -1;
-	const float TrainerTop = Face && Foe ? Dex.Faces[Dex.Trainers[Foe].Look][0].Box.Height() * PIXEL / FMath::Cos(FMath::DegreesToRadians(LOW)) : 0.f;
-	if (Parade >= 0) { const float Head = FMath::Max(TrainerTop, 320.f); const float Half = FMath::Max(Head * 0.54f, 160.f); To = Spot(1, Head * 0.56f) + FVector(100, Half / FMath::Tan(FMath::DegreesToRadians(NARROW / 2)) - 330, 0); Down = 0; Blur = 9; Of = 1; }
-	else if (Own.Came >= 0 || MeTo > 0) { const bool bOpen = Own.Came > LET_GO; To = Wide + FVector(bOpen ? -45 : -25, bOpen ? 110 : 40, bOpen ? 40 : 0); Down = Own.Came >= 0 && Own.Came > LET_GO && Own.Came < OPENS + FALLS ? 0.5f : LOW; Rate = 4; }
-	else if (Other.Came >= 0) { To = Spot(1, FMath::Max(150.f, TrainerTop * 0.42f)) + FVector(20, FMath::Max(560.f, TrainerTop * 1.60f), 0); Down = Other.Came < OPENS + FALLS ? -4 : Face ? 1.5f : 3; Rate = 5; Of = 1; }
-	else if (!Own.Quad) { To = Spot(1, FMath::Max(125.f, TrainerTop * 0.42f)) + FVector(0, FMath::Max(520.f, TrainerTop * 1.62f) + Clock * 2, 0); Down = Face ? 1.5f : 4; Blur = 8; Rate = 5; Of = 1; }
-	else if (BallTime > FLY * 0.5f && (bBallHolds || BallTime < FLY + CLOSE + SHAKE * BallShakes + 0.4f)) { To = Spot(1, 95) + FVector(-20, 380, 0); Down = 5; Blur = 9; Of = 1; }
-	else if (ShotLeft > 0 && ShotAt >= 0) { To = ShotAt ? FVector(45, 260, 185) : FVector(-95, 520, 205); Down = ShotAt ? 6 : 7; Rate = 6; Of = ShotAt; }
+	const float TrainerTop = Face[0] && Foe ? Dex.Faces[Dex.Trainers[Foe].Look][0].Box.Height() * PIXEL / FMath::Cos(FMath::DegreesToRadians(LOW)) : 0.f;
+	if (Parade >= 0) { const float Head = FMath::Max(TrainerTop, 320.f); const float Half = FMath::Max(Head * 0.54f, 160.f); To = Mid(1, Head * 0.56f) + FVector(bTwo ? 0 : 100, Half / FMath::Tan(FMath::DegreesToRadians(NARROW / 2)) - 330, 0); Down = 0; Blur = 9; Of = 1; }
+	else if (Own.Came >= 0 || MeTo[0] > 0 || MeTo[1] > 0) { const bool bOpen = Own.Came > LET_GO; To = Wide + FVector(bOpen ? -45 : -25, bOpen ? 110 : 40, bOpen ? 40 : 0); Down = Own.Came >= 0 && Own.Came > LET_GO && Own.Came < OPENS + FALLS ? 0.5f : LOW; Rate = 4; }
+	else if (Other.Came >= 0) { To = Mid(1, FMath::Max(150.f, TrainerTop * 0.42f)) + FVector(20, FMath::Max(560.f, TrainerTop * 1.60f) + Far, 0); Down = Other.Came < OPENS + FALLS ? -4 : Face[0] ? 1.5f : 3; Rate = 5; Of = 1; }
+	else if (!Own.Quad) { To = Mid(1, FMath::Max(125.f, TrainerTop * 0.42f)) + FVector(0, FMath::Max(520.f, TrainerTop * 1.62f) + Far + Clock * 2, 0); Down = Face[0] ? 1.5f : 4; Blur = 8; Rate = 5; Of = 1; }
+	else if (BallTime > FLY * 0.5f && (bBallHolds || BallTime < FLY + CLOSE + SHAKE * BallShakes + 0.4f)) { To = Spot(BallAt, 95) + FVector(-20, 380, 0); Down = 5; Blur = 9; Of = BallAt; }
+	else if (ShotLeft > 0 && ShotAt >= 0) { To = bTwo ? Mid(ShotAt & 1, 0) + (ShotAt & 1 ? FVector(-20, 1030, 190) : FVector(60, 740, 215)) : ShotAt ? FVector(45, 260, 185) : FVector(-95, 520, 205); Down = ShotAt & 1 ? 6 : 7; Rate = 6; Of = ShotAt; }
 	Eyepoint = bCut ? To : FMath::VInterpTo(Eyepoint, To, Seconds, Rate); LensDown = bCut ? Down : FMath::FInterpTo(LensDown, Down, Seconds, Rate);
 	const float Yaw = Of < 0 ? FMath::RadiansToDegrees(FMath::Atan2(Eyepoint.X, 1000)) : 0; LensYaw = bCut ? Yaw : FMath::FInterpTo(LensYaw, Yaw, Seconds, Rate); bCut = false;
 	const FVector Shake = FVector(FMath::Sin(Clock * 71), 0, FMath::Sin(Clock * 93)) * 13 * Jolt * Jolt;
-	Frame(Eyepoint + Shake, LensDown, Of < 0 ? 1000 : FMath::Max(150., Eyepoint.Y - (SPOTS[Of].Y - (Of == 1 && Parade >= 0 ? 330.f : 0.f))), Blur, LensYaw);
+	Frame(Eyepoint + Shake, LensDown, Of < 0 ? (bTwo ? 1230 : 1000) : FMath::Max(150., Eyepoint.Y - (Spot(Of, 0).Y - (Of == 1 && Parade >= 0 ? 330.f : 0.f))), Blur, LensYaw);
 }
 
 void ARemasterGame::Drift(float Seconds) // sparks and dust, in battle and on the way
@@ -379,24 +383,26 @@ TArray<FCell> ARemasterGame::Cells() const
 {
 	TArray<FCell> R;
 	if (Board == EBoard::Commands) for (const TCHAR* T : { TEXT("FIGHT!"), TEXT("POK\u00E9MON"), TEXT("BAG"), TEXT("RUN") }) R.Add({ T });
-	if (Board == EBoard::Moves) for (const FSlot* Now : Fight->Slots(0))
+	if (Board == EBoard::Moves) for (const FSlot* Now : Fight->Slots(Asking))
 	{
-		const FSlot& L = *Now; 		const FMove& M = Dex.Moves[L.Move]; const int E = M.Category ? Dex.Against(M.Type, Fight->Wild) : 16;
-		R.Add({ M.Name, FString(E == 16 ? TEXT("PP ") : TEXT("")) + FString::Printf(TEXT("%d/%d"), L.PP, M.PP), M.Type, E == 16 ? TEXT("") : E == 0 ? TEXT("No effect") : E > 16 ? TEXT("Super") : TEXT("Resist"), L.PP <= 0 || Fight->Barred(0, L.Move).Num() > 0 });
+		const FSlot& L = *Now; 		const FMove& M = Dex.Moves[L.Move]; const int E = !M.Category || (Fight->bDouble && !Fight->Lone()) ? 16 : Dex.Against(M.Type, Fight->bDouble && Fight->Wild.Now <= 0 ? Fight->Wild2 : Fight->Wild);
+		R.Add({ M.Name, FString(E == 16 ? TEXT("PP ") : TEXT("")) + FString::Printf(TEXT("%d/%d"), L.PP, M.PP), M.Type, E == 16 ? TEXT("") : E == 0 ? TEXT("No effect") : E > 16 ? TEXT("Super") : TEXT("Resist"), L.PP <= 0 || Fight->Barred(Asking, L.Move).Num() > 0 });
 	}
+	if (Board == EBoard::Target) return Marks();
 	if (Board == EBoard::Offer || Board == EBoard::Name) R = { { TEXT("Yes") }, { TEXT("No") } };
-	if (Board == EBoard::Party) for (int i = 0; i < Mine().Num(); i++) { const FMon& M = Mine()[i]; R.Add({ Dex.Name(M), FString::Printf(TEXT("Lv.%d  %d/%d"), M.Level, M.Now, Dex.Most(M)), -1, TEXT(""), M.Now <= 0 || i == Fight->Active }); }
+	if (Board == EBoard::Party) for (int i = 0; i < Mine().Num(); i++) { const FMon& M = Mine()[i]; R.Add({ Dex.Name(M), FString::Printf(TEXT("Lv.%d  %d/%d"), M.Level, M.Now, Dex.Most(M)), -1, TEXT(""), M.Now <= 0 || Out(i) }); }
 	return R;
 }
 
 void ARemasterGame::Choose()
 {
 	const TArray<FCell> All = Cells(); const auto Go = [&](EBoard To) { Picked[(int)Board] = Row; Board = To; Row = Picked[(int)To]; const TArray<FCell> New = Cells(); if (To == EBoard::Party || !New.IsValidIndex(Row)) Row = FMath::Max(0, New.IndexOfByPredicate([](const FCell& C) { return !C.bOff; })); };
-	const auto Try = [&](int To) { if (All.IsValidIndex(To)) Row = To; }; const bool bGrid = Board == EBoard::Commands || Board == EBoard::Moves; const int Down = bGrid ? 2 : 1;
+	const auto Try = [&](int To) { if (All.IsValidIndex(To)) Row = To; }; const bool bGrid = Board == EBoard::Commands || Board == EBoard::Moves || Board == EBoard::Target; const int Was = Row, Down = bGrid ? 2 : 1;
 	if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up")) || (Board == EBoard::Party && Pressed(TEXT("W"), NAME_None))) Try(Row - Down);
 	if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down")) || (Board == EBoard::Party && Pressed(TEXT("S"), NAME_None))) Try(Row + Down);
 	if (Pressed(TEXT("Gamepad_DPad_Left"), TEXT("Left"), TEXT("Gamepad_LeftStick_Left")) && bGrid && Row % 2) Try(Row - 1);
 	if (Pressed(TEXT("Gamepad_DPad_Right"), TEXT("Right"), TEXT("Gamepad_LeftStick_Right")) && bGrid && Row % 2 == 0) Try(Row + 1);
+	if (Fight->bDouble && !Fight->bMustSwitch && Board != EBoard::Name) return ChooseTwo(All, Was);
 	const bool bKeeps = (Board == EBoard::Offer || Board == EBoard::Name) && (Cancel() || (Confirm() && Row == 1));
 	if (Cancel() && !bKeeps) { if (Board != EBoard::Commands && !Fight->bMustSwitch) Go(Fight->bOffers ? EBoard::Offer : EBoard::Commands); return; }
 	if (!Confirm() && !bKeeps) return;
@@ -413,8 +419,8 @@ void ARemasterGame::Choose()
 	case EBoard::Moves: if (All[Row].bOff) { const FSlot& S = *Fight->Slots(0)[Row]; return BattleMessage(S.PP > 0 ? Fight->Barred(0, S.Move) : Dex.Said[TEXT("empty")]); } Fight->Fight(Row); break;
 	case EBoard::Offer: if (!bKeeps) return Go(EBoard::Party); Fight->Switch(-1); break;
 	case EBoard::Party:
-		if (All[Row].bOff) return BattleMessage({ Row == Fight->Active && Fight->Mon(0).Now > 0 ? All[Row].Text + TEXT(" is already\nin battle!") : All[Row].Text + TEXT(" has no energy\nleft to battle!") });
-		Fight->Switch(Row); Picked[(int)EBoard::Moves] = 0; break;
+		if (All[Row].bOff) return BattleMessage({ Out(Row) && Mine()[Row].Now > 0 ? All[Row].Text + TEXT(" is already\nin battle!") : All[Row].Text + TEXT(" has no energy\nleft to battle!") });
+		LastMove[Fight->Asks / 2] = 0; Fight->Switch(Row); Picked[(int)EBoard::Moves] = 0; break;
 	default: break;
 	}
 	FinishChoice();
@@ -440,10 +446,11 @@ void ARemasterGame::FinishChoice()
 void ARemasterHUD::Plate(const ARemasterGame& G, int Who, int S) // hangs over its Pokemon and points at it
 {
 	const FFighter& F = G.Fighters[Who]; if (!F.Quad || F.Size < 0.9f || F.SunkTo > 0 || F.Came >= 0) return;
-	const FMon& M = F.Mon; const FIntRect& Box = PictureOf(G.Dex, F.Seen(), Who).Box; const int W = Who ? 116 : 118, H = Who ? 32 : 45; const FVector Head = Project(G.Spot(Who, Box.Height() * 5 + 14));
+	const FMon& M = F.Mon; const FIntRect& Box = PictureOf(G.Dex, F.Seen(), Who).Box; const bool bIts = Who & 1, bAimed = G.Aimed(Who); const int W = bIts ? 116 : 118, H = bIts ? 32 : 45; FVector Head = Project(G.Spot(Who, Box.Height() * 5 + 14));
+	if (G.Fight->bDouble) { const float Gap = Project(G.Mid(Who & 1, 0)).X - Head.X, Room = (W / 2 + 3) * S; if (FMath::Abs(Gap) < Room && G.Fighters[Who ^ 2].Quad) Head.X -= (Gap < 0 ? -1 : 1) * (Room - FMath::Abs(Gap)); } // never over the one beside it
 	const float X = FMath::RoundToFloat(Head.X - W * S / 2), Y = FMath::RoundToFloat(FMath::Max(Head.Y - (H + 8) * S, 6.f * S)) + FMath::RoundToFloat(FMath::Sin(GetWorld()->GetTimeSeconds() * 2 + Who * 2)) * S;
-	const float Lean = Who ? 0.02f : 0.045f, Mid = X + W * S / 2; FMatrix Shear = FMatrix::Identity; Shear.M[0][1] = Lean; Shear.M[3][1] = -Lean * Mid; Canvas->Canvas->PushRelativeTransform(Shear); ON_SCOPE_EXIT { Canvas->Canvas->PopTransform(); };
-	const FLinearColor Fill = Colour(TEXT("D2D2D8")), Edge = Colour(TEXT("FFFFFF")), Dark = FLinearColor(0.12f, 0.12f, 0.14f);
+	const float Lean = bIts ? 0.02f : 0.045f, Mid = X + W * S / 2; FMatrix Shear = FMatrix::Identity; Shear.M[0][1] = Lean; Shear.M[3][1] = -Lean * Mid; Canvas->Canvas->PushRelativeTransform(Shear); ON_SCOPE_EXIT { Canvas->Canvas->PopTransform(); };
+	const FLinearColor Fill = Colour(TEXT("D2D2D8")), Edge = Colour(bAimed ? TEXT("FFB01E") : TEXT("FFFFFF")), Dark = FLinearColor(0.12f, 0.12f, 0.14f); if (bAimed) Panel(X - 2 * S, Y - 2 * S, W + 4, H + 4, S, FIntVector4(3, 3, 6, 6), Edge, Edge);
 	Panel(X, Y, W, H, S, FIntVector4(2, 2, 5, 5), Fill, Edge); for (int k = 0; k < 6; k++) DrawRect(Edge, X + (W / 2 - 6 + k) * S, Y + (H - 1 + k) * S, (12 - 2 * k) * S, S); // the tip
 	DrawRect(Colour(TEXT("C2C2CA")), X + 3 * S, Y + 19 * S, (W - 6) * S, S);
 	const FString Level = FString::Printf(TEXT("Lv.%d"), M.Level); float At = X + 8 * S; if (M.Gender < 2) { Icon(33 + M.Gender, At - 3 * S, Y + 3 * S, S); At += 13 * S; }
@@ -451,7 +458,7 @@ void ARemasterHUD::Plate(const ARemasterGame& G, int Who, int S) // hangs over i
 	const TCHAR* Ills[] = { TEXT("HP"), TEXT("PAR"), TEXT("SLP"), TEXT("FRZ"), TEXT("BRN"), TEXT("PSN") }; const TCHAR* Inks[] = { TEXT("1E7A6A"), TEXT("B08A10"), TEXT("6E6E8C"), TEXT("3A8FB0"), TEXT("C2501E"), TEXT("8A3A9A") };
 	const FString Tag = Ills[(int)M.Status]; const float Part = F.Hp / G.Dex.Most(M), Line = Y + 21 * S; DrawRect(Dark, X + 8 * S, Line, (W - 16) * S, 9 * S); // the bar, with its name in front
 	DrawRect(Colour(Inks[(int)M.Status]), X + 9 * S, Line + S, (Wide(Tag) + 4) * S, 7 * S); Write(Tag, X + 11 * S, Line - 3 * S, S, 9, 1, true);
-	Bar(X + (14 + Wide(Tag)) * S, Line + S, (W - 23 - Wide(Tag)) * S, 7 * S, S, Part, Colour(Part > 0.5f ? TEXT("2FC24A") : Part > 0.2f ? TEXT("F0B81E") : TEXT("E0402E"))); if (Who) return;
+	Bar(X + (14 + Wide(Tag)) * S, Line + S, (W - 23 - Wide(Tag)) * S, 7 * S, S, Part, Colour(Part > 0.5f ? TEXT("2FC24A") : Part > 0.2f ? TEXT("F0B81E") : TEXT("E0402E"))); if (bIts) return;
 	const FString Hp = FString::Printf(TEXT("%d/%d"), FMath::CeilToInt(F.Hp), G.Dex.Most(M)); Write(Hp, X + (W - 9 - Wide(Hp)) * S, Y + 28 * S, S, 99, 1); DrawRect(FLinearColor::White, X + 5 * S, Y + (H - 4) * S, (W - 10) * S, 2 * S); DrawRect(Colour(TEXT("2C9BF0")), X + 5 * S, Y + (H - 4) * S, FMath::RoundToFloat((W - 10) * F.Exp) * S, 2 * S);
 }
 
@@ -487,9 +494,10 @@ void ARemasterHUD::DrawParade(const ARemasterGame& G, int S) // the trainer befo
 	}
 	if (Gone > 0) return;
 	const FDex::FPicture& Q = G.Dex.Faces[Who.Look][0]; const int Big = FMath::Max(1, FMath::FloorToInt(H * 0.95f / FMath::Max(60, Q.Box.Height()))); const float In = FMath::InterpEaseInOut(0.f, 1.f, FMath::Clamp((T - 0.55f) / 0.45f, 0.f, 1.f), 2.f);
-	Trainer(G, Who.Look, FMath::Lerp(W * 0.5f, W * 0.5f + H * 0.42f, In), H + 4 * Big, Big, T);
+	if (G.Foe2) Trainer(G, G.Dex.Trainers[G.Foe2].Look, FMath::Lerp(W * 0.5f, W * 0.5f + H * 0.2f, In), H + 4 * Big, Big, T);
+	Trainer(G, Who.Look, FMath::Lerp(W * 0.5f, W * 0.5f + H * (G.Foe2 ? 0.62f : 0.42f), In), H + 4 * Big, Big, T);
 	if (In < 1) return;
-	const FString& Text = G.Log[0].Text; const float Bw = 210 * S, Y = H * 0.66f; Box(W * 0.5f - H * 0.78f, Y, Bw, 52 * S, S, 1); Write(Text, W * 0.5f - H * 0.78f + 14 * S, Y + 10 * S, S, int((T - 1) * 60), 1);
+	const FString& Text = G.Log[0].Text; const float Bw = 210 * S, Y = H * 0.66f; int Lines = 1; for (const TCHAR C : Text) Lines += C == '\n'; Box(W * 0.5f - H * 0.78f, Y, Bw, (18 + 17 * FMath::Max(2, Lines)) * S, S, 1); Write(Text, W * 0.5f - H * 0.78f + 14 * S, Y + 10 * S, S, int((T - 1) * 60), 1);
 }
 
 void ARemasterHUD::DrawVersus(const ARemasterGame& G, int S) // the band over the field, before a battle that matters
@@ -559,27 +567,28 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 		return DrawParty(G, Ui, X, Y, G.Row, G.Fight->bMustSwitch ? TEXT("Which Pok\u00E9mon is next?") : TEXT("Choose a Pok\u00E9mon."), !G.Fight->bMustSwitch);
 	}
 	DrawMoveShow(G);
-	for (int Who = 0; Who < 2; Who++) // what a cure or a changed stat looks like: 8 pictures, 20 a second
+	for (int Who = 0; Who < 4; Who++) // what a cure or a changed stat looks like: 8 pictures, 20 a second
 	{
 		const FFighter& F = G.Fighters[Who]; const int Frame = F.EffectTime * 20; if (F.Effect < 0 || Frame > 7) continue;
 		const FVector A = Project(G.Spot(Who, 0)), B = Project(G.Spot(Who, 150)); const int Big = FMath::Max(1, FMath::RoundToInt((A.Y - B.Y) / 40));
 		Picture(TEXT("effects"), TEXT("ui"), FIntRect(0, 0, 48, 48) + FIntPoint(Frame * 48, F.Effect * 48), FMath::RoundToFloat(B.X - 24 * Big), FMath::RoundToFloat((A.Y + B.Y) / 2 - 24 * Big), Big);
 	}
 	if (G.Parade >= 0) { DrawSparks(G, S); return DrawParade(G, S); }
-	DrawSparks(G, S); Plate(G, 1, FMath::Max(1, S - 2)); if (G.Board != EBoard::Name) Plate(G, 0, FMath::Max(1, S - 1));
+	DrawSparks(G, S); for (int Who : { 3, 1 }) Plate(G, Who, FMath::Max(1, S - 2)); if (G.Board != EBoard::Name) for (int Who : { 2, 0 }) Plate(G, Who, FMath::Max(1, S - 1));
 	const bool bTalks = G.Pages.Num() > 0; if (bTalks || G.Board == EBoard::None) // what happens, line under line, and the team
 	{
-		const int Big = S; float Y = FMath::RoundToFloat(H * 0.69f) - 6 * S;
-		const int S = FMath::Max(1, Big - 1); for (int i = G.Log.Num() - 1, Age = 0; i >= 0 && Age < 4; i--, Age++)
+		const int Big = S; const bool bTwo = G.Fight->bDouble; const float Mine0 = FMath::RoundToFloat(H * (bTwo ? 0.89f : 0.69f)); float Y = Mine0 - 6 * S; // with four out, below the other side
+		const int S = FMath::Max(1, Big - 1); for (int i = G.Log.Num() - 1, Age = 0; i >= 0 && Age < (bTwo ? 2 : 4); i--, Age++)
 		{
 			const auto& L = G.Log[i]; int Lines = 1; for (const TCHAR C : L.Text) Lines += C == '\n'; const float High = (Lines * 17 + 5) * S, A = 1 - Age * 0.27f, X = W - 184 * S; Y -= High + 4 * S;
-			const FLinearColor Ink = Age ? FLinearColor(0.006f, 0.007f, 0.012f) : L.Whose == 0 ? FLinearColor(0.07f, 0.2f, 0.015f) : L.Whose == 1 ? FLinearColor(0.27f, 0.025f, 0.02f) : FLinearColor(0.006f, 0.007f, 0.012f);
+			const FLinearColor Ink = Age ? FLinearColor(0.006f, 0.007f, 0.012f) : L.Whose >= 0 && !(L.Whose & 1) ? FLinearColor(0.07f, 0.2f, 0.015f) : L.Whose > 0 ? FLinearColor(0.27f, 0.025f, 0.02f) : FLinearColor(0.006f, 0.007f, 0.012f);
 			for (int k = 0; k < 8; k++) DrawRect(FLinearColor(Ink.R, Ink.G, Ink.B, A * (0.88f - k * 0.075f)), X + k * 23 * S, Y, 23 * S, High); // fades to the right
 			Write(L.Text, X + 8 * S, Y + 3 * S, S, Age || !bTalks ? 999 : (int)G.Shown, A, true);
 		}
-		for (int Who = 0; Who < (G.Fight->Trainer ? 2 : 1); Who++) // both teams, the foe's above
+		const FBattle& B = *G.Fight; const int Of[] = { 0, B.Trainer, B.Partner, B.Trainer2 };
+		for (int Who = 0; Who < 4; Who++) if (!Who || Of[Who]) // both teams, the foe's above; each trainer's own
 		{
-			const TArray<FMon>& Mine = G.Mine(); const int Count = Who ? G.Dex.Trainers[G.Fight->Trainer].Team.Num() : Mine.Num(), Gone = Count - G.Fight->Others.Num() - (G.Fight->Wild.Now > 0); const float Top = FMath::RoundToFloat(H * (Who ? 0.15f : 0.69f)); Shape(W - 100 * S, Top, 100, 13, S, Who ? FIntVector4(11, 0, 0, 0) : FIntVector4(0, 0, 0, 11), FLinearColor(0.012f, 0.013f, 0.02f, 0.92f));
+			const TArray<FMon>& Mine = G.Mine(); const int Count = Who ? G.Dex.Trainers[Of[Who]].Team.Num() : Mine.Num(), Gone = Count - (Who == 1 ? B.Others : Who == 2 ? B.Helpers : B.Others2).Num() - ((Who == 1 ? B.Wild : Who == 2 ? B.Helper : B.Wild2).Now > 0) - (Who == 1 && B.bDouble && !B.Trainer2 && B.Wild2.Now > 0); const float Top = (Who & 1 ? FMath::RoundToFloat(H * 0.15f) : Mine0) + (Who > 1 ? 16 * S : 0); Shape(W - 100 * S, Top, 100, 13, S, Who & 1 ? FIntVector4(11, 0, 0, 0) : FIntVector4(0, 0, 0, 11), FLinearColor(0.012f, 0.013f, 0.02f, 0.92f));
 			for (int i = 0; i < 6; i++)
 			{
 				const float Bx = W - (83 - i * 13) * S, By = Top + 2 * S;
@@ -602,16 +611,17 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 		for (const FCell& Cell : Cells) Choices.Add(Cell.Text);
 		return DrawChoices(G, Choices, G.Row, Ui, Y + 47 * Ui, Bottom, Colour(TEXT("9DDACD")));
 	}
-	const bool bMoves = G.Board == EBoard::Moves; const int Bw = bMoves ? 108 : 88, Bh = bMoves ? 34 : 24, Gap = 10, Cut = 13; const float X0 = Right - (2 * Bw + Gap) * S, Y0 = Low - (2 * Bh + Gap) * S;
+	const bool bTarget = G.Board == EBoard::Target, bMoves = G.Board == EBoard::Moves || bTarget; const int Bw = bMoves ? 108 : 88, Bh = bMoves ? 34 : 24, Gap = 10, Cut = 13; const float X0 = Right - (2 * Bw + Gap) * S, Y0 = Low - (2 * Bh + Gap) * S;
 	const TCHAR* Faces[] = { TEXT("D8203A"), TEXT("2A8A3A"), TEXT("D8852A"), TEXT("2F57BE") }; const float Pulse = 0.75f + 0.25f * FMath::Sin(GetWorld()->GetTimeSeconds() * 6);
+	if (G.Fight->bDouble && !bTarget) { const FString Ask = G.Dex.Said[TEXT("what_will")][0].Replace(TEXT("{w0}"), *G.Dex.Name(G.Fight->Mon(G.Asking))); const float Bx = W - (Wide(Ask) + 34) * S; Slant(Bx, Y0 - 27 * S, W - Bx, 20, S, 11, Colour(TEXT("29292D"))); Write(Ask, Bx + 20 * S, Y0 - 25 * S, S, 99, 1, true); }
 	for (int i = 0; i < 4; i++)
 	{
 		const float X = X0 + i % 2 * (Bw + Gap) * S, Y = Y0 + i / 2 * (Bh + Gap) * S; const FIntVector4 Cuts(i == 3 ? Cut : 3, i == 2 ? Cut : 3, i == 0 ? Cut : 3, i == 1 ? Cut : 3); const bool bOn = i == G.Row;
-		if (!Cells.IsValidIndex(i)) { Panel(X, Y, Bw, Bh, S, Cuts, FLinearColor(0.02f, 0.021f, 0.028f, 0.8f), FLinearColor(0.05f, 0.052f, 0.065f, 0.8f)); continue; }
-		const FCell& C = Cells[i]; FLinearColor Face = Colour(bMoves ? COLOURS[C.Type] : Faces[i]) * (bMoves ? 0.55f : 1.f) * (bOn ? 1.f : 0.62f) * (C.bOff ? 0.4f : 1.f); Face.A = 1; FLinearColor Edge = bOn ? FLinearColor(Pulse, Pulse, Pulse) : Face * 0.45f; Edge.A = 1;
+		if (!Cells.IsValidIndex(i) || Cells[i].Text.IsEmpty()) { Panel(X, Y, Bw, Bh, S, Cuts, FLinearColor(0.02f, 0.021f, 0.028f, 0.8f), FLinearColor(0.05f, 0.052f, 0.065f, 0.8f)); continue; }
+		const FCell& C = Cells[i]; FLinearColor Face = Colour(bTarget ? Faces[i < 2 ? 0 : 3] : bMoves ? COLOURS[C.Type] : Faces[i]) * (bMoves ? 0.55f : 1.f) * (bOn ? 1.f : 0.62f) * (C.bOff ? 0.4f : 1.f); Face.A = 1; FLinearColor Edge = bOn ? FLinearColor(Pulse, Pulse, Pulse) : Face * 0.45f; Edge.A = 1;
 		Panel(X, Y, Bw, Bh, S, Cuts, Face, Edge); FLinearColor Shade = Face * 0.78f; Shade.A = 1; DrawRect(Shade, X + 3 * S, Y + (Bh / 2) * S, (Bw - 6) * S, S); // a seam, as on Black 2's buttons
 		if (!bMoves) { const int Icons[] = { 21, 26, 22, 24 }; const int Big = S + S / 3; Icon(Icons[i], X + (Bw - 4) * S - 16 * Big, Y + (Bh * S - 16 * Big) / 2, Big, bOn ? 0.6f : 0.4f); Write(C.Text, X + ((Bw - 14) * S - Wide(C.Text) * Big) / 2, Y + (Bh * S - 14 * Big) / 2, Big, 99, 1, true); continue; }
-		Icon(C.Type, X + (Bw - 21) * S, Y + (Bh - 20) * S, S, i == G.Row ? 1 : 0.7f); Write(C.Text, X + 9 * S, Y + 3 * S, S, 99, 1, true); Write(C.Note, X + 9 * S, Y + 18 * S, S, 99, 0.9f, true); if (C.Hint.Len()) Write(C.Hint, X + (Bw - 24 - Wide(C.Hint)) * S, Y + 18 * S, S, 99, 1, true);
+		if (!bTarget) Icon(C.Type, X + (Bw - 21) * S, Y + (Bh - 20) * S, S, i == G.Row ? 1 : 0.7f); Write(C.Text, X + 9 * S, Y + 3 * S, S, 99, 1, true); Write(C.Note, X + 9 * S, Y + 18 * S, S, 99, 0.9f, true); if (C.Hint.Len()) Write(C.Hint, X + (Bw - 24 - Wide(C.Hint)) * S, Y + 18 * S, S, 99, 1, true);
 	}
 	const float Mx = X0 + (Bw + Gap / 2) * S, My = Y0 + (Bh + Gap / 2) * S; Panel(Mx - 16 * S, My - 14 * S, 32, 28, S, FIntVector4(10, 10, 10, 10), FLinearColor(0.02f, 0.021f, 0.028f), FLinearColor(0.07f, 0.072f, 0.09f));
 	DrawRect(FLinearColor(0.12f, 0.125f, 0.15f), Mx - 5 * S, My - S, 10 * S, 2 * S); DrawRect(FLinearColor(0.12f, 0.125f, 0.15f), Mx - S, My - 5 * S, 2 * S, 10 * S);

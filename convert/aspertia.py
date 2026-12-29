@@ -165,9 +165,9 @@ class Bundle:
         return out
 
 PC = 214      # the tile the game's own code answers with script 10090, the PC (overlay 36's table of tiles)
-GROUND = {4: '"', 61: '~', 63: '~', 65: '~', 68: '~'}; LEDGES = {114: '>', 115: '<', 117: 'v'}
+GROUND = {4: '"', 6: ':', 61: '~', 63: '~', 65: '~', 68: '~'}; LEDGES = {114: '>', 115: '<', 117: 'v'}
 def piece(file, zone, ox, oz, seen=None):
-    """A 32x32-tile map piece whose first tile is at (ox, oz): its models and its tiles (# blocked, P the PC, . free, " tall grass, ~ water, > < v ledges to jump down; height)."""
+    """A 32x32-tile map piece whose first tile is at (ox, oz): its models and its tiles (# blocked, P the PC, . free, " tall grass, : dark grass, ~ water, > < v ledges to jump down; height)."""
     props, tex, outdoor = area(zone); seasonal = lambda z: areas[header(z)[1]*10 + 9] == 1
     T = tex_bank(tex, outdoor and seasonal(zone)); B = Bundle(props, outdoor)
     seen_z = seen or zone; other = area(seen_z)[1]; S = tex_bank(other, area(seen_z)[2] and seasonal(seen_z))      # where two zones meet, a piece also uses the other one's
@@ -216,8 +216,8 @@ def follow(d):
             if op in (0x98, 0x9F, 0x235) and U16(d, p + 2) < 0x4000: tunes.add(U16(d, p + 2))
             if op == 0x69: looks.add(U16(d, p + 10))
             if op == 0x28: given.setdefault(U16(d, p + 2), set()).add(U16(d, p + 4))
+            if op == 0x86: foes.update(v for v in struct.unpack_from('<3H', d, p + 2) if 0 < v < 0x4000)     # the partner and two trainers
             if op == 0x85: asked.add(U16(d, p + 2)); foes.update(v for v in (U16(d, p + 2), U16(d, p + 4)) if 0 < v < 0x4000)
-            if op == 0x86: foes.update(struct.unpack_from('<2H', d, p + 4))
             if op in (0x02, 0x05, 0x1D, 0x1E): break
             p = q
     foes.update(v for a in asked for v in given.get(a, ()) if v)

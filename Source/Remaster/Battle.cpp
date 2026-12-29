@@ -28,7 +28,7 @@ TArray<FSaid> Pair(const FList& From) { TArray<FSaid> R; for (const auto& V : Fr
 bool FDex::Load(const FString& Path)
 {
 	FString Text; TSharedPtr<FJsonObject> D; if (!FFileHelper::LoadFileToString(Text, *Path) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), D)) return false;
-	if (!D->GetObjectField(TEXT("both"))->HasField(TEXT("new_look")) || !D->GetObjectField(TEXT("said"))->HasField(TEXT("evolved"))) { UE_LOG(LogBattle, Error, TEXT("Regenerate battle.json with convert/battle.py")); return false; }
+	if (!D->GetObjectField(TEXT("both"))->HasField(TEXT("waits")) || !D->GetObjectField(TEXT("said"))->HasField(TEXT("no_aim")) || !D->GetObjectField(TEXT("said"))->HasField(TEXT("evolved"))) { UE_LOG(LogBattle, Error, TEXT("Regenerate battle.json with convert/battle.py")); return false; }
 	for (const auto& V : D->GetArrayField(TEXT("pokemon")))
 	{
 		FKind& K = Kinds.AddDefaulted_GetRef(); if (V->IsNull()) continue;
@@ -48,7 +48,7 @@ bool FDex::Load(const FString& Path)
 	for (const auto& V : D->GetArrayField(TEXT("trainers")))
 	{
 		FTrainer& T = Trainers.AddDefaulted_GetRef(); if (V->IsNull()) continue;
-		const auto& O = V->AsObject(); T.Name = O->GetStringField(TEXT("name")); T.Kind = O->GetStringField(TEXT("kind")); T.Look = O->GetIntegerField(TEXT("look")); T.AI = O->GetIntegerField(TEXT("ai")); T.Money = O->GetIntegerField(TEXT("money")); T.Act = O->GetIntegerField(TEXT("act")); T.Gift = O->GetIntegerField(TEXT("gift"));
+		const auto& O = V->AsObject(); T.Name = O->GetStringField(TEXT("name")); T.Kind = O->GetStringField(TEXT("kind")); T.Look = O->GetIntegerField(TEXT("look")); T.AI = O->GetIntegerField(TEXT("ai")); T.Money = O->GetIntegerField(TEXT("money")); T.Act = O->GetIntegerField(TEXT("act")); T.Gift = O->GetIntegerField(TEXT("gift")); T.bTwo = O->GetBoolField(TEXT("two"));
 		for (const auto& M : O->GetArrayField(TEXT("team"))) T.Team.Add(Row(M->AsArray()));
 	}
 	for (const auto& P : D->GetObjectField(TEXT("speech"))->Values) for (const auto& Q : P.Value->AsObject()->Values) Speech.FindOrAdd(FCString::Atoi(*FString(P.Key))).Add(FCString::Atoi(*FString(Q.Key)), Words(Q.Value->AsArray()));
@@ -63,7 +63,7 @@ bool FDex::Load(const FString& Path)
 			for (const auto& B : P.Value->AsArray()) { auto& Pool = W.Seasons.AddDefaulted_GetRef(); Pool.Rate = B->AsObject()->GetIntegerField(TEXT("rate")); for (const auto& V : B->AsObject()->GetArrayField(TEXT("slots"))) { int G[3]; Ints(V->AsArray(), G, 3); Pool.Slots.Add({ G[0], G[1], G[2] }); } }
 		}
 	};
-	ReadPools(TEXT("wild"), Wild); ReadPools(TEXT("surf"), SurfWild); ReadPools(TEXT("fishing"), FishWild);
+	ReadPools(TEXT("wild"), Wild); ReadPools(TEXT("surf"), SurfWild); ReadPools(TEXT("fishing"), FishWild); ReadPools(TEXT("dark"), DarkWild);
 	Types = Words(D->GetArrayField(TEXT("types"))); Abilities = Words(D->GetArrayField(TEXT("abilities"))); Items = Words(D->GetArrayField(TEXT("items"))); Starters = Row(D->GetArrayField(TEXT("starters")));
 	for (const auto& V : D->GetArrayField(TEXT("goods"))) { const auto& G = V->AsArray(); const auto N = [&](int i) { return (int)G[i]->AsNumber(); }; Goods.Add({ N(0), N(1), N(2), N(3), N(4), N(5), N(6), N(7), N(8), N(9), N(10), N(11) }); }
 	const auto Texts = [&](const TCHAR* Field, TArray<FString>& Out) { for (const auto& V : D->GetArrayField(Field)) Out.Add(V->AsString()); };
@@ -155,7 +155,7 @@ const FDex::FGrass::FPool& FDex::FGrass::Pool() const { return Seasons[Seasons.N
 
 FMon FDex::Meet(FRandomStream& Luck, int Zone, int Kind) const
 {
-	const TMap<int, FGrass>& Table = Kind == 1 ? SurfWild : Kind == 2 ? FishWild : Wild;
+	const TMap<int, FGrass>& Table = Kind == 1 ? SurfWild : Kind == 2 ? FishWild : Kind == 3 && DarkWild.Contains(Zone) ? DarkWild : Wild;
 	const TArray<FMeet>& Slots = Table[Table.Contains(Zone) ? Zone : 437].Pool().Slots;
 	static const int GrassOdds[] = { 20, 20, 10, 10, 10, 10, 5, 5, 4, 4, 1, 1 };
 	static const int SurfOdds[] = { 60, 30, 5, 4, 1 }, FishOdds[] = { 40, 40, 15, 4, 1 };
@@ -178,7 +178,7 @@ TArray<FMon> FDex::Team(int Trainer) const
 	return R;
 }
 
-bool FDex::Shown(int Trainer) const { return Trainers.IsValidIndex(Trainer) && Trainers[Trainer].Team.Num() && !Trainers[Trainer].Team.ContainsByPredicate([&](const TArray<int>& T) { return !Pictures.Contains(T[0]); }); }
+bool FDex::Shown(int Trainer) const { return Trainers.IsValidIndex(Trainer) && Faces.Contains(Trainers[Trainer].Look) && Trainers[Trainer].Team.Num() && !Trainers[Trainer].Team.ContainsByPredicate([&](const TArray<int>& T) { return !Pictures.Contains(T[0]); }); }
 
 int FDex::Against(int Type, const int (&T)[2], bool bSeen) const
 {
@@ -188,9 +188,9 @@ int FDex::Against(int Type, const int (&T)[2], bool bSeen) const
 
 // ---- the sums: notes/chatgpt/battle-rules.md has where they come from ----
 
-int FDex::Damage(int Level, int Power, int Attack, int Defense, bool bCritical, int Roll, bool bOwnType, int Effect, bool bBurned, int Weather, int Stab, int Final)
+int FDex::Damage(int Level, int Power, int Attack, int Defense, bool bCritical, int Roll, bool bOwnType, int Effect, bool bBurned, int Weather, int Stab, int Final, int Spread)
 {
-	int64 D = int64(2 * Level / 5 + 2) * Power * Attack / FMath::Max(1, Defense) / 50 + 2;
+	int64 D = int64(2 * Level / 5 + 2) * Power * Attack / FMath::Max(1, Defense) / 50 + 2; D = (D * Spread + 2047) / 4096;
 	D = (D * Weather + 2047) / 4096; if (bCritical) D += D / 2;
 	D = D * (100 - Roll) / 100; if (bOwnType) D = (D * Stab + 2047) / 4096;
 	D = D * Effect / PLAIN; if (!Effect) return 0;
@@ -229,19 +229,20 @@ void FBattle::Open(ECombatWeather Outside)
 {
 	for (const FMon& M : Party) Owns.Add(M.Item); Brought = Owns;
 	if (Outside != ECombatWeather::Clear) SetWeather(Outside, 0);
+	if (bDouble) { for (int W : Paced()) if (!Down(W)) Arrive(W); return; }
 	const int First = Pace(0) < Pace(1); Arrive(First); Arrive(!First);
 }
 
 void FBattle::Begin() // a turn
 {
-	Shows.Reset(); for (int Who : { 0, 1 }) { FVolatile& B = Vol[Who]; B.bFresh = B.bMoved = false; B.Took = B.TookBy = B.Guard = Pending[Who] = 0; B.bRose = B.bSank = false; Sides[Who].Grief = FMath::Max(0, Sides[Who].Grief - 1); } bLast = true; bIons = false; Latest = 0;
+	Shows.Reset(); for (int Who : All()) { FVolatile& B = Vol[Who]; B.bFresh = B.bMoved = false; B.Took = B.TookBy = B.Guard = Pending[Who] = B.Joined = 0; B.bRose = B.bSank = B.bCenter = B.bHelped = B.bChorus = false; B.TookFrom = -1; } for (int S : { 0, 1 }) Sides[S].Grief = FMath::Max(0, Sides[S].Grief - 1); bLast = true; bIons = false; Latest = 0;
 }
 
-void FBattle::Next(bool bOpening) // the trainer's next one comes
+void FBattle::Next(bool bOpening, int Who) // the trainer's next one comes
 {
-	const FTrainer& T = Dex.Trainers[Trainer]; Wild = Others[0]; Others.RemoveAt(0); Clear(1); bFaintSeen[1] = false; Turns = 0; Fought = { Active };
-	Say(Dex.Said[TEXT("sent")], { T.Kind, T.Name, Dex.Name(Wild) }); Shows.Add({ EShow::Come, 1, 0, 0, {}, Wild });
-	if (!bOpening) { Arrive(1); Fallen(); Settle(); }
+	const FTrainer& T = Boss(Who); TArray<FMon>& Its = Rest(Who); FMon& M = Mon(Who); const int To = Its.IndexOfByPredicate([](const FMon& X) { return X.Now > 0; }); M = Its[FMath::Max(0, To)]; Its.RemoveAt(FMath::Max(0, To)); Clear(Who); bFaintSeen[Who] = false; Turns = 0; Meets(Who);
+	Say(Dex.Said[TEXT("sent")], { T.Kind, T.Name, Dex.Name(M) }); Shows.Add({ EShow::Come, Who, 0, 0, {}, M });
+	if (!bOpening && !bDouble) { Arrive(1); Fallen(); Settle(); }
 }
 
 void FBattle::Say(const FSaid& What, const TArray<FString>& Names)
@@ -251,14 +252,15 @@ void FBattle::Say(const FSaid& What, const TArray<FString>& Names)
 
 FSaid FBattle::Told(const TCHAR* What, int Who, const FString& Second) { return WithNames(Dex.Both[What][Side(Who)], { Dex.Name(Mon(Who)), Second }); }
 
-void FBattle::Enter(int To, bool bDragged)
+void FBattle::Enter(int To, bool bDragged, int Who)
 {
-	Clear(0); Active = To; bFaintSeen[0] = false; Vol[0].Toxic = Toxic.Contains(To); Fought.Add(To); if (!bDragged) Say(Dex.Said[TEXT("go")], { Dex.Name(Mon(0)) }); Shows.Add({ EShow::Come, 0, To, 0, {}, Mon(0) });
+	Clear(Who); (Who ? Active2 : Active) = To; bFaintSeen[Who] = false; Vol[Who].Toxic = Toxic.Contains(To); for (TSet<int>& F : Fought) F.Add(To); if (!bDragged) Say(Dex.Said[TEXT("go")], { Dex.Name(Mon(Who)) }); Shows.Add({ EShow::Come, Who, To, 0, {}, Mon(Who) });
 }
 
 void FBattle::Clear(int Who)
 {
-	Frees(!Who); if (Vol[Who].bLifted) { Vol[!Who].Locked = 0; Vol[!Who].bReady = false; Shows.Add({ EShow::Hide, !Who, 0 }); } Vol[Who] = {}; Unbind(!Who, false); Vol[!Who].bLoves = Vol[!Who].bHeld = false; FMemory::Memzero(Stage[Who]); bFlinched[Who] = bLight[Who] = false;
+	if (const int Held = Carries(Who); Held >= 0) Frees(Held); if (Vol[Who].bLifted) { const int Above = bDouble ? Vol[Who].Bond[ByLift] : Who ^ 1; Vol[Above].Locked = 0; Vol[Above].bReady = false; Shows.Add({ EShow::Hide, Above, 0 }); } Vol[Who] = {};
+	for (int W : All(Who)) if (W != Who) { if (By(W, ByBind, Who)) Unbind(W, false); if (By(W, ByLove, Who)) Vol[W].bLoves = false; if (By(W, ByHold, Who)) Vol[W].bHeld = false; } FMemory::Memzero(Stage[Who]); bFlinched[Who] = bLight[Who] = false;
 }
 
 void FBattle::Hurt(int Who, int By) { FMon& M = Mon(Who); if (bDemo && Who) By = FMath::Min(By, M.Now - 1); M.Now = FMath::Max(0, M.Now - By); Shows.Add({ EShow::Hp, Who, M.Now }); }
@@ -268,21 +270,21 @@ void FBattle::Ill(int Who, EStatus S) { FMon& M = Mon(Who); M.Status = S; Toxic.
 int FBattle::Pace(int Who)
 {
 	const EStatus S = Mon(Who).Status; const ECombatWeather W = Weather(); const bool bQuick = S != EStatus::Well && Has(Who, TEXT("Quick Feet")); int V = FDex::Staged(Base(Who, SPEED), Stage[Who][SPEED]);
-	if (bLight[Who]) V *= 2; if (Sides[Who].Time[Tailwind]) V *= 2; if (Vol[Who].Slow) V /= 2; if (Land == ELand::Electric && Has(Who, TEXT("Surge Surfer"))) V *= 2;
+	if (bLight[Who]) V *= 2; if (Sides[Who].Time[Tailwind]) V *= 2; if (Vol[Who].Slow) V /= 2; if (Sides[Who].Time[Swamp]) V /= 4; if (Land == ELand::Electric && Has(Who, TEXT("Surge Surfer"))) V *= 2;
 	if ((W == ECombatWeather::Rain && Any(Who, { TEXT("Swift Swim"), TEXT("Rapid Flow") })) || (W == ECombatWeather::Sun && Has(Who, TEXT("Chlorophyll"))) || (W == ECombatWeather::Sand && Has(Who, TEXT("Sand Rush"))) || (W == ECombatWeather::Hail && Has(Who, TEXT("Slush Rush")))) V *= 2;
 	return bQuick ? V * 3 / 2 : S == EStatus::Paralyzed ? V / 2 : V;
 }
 
 int FBattle::Power(int Who, const FMove& V)
 {
-	const FMon& M = Mon(Who); const FMon& T = Mon(!Who); const int Most = Dex.Most(M), Its = Dex.Most(T);
+	const FMon& M = Mon(Who); const FMon& T = Mon(Facing(Who)); const int Most = Dex.Most(M), Its = Dex.Most(T);
 	switch (V.Effect)
 	{
-	case Fx::WeightPower: return WeightPowerAt(Weight(!Who));
-	case Fx::Heavy: return HeavyPowerAt(Weight(Who), Weight(!Who));
+	case Fx::WeightPower: return WeightPowerAt(Weight(Facing(Who)));
+	case Fx::Heavy: return HeavyPowerAt(Weight(Who), Weight(Facing(Who)));
 	case Fx::Flail: return FlailPowerAt(M.Now, Most);
-	case Fx::ElectroBall: return BallPowerAt(Pace(Who), Pace(!Who));
-	case Fx::Gyro: return FMath::Min(150, 25 * Pace(!Who) / FMath::Max(1, Pace(Who)) + 1);
+	case Fx::ElectroBall: return BallPowerAt(Pace(Who), Pace(Facing(Who)));
+	case Fx::Gyro: return FMath::Min(150, 25 * Pace(Facing(Who)) / FMath::Max(1, Pace(Who)) + 1);
 	case Fx::TargetHP: return FMath::Max(1, (V.Number == No::HardPress ? 100 : 120) * T.Now / Its);
 	case Fx::Roll: return V.Power << (Vol[Who].Streak % 5 + Vol[Who].bCurled);
 	case Fx::SpitUp: return FMath::Max(1, 100 * Vol[Who].Stock);
@@ -290,12 +292,13 @@ int FBattle::Power(int Who, const FMove& V)
 	case Fx::HighHP: return FMath::Max(1, 150 * M.Now / Most);
 	case Fx::TrumpCard: { const FSlot* S = Known(Who, V.Number); const int Left[] = { 200, 80, 60, 50 }; return S && S->PP < 4 ? Left[S->PP] : 40; }
 	case Fx::StoredPower: return 20 + 20 * Raised(Who);
-	case Fx::Punishment: return FMath::Min(200, 60 + 20 * Raised(!Who));
+	case Fx::Punishment: return FMath::Min(200, 60 + 20 * Raised(Facing(Who)));
 	case Fx::HiddenPower: return 60;
 	case Fx::Fling: case Fx::NaturalGift: { const FDex::FGood& G = Dex.Goods[Thrown ? Thrown : M.Item]; return FMath::Max(1, V.Effect == Fx::Fling ? G.Weight : G.Gift); }
 	case Fx::Return: return FMath::Max(1, Dex.Fond(M) * 10 / 25);
 	case Fx::Frustration: return FMath::Max(1, (255 - Dex.Fond(M)) * 10 / 25);
 	case Fx::FuryCutter: return V.Power << FMath::Min(2, Vol[Who].Streak);
+	case Fx::Round: return V.Power * (Vol[Who].bChorus ? 2 : 1);
 	default: return V.Number == No::RageFist ? 50 + 50 * FMath::Min(6, Beaten.FindRef(Key(Who))) : V.Number == No::LastRespects ? 50 + 50 * Faints(Who) : V.Power;
 	}
 }
@@ -305,61 +308,61 @@ int FBattle::Critical(int Who, const FMove& V)
 	const int In[] = { 24, 8, 2, 1 }; return In[FMath::Clamp(V.CritStage + (Vol[Who].bFocused ? 2 : 0) + Any(Who, { TEXT("Super Luck"), TEXT("Deadeye") }), 0, 3)];
 }
 
-int FBattle::Picks()
+int FBattle::Picks(int Who)
 {
-	const FSlots Its = Slots(1);
-	TArray<int> Can; for (int i = 0; i < Its.Num(); i++) if (Its[i]->PP > 0 && !Barred(1, Its[i]->Move).Num()) Can.Add(i);
-	if (Trainer && Can.Num())
+	const FSlots Its = Slots(Who);
+	TArray<int> Can; for (int i = 0; i < Its.Num(); i++) if (Its[i]->PP > 0 && !Barred(Who, Its[i]->Move).Num()) Can.Add(i);
+	if ((Trainer || !(Who & 1)) && Can.Num())
 	{
-		TArray<int> Worths; for (int i : Can) Worths.Add(Worth(Its[i]->Move)); const int Best = FMath::Max(Worths);
+		TArray<int> Worths; for (int i : Can) Worths.Add(Worth(Its[i]->Move, Who)); const int Best = FMath::Max(Worths);
 		for (int i = Can.Num() - 1; i >= 0; i--) if (Worths[i] < Best) Can.RemoveAt(i);
 	}
 	return Can.Num() ? Can[Below(Can.Num())] : -1;
 }
 
 // The ROM's trainers add up points for each move: notes/chatgpt/trainer-ai.md. shortcut: their bits 0, 1 and 4, not the expert's (2) nor the rare ones; when Gym Leaders come. They don't switch or use items either
-int FBattle::Worth(int Move)
+int FBattle::Worth(int Move, int Who)
 {
-	const FMon& T = Mon(0); const int AI = Dex.Trainers[Trainer].AI; int R = Made(Dex.Moves[Move]) ? 100 : 80;
+	const int Foe = Facing(Who); const FMon& T = Mon(Foe); const FMon& M = Mon(Who); const int AI = Boss(Who).AI; int R = Made(Dex.Moves[Move]) ? 100 : 80;
 	if (Dex.Moves[Move].Effect == Fx::Copycat)
 	{
 		if (!Copyable(LastMove)) return 90; // the other one may still go first
 		Move = LastMove; // the copied move uses Copycat's place in the turn
 	}
-	const FMove Used = Shaped(1, Move);
-	TGuardValue<int> Moving(Mover, 1);
-	TGuardValue<bool> Piercing(bPierces, Pierces(1, Used));
-	TGuardValue<int> Acting(Vol[1].Acts, Vol[1].Acts + 1);
+	const FMove Used = Shaped(Who, Move);
+	TGuardValue<int> Moving(Mover, Who);
+	TGuardValue<bool> Piercing(bPierces, Pierces(Who, Used));
+	TGuardValue<int> Acting(Vol[Who].Acts, Vol[Who].Acts + 1);
 	constexpr int Ineffective = -1;
-	if (Used.AtFoe() && Blocks(1, Used, true)) return Ineffective;
-	if ((Used.AtFoe() || Used.Target == 11) && Used.Flags & BOUNCES && Guards(0, { TEXT("Magic Bounce") })) return Ineffective;
-	if (Used.Effect != Fx::SuckerPunch && Fails(1, Used)) return Ineffective;
-	if ((Used.Category || Used.Effect == Fx::Paralyze) && !HitType(1, Used)) return Ineffective;
+	if (Used.AtFoe() && Blocks(Who, Used, true)) return Ineffective;
+	if ((Used.AtFoe() || Used.Target == 11) && Used.Flags & BOUNCES && Guards(Foe, { TEXT("Magic Bounce") })) return Ineffective;
+	if (Used.Effect != Fx::SuckerPunch && Fails(Who, Used)) return Ineffective;
+	if ((Used.Category || Used.Effect == Fx::Paralyze) && !HitType(Who, Used)) return Ineffective;
 	if (Used.Category > 0)
 	{
-		const auto Guess = [&](const FMove& M)
+		const auto Guess = [&](const FMove& V)
 		{
-			if (!M.Category || !Made(M)) return 0;
-			TGuardValue<bool> PiercingGuess(bPierces, Pierces(1, M));
-			if (M.AtFoe() && Blocks(1, M, true)) return 0;
-			const int E = HitType(1, M), Set = M.Effect == Fx::OneHit ? 0 : Fixed(1, M), P = Power(1, M); return !E ? 0 : Set >= 0 ? Set : Blow(1, M, Scale(P, Might(1, M, P)), false, 8, E);
+			if (!V.Category || !Made(V)) return 0;
+			TGuardValue<bool> PiercingGuess(bPierces, Pierces(Who, V));
+			if (V.AtFoe() && Blocks(Who, V, true)) return 0;
+			const int E = HitType(Who, V), Set = V.Effect == Fx::OneHit ? 0 : Fixed(Who, V), P = Power(Who, V); return !E ? 0 : Set >= 0 ? Set : Blow(Who, V, Scale(P, Might(Who, V, P)), false, 8, E);
 		};
-		const int Mine = Guess(Used); int Best = 0; for (const FSlot* S : Slots(1)) if (S->PP > 0) Best = FMath::Max(Best, Guess(Shaped(1, S->Move)));
-		if (AI & 1 && Used.Effect != Fx::SuckerPunch && Used.Effect != Fx::Counter && Used.Effect != Fx::MirrorCoat && Used.Effect != Fx::MetalBurst && !Fixed(1, Used)) R -= 10;
+		const int Mine = Guess(Used); int Best = 0; for (const FSlot* S : Slots(Who)) if (S->PP > 0) Best = FMath::Max(Best, Guess(Shaped(Who, S->Move)));
+		if (AI & 1 && Used.Effect != Fx::SuckerPunch && Used.Effect != Fx::Counter && Used.Effect != Fx::MirrorCoat && Used.Effect != Fx::MetalBurst && !Fixed(Who, Used)) R -= 10;
 		if (AI & 2) R += Mine >= T.Now ? (Used.Priority > 0 ? 6 : 4) : Mine < Best ? -1 : 0;
 		if (AI & 16 && !Turns) R++;
 		return R;
 	}
 	if (Used.Quality == 1)
 	{
-		if (Used.Condition == CONFUSION && !CanConfuse(0)) return Ineffective;
-		if (Used.Condition > int(EStatus::Well) && Used.Condition <= int(EStatus::Poisoned) && !CanAfflict(0, EStatus(Used.Condition), 1)) return Ineffective;
+		if (Used.Condition == CONFUSION && !CanConfuse(Foe)) return Ineffective;
+		if (Used.Condition > int(EStatus::Well) && Used.Condition <= int(EStatus::Poisoned) && !CanAfflict(Foe, EStatus(Used.Condition), Who)) return Ineffective;
 	}
-	if (Used.Quality == 3 && Used.OnSelf() && Full(1)) return Ineffective;
-	if (Used.Effect == Fx::Splash || Used.Effect == Fx::HelpingHand) return Ineffective;
+	if (Used.Quality == 3 && Used.OnSelf() && Full(Who)) return Ineffective;
+	if (Used.Effect == Fx::Splash || (!bDouble && Used.Effect == Fx::HelpingHand)) return Ineffective;
 	if (Used.Quality == 2 && Used.Changes.Num())
 	{
-		const int Target = Used.OnSelf() ? 1 : 0, Sign = Guards(Target, { TEXT("Contrary") }) ? -1 : 1;
+		const int Target = Used.OnSelf() ? Who : Foe, Sign = Guards(Target, { TEXT("Contrary") }) ? -1 : 1;
 		if (!Used.Changes.ContainsByPredicate([&](const FMove::FChange& C)
 		{
 			const int Direction = FMath::Sign(C.Stages) * Sign;
@@ -372,18 +375,18 @@ int FBattle::Worth(int Move)
 	switch (Used.Effect)
 	{
 	case Fx::FocusEnergy:
-		if (Vol[1].bFocused) return Ineffective;
-		if (AI & 1 && !Wild.Moves.ContainsByPredicate([&](const FSlot& S) { return S.PP > 0 && Dex.Moves[S.Move].Category > 0 && Made(Dex.Moves[S.Move]); })) R -= 10;
+		if (Vol[Who].bFocused) return Ineffective;
+		if (AI & 1 && !M.Moves.ContainsByPredicate([&](const FSlot& S) { return S.PP > 0 && Dex.Moves[S.Move].Category > 0 && Made(Dex.Moves[S.Move]); })) R -= 10;
 		break;
-	case Fx::LeechSeed: if (Vol[0].bSeeded || KindsType(0, 11)) return Ineffective; break;
-	case Fx::Yawn: if (!CanYawn(0)) return Ineffective; break;
+	case Fx::LeechSeed: if (Vol[Foe].bSeeded || KindsType(Foe, 11)) return Ineffective; break;
+	case Fx::Yawn: if (!CanYawn(Foe)) return Ineffective; break;
 	case Fx::Foresight:
-		if (Vol[0].bSeen) return Ineffective;
-		if (AI & 1 && !KindsType(0, 7) && Stage[0][EVASION] <= 0) R -= 10;
+		if (Vol[Foe].bSeen) return Ineffective;
+		if (AI & 1 && !KindsType(Foe, 7) && Stage[Foe][EVASION] <= 0) R -= 10;
 		break;
-	case Fx::Spite: if (!Spited(0)) return Ineffective; break;
-	case Fx::HealBell: if (Wild.Status == EStatus::Well && !Others.ContainsByPredicate([](const FMon& M) { return M.Status != EStatus::Well; })) return Ineffective; break;
-	case Fx::MudSport: case Fx::WaterSport: if ((Vol[0].Sports | Vol[1].Sports) & SportBit(Used.Effect)) return Ineffective; break;
+	case Fx::Spite: if (!Spited(Foe)) return Ineffective; break;
+	case Fx::HealBell: if (M.Status == EStatus::Well && !Rest(Who).ContainsByPredicate([](const FMon& X) { return X.Status != EStatus::Well; })) return Ineffective; break;
+	case Fx::MudSport: case Fx::WaterSport: if (Sports() & SportBit(Used.Effect)) return Ineffective; break;
 	}
 	if (AI & 16) for (int Of : { 2, 4 }) if (T.Now * Of <= Dex.Most(T) && Below(2)) R++;
 	return R;
@@ -396,7 +399,7 @@ bool FBattle::Made(const FMove& V)
 		Fx::RainDance, Fx::SunnyDay, Fx::Sandstorm, Fx::Hail, Fx::Reflect, Fx::LightScreen, Fx::Mist, Fx::Safeguard, Fx::Tailwind, Fx::LuckyChant, Fx::Spikes, Fx::ToxicSpikes, Fx::Rocks, Fx::Defog, Fx::Haze, Fx::WeatherHeal, Fx::Rest, Fx::BellyDrum, Fx::ShellSmash, Fx::Refresh, Fx::HealPulse, Fx::Nightmare, Fx::Curse,
 		Fx::Ingrain, Fx::AquaRing, Fx::MagnetRise, Fx::Attract, Fx::Trap, Fx::Charge, Fx::Memento, Fx::PainSplit, Fx::PsychUp, Fx::HeartSwap, Fx::PowerSwap, Fx::GuardSwap, Fx::Soak, Fx::ReflectType, Fx::GastroAcid, Fx::WorrySeed, Fx::SimpleBeam, Fx::Entrainment, Fx::RolePlay, Fx::SkillSwap,
 		Fx::Substitute, Fx::Disable, Fx::Encore, Fx::LockOn, Fx::DestinyBond, Fx::Guard, Fx::Perish, Fx::Endure, Fx::Torment, Fx::Taunt, Fx::Wish, Fx::MagicCoat, Fx::Imprison, Fx::Grudge, Fx::Snatch, Fx::Embargo, Fx::HealBlock, Fx::WideGuard, Fx::QuickGuard, Fx::Phaze, Fx::Escape, Fx::BatonPass, Fx::HealingWish, Fx::LunarDance,
-		Fx::MirrorMove, Fx::Transform, Fx::Mimic, Fx::Metronome, Fx::Sketch, Fx::SleepTalk, Fx::Assist, Fx::MeFirst, Fx::Trick, Fx::Recycle, Fx::Bestow, Fx::Gravity, Fx::TrickRoom, Fx::WonderRoom, Fx::Terrain, Fx::Conversion, Fx::Conversion2, Fx::Stockpile, Fx::NaturePower, Fx::Camouflage, Fx::MiracleEye, Fx::Acupressure, Fx::PsychoShift, Fx::PowerTrick, Fx::GuardSplit, Fx::PowerSplit, Fx::Telekinesis },
+		Fx::MirrorMove, Fx::Transform, Fx::Mimic, Fx::Metronome, Fx::Sketch, Fx::SleepTalk, Fx::Assist, Fx::MeFirst, Fx::Trick, Fx::Recycle, Fx::Bestow, Fx::Gravity, Fx::TrickRoom, Fx::WonderRoom, Fx::Terrain, Fx::Conversion, Fx::Conversion2, Fx::Stockpile, Fx::NaturePower, Fx::Camouflage, Fx::MiracleEye, Fx::Acupressure, Fx::PsychoShift, Fx::PowerTrick, Fx::GuardSplit, Fx::PowerSplit, Fx::Telekinesis, Fx::FollowMe, Fx::AfterYou, Fx::AllySwitch, Fx::Quash },
 		Hits[] = { Fx::WeightPower, Fx::Flail, Fx::ElectroBall, Fx::Heavy, Fx::Gyro, Fx::TargetHP, Fx::HighHP, Fx::TrumpCard, Fx::StoredPower, Fx::Punishment, Fx::HiddenPower, Fx::Return, Fx::Frustration, Fx::Fixed20, Fx::Fixed40, Fx::ByLevel, Fx::Psywave, Fx::Halve, Fx::Endeavor, Fx::FinalGambit, Fx::Counter, Fx::MirrorCoat, Fx::MetalBurst, Fx::OneHit, Fx::Magnitude, Fx::Delayed, Fx::Bide, Fx::Fling, Fx::NaturalGift, Fx::Present, Fx::BeatUp, Fx::SpitUp, Fx::Chatter, Fx::SmackDown };
 	if (V.Flags & 2 && !OneOf(V.Effect, Charged)) return false;
 	if (V.Number == No::Struggle) return true;
@@ -412,14 +415,19 @@ int FBattle::Blow(int Who, const FMove& V, int Power, bool bCritical, int Roll, 
 	const ECombatWeather W = Weather(); const bool bWet = V.Type == 10, bSun = W == ECombatWeather::Sun, bOwn = V.Number != STRUGGLE && KindsType(Who, V.Type);
 	const int Wet = (bWet || V.Type == 9) && (bSun || W == ECombatWeather::Rain) ? (bWet != bSun || V.Number == No::HydroSteam ? 6144 : 2048) : 4096;
 	return FDex::Damage(Mon(Who).Level, Power, Attack(Who, V, bCritical), Guard(Who, V, bCritical), bCritical, Roll, bOwn, Effect,
-		V.Category == 1 && Mon(Who).Status == EStatus::Burned && V.Effect != Fx::Facade && !Has(Who, TEXT("Guts")), Wet, Has(Who, TEXT("Adaptability")) ? 8192 : 6144, Final(Who, V, bCritical, Effect));
+		V.Category == 1 && Mon(Who).Status == EStatus::Burned && V.Effect != Fx::Facade && !Has(Who, TEXT("Guts")), Wet, Has(Who, TEXT("Adaptability")) ? 8192 : 6144, Final(Who, V, bCritical, Effect), bSpread ? 3072 : 4096);
+}
+
+int FBattle::Hurry(int Who)
+{
+	const int P = Urgency(Who, Pending[Who]); if (P >= 10 || Berry(Who) != CUSTAP || Mon(Who).Now * (Has(Who, TEXT("Gluttony")) ? 2 : 4) > Dex.Most(Mon(Who))) return P;
+	Both(TEXT("hurries"), Who, Dex.Items[Item(Who)]); Spend(Who); Eaten(Who); return P + 5;
 }
 
 void FBattle::Fight(int Slot)
 {
 	Begin(); bLast = false; const int His = Picks(); const auto Move = [&](int Who, int S) { return Vol[Who].bRest || Vol[Who].bLifted ? 0 : Vol[Who].Locked ? Vol[Who].Locked : S < 0 ? STRUGGLE : Slots(Who)[S]->Move; };
 	Pending[0] = Move(0, Slot); Pending[1] = Move(1, His);
-	const auto Hurry = [&](int Who) { const int P = Urgency(Who, Pending[Who]); if (P >= 10 || Berry(Who) != CUSTAP || Mon(Who).Now * (Has(Who, TEXT("Gluttony")) ? 2 : 4) > Dex.Most(Mon(Who))) return P; Both(TEXT("hurries"), Who, Dex.Items[Item(Who)]); Spend(Who); Eaten(Who); return P + 5; };
 	const int Mine = Hurry(0), Its = Hurry(1), A = Pace(0), B = Pace(1); const int First = Mine != Its ? Mine < Its : A != B ? (A < B) != (Rooms[Twisted] > 0) : Below(2);
 	for (int Who : { First, int(!First) }) if (Dex.Moves[Pending[Who]].Effect == Fx::FocusPunch && Mon(Who).Status != EStatus::Asleep && Mon(Who).Status != EStatus::Frozen) Both(TEXT("focus"), Who);
 	NextUp = !First; NextSlot = First ? Slot : His; Use(First, First ? His : Slot); Resume();
@@ -427,8 +435,8 @@ void FBattle::Fight(int Slot)
 
 void FBattle::Use(int Who, int Slot)
 {
-	FMon& M = Mon(Who); FVolatile& B = Vol[Who]; ON_SCOPE_EXIT { Vol[Who].bMoved = true; }; Pending[Who] = 0; if (B.bLifted) return; B.Acts++; B.bExposed = false; bool bWell = false;
-	ON_SCOPE_EXIT { Vol[Who].bFlopped = !bWell; if (Vol[!Who].bLifted && !Vol[Who].bReady) Frees(!Who); };
+	FMon& M = Mon(Who); FVolatile& B = Vol[Who]; ON_SCOPE_EXIT { Vol[Who].bMoved = true; }; Pending[Who] = 0; if (B.bLifted) return; const int To = Chosen[Who]; TGuardValue<int> Faces(Pair, Who * 4 + (To >= 0 && To != Who && !Down(To) ? To : !Down(Who ^ 1) || !bDouble ? Who ^ 1 : Who ^ 3)); B.Acts++; B.bExposed = false; bool bWell = false;
+	ON_SCOPE_EXIT { Vol[Who].bFlopped = !bWell; if (const int Held = Carries(Who); Held >= 0 && !Vol[Who].bReady) Frees(Held); };
 	const int Biding = B.Biding; B.Biding = 0; if (Away(Who) != EAway::Here) Shows.Add({ EShow::Hide, Who, 0 });
 	const int Locked = B.Locked, Rage = B.Rage, Streak = B.Streak; const bool bReady = B.bReady; B.Locked = B.Rage = B.Streak = 0; B.bReady = B.bBond = B.bGrudge = B.bRages = false; // whatever keeps it from moving ends these
 	if (B.bRest) { B.bRest = false; bWell = true; return Both(TEXT("recharges"), Who); }
@@ -467,10 +475,10 @@ void FBattle::Use(int Who, int Slot)
 			}
 		}
 	}
-	if (B.bLoves) { Both(TEXT("loves"), Who, Dex.Name(Mon(!Who))); if (Below(2)) return Both(TEXT("love_stops"), Who); }
+	if (B.bLoves) { Both(TEXT("loves"), Who, Dex.Name(Mon(bDouble ? B.Bond[ByLove] : Who ^ 1))); if (Below(2)) return Both(TEXT("love_stops"), Who); }
 	if (M.Status == EStatus::Paralyzed && Below(4) == 0) return Both(TEXT("numb"), Who);
-	if (Slot >= 0 && !Locked) { int& PP = Slots(Who)[Slot]->PP; if (PP == 0) return Say(Dex.Said[TEXT("empty")]); PP = FMath::Max(0, PP - (Has(!Who, TEXT("Pressure")) && Dex.Moves[Number].AtFoe() ? 2 : 1)); }
-	B.Rage = Rage; B.bReady = bReady; B.Biding = Biding; if (Number == B.Last) B.Streak = Streak; B.Last = Number; B.Did.AddUnique(Number); if (Dex.Moves[Number].Effect != Fx::Guard && Dex.Moves[Number].Effect != Fx::Endure && Dex.Moves[Number].Effect != Fx::WideGuard && Dex.Moves[Number].Effect != Fx::QuickGuard) B.Row = 0; const bool bKeen = B.bKeen; const int At = Shows.Num(); const FSaid Flops[] = { Dex.Said[TEXT("failed")], Told(TEXT("avoided"), !Who), Told(TEXT("unaffected"), !Who) }; Execute(Who, Number);
+	if (Slot >= 0 && !Locked) { int& PP = Slots(Who)[Slot]->PP; if (PP == 0) return Say(Dex.Said[TEXT("empty")]); int By = 1; if (const FMove& V = Dex.Moves[Number]; V.AtFoe()) for (int W : Foes(Who)) By += (!bDouble || V.Target == 4 || V.Target == 5 || W == Facing(Who)) && Has(W, TEXT("Pressure")); PP = FMath::Max(0, PP - By); }
+	B.Rage = Rage; B.bReady = bReady; B.Biding = Biding; if (Number == B.Last) B.Streak = Streak; B.Last = Number; B.Did.AddUnique(Number); if (Dex.Moves[Number].Effect != Fx::Guard && Dex.Moves[Number].Effect != Fx::Endure && Dex.Moves[Number].Effect != Fx::WideGuard && Dex.Moves[Number].Effect != Fx::QuickGuard) B.Row = 0; const bool bKeen = B.bKeen; const int At = Shows.Num(); const FSaid Flops[] = { Dex.Said[TEXT("failed")], Told(TEXT("avoided"), Facing(Who)), Told(TEXT("unaffected"), Facing(Who)) }; Execute(Who, Number);
 	bWell = true; for (int i = At; i < Shows.Num(); i++) for (const FSaid& F : Flops) if (Shows[i].What == EShow::Say && Shows[i].Pages == F) bWell = false;
 	 if (bKeen) Vol[Who].bKeen = false; Eat(Who);
 }
@@ -485,13 +493,15 @@ bool FBattle::Copyable(int Number) const
 
 void FBattle::Execute(int Who, int Number, bool bBounced)
 {
-	const int Foe = !Who, Previous = LastMove; LastMove = Number;
-	FMon& M = Mon(Who); FVolatile& B = Vol[Who]; FMove V = Shaped(Who, Number); const ECombatWeather W = Weather();
+	const int Previous = LastMove; LastMove = Number;
+	FMon& M = Mon(Who); FVolatile& B = Vol[Who]; FMove V = Shaped(Who, Number); const ECombatWeather W = Weather(); FSpots To = Aims(Who, V); const int Foe = To[0]; TGuardValue<int> Faces(Pair, Who * 4 + Foe);
 	TGuardValue<int> Moving(Mover, Who); TGuardValue<bool> Piercing(bPierces, Pierces(Who, V));
-	if (!bBounced) Say(Dex.Used[Number][Side(Who)], { Dex.Name(M) });
+	if (!bBounced) Say(Dex.Used[Number][Side(Who)], { Dex.Name(M) }); if (bDrawn) { bDrawn = false; Tell(Foe); Both(TEXT("took_attack"), Foe); }
+	if (Number == No::DragonDarts && To.Num() > 1) V.MinHits = V.MaxHits = 1;
 	if (!Made(V)) return Say({ TEXT("(This move is not made yet.)") });
 	const auto Fail = [&] { Say(Dex.Said[TEXT("failed")]); };
-	if (V.Flags & 0x20 && !bBounced && !Down(Foe) && Vol[Foe].Guard == No::Snatch) { Vol[Foe].Guard = 0; Duo(TEXT("snatched"), Foe); return Execute(Foe, Number, true); }
+	if (V.Flags & 0x20 && !bBounced) for (int Its : All(Who)) if (Its != Who && !Down(Its) && Vol[Its].Guard == No::Snatch) { TGuardValue<int> Snatches(Pair, Its * 4 + Who); Vol[Its].Guard = 0; Duo(TEXT("snatched"), Its); return Execute(Its, Number, true); }
+	if (bDouble && Joins(Who, V)) return;
 	TGuardValue<int> Before(Prior, Latest); Latest = Number; if (V.Effect == Fx::Echo && !bEchoed) { bEchoed = true; Echoes++; }
 	const bool bReady = B.bReady; B.bReady = false; if (V.Effect == Fx::SkyDrop && !bReady) return Lifts(Who, V);
 	if (V.Flags & 2 && !bReady)
@@ -513,30 +523,39 @@ void FBattle::Execute(int Who, int Number, bool bBounced)
 		Both(TEXT("unleashes"), Who); V.Target = 0;
 	}
 	if (Any(Who, { TEXT("Protean"), TEXT("Libero") }) && !B.bShifted && Number != STRUGGLE && (Types(Who)[0] != V.Type || Types(Who)[1] != V.Type)) { B.bShifted = true; B.Types[0] = B.Types[1] = V.Type; Tell(Who); Both(TEXT("type"), Who, Dex.Types[V.Type]); }
-	const bool bBursts = V.Effect == Fx::Explode; if ((bBursts || Number == No::MindBlown) && (Has(Who, TEXT("Damp")) || Guards(Foe, { TEXT("Damp") }))) { Tell(Has(Who, TEXT("Damp")) ? Who : Foe); return Both(TEXT("cannot_use"), Who, V.Name); }
+	const bool bBursts = V.Effect == Fx::Explode; if (bBursts || Number == No::MindBlown) for (int Its : All(Who)) if (Its == Who ? Has(Its, TEXT("Damp")) : (!bDouble || !Down(Its)) && Guards(Its, { TEXT("Damp") })) { Tell(Its); return Both(TEXT("cannot_use"), Who, V.Name); }
 	if (Down(Foe) && V.AtFoe()) return Fail();
-	if (Fails(Who, V)) return Fail();
+	if (To.Num() > 1) To.RemoveAll([&](int Its) { TGuardValue<int> Now(Pair, Who * 4 + Its); return Fails(Who, V); }); else if (Fails(Who, V)) return Fail();
+	if (!To.Num()) return Fail();
 	TGuardValue<int> Throws(Thrown, V.Effect == Fx::Fling || V.Effect == Fx::NaturalGift ? M.Item : 0); if (Thrown) { if (V.Effect == Fx::Fling) Both(TEXT("flung"), Who, Dex.Items[Thrown]); Spend(Who); }
 	Shows.Add({ EShow::Act, Who, V.Type, V.Category }); Shows.Last().Move = Number;
 	if (Number == No::FickleBeam && Below(100) < 30) { V.Power *= 2; Both(TEXT("all_out"), Who); }
 	ON_SCOPE_EXIT { if (V.Effect == Fx::SpitUp) Unstock(Who); if (!Down(Who) && (bBursts || V.Effect == Fx::FinalGambit)) Hurt(Who, M.Now); else if (!Down(Who) && (Number == No::MindBlown || Number == No::SteelBeam || Number == No::Chloroblast) && !Has(Who, TEXT("Magic Guard"))) { Hurt(Who, (Dex.Most(M) + 1) / 2); if (!Down(Who)) Eat(Who); } };
-	if (V.Effect == Fx::Delayed) { FSideField& S = Sides[Foe]; S.HitIn = 3; S.HitMove = Number; S.HitKey = Key(Who); S.Seer = M; return Both(Number == No::DoomDesire ? TEXT("doom") : TEXT("foresaw"), Who); }
+	if (V.Effect == Fx::Delayed) { FSpot& S = Spots[Foe]; S.HitIn = 3; S.HitMove = Number; S.HitKey = Key(Who); S.Seer = M; return Both(Number == No::DoomDesire ? TEXT("doom") : TEXT("foresaw"), Who); }
+	TGuardValue<bool> Spreads(bSpread, To.Num() > 1 && Number != No::DragonDarts), More(bMore, false);
+	for (int i = 0; i < To.Num() && (!i || !Down(Who)); i++) { bMore = i + 1 < To.Num(); TGuardValue<int> Now(Pair, Who * 4 + To[i]); Reach(Who, V, Number, Previous, bBounced); }
+	if (B.Joined && bDouble) Joined(Who, V);
+}
+
+void FBattle::Reach(int Who, const FMove& V, int Number, int Previous, bool bBounced) // the move at one of those it is aimed at
+{
+	const int Foe = Facing(Who); FMon& M = Mon(Who); FVolatile& B = Vol[Who]; const ECombatWeather W = Weather(); const auto Fail = [&] { Say(Dex.Said[TEXT("failed")]); };
 	if (V.AtFoe() || V.Target == 11)
 	{
+		const int Back = V.Flags & BOUNCES && !bBounced && bDouble && V.Target == 11 && !(Vol[Foe].Guard == No::MagicCoat || Guards(Foe, { TEXT("Magic Bounce") })) && Mate(Foe) >= 0 ? Mate(Foe) : Foe; // what is strewn on the ground can be thrown back by either
 		if (V.AtFoe() && Away(Foe) != EAway::Here && !Reaches(Who, V)) { Both(TEXT("avoided"), Foe); B.Streak = 0; if (V.Effect == Fx::Crash) Crash(Who); return; }
 		if (V.AtFoe() && Shuts(Who, V)) { B.Streak = 0; if (V.Effect == Fx::Crash) Crash(Who); return; }
-		if (V.Flags & BOUNCES && !bBounced && Vol[Foe].Guard == No::MagicCoat) { Both(TEXT("coat_back"), Foe, V.Name); return Execute(Foe, Number, true); }
-		if (V.Flags & BOUNCES && !bBounced && Guards(Foe, { TEXT("Magic Bounce") })) { Tell(Foe); Both(TEXT("bounced"), Who, V.Name); return Execute(Foe, Number, true); }
+		if (V.Flags & BOUNCES && !bBounced && Vol[Back].Guard == No::MagicCoat) { TGuardValue<int> Returns(Chosen[Back], Who); Both(TEXT("coat_back"), Back, V.Name); return Execute(Back, Number, true); }
+		if (V.Flags & BOUNCES && !bBounced && Guards(Back, { TEXT("Magic Bounce") })) { TGuardValue<int> Returns(Chosen[Back], Who); Tell(Back); Both(TEXT("bounced"), Who, V.Name); return Execute(Back, Number, true); }
 		if (V.AtFoe() && Blocks(Who, V)) { if (V.Effect == Fx::Crash) Crash(Who); return; }
 		if (V.AtFoe() && !V.Category && Covers(Who, V)) return Fail();
 		const int Chance = Aim(Who, V); if (V.AtFoe() && V.Effect != Fx::OneHit && Chance <= 100 && Below(100) >= Chance) { Both(TEXT("avoided"), Foe); B.Streak = 0; if (V.Effect == Fx::Crash) Crash(Who); return; }
 	}
 	if (V.Category > 0) return Strike(Who, V, Number);
-	if (Special(Who, V)) return;
+	if (Together(Who, V) || Special(Who, V)) return;
 	switch (V.Effect)
 	{
 	case Fx::Splash: return Say(Dex.Said[TEXT("nothing")]);
-	case Fx::HelpingHand: return Fail(); // singles have no adjacent ally
 	case Fx::Copycat: if (!Copyable(Previous)) return Fail(); return Execute(Who, Previous);
 	case Fx::Metronome: case Fx::MirrorMove: case Fx::SleepTalk: case Fx::Assist: case Fx::MeFirst:
 	{
@@ -548,7 +567,7 @@ void FBattle::Execute(int Who, int Number, bool bBounced)
 	case Fx::LeechSeed:
 		if (KindsType(Foe, 11)) return Both(TEXT("unaffected"), Foe);
 		if (Vol[Foe].bSeeded) return Fail();
-		Vol[Foe].bSeeded = true; return Both(TEXT("seeded"), Foe);
+		Vol[Foe].bSeeded = true; Vol[Foe].Bond[BySeed] = Who; return Both(TEXT("seeded"), Foe);
 	case Fx::Foresight:
 		if (Vol[Foe].bSeen) return Fail();
 		Vol[Foe].bSeen = true; return Both(TEXT("identified"), Foe);
@@ -572,19 +591,20 @@ void FBattle::Execute(int Who, int Number, bool bBounced)
 			const EStatus Was = P.Status; P.Sleep = P.SleepFirst = 0; if (bActive) Ill(Who, EStatus::Well); else P.Status = EStatus::Well;
 			Say(Dex.Both[Words[(int)Was]][Side(Who)], { Dex.Name(P) });
 		};
-		Cure(M, true); for (FMon& P : Who ? Others : Party) if (&P != &M) Cure(P, false); if (!Who) Toxic.Reset(); return; // only the player's can be badly poisoned and wait
+		Cure(M, true); for (FMon& P : Rest(Who)) if (&P != &M) Cure(P, false); if (const int With = Mate(Who); With >= 0) { if (Member(With) < 0) Cure(Mon(With), false); Ill(With, EStatus::Well); } if (!Who && !bDouble) Toxic.Reset(); if (bDouble && Member(Who) >= 0) for (int i = 0; i < Party.Num(); i++) Toxic.Remove(i); return; // only the player's can be badly poisoned and wait
 	}
 	case Fx::MudSport: case Fx::WaterSport:
-		if ((Vol[0].Sports | Vol[1].Sports) & SportBit(V.Effect)) return Fail();
+		if (Sports() & SportBit(V.Effect)) return Fail();
 		B.Sports |= SportBit(V.Effect); return Say(Dex.Said[V.Effect == Fx::MudSport ? TEXT("mud_sport") : TEXT("water_sport")]);
 	}
 	if (V.Quality == 1)
 	{
 		if (V.Condition == CONFUSION) Confuse(Foe, V, true);
 		else if (V.Effect == Fx::Paralyze && !HitType(Who, V)) Both(TEXT("unaffected"), Foe);
-		else if (!Afflict(Foe, V.Condition, Who, V.MinTurns == 15)) { if (LandKeeps(Foe, EStatus(V.Condition))) Both(Land == ELand::Misty ? TEXT("misty_safe") : TEXT("electric_safe"), Foe); else if (V.Condition == (int)EStatus::Asleep && (Vol[0].Roar || Vol[1].Roar)) Both(TEXT("uproar_keeps"), Foe); else Fail(); }
+		else if (!Afflict(Foe, V.Condition, Who, V.MinTurns == 15)) { if (LandKeeps(Foe, EStatus(V.Condition))) Both(Land == ELand::Misty ? TEXT("misty_safe") : TEXT("electric_safe"), Foe); else if (V.Condition == (int)EStatus::Asleep && Roars()) Both(TEXT("uproar_keeps"), Foe); else Fail(); }
 		return;
 	}
+	if (const int With = V.Number == No::LifeDew ? Mate(Who) : -1; With >= 0 && !Sated(With)) { Restore(With, FMath::Max(1, Part(With, 4))); Both(TEXT("restored"), With); if (Sated(Who)) return; }
 	if (V.Quality == 3) { if (Sated(Who)) return Fail(); Restore(Who, FMath::Max(1, Dex.Most(M) * V.Heal / 100)); return Both(TEXT("restored"), Who); }
 	for (const auto& C : V.Changes) Change(V.OnSelf() ? Who : Foe, C.Stat, C.Stages * (V.Effect == Fx::Growth && W == ECombatWeather::Sun ? 2 : 1), !V.OnSelf(), true);
 	if (V.Quality == 5 && V.Condition == CONFUSION) Confuse(Foe, V, true);
@@ -598,10 +618,10 @@ void FBattle::Crash(int Who)
 
 void FBattle::Strike(int Who, const FMove& V, int Number)
 {
-	FMon& M = Mon(Who); const int Foe = !Who; FMon& T = Mon(Foe); FVolatile& B = Vol[Who]; const bool bStruggle = Number == STRUGGLE; FSideField& Its = Sides[Foe];
+	FMon& M = Mon(Who); const int Foe = Facing(Who); FMon& T = Mon(Foe); FVolatile& B = Vol[Who]; const bool bStruggle = Number == STRUGGLE; FSideField& Its = Sides[Foe];
 	const int Sort = bStruggle ? PLAIN : HitType(Who, V); if (!Sort || (V.Effect == Fx::OneHit && (Guards(Foe, { TEXT("Sturdy") }) || (Number == No::SheerCold && KindsType(Foe, 14))))) { Both(TEXT("unaffected"), Foe); B.Streak = 0; if (V.Effect == Fx::Crash) Crash(Who); return; }
 	if (V.Effect == Fx::Present && !V.Power) { if (Sated(Foe)) return Say(Dex.Said[TEXT("failed")]); Restore(Foe, Part(Foe, 4)); return Both(TEXT("restored"), Foe); }
-	TArray<int> Gang; if (V.Effect == Fx::BeatUp) { Gang = { M.Index }; for (int i : Reserve(Who)) { const FMon& X = Who ? Others[i] : Party[i]; if (X.Status == EStatus::Well) Gang.Add(X.Index); } }
+	TArray<int> Gang; if (V.Effect == Fx::BeatUp) { Gang = { M.Index }; for (int i : Reserve(Who)) { const FMon& X = Rest(Who)[i]; if (X.Status == EStatus::Well) Gang.Add(X.Index); } }
 	if (Number == No::SpectralThief && Raised(Foe)) { for (int S = ATTACK; S <= EVASION; S++) if (int& Up = Stage[Foe][S]; Up > 0) { Stage[Who][S] = FMath::Min(6, Stage[Who][S] + Up); Up = 0; } Shows.Add({ EShow::Stat, Who, 1 }); Both(TEXT("stole_stages"), Who); }
 	const int Set = Fixed(Who, V), Effect = Set < 0 ? Sort : PLAIN; if (!Set || (V.Effect == Fx::OneHit && T.Level > M.Level)) return Say(Dex.Said[TEXT("failed")]);
 	if (V.Effect == Fx::OneHit && Below(100) >= Aim(Who, V)) return Both(TEXT("avoided"), Foe);
@@ -627,7 +647,7 @@ void FBattle::Strike(int Who, const FMove& V, int Number)
 			By--; if (!bSturdy) { Both(TEXT("hung_on"), Foe, Dex.Items[T.Item]); Spend(Foe); }
 		}
 		Hits++; All += By; Shows.Add({ EShow::Hit, Foe, Effect }); Hurt(Foe, By); if (bCritical) Say(Dex.Said[TEXT("critical")]);
-		Beaten.FindOrAdd(Key(Foe))++; Vol[Foe].Took = By; Vol[Foe].Stored += By; Vol[Foe].TookBy = V.Category; if (bEndured) { if (bSturdy) Tell(Foe); Both(TEXT("endured"), Foe); }
+		Beaten.FindOrAdd(Key(Foe))++; Vol[Foe].Took = By; Vol[Foe].Stored += By; Vol[Foe].TookBy = V.Category; Vol[Foe].TookFrom = Who; if (bEndured) { if (bSturdy) Tell(Foe); Both(TEXT("endured"), Foe); }
 		if (bSoft) { Both(TEXT("weakened"), Foe, Dex.Items[T.Item]); Spend(Foe); Eaten(Foe); }
 		if (By > 0) { Struck(Who, V, Before, bCritical); Relish(Who, V, Effect); }
 		if (By > 0 && T.Now > 0 && Vol[Foe].bRages && Stage[Foe][ATTACK] < 6) { Both(TEXT("rages"), Foe); Change(Foe, ATTACK, 1, false, true); }
@@ -666,19 +686,19 @@ void FBattle::Strike(int Who, const FMove& V, int Number)
 	if (bReached)
 	{
 		if (V.Effect == Fx::ClearSmog) { FMemory::Memzero(Stage[Foe]); Both(TEXT("no_changes"), Foe); }
-		if ((Number == No::ThousandWaves || Number == No::SpiritShackle) && !Vol[Foe].bHeld && !KindsType(Foe, 7)) { Vol[Foe].bHeld = true; Both(TEXT("no_escape"), Foe); }
+		if ((Number == No::ThousandWaves || Number == No::SpiritShackle) && !Vol[Foe].bHeld && !KindsType(Foe, 7)) { Vol[Foe].bHeld = true; Vol[Foe].Bond[ByHold] = Who; Both(TEXT("no_escape"), Foe); }
 		if (Was == T.Status && ((V.Effect == Fx::WakeUpSlap && Was == EStatus::Asleep) || (V.Effect == Fx::SmellingSalt && Was == EStatus::Paralyzed) || (Number == No::SparklingAria && Was == EStatus::Burned) || (Was == EStatus::Frozen && (V.Type == 9 || V.Flags & THAWS))))
 		{
 			const TCHAR* Words[] = { TEXT(""), TEXT("cured_numb"), TEXT("woke"), TEXT("thawed"), TEXT("cured_burn") }; Ill(Foe, EStatus::Well); Both(Words[(int)Was], Foe);
 		}
 	}
 	if (All > 0 && !bOnDoll && M.Now > 0) Loots(Who, V);
-	if (All > 0 && M.Now > 0) Follows(Who, V, bReached);
+	if (All > 0 && M.Now > 0) Follows(Who, V, bReached); if (const int With = V.Number == No::FlameBurst && All > 0 ? Mate(Foe) : -1; With >= 0) Aches(With, 16, TEXT("flames"));
 	if (Number == No::IceSpinner && M.Now > 0) SetLand(ELand::None, Who);
 	if (Number == No::StoneAxe) LayRocks(Foe); if (Number == No::CeaselessEdge) LaySpikes(Foe);
 	if (M.Now > 0)
 	{
-		if (V.Quality == 7) for (const auto& C : V.Changes) if (!C.Chance || Below(100) < C.Chance) Change(Who, C.Stat, C.Stages, false, false);
+		if (V.Quality == 7 && !bMore) for (const auto& C : V.Changes) if (!C.Chance || Below(100) < C.Chance) Change(Who, C.Stat, C.Stages, false, false);
 		if (T.Now <= 0) { if (Number == No::FellStinger) Change(Who, ATTACK, 3, false, true); Felled(Who); }
 		if (T.Now <= 0 && Vol[Foe].bGrudge) if (FSlot* S = Known(Who, B.Last)) { S->PP = 0; Both(TEXT("grudge_took"), Who, Dex.Moves[S->Move].Name); }
 		if (T.Now <= 0 && Vol[Foe].bBond) { Both(TEXT("bond_took"), Foe); Hurt(Who, M.Now); return; }
@@ -691,7 +711,7 @@ void FBattle::Strike(int Who, const FMove& V, int Number)
 		if (--B.Rage) B.Locked = Number; else Confuse(Who, Dex.Moves[109], false, TEXT("tired"));
 	}
 	B.bRages = V.Effect == Fx::Rage;
-	if (bReached && !V.bPlain && Began * 2 > Dex.Most(T) && T.Now * 2 <= Dex.Most(T) && Any(Foe, { TEXT("Wimp Out"), TEXT("Emergency Exit") }) && (Reserve(Foe).Num() || (Foe && !Trainer))) { Tell(Foe); Pivots(Foe); }
+	if (bReached && !V.bPlain && Began * 2 > Dex.Most(T) && T.Now * 2 <= Dex.Most(T) && Any(Foe, { TEXT("Wimp Out"), TEXT("Emergency Exit") }) && (Reserve(Foe).Num() || (Foe & 1 && !Trainer && Lone()))) { Tell(Foe); Pivots(Foe); }
 	else if (V.Effect == Fx::Pivot && M.Now > 0 && All > 0) Pivots(Who);
 	else if (V.Effect == Fx::Drag && bReached && M.Now > 0) Drags(Foe);
 }
@@ -717,11 +737,11 @@ FSlot* FBattle::Spited(int Who) { FSlot* S = Known(Who, Vol[Who].Last); return S
 void FBattle::Bind(int Who, int Number)
 {
 	FVolatile& B = Vol[Who]; if (B.Bound) return;
-	const FMove& V = Dex.Moves[Number]; B.Bound = Holds(!Who, GRIP_CLAW) ? 8 : Luck.RandRange(V.MinTurns, V.MaxTurns);
-	B.Binder = Number; B.BindPart = Holds(!Who, BINDING_BAND) ? 8 : 16;
+	const FMove& V = Dex.Moves[Number]; B.Bond[ByBind] = Facing(Who); B.Bound = Holds(Facing(Who), GRIP_CLAW) ? 8 : Luck.RandRange(V.MinTurns, V.MaxTurns);
+	B.Binder = Number; B.BindPart = Holds(Facing(Who), BINDING_BAND) ? 8 : 16;
 	const FString Which = FString::Printf(TEXT("bind%d"), Number);
-	const TArray<FString> Names = { Dex.Name(Mon(Who)), Dex.Name(Mon(!Who)) };
-	if (!Who && Trainer) if (const FSaid* Words = Dex.Said.Find(Which)) return Say(*Words, Names);
+	const TArray<FString> Names = { Dex.Name(Mon(Who)), Dex.Name(Mon(Facing(Who))) };
+	if (!(Who & 1) && Trainer) if (const FSaid* Words = Dex.Said.Find(Which)) return Say(*Words, Names);
 	const TArray<FSaid>* Words = Dex.Both.Find(Which);
 	Say((Words ? *Words : Dex.Both[TEXT("bind0")])[Side(Who)], Names);
 }
@@ -736,8 +756,8 @@ bool FBattle::CanAfflict(int Who, EStatus S, int From)
 {
 	const FMon& M = Mon(Who);
 	if (M.Status != EStatus::Well || M.Now <= 0 || S == EStatus::Well) return false;
-	if (S == EStatus::Burned ? KindsType(Who, 9) : S == EStatus::Frozen ? KindsType(Who, 14) : S == EStatus::Paralyzed ? KindsType(Who, 12) : S == EStatus::Poisoned && (KindsType(Who, 3) || KindsType(Who, 8)) && !(From == !Who && Has(From, TEXT("Corrosion")))) return false;
-	return !StopsStatus(Who, S) && !(From == !Who && Sides[Who].Time[Safeguard] && !Has(From, TEXT("Infiltrator")));
+	if (S == EStatus::Burned ? KindsType(Who, 9) : S == EStatus::Frozen ? KindsType(Who, 14) : S == EStatus::Paralyzed ? KindsType(Who, 12) : S == EStatus::Poisoned && (KindsType(Who, 3) || KindsType(Who, 8)) && !(From >= 0 && From != Who && Has(From, TEXT("Corrosion")))) return false;
+	return !StopsStatus(Who, S) && !(From >= 0 && From != Who && Sides[Who].Time[Safeguard] && !Has(From, TEXT("Infiltrator")));
 }
 
 bool FBattle::Afflict(int Who, int Condition, int From, bool bBadly)
@@ -748,7 +768,7 @@ bool FBattle::Afflict(int Who, int Condition, int From, bool bBadly)
 	if (S == EStatus::Asleep) M.Sleep = M.SleepFirst = Luck.RandRange(2, 4);
 	if (S == EStatus::Poisoned && bBadly) { Toxic.Add(Key(Who)); Vol[Who].Toxic = 1; }
 	Both(S == EStatus::Poisoned && bBadly ? TEXT("badly") : Names[Condition], Who);
-	if (From == !Who && Has(Who, TEXT("Synchronize")) && S != EStatus::Asleep && S != EStatus::Frozen) Proves(Who, [&] { return Afflict(From, Condition, -1, bBadly); });
+	if (From >= 0 && From != Who && Has(Who, TEXT("Synchronize")) && S != EStatus::Asleep && S != EStatus::Frozen) Proves(Who, [&] { return Afflict(From, Condition, -1, bBadly); });
 	Eat(Who);
 	return true;
 }
@@ -762,9 +782,9 @@ void FBattle::Change(int Who, int Stat, int By, bool bByOther, bool bSay)
 	if (By < 0 && !bByOther && Has(Who, TEXT("Soul Engine"))) { if (bSay) { Tell(Who); Both(TEXT("kept"), Who); } return; }
 	if (By < 0 && bByOther)
 	{
-		if (Sides[Who].Time[Mist] && !Has(!Who, TEXT("Infiltrator"))) { if (bSay) Both(TEXT("kept"), Who); return; }
-		if (Guards(Who, { TEXT("Clear Body"), TEXT("White Smoke") }) || Has(Who, TEXT("Full Metal Body")) || (KindsType(Who, 11) && Guards(Who, { TEXT("Flower Veil") }))) { if (bSay) { Tell(Who); Both(TEXT("kept"), Who); } return; }
-		if (Guards(Who, { TEXT("Mirror Armor") })) { if (V > -6) { Tell(Who); Change(!Who, Stat, By, false, bSay); } return; }
+		if (Sides[Who].Time[Mist] && !Has(Facing(Who), TEXT("Infiltrator"))) { if (bSay) Both(TEXT("kept"), Who); return; }
+		if (Guards(Who, { TEXT("Clear Body"), TEXT("White Smoke") }) || Has(Who, TEXT("Full Metal Body")) || (KindsType(Who, 11) && (Guards(Who, { TEXT("Flower Veil") }) || Beside(Who, { TEXT("Flower Veil") }, true)))) { if (bSay) { Tell(Who); Both(TEXT("kept"), Who); } return; }
+		if (Guards(Who, { TEXT("Mirror Armor") })) { if (V > -6) { Tell(Who); Change(Facing(Who), Stat, By, false, bSay); } return; }
 		const struct { int Stat; std::initializer_list<const TCHAR*> Names; const TCHAR* Words; } Keeps[] = { { ATTACK, { TEXT("Hyper Cutter") }, TEXT("kept1") }, { DEFENSE, { TEXT("Big Pecks") }, TEXT("kept2") }, { ACCURACY, { TEXT("Keen Eye"), TEXT("Mind's Eye") }, TEXT("kept6") } };
 		for (const auto& K : Keeps) if (K.Stat == Stat && Guards(Who, K.Names)) { if (bSay) Both(K.Words, Who); return; }
 	}
@@ -775,22 +795,24 @@ void FBattle::Change(int Who, int Stat, int By, bool bByOther, bool bSay)
 
 bool FBattle::Fallen()
 {
-	const bool bReward = Wild.Now <= 0 && !bFaintSeen[1];
-	for (int Who : { 1, 0 }) if (Mon(Who).Now <= 0 && !bFaintSeen[Who])
+	const bool bReward = Wild.Now <= 0 && !bFaintSeen[1], bSecond = bDouble && Wild2.Now <= 0 && !bFaintSeen[3];
+	for (int Who : bDouble ? FSpots{ 1, 3, 0, 2 } : FSpots{ 1, 0 }) if (Mon(Who).Now <= 0 && !bFaintSeen[Who])
 	{
-		bFaintSeen[Who] = true; Sides[Who].Grief = 2; if (!Who) { const bool bFar = Wild.Level >= Mon(0).Level + 30; Dex.Befriend(Mon(0), bFar ? -5 : -1, bFar ? -5 : -1, bFar ? -10 : -1); } Shows.Add({ EShow::Faint, Who }); Both(TEXT("fainted"), Who); Clear(Who);
-		if (!Down(!Who) && Any(!Who, { TEXT("Soul-Heart"), TEXT("Soul Engine") }) && Stage[!Who][SPATTACK] < 6) { Tell(!Who); Change(!Who, SPATTACK, 1, false, true); }
+		bFaintSeen[Who] = true; Fell[Who & 1]++; const int Had = Ability(Who); Sides[Who].Grief = 2; if (Member(Who) >= 0) { const bool bFar = Mon(Facing(Who)).Level >= Mon(Who).Level + 30; Dex.Befriend(Mon(Who), bFar ? -5 : -1, bFar ? -5 : -1, bFar ? -10 : -1); } Shows.Add({ EShow::Faint, Who }); Both(TEXT("fainted"), Who); Clear(Who);
+		for (int W : All(Who)) if (W != Who && !Down(W) && Any(W, { TEXT("Soul-Heart"), TEXT("Soul Engine") }) && Stage[W][SPATTACK] < 6) { Tell(W); Change(W, SPATTACK, 1, false, true); }
+		if (const int With = Mate(Who); With >= 0 && Any(With, { TEXT("Receiver"), TEXT("Power of Alchemy") }) && !Fast(Dex.Abilities[Had]) && Dex.Abilities[Had] != TEXT("Wonder Guard")) { Tell(With); Takes(With, Had); }
 	}
-	if (bReward) Reward();
+	if (bReward) Reward(1); if (bSecond) Reward(3);
 	return Down(0) || Down(1);
 }
 
-bool FBattle::Over() { return !Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; }) || (Down(1) && !Others.Num()); }
+bool FBattle::Over() { if (bDouble) return (Down(0) && Down(2) && !Reserve(0).Num() && !Reserve(2).Num()) || (Down(1) && Down(3) && !Reserve(1).Num() && !Reserve(3).Num()); return !Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; }) || (Down(1) && !Others.Num()); }
 
 void FBattle::Finish() { if (!Over()) After(); Settle(); }
 
 void FBattle::Settle()
 {
+	if (bDouble) return SettleTwo();
 	if (End != EEnd::No || (!Down(0) && !Down(1))) return;
 	bFlinched[0] = bFlinched[1] = false;
 	if (Wild.Now <= 0 && !Others.Num() && Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; }))
@@ -809,10 +831,10 @@ void FBattle::Settle()
 	else bMustSwitch = true;
 }
 
-void FBattle::Reward()
+void FBattle::Reward(int From)
 {
-	TArray<int> Who; for (int i : Fought) if (Party[i].Now > 0) Who.Add(i);
-	const int Pool = Dex.Kinds[Wild.Index].Exp * Wild.Level / 5 * (Trainer ? 3 : 2) / 2; for (int i : Who) Gain(i, FDex::Award(FMath::Max(1, Pool / Who.Num()), Wild.Level, Party[i].Level));
+	const FMon& Its = Mon(From); TArray<int> Who; for (int i : Fought[From >> 1]) if (Party[i].Now > 0) Who.Add(i);
+	const int Pool = Dex.Kinds[Its.Index].Exp * Its.Level / 5 * (Trainer ? 3 : 2) / 2; for (int i : Who) Gain(i, FDex::Award(FMath::Max(1, Pool / Who.Num()), Its.Level, Party[i].Level), From);
 }
 
 bool FDex::KeepsMove(int Move)
@@ -836,59 +858,69 @@ FSaid FDex::Grow(FMon& M, TArray<int>& Lessons) const
 	return WithNames(Said[TEXT("grew")], { Name(M), FString::FromInt(M.Level) });
 }
 
-void FBattle::Gain(int Member, int Exp)
+void FBattle::Gain(int For, int Exp, int From)
 {
-	FMon& M = Party[Member]; const FKind& K = Dex.Kinds[M.Index]; const TArray<int>& Needs = Dex.Growth[K.Growth]; if (M.Level >= 100) return;
+	const int At = For == Active ? 0 : For == Member(2) ? 2 : -1; FMon& M = Party[For]; const FKind& K = Dex.Kinds[M.Index]; const TArray<int>& Needs = Dex.Growth[K.Growth]; if (M.Level >= 100) return;
 	int Sum = 0; for (int V : M.EV) Sum += V;
-	for (int i = 0; i < 6; i++) { const int By = FMath::Min3(Dex.Kinds[Wild.Index].Evs[i], 255 - M.EV[i], 510 - Sum); M.EV[i] += By; Sum += By; }
+	for (int i = 0; i < 6; i++) { const int By = FMath::Min3(Dex.Kinds[Mon(From).Index].Evs[i], 255 - M.EV[i], 510 - Sum); M.EV[i] += By; Sum += By; }
 	M.Now = FMath::Min(M.Now, Dex.Most(M)); M.Exp = FMath::Min(M.Exp + Exp, Needs[100]); Say(Dex.Said[TEXT("exp")], { Dex.Name(M), FString::FromInt(Exp) });
 	while (M.Level < 100 && M.Exp >= Needs[M.Level + 1])
 	{
-		TArray<int> Lessons; const FSaid Pages = Dex.Grow(M, Lessons); if (Member == Active) { Shows.Add({ EShow::Exp, 0, Needs[M.Level] }); Shows.Add({ EShow::Level, 0, M.Level, 0, {}, M }); }
+		TArray<int> Lessons; const FSaid Pages = Dex.Grow(M, Lessons); if (At >= 0) { Shows.Add({ EShow::Exp, At, Needs[M.Level] }); Shows.Add({ EShow::Level, At, M.Level, 0, {}, M }); }
 		Say(Pages);
-		for (int Move : Lessons) Shows.Add({ EShow::Learn, 0, Member, Move });
+		for (int Move : Lessons) Shows.Add({ EShow::Learn, 0, For, Move });
 	}
-	if (Member == Active) Shows.Add({ EShow::Exp, 0, M.Exp });
+	if (At >= 0) Shows.Add({ EShow::Exp, At, M.Exp });
 }
 
-bool FBattle::UseItem(int Item, int Member, int& Left)
+bool FBattle::UseItem(int Item, int For, int& Left)
 {
-	if (Member == Active && Vol[0].Embargoed) return false;
-	if (Left <= 0 || End != EEnd::No || bMustSwitch || bOffers || !Party.IsValidIndex(Member) || !Dex.BattleItem(Item)) return false;
-	FMon& M = Party[Member]; const int Was = M.Now, Stat = Dex.XStat(Item); const EStatus Status = M.Status;
-	const bool bConfused = Member == Active && Vol[0].Confused > 0;
-	const bool bCuresConfusion = bConfused && (Item == PERSIM || Item == LUM || (Dex.Goods[Item].Cure & 32));
-	if (Stat != INDEX_NONE && (Member != Active || M.Now <= 0 || Stage[0][Stat] >= 6)) return false;
+	if (Left <= 0 || End != EEnd::No || bMustSwitch || bOffers || !Treat(Item, For, true)) return false;
+	Left--; Begin(); Treat(Item, For, false); Use(1, Picks()); Resume(); return true;
+}
+
+bool FBattle::Treat(int Item, int For, bool bAsks) // bAsks: only whether it would do anything
+{
+	if (!Party.IsValidIndex(For) || !Dex.BattleItem(Item)) return false; const int At = For == Active ? 0 : For == Member(2) ? 2 : -1; if (At >= 0 && Vol[At].Embargoed) return false;
+	FMon Copy = Party[For]; FMon& M = bAsks ? Copy : Party[For]; const int Was = M.Now, Stat = Dex.XStat(Item); const EStatus Status = M.Status;
+	const bool bCuresConfusion = At >= 0 && Vol[At].Confused > 0 && (Item == PERSIM || Item == LUM || (Dex.Goods[Item].Cure & 32));
+	if (Stat != INDEX_NONE && (At < 0 || M.Now <= 0 || Stage[At][Stat] >= 6)) return false;
 	const FSaid Did = Stat == INDEX_NONE ? Dex.Use(Item, M) : FSaid();
-	if (Stat == INDEX_NONE && Did.IsEmpty() && !bCuresConfusion) return false;
-	if (M.Status != EStatus::Poisoned) { Toxic.Remove(Member); if (Member == Active) Vol[0].Toxic = 0; }
-	Left--; Begin(); Say({ FString::Printf(TEXT("%s used %s."), *Dex.Player, *Dex.Items[Item]) });
+	if (Stat == INDEX_NONE && Did.IsEmpty() && !bCuresConfusion) return false; if (bAsks) return true;
+	if (M.Status != EStatus::Poisoned) { Toxic.Remove(For); if (At >= 0) Vol[At].Toxic = 0; }
+	Say({ FString::Printf(TEXT("%s used %s."), *Dex.Player, *Dex.Items[Item]) });
 	if (Did.Num()) Say(Did);
-	if (Member == Active)
+	if (At >= 0)
 	{
-		if (M.Now != Was) Shows.Add({ EShow::Hp, 0, M.Now });
-		if (M.Status != Status) Shows.Add({ EShow::Status, 0, (int)M.Status });
-		if (bCuresConfusion) { Vol[0].Confused = 0; Say({ Dex.Name(M) + TEXT(" recovered from confusion.") }); }
-		if (Stat != INDEX_NONE) Change(0, Stat, 1, false, true);
+		if (M.Now != Was) Shows.Add({ EShow::Hp, At, M.Now });
+		if (M.Status != Status) Shows.Add({ EShow::Status, At, (int)M.Status });
+		if (bCuresConfusion) { Vol[At].Confused = 0; Say({ Dex.Name(M) + TEXT(" recovered from confusion.") }); }
+		if (Stat != INDEX_NONE) Change(At, Stat, 1, false, true);
 	}
-	Use(1, Picks()); Resume();
 	return true;
 }
 
 void FBattle::Throw(int Ball)
 {
-	Shows.Reset(); if (Trainer) return Say(Dex.Said[TEXT("blocked")]); Begin(); const FString& Name = Dex.Items[Ball]; if (bDemo) { Say(Dex.Said[TEXT("demo_tip")]); Say(Dex.Said[TEXT("demo_throw")]); } else Say({ FString::Printf(TEXT("%s threw a %s!"), *Dex.Player, *Name) });
+	Shows.Reset(); if (Trainer) return Say(Dex.Said[TEXT("blocked")]); if (!Lone()) return Say(Dex.Said[TEXT("no_aim")]); Begin(); if (Toss(Ball)) return; Use(1, Picks()); Resume();
+}
+
+bool FBattle::Toss(int Ball) // whether it holds
+{
+	const int At = bDouble && Down(1) ? 3 : 1; if (At == 3) ::Swap(Wild, Wild2); // so that Wild is the one that is caught
+	const FString& Name = Dex.Items[Ball]; if (bDemo) { Say(Dex.Said[TEXT("demo_tip")]); Say(Dex.Said[TEXT("demo_throw")]); } else Say({ FString::Printf(TEXT("%s threw a %s!"), *Dex.Player, *Name) });
 	const int Hold = bDemo || Name == TEXT("Master Ball") ? 65536 : FDex::Hold(Dex.Most(Wild), Wild.Now, Dex.Kinds[Wild.Index].Catch, Name == TEXT("Ultra Ball") ? 8192 : Name == TEXT("Great Ball") ? 6144 : 4096, Wild.Status);
 	int Good = 0; while (Good < 3 && Below(65536) < Hold) Good++;
-	Shows.Add({ EShow::Ball, 1, Good, Good == 3 });
-	if (Good == 3) { Ends(EEnd::Caught); Shows.Add({ EShow::Caught }); return Say(Dex.Said[TEXT("caught")], { Dex.Name(Wild) }); }
-	Say(Dex.Said[FString::Printf(TEXT("shake%d"), Good)]); Use(1, Picks()); Resume();
+	if (At == 3 && Good < 3) ::Swap(Wild, Wild2); Shows.Add({ EShow::Ball, At, Good, Good == 3 });
+	if (Good == 3) { Ends(EEnd::Caught); Shows.Add({ EShow::Caught, At }); Say(Dex.Said[TEXT("caught")], { Dex.Name(Wild) }); return true; }
+	Say(Dex.Said[FString::Printf(TEXT("shake%d"), Good)]); return false;
 }
 
 void FBattle::Switch(int To)
 {
 	Shows.Reset(); if (To >= 0 && !bMustSwitch && !bOffers && Trapped(0)) return Both(TEXT("cannot_switch"), 0);
-	if (bPivot) { bMustSwitch = bPivot = false; Trade(0, To, bPasses); return Resume(); }
+	if (bPivot) { bMustSwitch = bPivot = false; Trade(Asks, To, bPasses); return Resume(); }
+	if (bDouble) { if (!bMustSwitch) return; bMustSwitch = false; Enter(To, false, Asks); Fresh.Add(Asks); return SettleTwo(); }
 	const bool bFell = bMustSwitch, bOffered = bOffers; bMustSwitch = bOffers = false; if (To < 0) return Next();
 	if (!bFell)
 	{
@@ -902,7 +934,7 @@ void FBattle::Switch(int To)
 
 void FBattle::Run()
 {
-	Shows.Reset(); if (Trainer) return Say(Dex.Said[TEXT("norun")]);
+	Shows.Reset(); if (Trainer) return Say(Dex.Said[TEXT("norun")]); if (bDouble) return Turn({ FOrder::Flee }, {});
 	if (Holds(0, SMOKE_BALL) || Has(0, TEXT("Run Away"))) { Ends(EEnd::Away); return Say(Dex.Said[TEXT("away")]); }
 	if (Trapped(0)) return Say(Dex.Said[TEXT("noescape")]); Begin();
 	const int A = Dex.Stat(Mon(0), SPEED), B = FMath::Max(1, Dex.Stat(Wild, SPEED)); Tries++;
@@ -917,7 +949,7 @@ bool FDex::Check() const
 	int Bad = 0; const auto Is = [&](const TCHAR* What, int Got, int Want) { if (Got != Want) { Bad++; UE_LOG(LogBattle, Error, TEXT("check %s: %d, not %d"), What, Got, Want); } };
 	FMon M; M.Level = 50; M.Index = Kinds.IndexOfByPredicate([](const FKind& K) { for (int S : K.Stats) if (S != 100) return false; return true; }); // Mew: 100 in everything
 	for (int i = 0; i < 6; i++) { M.IV[i] = 31; M.EV[i] = 252; }
-	M.Nature = 1; Bad += FBattle::CheckField(*this, M) + FBattle::CheckMoves(*this, M); Is(TEXT("HP"), Stat(M, HP), 207); Is(TEXT("raised"), Stat(M, ATTACK), 167); Is(TEXT("lowered"), Stat(M, DEFENSE), 136); Is(TEXT("plain"), Stat(M, SPEED), 152);
+	M.Nature = 1; Bad += FBattle::CheckField(*this, M) + FBattle::CheckMoves(*this, M) + FBattle::CheckDouble(*this, M); Is(TEXT("HP"), Stat(M, HP), 207); Is(TEXT("raised"), Stat(M, ATTACK), 167); Is(TEXT("lowered"), Stat(M, DEFENSE), 136); Is(TEXT("plain"), Stat(M, SPEED), 152);
 	Is(TEXT("stage"), Staged(101, -2), 50); Is(TEXT("accuracy"), Staged(95, -2, 3), 57); Is(TEXT("damage"), Damage(50, 80, 120, 100, false, 15, true, 16, false), 55); Is(TEXT("critical burned"), Damage(50, 80, 120, 100, true, 15, true, 32, true), 84);
 	Is(TEXT("least"), Damage(1, 1, 1, 999, false, 15, false, 4, true), 1); Is(TEXT("none"), Damage(50, 80, 120, 100, false, 0, true, 0, false), 0); Is(TEXT("exp"), Award(130, 13, 2), 324); Is(TEXT("hold"), Hold(32, 31, 45, 4096, EStatus::Well), 32768); Is(TEXT("sure hold"), Hold(20, 1, 255, 8192, EStatus::Asleep), 65536);
 	const auto Type = [&](const TCHAR* N) { return Types.IndexOfByKey(N); }; Is(TEXT("Dragon on Fairy"), Chart[Type(TEXT("Dragon"))][Type(TEXT("Fairy"))], 0); Is(TEXT("Water on Fire"), Chart[Type(TEXT("Water"))][Type(TEXT("Fire"))], 8);

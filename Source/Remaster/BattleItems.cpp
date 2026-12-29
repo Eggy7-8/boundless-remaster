@@ -21,16 +21,20 @@ bool FBattle::CanTake(int Who) { return Mon(Who).Item && !Stuck(Who) && (Down(Wh
 
 void FBattle::Lose(int Who, bool bForGood)
 {
-	int& I = Mon(Who).Item; if (bForGood && !Who && Owns.IsValidIndex(Active) && Owns[Active] == I) Owns[Active] = 0;
+	int& I = Mon(Who).Item; if (const int At = Member(Who); bForGood && Owns.IsValidIndex(At) && Owns[At] == I) Owns[At] = 0;
 	I = 0; bLight[Who] = Has(Who, TEXT("Unburden"));
 }
 
-void FBattle::Spend(int Who) { Spent.Add(Key(Who), Mon(Who).Item); Lose(Who, true); }
+void FBattle::Spend(int Who)
+{
+	Spent.Add(Key(Who), Mon(Who).Item); Lose(Who, true); if (!Beside(Who, { TEXT("Symbiosis") }) || !CanTake(Who ^ 2)) return;
+	const int I = Mon(Who ^ 2).Item; TGuardValue<int> Gives(Pair, Who * 4 + (Who ^ 2)); Tell(Who ^ 2); Lose(Who ^ 2); Gets(Who, I); Duo(TEXT("received"), Who, Dex.Items[I]);
+}
 
 void FBattle::Gets(int Who, int What, bool bBack) // bBack: what it had used
 {
 	Mon(Who).Item = What; bLight[Who] = false; if (!bBack) return;
-	Spent.Remove(Key(Who)); if (!Who && Brought.IsValidIndex(Active) && Brought[Active] == What) Owns[Active] = What;
+	Spent.Remove(Key(Who)); if (const int At = Member(Who); Brought.IsValidIndex(At) && Brought[At] == What) Owns[At] = What;
 }
 
 void FBattle::Return() // what was only taken comes back; what a wild one had may be kept
@@ -99,13 +103,13 @@ bool FBattle::Taste(int Who, int What, bool bForced) // its own when it needs it
 
 bool FBattle::Softens(int Who, const FMove& V, int Effect)
 {
-	const int H = Berry(Who); if (H < OCCA || H > CHILAN || V.Number == No::Struggle || Covers(!Who, V)) return false;
+	const int H = Berry(Who); if (H < OCCA || H > CHILAN || V.Number == No::Struggle || Covers(Facing(Who), V)) return false;
 	return H == CHILAN ? V.Type == Normal : Effect > 16 && V.Type == Sorts[H - OCCA];
 }
 
 void FBattle::Relish(int Who, const FMove& V, int Effect)
 {
-	const int Foe = !Who, H = Berry(Foe), Twice = Has(Foe, TEXT("Ripen")) ? 2 : 1; const FString Name = Dex.Items[Mon(Foe).Item];
+	const int Foe = Facing(Who), H = Berry(Foe), Twice = Has(Foe, TEXT("Ripen")) ? 2 : 1; const FString Name = Dex.Items[Mon(Foe).Item];
 	if (H == ENIGMA && Effect > 16 && !Down(Foe) && !Sated(Foe)) { Both(TEXT("berry"), Foe, Name); Spend(Foe); Restore(Foe, Part(Foe, 4) * Twice); Eaten(Foe); }
 	if (((H == JABOCA && V.Category == 1) || (H == ROWAP && V.Category == 2)) && !Down(Who) && !Has(Who, TEXT("Magic Guard"))) { Duo(TEXT("hurt_by"), Who, Name); Spend(Foe); Hurt(Who, Part(Who, 8) * Twice); Eaten(Foe); }
 }
@@ -114,7 +118,7 @@ void FBattle::Relish(int Who, const FMove& V, int Effect)
 
 void FBattle::Loots(int Who, const FMove& V)
 {
-	const int Foe = !Who, It = Mon(Foe).Item; const bool bCan = CanTake(Foe), bBerry = It && Dex.Goods[It].Pocket == BERRIES; const FString& Name = Dex.Items[It];
+	const int Foe = Facing(Who), It = Mon(Foe).Item; const bool bCan = CanTake(Foe), bBerry = It && Dex.Goods[It].Pocket == BERRIES; const FString& Name = Dex.Items[It];
 	switch (V.Effect)
 	{
 	case Fx::KnockOff: if (bCan) { Duo(TEXT("knocked"), Who, Name); Lose(Foe); } break;
@@ -136,7 +140,7 @@ void FBattle::Loots(int Who, const FMove& V)
 		}
 		break;
 	}
-	const auto Grabs = [&](int By) { const int I = Mon(!By).Item; Tell(By); Both(TEXT("took"), !By, Dex.Items[I]); Lose(!By); Gets(By, I); };
+	const auto Grabs = [&](int By) { const int I = Mon(Facing(By)).Item; Tell(By); Both(TEXT("took"), Facing(By), Dex.Items[I]); Lose(Facing(By)); Gets(By, I); };
 	if (Has(Who, TEXT("Magician")) && V.Effect != Fx::Fling && !Mon(Who).Item && CanTake(Foe)) Grabs(Who);
 	if (V.Flags & CONTACT && Has(Foe, TEXT("Pickpocket")) && !Down(Foe) && !Mon(Foe).Item && CanTake(Who)) Grabs(Foe);
 	if (!Down(Foe)) Eat(Foe);

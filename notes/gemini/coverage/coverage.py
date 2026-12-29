@@ -21,7 +21,7 @@ POKEMON_JSON = ROOT / "extracted" / "data" / "pokemon.json"
 BATTLE_H = ROOT / "Source" / "Remaster" / "Battle.h"
 BATTLE_CPP = ROOT / "Source" / "Remaster" / "Battle.cpp"
 EFFECTS_H = ROOT / "Source" / "Remaster" / "BattleEffects.h"
-RULES = [BATTLE_H, BATTLE_CPP, *(ROOT / "Source" / "Remaster" / f for f in ("BattleField.cpp", "BattleAbility.cpp", "BattleMoves.cpp", "BattleItems.cpp"))]
+RULES = [BATTLE_H, BATTLE_CPP, *(ROOT / "Source" / "Remaster" / f for f in ("BattleField.cpp", "BattleAbility.cpp", "BattleMoves.cpp", "BattleItems.cpp", "BattleDouble.cpp"))]
 MOVE_EFFECTS_JSON = ROOT / "notes" / "chatgpt" / "move-effects.json"
 ABILITIES_ITEMS_MD = ROOT / "notes" / "chatgpt" / "abilities-items.md"
 MODERN_MOVES_JSON = ROOT / "notes" / "gemini" / "modern" / "modern-moves.json"
@@ -77,7 +77,7 @@ RIGHT_ABILITIES = (
     "Spirit, Pastel Veil, Transistor, Dragon's Maw, Chilling Neigh, Grim Neigh, As One, Lingering Aroma, Thermal Exchange, Anger Shell, Purifying Salt, "
     "Well-Baked Body, Wind Rider, Rocky Payload, Wind Power, Electromorphosis, Good as Gold, Orichalcum Pulse, Sharpness, Supreme Overlord, Toxic Debris, "
     "Armor Tail, Earth Eater, Mycelium Might, Mind's Eye, Supersweet Syrup, Toxic Chain, Dragonize, Spicy Spray, Eelevate, Fire Mane, Aura Guard, Stench, "
-    "Deadeye, Boiler, Quicksand, Stun Shock, Soul Engine, Underdog, Molten Core, Thunder Fist, Storm Commander, Endless Nightmare, Aroma Veil, One Blow, Rapid Flow, Unseen Fist, Guard Dog, Suction Cups, Wimp Out, Emergency Exit, Sticky Hold, Gluttony, Unburden, Pickpocket, Harvest, Cheek Pouch, Magician, Grass Pelt, Surge Surfer, Electric Surge, Psychic Surge, Misty Surge, Grassy Surge, Ripen, Mimicry, Seed Sower, Hadron Engine, Canopy, Imposter "
+    "Deadeye, Boiler, Quicksand, Stun Shock, Soul Engine, Underdog, Molten Core, Thunder Fist, Storm Commander, Endless Nightmare, Aroma Veil, One Blow, Rapid Flow, Unseen Fist, Guard Dog, Suction Cups, Wimp Out, Emergency Exit, Sticky Hold, Gluttony, Unburden, Pickpocket, Harvest, Cheek Pouch, Magician, Grass Pelt, Surge Surfer, Electric Surge, Psychic Surge, Misty Surge, Grassy Surge, Ripen, Mimicry, Seed Sower, Hadron Engine, Canopy, Imposter, Plus, Minus, Symbiosis, Telepathy, Power Spot, Friend Guard, Healer, Power of Alchemy, Battery, Receiver, Hospitality, Curious Medicine, Propeller Tail, Stalwart, Costar "
 ).strip().split(", ")
 ENGINE_ABILITY_STATUS: dict[str, tuple[str, str]] = {
     **{name: ("right", "") for name in RIGHT_ABILITIES},
@@ -122,7 +122,7 @@ def engine_passes_use(i: int, m: dict) -> bool:
 
 
 # groups of the notes that the rules now carry out whole; a move stays out by being in PARTLY_MOVES
-MADE_GROUPS = """aqua_ring attract aurora_veil belly_drum bind charge_attack charge_boost charge_boost_attack confuse confuse_boost confuse_hit counter crash curse defog dire_claw electro electro_shot endeavor final_gambit
+MADE_GROUPS = """redirect after_you ally_switch quash aqua_ring attract aurora_veil belly_drum bind charge_attack charge_boost charge_boost_attack confuse confuse_boost confuse_hit counter crash curse defog dire_claw electro electro_shot endeavor final_gambit
 fixed focus_energy gyro halve halve_current_hp haze heavy helping_hand hidden_power hp_cost_omni_boost identify ingrain level low_hp lucky_chant magnet_rise memento metal_burst mist ohko party_cure psych_up psywave
 punishment recharge reflect_type refresh rest role_play safeguard screen seed self_trap_boost set_ability shell_smash side_heal skill_swap skull_bash sleep_gate soak solar spikes spite splash split sport stealth_rock
 sticky_web suppress swap_stage tailwind target_hp toxic_spikes trap tri trump_card weather weight_bp yawn acrobatics assurance body_press brine clear_smog explode facade fainted_count_scale fell_stinger first_strike_double

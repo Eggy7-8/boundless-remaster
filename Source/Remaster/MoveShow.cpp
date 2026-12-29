@@ -149,10 +149,11 @@ void ARemasterGame::StartMoveShow(const FShow& S)
 	const float Sound = Speaker->Move(S.Move);
 	Beat = !M.Category ? 0.46f : bLunge ? 0.30f : M.Category == 2 ? 0.56f : 0.48f;
 	Beat += FMath::Clamp((Sound - Beat) * 0.18f, 0.f, 0.10f);
-	MoveShow = { S.Move, S.Who, Clock, Beat };
+	int Whom = S.Who ^ 1; for (int i = Showing; i < Fight->Shows.Num() && Fight->Shows[i].What != EShow::Act; i++) if (const FShow& Then = Fight->Shows[i]; Then.What == EShow::Hit && Then.Who != S.Who) { Whom = Then.Who; break; }
+	MoveShow = { S.Move, S.Who, Clock, Beat, Whom }; Fighters[S.Who].Whom = Whom;
 	FFighter& F = Fighters[S.Who]; F.Act = 1; F.Category = M.Category;
 	if (bLunge) { F.LungeTo = 1; F.Stayed = Look == ELook::Dash ? 0.2f : 0; }
-	ShotAt = M.OnSelf() || Look == ELook::Tail ? S.Who : bLunge ? !S.Who : -1;
+	ShotAt = M.OnSelf() || Look == ELook::Tail ? S.Who : bLunge ? Whom : -1;
 	ShotLeft = Beat + (M.Category ? 0.55f : 0.26f);
 }
 
@@ -163,7 +164,7 @@ void ARemasterGame::HitMoveShow(const FShow& S)
 	const bool bSelfHit = Before && Before->What == EShow::Say && Before->Pages == Dex.Said[TEXT("selfhit")];
 	const int Number = !bSelfHit && MoveShow.Number > 0 && MoveShow.Who != S.Who ? MoveShow.Number : INDEX_NONE;
 	const bool bQuake = Number == 89 || Number == 222;
-	MoveHit = { Number, S.Who, Clock, bQuake ? 0.48f : 0.32f };
+	MoveHit = { Number, S.Who, Clock, bQuake ? 0.48f : 0.32f, Number > 0 ? MoveShow.Who : S.Who ^ 1 };
 	Jolt = bQuake || S.A > 16 ? 1.f : 0.60f;
 	ShotAt = S.Who; ShotLeft = FMath::Max(ShotLeft, 0.55f);
 	Beat = FMath::Max(0.35f, MoveHit.Long);
@@ -176,18 +177,18 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 		if (Cue.Long <= 0 || G.Clock >= Cue.At + Cue.Long) return;
 		const FMove* M = G.Dex.Moves.IsValidIndex(Cue.Number) ? &G.Dex.Moves[Cue.Number] : nullptr;
 		const ELook Look = M ? LookOf(Cue.Number, *M) : ELook::Pound;
-		const int From = bHit ? !Cue.Who : Cue.Who, To = bHit ? Cue.Who : 1 - Cue.Who;
+		const int From = bHit ? Cue.Whom : Cue.Who, To = bHit ? Cue.Who : Cue.Whom; const bool bIts = From & 1; // Whom: the other one of the two
 		const float T = Unit((G.Clock - Cue.At) / Cue.Long), Alpha = bHit ? Unit((1 - T) * 3) : Unit((1 - T) * 5);
 		const FInk Ink = Pigment(Look, M ? M->Type : 0);
 		const auto Place = [&](int Who)
 		{
 			const auto* Pics = G.Dex.Pictures.Find(G.Fighters[Who].Seen());
-			return G.Spot(Who, Pics && Pics->IsValidIndex(1 - Who) ? FMath::Clamp((*Pics)[1 - Who].Box.Height() * 2.5f, 44.f, 142.f) : 85);
+			return G.Spot(Who, Pics && Pics->IsValidIndex(~Who & 1) ? FMath::Clamp((*Pics)[~Who & 1].Box.Height() * 2.5f, 44.f, 142.f) : 85);
 		};
 		const FVector A = Place(From), B = Place(To);
 		const auto At = [&](double X, double Z) { return B + FVector(X, 0, Z); };
 		const auto Flow = [&](float Progress, double X, double Z) { return FMath::Lerp(A, B, Unit(Progress)) + FVector(X, 0, Z); };
-		const double Side = From ? -1 : 1;
+		const double Side = bIts ? -1 : 1;
 		const auto Pixel = [&](const FVector& P)
 		{
 			return FMath::Clamp(FMath::RoundToInt(FMath::Abs(Project(P + FVector(0, 0, 50)).Y - Project(P).Y) / 10), 1, 16);
@@ -301,7 +302,7 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 			case ELook::Chop: Slash(-Side * 42, 93 - T * 75, Side * 68, -137, 6); Chips(7, 85, 72); break;
 			case ELook::Kick: Slash(-Side * 100, -44, Side * 164, 22, 5); Chips(9, 110, 30); break;
 			case ELook::Shell:
-				Stamp(At(-Side * (22 - 32 * T), 26 - 35 * T), Shell, 3, From != 0);
+				Stamp(At(-Side * (22 - 32 * T), 26 - 35 * T), Shell, 3, bIts);
 				Slash(-Side * 43, 66, Side * 106, -116, 3); Chips(8, 90, 74); break;
 			case ELook::Wing: case ELook::Slash:
 				for (int I = 0; I < 2; ++I) Slash(-Side * 76, 40 - I * 43, Side * 139, -55 + I * 34, 5 - I * 2);
@@ -332,7 +333,7 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 			case ELook::Mind: case ELook::Wave: case ELook::Gust:
 				Ring(B, 30 + T * 98, 18 + T * 78, 2, Ink.Main); Chips(8, 85, 70); break;
 			case ELook::Drain:
-				for (int I = 0; I < 9; ++I) Stamp(Flow(1 - T * 0.93f, FMath::Cos(I * 2.4) * 39, FMath::Sin(I * 2.4 + T * 7) * 52), Leaf, 1, From == 0);
+				for (int I = 0; I < 9; ++I) Stamp(Flow(1 - T * 0.93f, FMath::Cos(I * 2.4) * 39, FMath::Sin(I * 2.4 + T * 7) * 52), Leaf, 1, !bIts);
 				break;
 			case ELook::Whip: case ELook::Twister:
 				for (int I = 0; I < 9; ++I) Stamp(At(FMath::Cos(I * 2.4 + T * 4) * (37 + T * 85), FMath::Sin(I * 2.4) * 55 + T * 38), Leaf, 1 + (I % 4 == 0), I % 2 != 0);
@@ -367,7 +368,7 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 				{
 					const float U = Travel - I * 0.036f; if (U <= 0) continue;
 					const FVector P = Flow(U, Side * (I % 3 - 1) * 21, Bell(U) * 105 + (I % 4 - 1) * 24);
-					if (Look == ELook::FireRush) Stamp(P, Flame, I <= 2 ? 2 : 1, From != 0);
+					if (Look == ELook::FireRush) Stamp(P, Flame, I <= 2 ? 2 : 1, bIts);
 					else Line(P - FVector(Side * (32 + I * 4), 0, 0), P, I < 3 ? 2 : 1, I % 2 ? Ink.Main : Ink.Light);
 				}
 			return;
@@ -386,11 +387,11 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 				const FVector P = Flow(U, FMath::Sin(I * 2.48) * Spread, Bell(U) * Lift + FMath::Cos(I * 2.48) * Spread * 0.55);
 				switch (Look)
 				{
-				case ELook::Water: Stamp(P, Drop, I < 6 ? 2 : 1, From != 0); break;
-				case ELook::Ember: Stamp(P, Flame, I % 3 != 0 ? 1 : 2, From != 0); break;
+				case ELook::Water: Stamp(P, Drop, I < 6 ? 2 : 1, bIts); break;
+				case ELook::Ember: Stamp(P, Flame, I % 3 != 0 ? 1 : 2, bIts); break;
 				case ELook::Rock: Stamp(P, Stone, 2 + (I == 0)); break;
 				case ELook::Needle: Line(P - FVector(Side * 28, 0, 14), P, 2, Ink.Edge); Dot(P, 2, Ink.Light); break;
-				case ELook::Missile: Stamp(P, M && M->Type == 11 ? TArrayView<const char* const>(Leaf) : TArrayView<const char* const>(Stone), 1, From != 0); break;
+				case ELook::Missile: Stamp(P, M && M->Type == 11 ? TArrayView<const char* const>(Leaf) : TArrayView<const char* const>(Stone), 1, bIts); break;
 				default: Dot(P, I % 4 == 0 ? 3 : 1, I % 2 ? Ink.Main : Ink.Light); break;
 				}
 			}
@@ -450,7 +451,7 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 				const float U = Unit(T * 1.5f);
 				const double Angle = I * 0.57 + T * 17, Level = I / 27.0, Wide = 23 + Level * (Look == ELook::Twister ? 96 : 71);
 				const FVector P = Flow(U, FMath::Cos(Angle) * Wide, Level * 170 - 72 + FMath::Sin(Angle) * 16);
-				if (Look == ELook::Twister && I % 3 == 0) Stamp(P, Leaf, I % 2 + 1, From != 0);
+				if (Look == ELook::Twister && I % 3 == 0) Stamp(P, Leaf, I % 2 + 1, bIts);
 				else Line(P, P + FVector(FMath::Sin(Angle) * 37, 0, 6), 1 + (I % 4 == 0), Ink.Main);
 			}
 			break;

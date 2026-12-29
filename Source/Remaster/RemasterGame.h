@@ -35,11 +35,11 @@ struct FFighter
 	FMon Mon; float Hp = 0, Exp = 0, ExpTo = 0; // what the bars show
 	float Size = 0, SizeTo = 0, Sunk = 0, SunkTo = 0, Act = 0, Hurt = 0; int Category = 0, Effect = -1, Shape = 0; int Seen() const { return Shape ? Shape : Mon.Index; } float EffectTime = 0; // Effect: row of notes/gemini/effects/effects.json; Act, Hurt: what is left of a move, of a blow
 	UStaticMeshComponent* Quad = nullptr; UStaticMeshComponent* Earth = nullptr; UMaterialInstanceDynamic* Look = nullptr; float Time = 0; // Earth: the patch it stands on
-	float Came = -1, Lunge = 0, LungeTo = 0, Stayed = 0; bool bDown = false; // Came: seconds since its Ball was thrown, -1 when it stands; Lunge: how far it has jumped at the other one
+	float Came = -1, Lunge = 0, LungeTo = 0, Stayed = 0; bool bDown = false; int Whom = 0; // Whom: at whom it jumps; Came: seconds since its Ball was thrown, -1 when it stands; Lunge: how far it has jumped at the other one
 };
 enum class EWeather : uint8 { Clear, Rain, Fog, Leaves, Petals, Snow, Sun, Sand, Count };
 struct FSpark { FVector At, Go; float Left, Life, Size, Fall; FLinearColor Ink; int Kind; }; // Kind: 0 a square, 1 dust, 2 a thin ray, 3 a spike of a burst; Size in cm
-enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer, Name }; // Offer: change before the trainer's next one comes? Name: does the caught one get a nickname?
+enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer, Name, Target }; // Offer: change before the trainer's next one comes? Name: does the caught one get a nickname? Target: whom of four the move goes at
 struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
 enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop, Boxes, Options, Map, Name, Dex, DexPage, Card };
 enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit, Shop, Trade, Box, KeyItem, FieldMove }; // what the question on the screen is about
@@ -135,31 +135,36 @@ public:
 	TArray<FCell> LessonCells() const;
 
 	// a battle: BattleScreen.cpp
-	FDex Dex; TUniquePtr<FBattle> Fight; FFighter Fighters[2]; EBoard Board = EBoard::None;
+	FDex Dex; TUniquePtr<FBattle> Fight; FFighter Fighters[4]; EBoard Board = EBoard::None;
 	TArray<FCell> Cells() const; // what can be chosen, two in a row
 	const TArray<FMon>& Mine() const { return Lent.Num() ? Lent : Story.Party; }
 	FVector Spot(int Who, float Up) const; 
+	// two against two: BattleScreenTwo.cpp. Asking: which of the two is asked, 0 or 2; Orders: what they were told; Foe2, Ally: the second trainer, and the one beside the player
+	int Asking = 0, LastMove[2] = {}, Foe2 = 0, Ally = 0; bool bPaired = false; FMon Met2; FBattle::FOrder Orders[2]; static const int PLACES[4]; // as they stand on the screen, the other side above
+	TUniquePtr<FBattle> Pairing(int Seed, ECombatWeather Outside); bool Out(int Member) const; bool Aimed(int Who) const; FVector Mid(int Side, float Up) const; TArray<FCell> Marks() const;
+	bool AskPair(); void Order(FBattle::FOrder O); void ChooseTwo(const TArray<FCell>& All, int Was); void GiveItem(int Item, int For); bool SendsTwo() const; int Backs(int Trainer) const; int Alongside() const; bool Rustles(int Kind);
+	struct FEye { int Id, Far; }; TArray<FEye> Watchers; int EyeKind = 0; int Sees(const FFigure& F) const; bool SeenByTwo(); void EyeComes(int Which); // Watchers: the trainers who have seen the player; EyeKind: as the ROM's script for them asks: 1 a pair, 2 two of them, 3 two of them and a partner
 	struct FLine { FString Text; int Whose = -1; }; TArray<FLine> Log; // what was said, the last one at the end; Whose: whose move it is
 
 private:
 	TArray<FSpark> Sparks; FVector Eyepoint; float LensDown = 6, LensYaw = 0, Jolt = 0, ShotLeft = 0, Parade = -1, Versus = -1; int ShotAt = 0; bool bCut = true; // the battle's camera: ShotAt whom it looks at for ShotLeft seconds; bCut: jumps instead of gliding. Parade: the trainer before the stripes; Versus: the band before it
-	UStaticMeshComponent* Me = nullptr; float MeAt = 0, MeTo = 0, MeTime = -1; // the player, throwing
-	struct FMoveCue { int Number = INDEX_NONE, Who = 0; float At = 0, Long = 0; };
+	UStaticMeshComponent* Me[2] = {}; float MeAt[2] = {}, MeTo[2] = {}, MeTime[2] = { -1, -1 }; // the player, and the trainer beside, throwing
+	struct FMoveCue { int Number = INDEX_NONE, Who = 0; float At = 0, Long = 0; int Whom = 1; };
 	FMoveCue MoveShow;
 	FMoveCue MoveHit;
 	void StartMoveShow(const FShow& S); void HitMoveShow(const FShow& S); bool CheckMoveShows() const;
 	void Puff(FVector At, float Wide); void Scatter(FVector At, FLinearColor Ink, int Count, float Pace, float Fall);
-	FRandomStream Luck; TArray<FMon> Lent; TMap<int, int> LentBag; bool bLending = false; int Turning = 0, Showing = 0, Picked[6] = {}; // Lent: for a player without a Pokemon; Turning: 1 into a battle, -1 out of it
-	float Beat = 0, Rest = 0, Clock = 0, BallTime = -1; int BallShakes = 0; bool bBallHolds = false; UStaticMeshComponent* Ball = nullptr;
+	FRandomStream Luck; TArray<FMon> Lent; TMap<int, int> LentBag; bool bLending = false; int Turning = 0, Showing = 0, Picked[8] = {}; // Lent: for a player without a Pokemon; Turning: 1 into a battle, -1 out of it
+	float Beat = 0, Rest = 0, Clock = 0, BallTime = -1; int BallShakes = 0, BallAt = 1; bool bBallHolds = false; UStaticMeshComponent* Ball = nullptr; UStaticMeshComponent* Ball2 = nullptr; // Ball2: of those at 2 and 3; BallAt: at whom one is thrown
 	int Foe = 0, Spotter = -1; FMon Met; bool bMet = false; // Foe: the trainer to fight, or 0; Met: a Pokemon the story wants met; Spotter: the trainer who has seen the player and comes
-	UStaticMeshComponent* Face = nullptr; float FaceAt = 0, FaceTo = 0, FaceTime = 0; // the trainer's picture: 0 in its Pokemon's place, 1 behind it, 2 out of sight
+	UStaticMeshComponent* Face[2] = {}; float FaceAt[2] = {}, FaceTo[2] = {}, FaceTime = 0; // the trainers' pictures: 0 in its Pokemon's place, 1 behind it, 2 out of sight
 	bool Seen(); int Tune() const; void Settle(); void Wake();
 	void Seek(); void Open(); void Close(); void Play(float Seconds); void Show(const FShow& S); void Choose(); void Stand(float Seconds); void Aim();
 	TArray<FMon>& Team() { return Lent.Num() ? Lent : Story.Party; }
 	TArray<int> CandyLessons;
 	void ReadOptions(); void WriteOptions() const; void ShowWindow() const; float Reads() const; void PlayOptions(int Along, int Across); bool OpenMap(); void PlayMap(); // Reads: letters a second
 	bool bToName = false; FMon& Named(); void OpenNaming(int Member); void PlayNaming(); void Stow(); static void CheckNames(const FObj& Data, const FDex& Dex);
-	bool bDemo = false; int Thrower = 0; void Demonstrate(); void Teach(); // Bianca's lesson: Demo.cpp. Thrower: whose back stands at the left, in Dex.Faces
+	bool bDemo = false; int Thrower[2] = {}; void Demonstrate(); void Teach(); // Bianca's lesson: Demo.cpp. Thrower: whose backs stand at the left, in Dex.Faces
 	TArray<int> BoxActs; void OpenBoxes(int Mode); void PlayBoxes(int Along, int Across, int Side); void AnswerBoxes(); void LookAt(); void LookedAt(); static void CheckBoxes(const FObj& Data, const FDex& Dex);
 	void LoadDex(const FObj& D); void OpenDex(int Index = 0); void PlayDex(int Along, int Across, int Side); void Register(int Index); void CheckDex(const FObj& Scenes); void LoadCard(const FObj& D); void OpenCard(); void PlayCard(int Across);
 	void StartLesson(int Member, int Move); void PlayLesson();
@@ -219,7 +224,7 @@ private:
 	bool Climb(FIntPoint T); bool Slide(); void Rush(float Seconds);
 	float Height(FIntPoint T) const;
 	bool Free(FIntPoint T) const; TCHAR Ground(FIntPoint T) const { return Blocked.IsValidIndex(T.Y) && Blocked[T.Y].IsValidIndex(T.X) ? Blocked[T.Y][T.X] : '#'; } // as aspertia.py writes it
-	static bool Open(TCHAR On) { return On == '.' || On == '"'; }
+	static bool Open(TCHAR On) { return On == '.' || On == '"' || On == ':'; }
 	struct FBeside { int To, X, Z; }; TArray<FBeside> Beside; bool Cross(FIntPoint T); bool Leap(FIntPoint T); bool Rustle(); // Beside: 32 tiles of the next zone, walked into without a door
 	bool Enter(FIntPoint T);
 	void Say(const TArray<FString>& What);

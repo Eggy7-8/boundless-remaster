@@ -9,7 +9,7 @@ namespace
 constexpr int HERO = 255, FRIEND = 254;                     // the scripts' numbers for the player and who walks along
 constexpr int OWN_TEXT = 0x400;                             // "the text file that belongs to this script"
 constexpr int CANCELLED = 0xFFFE;
-constexpr int ACCOMPANIED = 2406;                           // the flag the game itself keeps up while someone walks along
+constexpr int PARTNER = 1; /* among the variables, where the ROM has none: which trainer that one is, or 0 */ constexpr int ACCOMPANIED = 2406;                           // the flag the game itself keeps up while someone walks along
 constexpr float FRAME = 1 / 30.f;
 }
 
@@ -46,7 +46,7 @@ bool FRunner::Find(int Script, FPlace& Out) const
 bool FRunner::Start(int Script, int WithPerson)
 {
 	FPlace P; if (!Find(Script, P)) { UE_LOG(LogStory, Warning, TEXT("no script %d in zone %d"), Script, Game.Zone); return false; }
-	Pair = 0; Places = { P }; Stack.Reset(); Local.Reset(); Words.Reset(); Person = WithPerson; Local.Add(0x8011, WithPerson); Next = 0; Wait = EWait::No; bOn = true;
+	Places = { P }; Stack.Reset(); Local.Reset(); Words.Reset(); Person = WithPerson; Local.Add(0x8011, WithPerson); Next = 0; Wait = EWait::No; bOn = true;
 	if (!bNow) UE_LOG(LogStory, Display, TEXT("script %d in zone %d starts"), Script, Game.Zone);
 	return true;
 }
@@ -236,8 +236,8 @@ void FRunner::Step()
 	case 0x6B: Game.Appear(A[0]); return;
 	case 0x6C: Game.Vanish(A[0]); return;
 	case 0x74: if (FFigure* F = Game.Who(Person)) { F->Facing = Game.Hero.Facing ^ 1; Game.Pose(*F, false); } return;
-	case 0x250: if (FFigure* F = Game.Who(A[0])) { S.Flags.Add(ACCOMPANIED); S.Friend.bOn = true; S.Friend.bMoves = false; S.Friend.Sprite = F->Sprite; S.Friend.Script = A[4]; F->Id = FRIEND; F->bScenePerson = false; F->Script = A[4]; F->Ways.Reset(); } return;
-	case 0x251: S.Flags.Remove(ACCOMPANIED); S.Friend.bOn = false; return;
+	case 0x250: if (FFigure* F = Game.Who(A[0])) { S.Flags.Add(ACCOMPANIED); S.Friend.bOn = true; S.Friend.bMoves = false; S.Friend.Sprite = F->Sprite; S.Friend.Script = A[4]; S.Vars.Add(PARTNER, A[3]); F->Id = FRIEND; F->bScenePerson = false; F->Script = A[4]; F->Ways.Reset(); } return;
+	case 0x251: S.Flags.Remove(ACCOMPANIED); S.Vars.Remove(PARTNER); S.Friend.bOn = false; return;
 	case 0x253: S.Friend.bMoves = A[0] != 0; return;
 	// the picture
 	case 0xB3: Game.FadeTo = A[2] / 16.f; return;
@@ -265,7 +265,7 @@ void FRunner::Step()
 	case 0xD5: Var(A[0]) = S.Badges.Contains(A[1]); return;
 	case 0xD6: S.Badges.Add(A[0]); return;
 	case 0xD7: Var(A[0]) = S.Badges.Num(); return;
-	case 0x103: Var(A[0]) = S.Party.Num(); return;
+	case 0x103: { int Count = 0; for (const FMon& M : S.Party) Count += A[1] != 2 || M.Now > 0; Var(A[0]) = Count; return; } // 2: those that can fight
 	case 0x101: Var(A[0]) = S.Party.IsValidIndex(A[1]) && S.Party[A[1]].Now == Game.Dex.Most(S.Party[A[1]]); return;
 	case 0x24E: Var(A[0]) = S.Party.IsValidIndex(A[1]) && !S.Party[A[1]].Moves.ContainsByPredicate([&](const FSlot& M) { return M.PP < Game.Dex.Moves[M.Move].PP; }); return;
 	case 0x104: for (FMon& M : S.Party) Game.Dex.Heal(M); if (!Game.bOutside) { S.RestZone = Game.Zone; S.RestAt = Game.Hero.At; } return;
@@ -293,17 +293,12 @@ void FRunner::Step()
 	case 0x13F: case 0x141: case 0x142: return;              // the camera is always at hand here
 	case 0x154: if (!bNow && (Game.Staging = FStaging::Crossing(Game)).IsValid()) Wait = EWait::Film; return;
 	case 0x19B: if (const int Badge = A[0] >= 55 && A[0] < 63 ? A[0] - 55 : A[0] == 2 ? 0 : A[0] > 3 && A[0] < 11 ? A[0] - 3 : -1; !bNow && Badge >= 0) { Game.Staging = FStaging::Award(Game, Badge); Wait = EWait::Film; } return;
-	// two trainers at once, beside a friend. shortcut: one after the other, and alone; when battles have four places
-	case 0x86:
-		if (Pair == 2 || (Pair == 1 && !Game.bWon)) { Pair = 0; return; }
-		if (!S.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; }) || !Game.Dex.Shown(A[1 + Pair])) { Pair = 0; Game.bWon = true; Game.Say({ TEXT("(This battle is not made yet.\nIt counts as won.)") }); Wait = EWait::Message; return; }
-		Game.Foe = A[1 + Pair++]; P.At = From; Game.Seek(); Wait = EWait::Battle; return;
-	// battles. shortcut: one trainer at a time, A[1] being a second one; when battles have four places
-	case 0x85: case 0x174:
+	// battles: a trainer and perhaps a second one; the player's partner and two trainers; a wild one
+	case 0x86: case 0x85: case 0x174:
 	{
-		const bool bCan = S.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; }), bTrainer = Op == 0x85;
-		if (!bCan || !(bTrainer ? Game.Dex.Shown(A[0]) : Game.Dex.Pictures.Contains(A[0]))) { Game.bWon = true; Game.Say({ TEXT("(This battle is not made yet.\nIt counts as won.)") }); Wait = EWait::Message; return; }
-		if (bTrainer) Game.Foe = A[0]; else { Game.Met = Game.Dex.Make(A[0], A[1], Game.Luck); Game.bMet = true; }
+		const bool bCan = S.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; }), bTrainer = Op != 0x174, bPartner = Op == 0x86; const int First = A[bPartner], Then = !bTrainer ? 0 : bPartner ? A[2] : A[1] != A[0] ? A[1] : 0;
+		if (!bCan || !(bTrainer ? Game.Dex.Shown(First) && (!Then || Game.Dex.Shown(Then)) && (!bPartner || (Game.Dex.Shown(A[0]) && Game.Dex.Faces.Contains(Game.Backs(A[0])))) : Game.Dex.Pictures.Contains(A[0]))) { Game.bWon = true; Game.Say({ TEXT("(This battle is not made yet.\nIt counts as won.)") }); Wait = EWait::Message; return; }
+		if (bTrainer) { Game.Foe = First; Game.Foe2 = Then; Game.Ally = bPartner ? A[0] : 0; } else { Game.Met = Game.Dex.Make(A[0], A[1], Game.Luck); Game.bMet = true; }
 		Game.Seek(); Wait = EWait::Battle; return;
 	}
 	// Bianca's catching lesson, and the PC's boxes (0 deposit, 1 withdraw, 2 move; 3 items and 4 the Battle Box are not made)
@@ -314,10 +309,16 @@ void FRunner::Step()
 		Game.OpenBoxes(A[1]); Wait = EWait::Boxes; return;
 	case 0x8D: case 0x177: Var(A[0]) = Game.bWon; return;
 	case 0x8C: Game.Wake(); return End();
-	case 0x84: Var(A[0]) = Game.Who(Person) ? Game.Who(Person)->Script - 3000 : 0; return;
+	case 0x84: Var(A[0]) = Game.Who(Person) ? (Game.Who(Person)->Script - 3000) % 2000 : 0; return; // from 5000 on: the second person of a pair
+	case 0x7F: Var(A[1]) = Game.Watchers.IsValidIndex(A[0]) && Game.Who(Game.Watchers[A[0]].Id) ? (Game.Who(Game.Watchers[A[0]].Id)->Script - 3000) % 2000 : 0; return; // those who have seen the player
+	case 0x80: Game.EyeComes(A[0]); return;
+	case 0x81: Wait = EWait::Walk; return;
+	case 0x82: Var(A[1]) = Game.Watchers.IsValidIndex(A[0]) ? Game.Watchers[A[0]].Id : 0; return;
+	case 0x83: Var(A[0]) = Game.EyeKind; return;
+	case 0x252: Var(A[0]) = Game.Alongside(); return;
 	case 0x87: if (const auto* T = Game.Dex.Speech.Find(A[0])) if (const FSaid* What = T->Find(A[1])) { Game.Say(*What); Wait = EWait::Message; UE_LOG(LogStory, Display, TEXT("trainer %d says: %s"), A[0], *(*What)[0].Replace(TEXT("\n"), TEXT(" "))); } return;
-	case 0x88: Var(A[0]) = 0; Var(A[1]) = 2; Var(A[2]) = 3; return; // which of their messages: before, afterwards, with too few Pokemon
-	case 0x8A: Var(A[1]) = 0; return; // shortcut: always one against one
+	case 0x88: { const FFigure* F = Game.Who(Person); const int By = F ? F->Script - 3000 : 0; const bool bPair = By >= 2000 || (Game.Dex.Trainers.IsValidIndex(By) && Game.Dex.Trainers[By].bTwo); Var(A[0]) = !bPair ? 0 : By < 2000 ? 3 : 7; Var(A[1]) = !bPair ? 2 : By < 2000 ? 5 : 9; Var(A[2]) = !bPair ? 3 : By < 2000 ? 6 : 10; return; } // which of their messages: before, afterwards, with too few Pokemon
+	case 0x8A: Var(A[1]) = Game.Dex.Trainers.IsValidIndex(A[0]) && Game.Dex.Trainers[A[0]].bTwo; return;
 	case 0x92: Var(A[1]) = Game.Dex.Trainers.IsValidIndex(A[0]) ? Game.Dex.Trainers[A[0]].Act : 0; return;
 	case 0x93: Var(A[1]) = Game.Dex.Trainers.IsValidIndex(A[0]) ? Game.Dex.Trainers[A[0]].Gift : 0; return;
 	case 0xBB: Var(A[1]) = Game.Dex.Goods.IsValidIndex(A[0]) ? Game.Dex.Goods[A[0]].Pocket : 0; return;
