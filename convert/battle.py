@@ -279,4 +279,6 @@ said.update({'mint%d' % (749 + i): T[192 + i] for i in range(21)}, base_rose=T[5
 eggs = [list(struct.unpack_from('<%dH' % struct.unpack_from('<H', d)[0], d, 2)) if d else [] for d in rom.narc('a/1/2/4')]; assert 276 in eggs[498]
 data['own'] = dict(shift={z: struct.unpack_from('<H', zones, int(z)*48 + 34)[0] >> 13 for z in mine}, mints=mints, eggs=eggs, stats=['HP', 'Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed']); assert data['own']['shift']['427'] == 1
 (OUT / 'battle' / 'battle.json').write_text(json.dumps(data, ensure_ascii=False), 'utf8')
+import effects_art
+effects_art.generate(rom)
 print(len(data['pictures']), 'Pokemon with pictures;', ', '.join('%s %d-%d' % (name[a], b, c) for a, b, c in grass), '; ball', im.size)

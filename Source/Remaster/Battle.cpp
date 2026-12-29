@@ -102,11 +102,11 @@ static FSaid WithNames(FSaid Pages, const TArray<FString>& Names)
 	return Pages;
 }
 
-void FDex::Heal(FMon& M) const { M.Now = Most(M); M.Status = EStatus::Well; M.Sleep = M.SleepFirst = 0; for (FSlot& S : M.Moves) S.PP = Moves[S.Move].PP; }
+void FDex::Heal(FMon& M) const { if (M.IsEgg()) return; M.Now = Most(M); M.Status = EStatus::Well; M.Sleep = M.SleepFirst = 0; for (FSlot& S : M.Moves) S.PP = Moves[S.Move].PP; }
 
 FSaid FDex::Use(int Item, FMon& M, TArray<int>* Lessons) const
 {
-	if (!Goods.IsValidIndex(Item)) return {};
+	if (M.IsEgg() || !Goods.IsValidIndex(Item)) return {};
 	if (Item == 50 || Item == 887)
 	{
 		if (!Lessons || M.Level >= Cap) return {};
@@ -118,7 +118,7 @@ FSaid FDex::Use(int Item, FMon& M, TArray<int>* Lessons) const
 
 FSaid FDex::Recovery(const FGood& G, FMon& M) const
 {
-	if ((G.Pocket != 1 && G.Pocket != 3) || (G.bRevive && !G.Heal) || (M.Now <= 0) != (G.bRevive != 0)) return {};
+	if (M.IsEgg() || (G.Pocket != 1 && G.Pocket != 3) || (G.bRevive && !G.Heal) || (M.Now <= 0) != (G.bRevive != 0)) return {};
 	const int Full = Most(M), Was = M.Now, By = G.Heal == 255 ? Full : G.Heal == 254 ? Full / 2 : G.Heal == 253 ? Full / 4 : G.Heal; const int Bits[] = { 0, 0x10, 1, 8, 4, 2 }; // of the statuses, as the items number them
 	const bool bCured = G.bRevive || (G.Cure & Bits[(int)M.Status]); if (By) M.Now = FMath::Min(Full, Was + FMath::Max(1, By)); if (bCured) { M.Status = EStatus::Well; M.Sleep = M.SleepFirst = 0; }
 	if (G.bRevive) return { Name(M) + TEXT(" recovered\nfrom fainting!") };
@@ -231,13 +231,13 @@ void FBattle::Open(ECombatWeather Outside)
 {
 	for (const FMon& M : Party) Owns.Add(M.Item); Brought = Owns;
 	if (Outside != ECombatWeather::Clear) SetWeather(Outside, 0);
-	if (bDouble) { for (int W : Paced()) if (!Down(W)) Arrive(W); return; }
-	const int First = Pace(0) < Pace(1); Arrive(First); Arrive(!First);
+	if (bDouble) { for (int W : Paced()) if (!Down(W)) Arrive(W); PushField(); return; }
+	const int First = Pace(0) < Pace(1); Arrive(First); Arrive(!First); PushField();
 }
 
 void FBattle::Begin() // a turn
 {
-	Shows.Reset(); for (int Who : All()) { FVolatile& B = Vol[Who]; B.bFresh = B.bMoved = false; B.Took = B.TookBy = B.Guard = Pending[Who] = B.Joined = 0; B.bRose = B.bSank = B.bCenter = B.bHelped = B.bChorus = false; B.TookFrom = -1; } for (int S : { 0, 1 }) Sides[S].Grief = FMath::Max(0, Sides[S].Grief - 1); bLast = true; bIons = false; Latest = 0;
+	Shows.Reset(); FieldSnaps.Reset(); for (int Who : All()) { FVolatile& B = Vol[Who]; B.bFresh = B.bMoved = false; B.Took = B.TookBy = B.Guard = Pending[Who] = B.Joined = 0; B.bRose = B.bSank = B.bCenter = B.bHelped = B.bChorus = false; B.TookFrom = -1; } for (int S : { 0, 1 }) Sides[S].Grief = FMath::Max(0, Sides[S].Grief - 1); bLast = true; bIons = false; Latest = 0;
 }
 
 void FBattle::Next(bool bOpening, int Who) // the trainer's next one comes
@@ -249,6 +249,7 @@ void FBattle::Next(bool bOpening, int Who) // the trainer's next one comes
 
 void FBattle::Say(const FSaid& What, const TArray<FString>& Names)
 {
+	PushField();
 	Shows.Add({ EShow::Say, 0, 0, 0, WithNames(What, Names) });
 }
 
@@ -262,12 +263,12 @@ void FBattle::Enter(int To, bool bDragged, int Who)
 void FBattle::Clear(int Who)
 {
 	if (const int Held = Carries(Who); Held >= 0) Frees(Held); if (Vol[Who].bLifted) { const int Above = bDouble ? Vol[Who].Bond[ByLift] : Who ^ 1; Vol[Above].Locked = 0; Vol[Above].bReady = false; Shows.Add({ EShow::Hide, Above, 0 }); } Vol[Who] = {};
-	for (int W : All(Who)) if (W != Who) { if (By(W, ByBind, Who)) Unbind(W, false); if (By(W, ByLove, Who)) Vol[W].bLoves = false; if (By(W, ByHold, Who)) Vol[W].bHeld = false; } FMemory::Memzero(Stage[Who]); bFlinched[Who] = bLight[Who] = false;
+	for (int W : All(Who)) if (W != Who) { if (By(W, ByBind, Who)) Unbind(W, false); if (By(W, ByLove, Who)) Vol[W].bLoves = false; if (By(W, ByHold, Who)) Vol[W].bHeld = false; } FMemory::Memzero(Stage[Who]); bFlinched[Who] = bLight[Who] = false; PushField();
 }
 
 void FBattle::Hurt(int Who, int By) { FMon& M = Mon(Who); if (bDemo && Who) By = FMath::Min(By, M.Now - 1); M.Now = FMath::Max(0, M.Now - By); Shows.Add({ EShow::Hp, Who, M.Now }); }
 void FBattle::Restore(int Who, int By) { FMon& M = Mon(Who); M.Now = FMath::Min(Dex.Most(M), M.Now + By); Shows.Add({ EShow::Hp, Who, M.Now }); }
-void FBattle::Ill(int Who, EStatus S) { FMon& M = Mon(Who); M.Status = S; Toxic.Remove(Key(Who)); Vol[Who].Toxic = 0; if (S != EStatus::Asleep) M.Sleep = M.SleepFirst = 0; Shows.Add({ EShow::Status, Who, (int)S }); }
+void FBattle::Ill(int Who, EStatus S) { FMon& M = Mon(Who); M.Status = S; Toxic.Remove(Key(Who)); Vol[Who].Toxic = 0; if (S != EStatus::Asleep) M.Sleep = M.SleepFirst = 0; Shows.Add({ EShow::Status, Who, (int)S }); PushField(); }
 
 int FBattle::Pace(int Who)
 {
@@ -810,7 +811,7 @@ bool FBattle::Fallen()
 
 bool FBattle::Over() { if (bDouble) return (Down(0) && Down(2) && !Reserve(0).Num() && !Reserve(2).Num()) || (Down(1) && Down(3) && !Reserve(1).Num() && !Reserve(3).Num()); return !Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; }) || (Down(1) && !Others.Num()); }
 
-void FBattle::Finish() { if (!Over()) After(); Settle(); }
+void FBattle::Finish() { if (!Over()) After(); PushField(); Settle(); }
 
 void FBattle::Settle()
 {
@@ -920,6 +921,7 @@ bool FBattle::Toss(int Ball) // whether it holds
 
 void FBattle::Switch(int To)
 {
+	if (To >= 0 && (!Party.IsValidIndex(To) || Party[To].IsEgg())) return;
 	Shows.Reset(); if (To >= 0 && !bMustSwitch && !bOffers && Trapped(0)) return Both(TEXT("cannot_switch"), 0);
 	if (bPivot) { bMustSwitch = bPivot = false; Trade(Asks, To, bPasses); return Resume(); }
 	if (bDouble) { if (!bMustSwitch) return; bMustSwitch = false; Enter(To, false, Asks); Fresh.Add(Asks); return SettleTwo(); }

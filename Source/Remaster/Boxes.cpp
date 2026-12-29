@@ -38,7 +38,7 @@ int FStory::Keep(const FDex& Dex, const FMon& M)
 
 bool FStory::Shift(const FDex& Dex, int From, int To)
 {
-	if (From == To || !At(From)) return false;
+	if (From == To || !At(From) || (To < PARTY && At(From)->IsEgg()) || (From < PARTY && At(To) && At(To)->IsEgg())) return false;
 	TArray<FMon> P = Party; TMap<int, FMon> B = Stored; const bool bSwaps = At(To) != nullptr;
 	FMon Moved = *At(From), Other; if (bSwaps) Other = *At(To);
 	const int I = From - PARTY, J = To - PARTY;
@@ -59,7 +59,7 @@ bool FStory::Shift(const FDex& Dex, int From, int To)
 
 bool FStory::Release(int Place)
 {
-	const FMon* M = At(Place); if (!M) return false;
+	const FMon* M = At(Place); if (!M || M->IsEgg()) return false;
 	const int Item = M->Item;
 	if (Place < PARTY) Stored.Remove(Place);
 	else { TArray<FMon> P = Party; P.RemoveAt(Place - PARTY); if (!Fights(P)) return false; Party = MoveTemp(P); }
@@ -108,7 +108,7 @@ void ARemasterGame::PlayBoxes(int Along, int Across, int Side)
 		if (BoxHeld == Place || Story.Shift(Dex, BoxHeld, Place)) BoxHeld = -1; else Say({ BoxSaid(TEXT("last")) });
 		return;
 	}
-	const FMon* M = Story.At(Place); if (!M) return;
+	const FMon* M = Story.At(Place); if (!M) return; if (M->IsEgg()) return Say({ TEXT("This egg is still incubating.") });
 	BoxActs = { DO_MOVE, Place >= PARTY ? DO_DEPOSIT : DO_WITHDRAW, DO_SUMMARY, DO_RELEASE, DO_BACK };
 	Question(EAsk::Box, FString(), { BoxSaid(TEXT("do_move")), BoxSaid(Place >= PARTY ? TEXT("do_deposit") : TEXT("do_withdraw")), BoxSaid(TEXT("do_summary")), BoxSaid(TEXT("do_release")), BoxSaid(TEXT("do_cancel")) }, 4);
 }
@@ -182,6 +182,7 @@ void ARemasterHUD::DrawBoxes(const ARemasterGame& G, int S, float X0, float Y0) 
 	const int Cursor = G.BoxAt >= PARTY ? G.BoxAt : G.BoxAt < 0 ? -1 : Story.BoxShown * BOX_SIZE + G.BoxAt;
 	const auto Mini = [&](const FMon& M, float Px, float Py, bool bMoves, float Alpha)
 	{
+		if (M.IsEgg()) return EggMark(Px + 4 * S, Py + 7 * S, S);
 		const int Frame = bMoves && FMath::Frac(T * 3) >= 0.5f ? 32 : 0; Picture(FString::Printf(TEXT("mini%d"), M.Index), TEXT("ui"), FIntRect(0, Frame, 32, Frame + 32), Px, Py, S, Alpha);
 	};
 	const auto Place = [&](int At, int Px, int Py, int Pw, int Ph)
@@ -202,7 +203,8 @@ void ARemasterHUD::DrawBoxes(const ARemasterGame& G, int S, float X0, float Y0) 
 	// whoever is under the cursor, or being moved
 	Shape(X(336), Y(40), 136, 190, S, FIntVector4(12, 3, 12, 3), Deep);
 	const FMon* M = Story.At(G.BoxHeld >= 0 ? G.BoxHeld : Cursor);
-	if (M)
+	if (M && M->IsEgg()) { Write(TEXT("Egg"), X(343), Y(43), S, 99, 1, true); EggMark(X(368), Y(88), 3 * S); }
+	else if (M)
 	{
 		const FKind& K = Dex.Kinds[M->Index]; const FString Level = FString::Printf(TEXT("Lv.%d"), M->Level);
 		Write(Fit(Dex.Name(*M), 124), X(343), Y(43), S, 99, 1, true); Write(Level, X(343), Y(59), S, 99, 1, true); if (M->Gender < 2) Icon(33 + M->Gender, X(348 + Wide(Level)), Y(59), S);

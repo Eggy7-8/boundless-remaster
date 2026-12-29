@@ -175,7 +175,7 @@ void FBattle::SwapPlaces(int Who)
 	Both(TEXT("switched"), A, Dex.Name(Mon(B))); Shows.Add({ EShow::Places, A });
 	::Swap(Vol[A], Vol[B]); for (int S = 0; S < 8; S++) ::Swap(Stage[A][S], Stage[B][S]); ::Swap(bFlinched[A], bFlinched[B]); ::Swap(bLight[A], bLight[B]); ::Swap(Pending[A], Pending[B]); ::Swap(Plan[A], Plan[B]); ::Swap(Chosen[A], Chosen[B]);
 	if (A & 1) { ::Swap(Wild, Wild2); ::Swap(Fought[0], Fought[1]); } else ::Swap(Active, Active2);
-	for (FVolatile& V : Vol) for (int& W : V.Bond) Other(W); for (int& W : Queue) Other(W);
+	for (FVolatile& V : Vol) for (int& W : V.Bond) Other(W); for (int& W : Queue) Other(W); PushField();
 }
 
 // ---- who fell, and who comes ----

@@ -72,7 +72,7 @@ UCLASS()
 class ARemasterGame : public AGameModeBase
 {
 	GENERATED_BODY()
-	friend class FRunner; friend class ARemasterHUD; friend struct FNameBoard; friend struct FStaging; friend struct FOpening; friend struct FStarters; friend struct FCrossing; friend struct FAward;
+	friend class FRunner; friend class ARemasterHUD; friend struct FNameBoard; friend struct FStaging; friend struct FOpening; friend struct FStarters; friend struct FCrossing; friend struct FAward; friend struct FBattleFieldFx;
 public:
 	ARemasterGame();
 	virtual void BeginPlay() override;
@@ -109,6 +109,7 @@ public:
 	int SurfingSprite = 0, SurfingTune = -1, FishingSprite = 0, SmashSprite = 0, WildKind = 0;
 	bool bRiding = false, bSurfing = false, bFishing = false, bRepelExpired = false;
 	void ReadFieldItems(); void CheckFieldItems();
+	void CheckEggs(); void SeedEgg(); TArray<int> Hatches; bool bHatchStep = false; void HatchNext();
 	int MachineMove(int Item) const;
 	const TCHAR* MachineHint(const FMon& M) const;
 	void StartMachine(int Item); void TeachMachine();
@@ -136,7 +137,7 @@ public:
 	TArray<FCell> LessonCells() const;
 
 	// a battle: BattleScreen.cpp
-	FDex Dex; TUniquePtr<FBattle> Fight; FFighter Fighters[4]; EBoard Board = EBoard::None;
+	FDex Dex; TUniquePtr<FBattle> Fight; FFighter Fighters[4]; TSharedPtr<struct FBattleFieldFx> BattleFx; EBoard Board = EBoard::None;
 	TArray<FCell> Cells() const; // what can be chosen, two in a row
 	const TArray<FMon>& Mine() const { return Lent.Num() ? Lent : Story.Party; }
 	FVector Spot(int Who, float Up) const; 
@@ -285,7 +286,8 @@ class ARemasterHUD : public AHUD
 public:
 	virtual void DrawHUD() override;
 private:
-	friend struct FNameBoard; friend struct FOpening; friend struct FStarters; friend struct FAward;
+	friend struct FNameBoard; friend struct FOpening; friend struct FStarters; friend struct FAward; friend struct FBattleFieldFx;
+	UCanvas* HudCanvas() const { return Canvas; }
 	// drawn in pixels as big as the letters'; Cuts: how much of the corners is cut off, from the upper left one clockwise
 	void Shape(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Ink);
 	void Panel(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Fill, FLinearColor Edge);
@@ -301,6 +303,7 @@ private:
 	void DrawScreen(const ARemasterGame& G);
 	void DrawPause(const ARemasterGame& G, float Alpha);
 	double PauseSince = 0, PauseSeen = -9; // when the pause menu came up, and when it was last drawn
+	void EggMark(float X, float Y, int S);
 	void DrawParty(const ARemasterGame& G, int S, float X, float Y, int Selected, const FString& Prompt, bool bCanBack = true);
 	void DrawShop(const ARemasterGame& G, int S, float X0, float Y0);
 	void DrawSheet(int S, float X0, float Y0, const FString& Title, int Sign, const FString& Help); void DrawOptions(const ARemasterGame& G, int S, float X0, float Y0); void DrawMap(const ARemasterGame& G, int S, float X0, float Y0); void DrawNaming(const ARemasterGame& G, int S, float X0, float Y0);

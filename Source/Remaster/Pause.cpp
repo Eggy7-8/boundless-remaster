@@ -145,6 +145,7 @@ void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
 		if (!bHas) { DrawRect(Ink(TEXT("5CCFC9"), 0.16f), X(Px + 34), Y(Py + 15), 80 * S, S); continue; }
 		if (Alpha < 0.6f) continue; // the pictures and bars cannot fade: they leave first
 		const FMon& M = Party[i];
+		if (M.IsEgg()) { EggMark(X(Px + 9), Y(Py + 3), S); Put(TEXT("Egg"), Px + 40, Py + 2); continue; }
 		const float Part = float(M.Now) / G.Dex.Most(M);
 		const int Frame = M.Now > 0 && FMath::Frac(Now * 1.3) >= 0.5 ? 32 : 0;
 		Picture(FString::Printf(TEXT("mini%d"), M.Index), TEXT("ui"), FIntRect(0, Frame, 32, Frame + 32), X(Px + 5), Y(Py - 4), S, M.Now > 0 ? 1 : 0.5f);

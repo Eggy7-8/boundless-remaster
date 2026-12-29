@@ -1,7 +1,7 @@
 // Runs the ROM's own story scripts, command by command, from extracted/game/story.json.
 #pragma once
 #include "CoreMinimal.h"
-#include "Battle.h"
+#include "Eggs.h"
 
 class ARemasterGame; class FJsonObject;
 
@@ -19,6 +19,11 @@ struct FStory
 	int Keep(const FDex& Dex, const FMon& M); // a new one: to the party, else a box. Its place, or -1 if there is none
 	bool Shift(const FDex& Dex, int From, int To); // moves or swaps; refused if no Pokemon that can fight would be left
 	bool Release(int Place);
+	FDayCare Care;
+	int DepositCare(int Member);
+	bool WithdrawCare(int Slot, const FDex& Dex);
+	bool AddEgg(const FDex& Dex, int Species, int Steps, FRandomStream& Random);
+	TArray<int> WalkCare(const FDex& Dex);
 	int RegisteredItem = 0, RepelSteps = 0;
 	TArray<FMon> Party; int RestZone = 428; FIntPoint RestAt = FIntPoint(13, 5); // Rest: where they were healed last, and wake up after a lost battle
 	struct { bool bOn = false, bMoves = true; int Sprite = 0, Script = 0; } Friend; // who walks behind the player

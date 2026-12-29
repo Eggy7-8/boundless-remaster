@@ -27,6 +27,7 @@ void FDex::Befriend(FMon& M, int Low, int Middle, int High) const
 
 const FKind::FInto* FDex::Ripe(const FMon& M, const TArray<FMon>& Party, bool bNight, int Stone) const
 {
+	if (M.IsEgg()) return nullptr;
 	if (!Stone && M.Item == EVERSTONE) return nullptr;
 	return Kinds[M.Index].Evolves.FindByPredicate([&](const FKind::FInto& E)
 	{
@@ -93,11 +94,11 @@ static bool Night() // Black 2's hours of each season; a season is a month long
 	const int Dawn[] = { 5, 4, 6, 7 }, Dark[] = { 20, 21, 20, 19 }; const float At = HourNow(); return At < Dawn[SeasonNow()] || At >= Dark[SeasonNow()];
 }
 
-enum class EStep : uint8 { Closing, Words, Change, Shown, Lessons, Stopped, Leaving };
+enum class EStep : uint8 { Closing, Words, Change, Shown, Lessons, Stopped, Leaving, HatchShake, HatchReveal, HatchName };
 struct FEvolve
 {
 	TArray<TPair<int, int>> Queue; int Member = 0, Stone = 0; // who, and the stone used on them
-	EStep Step = EStep::Closing; float Time = 0, Clock = 0, Pale = 0, Dim = 0, Flash = 0, Spray = 0, Tall = 0; bool bStage = false, bNew = false, bCut = true; // Pale: how much only a shape is seen; Dim: of the light around; Tall: cm of the bigger one
+	EStep Step = EStep::Closing; float Time = 0, Clock = 0, Pale = 0, Dim = 0, Flash = 0, Spray = 0, Tall = 0; bool bStage = false, bNew = false, bCut = true, bHatch = false, bName = false; // Pale: how much only a shape is seen; Dim: of the light around; Tall: cm of the bigger one
 	FKind::FInto Into; FString Name; TArray<int> Lessons; int Kinds[2] = {}; UStaticMeshComponent* Quads[2] = {}; UMaterialInstanceDynamic* Looks[2] = {}; UPointLightComponent* Glow = nullptr; float Sun = 0, Sky = 0, Heaven = 0; FVector At; float Down = 4;
 	void Go(EStep To) { Step = To; Time = 0; }
 	bool Past(float T, float Seconds) const { return Time >= T && Time - Seconds < T; }
@@ -123,10 +124,21 @@ void ARemasterGame::Ripen() // as in Black 2 after a battle won, left or ended b
 
 void ARemasterGame::Stroll()
 {
-	for (FMon& M : Story.Party) if (++M.Steps % 128 == 0 && FMath::RandBool()) Dex.Befriend(M, 2, 2, 1);
+	Hatches.Append(Story.WalkCare(Dex));
+	for (FMon& M : Story.Party) if (!M.IsEgg() && ++M.Steps % 128 == 0 && FMath::RandBool()) Dex.Befriend(M, 2, 2, 1);
 }
 
 // ---- the scene ----
+
+void ARemasterGame::HatchNext()
+{
+	const int Member = Hatches[0];
+	Hatches.RemoveAt(0);
+	if (!Story.Party.IsValidIndex(Member) || Story.Party[Member].IsEgg()) return;
+	Evolving = MakeShared<FEvolve>();
+	Evolving->bHatch = true;
+	Evolving->Member = Member;
+}
 
 void ARemasterGame::EndEvolve()
 {
@@ -142,27 +154,31 @@ void ARemasterGame::PlayEvolve(float Seconds)
 	{
 		if (Fade < 1) return;
 		const FKind::FInto* To = nullptr; while (E.Queue.Num() && !To) { E.Member = E.Queue[0].Key; E.Stone = E.Queue[0].Value; E.Queue.RemoveAt(0); To = Dex.Ripe(Story.Party[E.Member], Story.Party, Night(), E.Stone); } // the ones before them count as they are by now
-		if (!To) { if (E.bStage) EndEvolve(); else Evolving.Reset(); return; }
+		if (!To && !E.bHatch) { if (E.bStage) EndEvolve(); else Evolving.Reset(); return; }
 		if (!E.bStage)
 		{
 			Speaker->Music(-1, false, 0.3f); Clearing(); E.bStage = true; Sparks.Reset(); E.Sun = Stage->FindComponentByClass<UDirectionalLightComponent>()->Intensity; E.Sky = Stage->FindComponentByClass<USkyLightComponent>()->Intensity; if (Above) Above->GetScalarParameterValue(TEXT("Glow"), E.Heaven);
 			UStaticMeshComponent* Earth = Figure(StandFor(Zone, bOutside)); Hero.Quad->SetHiddenInGame(true); for (FFigure& F : People) F.Quad->SetHiddenInGame(true); Earth->SetRelativeLocationAndRotation(Spot(1, 2) - FVector(0, 20, 0), FRotator::ZeroRotator); Earth->SetRelativeScale3D(FVector(3.6f, 3.4f, 1)); Earth->SetCastShadow(false); Earth->SetVisibility(true);
 			E.Glow = NewObject<UPointLightComponent>(Stage); E.Glow->SetMobility(EComponentMobility::Movable); E.Glow->SetupAttachment(Stage->GetRootComponent()); E.Glow->SetIntensityUnits(ELightUnits::Unitless); E.Glow->SetIntensity(0); E.Glow->SetAttenuationRadius(900); E.Glow->SetLightColor(FLinearColor(0.35f, 0.85f, 0.9f)); E.Glow->SetCastShadows(false); E.Glow->RegisterComponent();
 		}
-		const FMon& M = Story.Party[E.Member]; E.Into = *To; E.Name = Dex.Name(M); E.Kinds[0] = M.Index; E.Kinds[1] = To->To; E.bNew = false; E.bCut = true; E.Pale = E.Dim = E.Flash = E.Tall = 0; E.Lessons.Reset();
+		const FMon& M = Story.Party[E.Member];
+		if (To) E.Into = *To;
+		E.Name = Dex.Name(M); E.Kinds[0] = E.bHatch ? INDEX_NONE : M.Index; E.Kinds[1] = To ? To->To : M.Index;
+		E.bNew = false; E.bCut = true; E.Pale = E.Flash = 0; E.Dim = E.bHatch ? 0.78f : 0; E.Tall = E.bHatch ? 155.f : 0; E.Lessons.Reset();
 		for (int i = 0; i < 2; i++)
 		{
 			if (E.Quads[i]) E.Quads[i]->DestroyComponent();
-			const auto* Q = Dex.Pictures.Find(E.Kinds[i]); E.Quads[i] = Figure(Q ? FString::Printf(TEXT("%df"), E.Kinds[i]) : FString()); E.Looks[i] = Q ? E.Quads[i]->CreateDynamicMaterialInstance(0) : nullptr;
+			const auto* Q = Dex.Pictures.Find(E.Kinds[i]); E.Quads[i] = E.bHatch && i == 0 ? nullptr : Figure(Q ? FString::Printf(TEXT("%df"), E.Kinds[i]) : FString()); E.Looks[i] = Q ? E.Quads[i]->CreateDynamicMaterialInstance(0) : nullptr;
 			if (Q) { E.Looks[i]->SetScalarParameterValue(TEXT("Frames"), (*Q)[0].Frames); E.Tall = FMath::Max(E.Tall, (*Q)[0].Box.Height() * 5.f); }
 		}
-		E.Glow->SetRelativeLocation(Spot(1, E.Tall * 0.45f) + FVector(0, 130, 0)); E.Go(EStep::Words);
-		UE_LOG(LogRemasterEvolve, Display, TEXT("%s, level %d, evolves into %s"), *E.Name, M.Level, *Dex.Kinds[E.Into.To].Name);
+		E.Glow->SetRelativeLocation(Spot(1, E.Tall * 0.45f) + FVector(0, 130, 0));
+		E.Go(E.bHatch ? EStep::HatchShake : EStep::Words);
+		if (To) UE_LOG(LogRemasterEvolve, Display, TEXT("%s, level %d, evolves into %s"), *E.Name, M.Level, *Dex.Kinds[E.Into.To].Name);
 	}
 
 	// the two shapes, the light and what flies
 	const auto Near = [&](float& V, float To, float Long) { V = FMath::FInterpConstantTo(V, To, Seconds, 1 / Long); };
-	const bool bChange = E.Step == EStep::Change; Near(E.Pale, bChange, bChange ? 1.5f : 1.1f); Near(E.Dim, bChange, bChange ? 1.8f : 1.4f); Near(E.Flash, 0, 0.55f);
+	const bool bChange = E.Step == EStep::Change; Near(E.Pale, bChange, bChange ? 1.5f : 1.1f); Near(E.Dim, bChange ? 1.f : E.bHatch ? (E.bNew ? 0.24f : 0.78f) : 0.f, bChange ? 1.8f : 1.4f); Near(E.Flash, 0, 0.55f);
 	const float Way = bChange ? E.Way() : E.bNew, Full = FMath::SmoothStep(0.f, 1.f, E.Pale); const int On = Way > 0.5f; const FVector Middle = Spot(1, E.Tall * 0.45f);
 	const bool bDim = Night(); // a little light of its own then, or it is lost before the trees
 	for (int i = 0; i < 2; i++)
@@ -183,6 +199,19 @@ void ARemasterGame::PlayEvolve(float Seconds)
 	}
 
 	// what is said, and what comes next
+	if (E.Step == EStep::HatchName && Rows.Num() && Shown >= Letters(Pages[Page]))
+	{
+		if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up"))) Row = (Row + Rows.Num() - 1) % Rows.Num();
+		else if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down"))) Row = (Row + 1) % Rows.Num();
+		const bool bNo = Cancel();
+		if (bNo || Confirm())
+		{
+			E.bName = !bNo && Values[Row] == 1;
+			Rows.Reset(); Pages.Reset(); bHold = false;
+			E.Go(EStep::Leaving);
+		}
+		return;
+	}
 	if (Pages.Num())
 	{
 		Opened = FMath::Min(1.f, Opened + Seconds * 8); Shown += Seconds * Reads(); if (!Confirm() && !Cancel()) return;
@@ -207,7 +236,32 @@ void ARemasterGame::PlayEvolve(float Seconds)
 	case EStep::Shown: if (E.Past(1.1f, Seconds)) Speaker->Cry(E.Kinds[1]); if (E.Past(2.4f, Seconds)) { Speaker->Play(JINGLE_EVOLVED, true); Tell(TEXT("evolved")); } else if (E.Time > 2.4f) E.Go(EStep::Lessons); break;
 	case EStep::Stopped: if (E.Past(1.2f, Seconds)) Tell(TEXT("unevolved")); else if (E.Time > 1.2f) E.Go(E.Queue.Num() ? EStep::Closing : EStep::Leaving); break;
 	case EStep::Lessons: if (E.Lessons.Num()) { const int Move = E.Lessons[0]; E.Lessons.RemoveAt(0); StartLesson(E.Member, Move); } else E.Go(E.Queue.Num() ? EStep::Closing : EStep::Leaving); break;
-	case EStep::Leaving: if (Fade >= 1) EndEvolve(); break;
+	case EStep::HatchShake:
+		if (E.Time >= 2.15f)
+		{
+			E.bNew = true; E.Flash = 0.55f; E.Go(EStep::HatchReveal);
+			Scatter(22, 155, 80);
+			Speaker->Cry(E.Kinds[1]);
+			UE_LOG(LogRemasterEvolve, Display, TEXT("%s hatched in party slot %d"), *E.Name, E.Member);
+		}
+		break;
+	case EStep::HatchReveal:
+		if (E.Past(0.45f, Seconds)) Say({ E.Name + TEXT(" has just hatched!") });
+		else if (E.Time > 0.45f)
+		{
+			Say({ TEXT("Give ") + E.Name + TEXT(" a nickname?") });
+			bHold = true;
+			Ask({ TEXT("Yes"), TEXT("No") }, { 1, 0 }, 1, 0);
+			E.Go(EStep::HatchName);
+		}
+		break;
+	case EStep::Leaving:
+		if (Fade >= 1)
+		{
+			EndEvolve();
+			if (E.bName) OpenNaming(E.Member);
+		}
+		break;
 	default: break;
 	}
 }
@@ -215,7 +269,7 @@ void ARemasterGame::PlayEvolve(float Seconds)
 bool ARemasterGame::AimEvolve()
 {
 	if (!Evolving || !Evolving->bStage) return false;
-	FEvolve& E = *Evolving; const float Seconds = FMath::Min(GetWorld()->GetDeltaSeconds(), 0.1f); const bool bChange = E.Step == EStep::Change, bAfter = E.Step == EStep::Shown || E.Step == EStep::Lessons;
+	FEvolve& E = *Evolving; const float Seconds = FMath::Min(GetWorld()->GetDeltaSeconds(), 0.1f); const bool bChange = E.Step == EStep::Change, bAfter = E.Step == EStep::Shown || E.Step == EStep::Lessons || (E.bHatch && E.bNew);
 	// Near: the Pokemon's share of the picture's height; the camera closes in while it changes, starts back at the burst and stays a little to the side
 	const float Part = bChange ? E.Time / E.BURST : 0, Near = bChange ? FMath::Lerp(0.40f, 0.49f, FMath::SmoothStep(0.f, 1.f, Part)) : bAfter ? 0.45f : 0.42f, Away = FMath::Clamp(E.Tall / Near / 0.6306f, 520.f, 1500.f);
 	const float Side = bChange ? FMath::Lerp(-0.16f, 0.13f, Part) : bAfter ? 0.10f + 0.02f * FMath::Sin(E.Clock * 0.4f) : -0.16f; const FVector Middle = Spot(1, E.Tall * 0.48f);
@@ -228,7 +282,21 @@ bool ARemasterGame::AimEvolve()
 bool ARemasterHUD::DrawEvolve(const ARemasterGame& G, int S)
 {
 	if (!G.Evolving || !G.Evolving->bStage) return false;
-	const FEvolve& E = *G.Evolving; const float W = Canvas->SizeX, H = Canvas->SizeY; DrawSparks(G, S);
+	const FEvolve& E = *G.Evolving; const float W = Canvas->SizeX, H = Canvas->SizeY;
+	if (E.bHatch && !E.bNew)
+	{
+		// Three short side-to-side shakes with a rest between them.
+		float Shake = 0;
+		for (float Beat : { 0.46f, 0.99f, 1.52f })
+		{
+			const float Turn = (E.Time - Beat) / 0.28f;
+			if (Turn > 0 && Turn < 1) Shake = FMath::Sin(2 * PI * Turn) * FMath::Sin(PI * Turn);
+		}
+		const FVector Foot = Project(G.Spot(1, 2)), Top = Project(G.Spot(1, 108));
+		const int Scale = FMath::Max(1, FMath::RoundToInt((Foot.Y - Top.Y) / 24));
+		EggMark(FMath::RoundToFloat(Foot.X + (5 * Shake - 12) * Scale), FMath::RoundToFloat(Foot.Y - 24 * Scale), Scale);
+	}
+	DrawSparks(G, S);
 	if (E.Flash > 0) DrawRect(FLinearColor(0.30f, 0.52f, 0.54f, 0.62f * FMath::Square(E.Flash)), 0, 0, W, H);
 	const float In = FMath::SmoothStep(0.f, 1.f, FMath::Max(E.Dim, E.Pale)); // black strips, the lower one tilted, close in while it changes
 	if (In > 0) for (const bool bLow : { false, true })
@@ -245,9 +313,11 @@ bool ARemasterHUD::DrawEvolve(const ARemasterGame& G, int S)
 	if (G.Pages.Num())
 	{
 		const float A = 1 - FMath::Square(1 - G.Opened), Bw = 280 * S, Bh = 52 * S, X = FMath::RoundToFloat((W - Bw) / 2), Y = FMath::RoundToFloat(H - Bh - 10 * S + (1 - A) * 14 * S); const FString& Text = G.Pages[G.Page];
-		Box(X, Y, Bw, Bh, S, A); Write(Text, X + 16 * S, Y + 10 * S, S, (int)G.Shown, A); if (G.Shown >= Text.Len()) Write(TEXT("\u25BC"), X + Bw - 22 * S, Y + Bh - 20 * S + FMath::RoundToFloat(FMath::Sin(E.Clock * 7)) * S, S, 1, A);
+		Box(X, Y, Bw, Bh, S, A); Write(Text, X + 16 * S, Y + 10 * S, S, (int)G.Shown, A); if (G.Shown >= Text.Len() && !G.Rows.Num()) Write(TEXT("\u25BC"), X + Bw - 22 * S, Y + Bh - 20 * S + FMath::RoundToFloat(FMath::Sin(E.Clock * 7)) * S, S, 1, A);
 	}
 	else if (G.Lesson) DrawLesson(G, S);
+	if (E.Step == EStep::HatchName && G.Rows.Num() && G.Shown >= G.Letters(G.Pages[G.Page]))
+		DrawChoices(G, G.Rows, G.Row, S, H * 0.30f, H - 66 * S, MIST);
 	if (G.Fade > 0) DrawRect(FLinearColor(0, 0, 0, FMath::Min(1.f, G.Fade)), 0, 0, W, H);
 	return true;
 }

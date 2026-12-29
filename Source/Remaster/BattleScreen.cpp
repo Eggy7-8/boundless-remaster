@@ -1,5 +1,6 @@
 // A battle on the screen: plays what the rules in Battle.cpp leave to show, in a clearing in the woods (convert/clearing.py).
 #include "RemasterGame.h"
+#include "BattleFieldFx.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
@@ -190,6 +191,7 @@ void ARemasterGame::Open()
 	for (int i = 0; i < 2; i++) { const int By = i ? Foe2 : Foe; Face[i] = By ? Person(Dex.Trainers[By].Look) : nullptr; FaceAt[i] = FaceTo[i] = 1; Me[i] = Person(Thrower[i]); MeAt[i] = MeTo[i] = 0; MeTime[i] = -1; } FaceTime = 0;
 	Sparks.Reset(); MoveShow = MoveHit = {}; Jolt = ShotLeft = 0; bCut = true; Parade = Face[0] ? 0 : -1;
 	Ball = Figure(TEXT("ball")); Ball2 = Figure(TEXT("ball")); BallTime = -1; Board = EBoard::None; Showing = 0; Beat = 0.5f; Rest = 0; FMemory::Memzero(Picked); LastMove[0] = LastMove[1] = Asking = 0; Pages.Reset(); Log.Reset();
+	BattleFx = MakeShared<FBattleFieldFx>(); BattleFx->Reset(*this, Stage);
 	if (Parade >= 0) { Log.Add({ FString::Join(Fight->Shows[0].Pages, TEXT("\n")) }); Showing = 1; } // said before the stripes
 	Hero.Quad->SetHiddenInGame(true); for (FFigure& F : People) F.Quad->SetHiddenInGame(true);
 	UE_LOG(LogRemasterBattle, Display, TEXT("%s %s, level %d, %d HP, against %s, level %d"), Foe ? *Dex.Trainers[Foe].Name : TEXT("wild"), *Dex.Name(Fight->Wild), Fight->Wild.Level, Fight->Wild.Now, *Dex.Name(Fight->Mon(0)), Fight->Mon(0).Level);
@@ -205,6 +207,7 @@ void ARemasterGame::Close()
 	for (FFighter& F : Fighters) { if (F.Quad) F.Quad->DestroyComponent(); if (F.Earth) F.Earth->DestroyComponent(); F = FFighter(); }
 	Speaker->Music(FieldMusic(), true);
 	Stage->Destroy(); Stage = Field; Field = nullptr; Stage->SetActorHiddenInGame(false); if (Day) Day->SetActorHiddenInGame(false); Above = nullptr; SunScale = SkyScale = 1; LitFor = -1; Camera->PostProcessSettings = FieldLook; Ball = Ball2 = nullptr; for (int i = 0; i < 2; i++) Face[i] = Me[i] = nullptr; Sparks.Reset(); Parade = Versus = -1; Fight.Reset(); Foe = Foe2 = Ally = 0; bPaired = false; Lent.Reset(); Pages.Reset(); Board = EBoard::None;
+	if (BattleFx) { BattleFx->Close(); BattleFx.Reset(); }
 	Hero.Quad->SetHiddenInGame(false); for (FFigure& F : People) F.Quad->SetHiddenInGame(false); WildKind = 0;
 }
 
@@ -243,6 +246,7 @@ void ARemasterGame::Show(const FShow& S)
 		F.Quad = Figure(&Q == &StandIn ? FString() : FString::Printf(TEXT("%d%s"), Index, S.Who & 1 ? TEXT("f") : TEXT("b")));
 		F.Look = &Q == &StandIn ? nullptr : F.Quad->CreateDynamicMaterialInstance(0); if (F.Look) F.Look->SetScalarParameterValue(TEXT("Frames"), Q.Frames);
 	};
+	if (BattleFx) BattleFx->OnShow(*this, S);
 	switch (S.What)
 	{
 	case EShow::Say: if (Fight->End == FBattle::EEnd::Away) Speaker->Play(SE_FLEE);
@@ -333,6 +337,7 @@ void ARemasterGame::Stand(float Seconds)
 		P.X += FMath::Sin(Clock * 60) * 9 * F.Hurt + (bIts ? 45 : -45) * FMath::Sin(PI * F.Hurt); // thrown back a little
 		F.Quad->SetRelativeTransform(FTransform(Upright(), P, FVector(Q.Size.X * Wide, Q.Size.Y * Tall, 100) / 100)); F.Quad->SetVisibility(F.Size > 0.02f && F.Sunk < 0.98f && (F.Hurt <= 0 || FMath::Fmod(Clock, 0.12f) < 0.07f));
 	}
+	if (BattleFx) BattleFx->Tick(*this, Seconds);
 }
 
 void ARemasterGame::Aim()
@@ -566,7 +571,9 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 		const float X = FMath::FloorToFloat((W - 480 * Ui) / 2), Y = FMath::FloorToFloat((H - 270 * Ui) / 2);
 		return DrawParty(G, Ui, X, Y, G.Row, G.Fight->bMustSwitch ? TEXT("Which Pok\u00E9mon is next?") : TEXT("Choose a Pok\u00E9mon."), !G.Fight->bMustSwitch);
 	}
+	if (G.BattleFx) G.BattleFx->DrawBack(*this, G, S);
 	DrawMoveShow(G);
+	if (G.BattleFx) G.BattleFx->DrawFront(*this, G, S);
 	for (int Who = 0; Who < 4; Who++) // what a cure or a changed stat looks like: 8 pictures, 20 a second
 	{
 		const FFighter& F = G.Fighters[Who]; const int Frame = F.EffectTime * 20; if (F.Effect < 0 || Frame > 7) continue;

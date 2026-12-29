@@ -201,7 +201,7 @@ void FBattle::Follows(int Who, const FMove& V, bool bReached) // what else a hit
 	case No::PlasmaFists: bIons = true; Say(Dex.Said[TEXT("ions")]); break;
 	case No::ScaleShot: Change(Who, DEFENSE, -1, false, true); Change(Who, SPEED, 1, false, true); break;
 	case No::GlaiveRush: B.bExposed = true; break;
-	case No::RelicSong: if (int& I = Mon(Who).Index; !B.Shape && (I == 648 || I == 702)) { I = I == 648 ? 702 : 648; Both(TEXT("new_look"), Who); } break; // shortcut: Meloetta's picture stays the same; when the game has one of it
+	case No::RelicSong: if (int& I = Mon(Who).Index; !B.Shape && (I == 648 || I == 702)) { I = I == 648 ? 702 : 648; Shows.Add({ EShow::Shape, Who, Dex.Pictures.Contains(I) ? I : 648 }); Both(TEXT("new_look"), Who); } break; // shortcut: Meloetta's picture stays the same; when the game has one of it
 	}
 	if (!bReached) return;
 	switch (V.Number)

@@ -82,6 +82,7 @@ void ARemasterGame::BeginPlay()
 	Read(TEXT("shop.json"), ShopData); if (!Read(TEXT("options.json"), Extra)) UE_LOG(LogRemaster, Error, TEXT("extracted/game/options.json is missing: run convert/options.py"));
 	if (FObj D; Read(TEXT("dex.json"), D)) LoadDex(D); if (FObj D; Zukan && Read(TEXT("card.json"), D)) LoadCard(D);
 	ReadFieldItems();
+	if (FParse::Param(FCommandLine::Get(), TEXT("EggCheck"))) { CheckEggs(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("SaveCheck"))) { CheckSaves(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("OwnCheck"))) { CheckOwn(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("FieldItemsCheck"))) { CheckFieldItems(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
@@ -110,6 +111,7 @@ void ARemasterGame::BeginPlay()
 	{
 		Grant(Set, false);
 	}
+	SeedEgg();
 	if (Bicycle && FParse::Param(FCommandLine::Get(), TEXT("Bike"))) Story.Bag.FindOrAdd(Bicycle) = 1;
 	if (FParse::Value(FCommandLine::Get(), TEXT("-At="), At, false)) { TArray<FString> P; At.ParseIntoArray(P, TEXT(",")); for (int i = 0; i < P.Num() && i < 3; i++) Start[i] = FCString::Atoi(*P[i]); }
 	if (bNew && (!Script.Num() || FParse::Param(FCommandLine::Get(), TEXT("Boot")))) { Boot = ScriptWait = 0; return; } // tests begin at the title, unless they ask for the logo
@@ -580,7 +582,7 @@ FString ARemasterGame::Named(const FString& Text) const
 bool ARemasterGame::Choosing() const // a cursor is on the screen
 {
 	const bool bRead = Pages.Num() && Shown < Letters(Pages[Page]);
-	if (Evolving) return Lesson && !Pages.Num();
+	if (Evolving) return (Lesson && !Pages.Num()) || (Rows.Num() && !bRead);
 	return !Turning && Going < 0 && (Fight ? Board != EBoard::None && !Pages.Num() : bMenu || (bTitle && bAsked) || (Rows.Num() && !bRead) || (OnShow != EScreen::None && OnShow != EScreen::Save && OnShow != EScreen::Name && !Pages.Num()));
 }
 
@@ -677,7 +679,9 @@ void ARemasterGame::Walk(float Seconds)
 	{
 		Hero.Moving -= Seconds * Hero.Speed;
 		if (Hero.Moving > 0) return Pose(Hero, Hero.Speed > WALK);
-		Hero.Steps++; Stroll(); StepWeather(Hero); const bool bInterrupted = Stepped() || Seen() || Rustle(); StepRepel(); if (bInterrupted || bRepelExpired) { Hero.Moving = Held = 0; Hero.From = Hero.At; return Pose(Hero, false); } // what is left over goes into the next step, so that a run stays even
+		Hero.Steps++; Stroll(); StepWeather(Hero);
+		bHatchStep = !Hatches.IsEmpty(); // finish the hatch before tile scripts can change the party
+		const bool bInterrupted = !bHatchStep && (Stepped() || Seen() || Rustle()); StepRepel(); if (bInterrupted || bRepelExpired || bHatchStep) { Hero.Moving = Held = 0; Hero.From = Hero.At; return Pose(Hero, false); } // what is left over goes into the next step, so that a run stays even
 	}
 	const int Way = Wanted();
 	if (Way < 0) { Hero.Moving = Held = 0; return Pose(Hero, false); }
@@ -806,6 +810,8 @@ void ARemasterGame::Tick(float Seconds)
 		FFigure* F = Who(Spotter); if (F) Act(*F, Seconds);
 		if (!F || !F->Busy()) { Spotter = -1; if (F) { Hero.Facing = F->Facing ^ 1; Pose(Hero, false); Begin(F->Script, F->Id); } }
 	}
+	else if (Hero.Moving <= 0 && Hatches.Num()) HatchNext();
+	else if (bHatchStep) { bHatchStep = false; if (!Stepped()) Seen(); }
 	else if (Hero.Moving <= 0 && (Waits() || Seen())) {}
 	else if (FieldMove.Move != EFieldMove::None) TickFieldMove(Seconds);
 	else if (Fish.Phase != EFishPhase::None) TickFishing(Seconds);

@@ -25,6 +25,7 @@ struct FMon
 	int IV[6] = {}, EV[6] = {}; EStatus Status = EStatus::Well; TArray<FSlot> Moves;
 	static constexpr int NICK = 10; FString Nick; // what its Trainer calls it, at most that long; empty: its kind's name
 	int Tag = 0; // which of a trainer's it is, in their battle
+	int Incubation = 0; bool IsEgg() const { return Incubation > 0; }
 	int Friend = -1, Steps = 0; // friendship, -1: as its kind's at first; Steps: walked in the party since it was caught or evolved
 };
 
@@ -73,7 +74,15 @@ private:
 	FSaid Grow(FMon& M, TArray<int>& Lessons) const;
 };
 
-enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Caught, Exp, Level, Stat, Beaten, Learn, Weather, Dex, Hide, Shape, Places }; // Beaten: the trainer, who comes back into the picture
+struct FBattleFieldSnap
+{
+	uint8 Land = 0, Rooms = 0; uint16 Screens[2] = {};
+	struct FSide { uint8 Spikes = 0, PoisonSpikes = 0; bool bRocks = false, bWeb = false; } Side[2];
+	struct FMonSnap { uint16 Doll = 0, Binder = 0; uint8 Status = 0; bool bConfused = false, bSeeded = false, bCursed = false; } Mon[4];
+	bool operator==(const FBattleFieldSnap& O) const { return FMemory::Memcmp(this, &O, sizeof(O)) == 0; }
+	bool operator!=(const FBattleFieldSnap& O) const { return !(*this == O); }
+};
+enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Caught, Exp, Level, Stat, Beaten, Learn, Weather, Dex, Hide, Shape, Places, Field }; // Beaten: the trainer, who comes back into the picture
 struct FShow { EShow What; int Who = 0, A = 0, B = 0; FSaid Pages; FMon Mon; int Move = 0; }; // Who: 0 the player's, 1 the other one, two against two also 2 and 3 beside them; A of a Hit: how well it works, 16 is plain; A and B of Learn: party member and new move; A of Dex: whose page; A of Hide: gone into the air or the ground, or back; A of Shape: whose looks it takes; Places: Who and the one beside it change them; Move: of an Act; Mon: as it was then, for Come and Level
 
 class FBattle
@@ -99,7 +108,7 @@ public:
 	FSaid Barred(int Who, int Number, bool bNow = false); // what keeps it from using this move, in the game's words; bNow: as it is about to, else when it is chosen
 	bool bSet = false; // the option: a trainer's next one comes without an offer to change
 	bool bDemo = false; // Bianca's lesson: the other one is never knocked out, and their Ball holds
-	TArray<FShow> Shows; int Active = 0; bool bMustSwitch = false, bOffers = false; EEnd End = EEnd::No; FMon Wild; int Trainer = 0; TArray<FMon> Others; // bOffers: before the trainer's next one comes; Wild: also the trainer's that is out; Others: the trainer's still to come
+	TArray<FShow> Shows; TArray<FBattleFieldSnap> FieldSnaps; FBattleFieldSnap VisualNow() const; void PushField(); int Active = 0; bool bMustSwitch = false, bOffers = false; EEnd End = EEnd::No; FMon Wild; int Trainer = 0; TArray<FMon> Others; // bOffers: before the trainer's next one comes; Wild: also the trainer's that is out; Others: the trainer's still to come
 	enum EPlace { InTown, OnPlain, InCave, InGrass, OnWater, InPuddle, OnSnow, OnIce }; int Place = InGrass, Coins = 0; // for Nature Power and its like; from Pay Day
 private:
 	friend class ARemasterGame;
@@ -107,6 +116,7 @@ private:
 	const FDex& Dex; TArray<FMon>& Party; FRandomStream Luck; int Tries = 0, Turns = 0; TSet<int> Fought[2]; // which of the party has met 1, and 3
 	enum ESide { Reflect, LightScreen, AuroraVeil, Mist, Safeguard, Tailwind, LuckyChant, Rainbow, FireSea, Swamp, SideCount };
 	struct FSpot { int WishIn = 0, WishBy = 0, HitIn = 0, HitMove = 0, HitKey = 0, Gift = 0; FString Wisher; FMon Seer; } Spots[4]; struct FSideField { int Time[SideCount] = {}, Grief = 0; int Spikes = 0, PoisonSpikes = 0; bool bRocks = false, bWeb = false; }; struct { FSideField Two[2]; FSideField& operator[](int Who) { return Two[Who & 1]; } } Sides; // Wish: the HP that come, and from whom; Hit: Future Sight, on this side, and who foresaw it; Gift: the move that heals the next one; Grief: 1 in the turn after one has fallen
+	FBattleFieldSnap LastSnap; bool bLastSnap = false;
 	enum class ELand : uint8 { None, Electric, Grassy, Misty, Psychic } Land = ELand::None; enum ERoom { Twisted, Wondrous, Magical, Heavy, RoomCount }; int LandTurns = 0, Rooms[RoomCount] = {}; // Heavy: Gravity
 	TArray<int> Brought, Owns; TMap<int, int> Spent; TSet<int> Ate; int Thrown = 0, Echoes = 0, Latest = 0, Prior = 0; bool bEchoed = false, bIons = false; TMap<int, int> Beaten; // Echoes: turns in a row with Echoed Voice; Latest: this turn's last move, Prior: the one before; bIons: Normal moves are electric; Beaten, by Key: hits taken
 	// the party's items at first, and those that are not used up; by Key: the last one used, who ate a Berry; Thrown: by Fling, or given to nature
