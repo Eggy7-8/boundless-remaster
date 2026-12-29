@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Analyze Boundless battle engine coverage against ROM data and Gen 6+ rules.
 
-Reads Battle.h / Battle.cpp, extracted/battle/battle.json, extracted/data/,
+Reads the rules in Source/Remaster (Battle*.h, Battle*.cpp), extracted/battle/battle.json, extracted/data/,
 notes/chatgpt/{move-effects.json,abilities-items.md}, and
 notes/gemini/modern/{modern-moves.json,modern-abilities.json}.
 Writes extracted/battle/coverage.json and verifies all counts and hand-checked moves.
@@ -20,6 +20,8 @@ MOVES_JSON = ROOT / "extracted" / "data" / "moves.json"
 POKEMON_JSON = ROOT / "extracted" / "data" / "pokemon.json"
 BATTLE_H = ROOT / "Source" / "Remaster" / "Battle.h"
 BATTLE_CPP = ROOT / "Source" / "Remaster" / "Battle.cpp"
+EFFECTS_H = ROOT / "Source" / "Remaster" / "BattleEffects.h"
+RULES = [BATTLE_H, BATTLE_CPP, *(ROOT / "Source" / "Remaster" / f for f in ("BattleField.cpp", "BattleAbility.cpp"))]
 MOVE_EFFECTS_JSON = ROOT / "notes" / "chatgpt" / "move-effects.json"
 ABILITIES_ITEMS_MD = ROOT / "notes" / "chatgpt" / "abilities-items.md"
 MODERN_MOVES_JSON = ROOT / "notes" / "gemini" / "modern" / "modern-moves.json"
@@ -53,127 +55,125 @@ RIGHT_GROUPS = {
 }
 
 PARTLY_MOVES: dict[int, tuple[str, str]] = {
-    92: ("bad_poison", "Inflicts regular poison instead of escalating bad poison (and misses Poison-type never-miss)"),
-    305: ("bad_poison", "Inflicts regular poison instead of escalating bad poison (ROM has 30% chance vs Gen 6+ 50%)"),
-    919: ("bad_poison", "Inflicts regular poison instead of escalating bad poison"),
-    77: ("powder_status", "Inflicts poison, missing Gen 6+ Grass-type / Overcoat / Safety Goggles powder immunity"),
-    78: ("powder_status", "Inflicts paralysis, missing Gen 6+ Grass-type / Overcoat / Safety Goggles powder immunity"),
-    79: ("powder_status", "Inflicts sleep, missing Gen 6+ Grass-type / Overcoat / Safety Goggles powder immunity"),
-    147: ("powder_status", "Inflicts sleep, missing Gen 6+ Grass-type / Overcoat / Safety Goggles powder immunity"),
+    222: ("magnitude", "Works, but does not reach one underground: Dig is not made"),
+    383: ("copycat", "Copies only moves this battle can carry out"),
+    542: ("storm", "Works, but does not hit one in the air: Fly is not made"),
+    722: ("ignore_abilities", "Ignores Abilities, missing the higher of Attack and Sp. Atk"),
     464: ("user_species_gate", "Inflicts sleep, missing Gen 7+ Darkrai-only user restriction"),
-    86: ("electric_status", "Inflicts paralysis, missing Ground-type immunity check on status moves"),
-    74: ("growth", "Raises Atk and Sp. Atk +1, missing +2 boost in harsh sunlight"),
-    107: ("minimize", "Raises Evasion +2, missing minimized flag (2x damage and bypass accuracy for Stomp/etc.)"),
     111: ("curl", "Raises Defense +1, missing 2x power flag for Rollout and Ice Ball"),
-    268: ("charge", "Raises Sp. Def +1, missing 2x power boost on user's next Electric move"),
-    445: ("captivate", "Lowers Sp. Atk -2, missing opposite-gender and Oblivious checks"),
-    475: ("lighten", "Raises Speed +2, missing -100 kg weight reduction"),
-    882: ("tidy_up", "Raises Atk and Speed +1, missing clearing Substitutes and entry hazards on both sides"),
-    234: ("weather_heal", "Heals 50% max HP, missing weather scaling (2/3 Sun, 1/4 Rain/Sand/Hail)"),
-    235: ("weather_heal", "Heals 50% max HP, missing weather scaling (2/3 Sun, 1/4 Rain/Sand/Hail)"),
-    236: ("weather_heal", "Heals 50% max HP, missing weather scaling (2/3 Sun, 1/4 Rain/Sand/Hail)"),
     659: ("weather_heal", "Heals 50% max HP, missing 2/3 healing in Sandstorm"),
     355: ("roost", "Heals 50% max HP, missing temporary removal of Flying type until end of turn"),
     256: ("spend_stock", "Heals 25% max HP unconditionally, missing Stockpile count gate and 25/50/100% scaling"),
-    505: ("heal_pulse", "Heals 50% of USER HP instead of target HP (Quality 3 ignores Target==0)"),
     791: ("side_heal", "Heals user 25% max HP, missing ally heal in doubles and Heal Block gate"),
     41: ("per_hit_secondary", "Hits twice, but 20% poison rolls once after loop instead of per hit"),
     742: ("per_hit_secondary", "Hits twice, but 30% flinch rolls once after loop instead of per hit"),
     799: ("multi_hit_stage", "Hits 2-5 times, missing Def -1 and Spe +1 after last hit (stats=[] in ROM)"),
-    813: ("multi_hit_escalate", "Hits 3x at flat 20 BP on one accuracy roll instead of per-hit accuracy and 20/40/60 BP"),
     860: ("multi_hit_per_hit_acc", "Hits 10x on one accuracy roll instead of per-hit accuracy checks"),
-    480: ("forced_crit", "CritStage 6 clamps to 4 (50% crit) instead of guaranteed 100% critical hit"),
-    524: ("forced_crit", "CritStage 6 clamps to 4 (50% crit) instead of guaranteed 100% critical hit"),
-    817: ("forced_crit", "CritStage 6 clamps to 4 (50% crit) instead of guaranteed 100% critical hit"),
-    818: ("forced_crit", "Hits 3x with 50% crit per hit instead of guaranteed 100% critical hits"),
-    870: ("forced_crit", "Never-miss works, but CritStage 6 clamps to 4 (50% crit) instead of 100% crit"),
-    59: ("blizzard", "Deals damage + 10% freeze, missing 100% accuracy in Hail/Snow"),
-    87: ("storm", "Deals damage + 30% paralysis, missing 100% acc in Rain, 50% acc in Sun, and hitting Fly/Bounce"),
-    172: ("thaw", "Deals damage + 10% burn, missing thawing frozen target (and user)"),
-    221: ("thaw", "Deals damage + 50% burn, missing thawing frozen target (and user)"),
-    394: ("thaw", "Deals damage + 1/3 recoil + 10% burn, missing thawing frozen target (and user)"),
-    503: ("thaw", "Deals damage + 30% burn, missing thawing frozen target"),
-    592: ("thaw", "Deals damage + 30% burn, missing thawing frozen target"),
-    780: ("thaw", "Deals damage + 10% burn, missing thawing frozen target"),
-    815: ("thaw", "Deals damage + 30% burn, missing thawing frozen target"),
+    87: ("storm", "Deals damage + 30% paralysis, missing hitting one in the air: Fly is not made"),
     547: ("relic_song", "Deals damage + 10% sleep, missing Meloetta Aria/Pirouette form change"),
-    573: ("super_effective_mod", "Deals damage + 10% freeze, missing 2x super-effective vs Water"),
     621: ("hyperspace_fury", "Deals damage + Def -1, missing Hoopa-Unbound gate and Protect/Substitute bypass"),
     783: ("aura_wheel", "Deals damage + Spe +1, missing Morpeko Hangry Mode Dark-type switch"),
     801: ("shell_side_arm", "Deals special damage + 20% poison, missing physical/contact switch when higher damage"),
     807: ("turn_stat_rise_punish", "Burns 100% unconditionally instead of only if target raised a stat this turn"),
-    839: ("status_double", "Deals damage + 50% poison, missing 2x power when target is poisoned"),
-    844: ("status_double", "Deals damage + 30% burn, missing 2x power when target has a major status"),
-    866: ("mortal_spin", "Deals damage + 100% poison, missing clearing user hazards, Bind, and Leech Seed"),
-    902: ("drain_status", "Drains 50% damage, skips 20% burn and target thaw because Quality==8 != 4"),
-    138: ("sleep_gate", "Drains 50% damage even on awake targets instead of failing unless target is asleep"),
-    246: ("omni_boost_hit", "Deals damage, but 10% Stat==8 omni-boost reads/writes Stage[Who][8] out of bounds"),
-    318: ("omni_boost_hit", "Deals damage, but 10% Stat==8 omni-boost reads/writes Stage[Who][8] out of bounds"),
-    466: ("omni_boost_hit", "Deals damage, but 10% Stat==8 omni-boost reads/writes Stage[Who][8] out of bounds"),
-    252: ("first_turn", "Priority +3 and 100% flinch work, missing first-active-turn-only restriction"),
-    23: ("stomp", "30% flinch works, missing 2x damage and never-miss vs Minimize"),
-    537: ("stomp", "30% flinch works, missing 2x damage and never-miss vs Minimize"),
     239: ("air_double", "20% flinch works, missing 2x damage and hitting Fly/Bounce/Sky Drop"),
     173: ("sleep_gate", "30% flinch works when awake, missing sleep-only requirement (currently blocked by sleep)"),
-    167: ("triple_kick", "Hits 3x at flat 10 BP on one accuracy roll instead of per-hit accuracy and 10/20/30 BP"),
-    830: ("hazard_hit", "High-crit works, missing setting Stealth Rock on target's side"),
-    845: ("hazard_hit", "High-crit works, missing setting a layer of Spikes on target's side"),
 }
 
+RIGHT_ABILITIES = (
+    "Drizzle, Speed Boost, Battle Armor, Sturdy, Damp, Limber, Sand Veil, Static, Volt Absorb, Water Absorb, Oblivious, Cloud Nine, Compoundeyes, Insomnia, "
+    "Color Change, Immunity, Flash Fire, Shield Dust, Own Tempo, Intimidate, Shadow Tag, Rough Skin, Wonder Guard, Levitate, Effect Spore, Synchronize, "
+    "Clear Body, Lightningrod, Serene Grace, Swift Swim, Chlorophyll, Trace, Huge Power, Poison Point, Inner Focus, Magma Armor, Water Veil, Magnet Pull, "
+    "Soundproof, Rain Dish, Sand Stream, Pressure, Thick Fat, Early Bird, Flame Body, Run Away, Keen Eye, Hyper Cutter, Truant, Hustle, Cute Charm, Shed "
+    "Skin, Guts, Marvel Scale, Liquid Ooze, Overgrow, Blaze, Torrent, Swarm, Rock Head, Drought, Arena Trap, Vital Spirit, White Smoke, Pure Power, Shell "
+    "Armor, Air Lock, Tangled Feet, Motor Drive, Rivalry, Steadfast, Snow Cloak, Anger Point, Heatproof, Simple, Dry Skin, Download, Iron Fist, Poison "
+    "Heal, Adaptability, Skill Link, Hydration, Solar Power, Quick Feet, Normalize, Sniper, Magic Guard, No Guard, Stall, Technician, Leaf Guard, Klutz, "
+    "Mold Breaker, Super Luck, Aftermath, Anticipation, Forewarn, Unaware, Tinted Lens, Filter, Slow Start, Scrappy, Storm Drain, Ice Body, Solid Rock, "
+    "Snow Warning, Frisk, Reckless, Bad Dreams, Sheer Force, Contrary, Unnerve, Defiant, Defeatist, Weak Armor, Heavy Metal, Light Metal, Multiscale, Toxic "
+    "Boost, Flare Boost, Moody, Overcoat, Poison Touch, Regenerator, Big Pecks, Sand Rush, Wonder Skin, Analytic, Infiltrator, Mummy, Moxie, Justified, "
+    "Rattled, Magic Bounce, Sap Sipper, Prankster, Sand Force, Iron Barbs, Victory Star, Turboblaze, Teravolt, Flower Veil, Protean, Fur Coat, Bulletproof, "
+    "Competitive, Strong Jaw, Refrigerate, Sweet Veil, Gale Wings, Mega Launcher, Tough Claws, Pixilate, Gooey, Aerilate, Stamina, Water Compaction, "
+    "Merciless, Stakeout, Water Bubble, Steelworker, Berserk, Slush Rush, Long Reach, Liquid Voice, Triage, Galvanize, Corrosion, Comatose, Queenly "
+    "Majesty, Innards Out, Fluffy, Dazzling, Soul-Heart, Tangling Hair, Beast Boost, Full Metal Body, Shadow Shield, Prism Armor, Neuroforce, Intrepid "
+    "Sword, Dauntless Shield, Libero, Cotton Down, Mirror Armor, Steam Engine, Punk Rock, Sand Spit, Ice Scales, Screen Cleaner, Steely Spirit, Wandering "
+    "Spirit, Pastel Veil, Transistor, Dragon's Maw, Chilling Neigh, Grim Neigh, As One, Lingering Aroma, Thermal Exchange, Anger Shell, Purifying Salt, "
+    "Well-Baked Body, Wind Rider, Rocky Payload, Wind Power, Electromorphosis, Good as Gold, Orichalcum Pulse, Sharpness, Supreme Overlord, Toxic Debris, "
+    "Armor Tail, Earth Eater, Mycelium Might, Mind's Eye, Supersweet Syrup, Toxic Chain, Dragonize, Spicy Spray, Eelevate, Fire Mane, Aura Guard, Stench, "
+    "Deadeye, Boiler, Quicksand, Stun Shock, Soul Engine, Underdog, Molten Core, Thunder Fist, Storm Commander, Endless Nightmare "
+).strip().split(", ")
 ENGINE_ABILITY_STATUS: dict[str, tuple[str, str]] = {
-    "Water Absorb": ("right", ""),
-    "Limber": ("right", ""),
-    "Static": ("right", ""),
-    "Shield Dust": ("right", ""),
-    "Poison Point": ("right", ""),
-    "Early Bird": ("right", ""),
-    "Run Away": ("right", ""),
-    "Overgrow": ("right", ""),
-    "Blaze": ("right", ""),
-    "Torrent": ("right", ""),
-    "Vital Spirit": ("right", ""),
-    "Big Pecks": ("right", ""),
-    "Natural Cure": ("partly", "Cures status on voluntary switch-out; missing cure on battle end / forced exit / wild exit"),
-    "Keen Eye": ("partly", "Blocks foe accuracy drops; missing Gen 6+ ignoring target evasion boosts"),
-    "Unburden": ("partly", "Doubles Speed on eating Oran Berry; missing other consumed/lost items and clearing on item regain"),
-    "Mold Breaker": ("partly", "Ignores the 6 breakable abilities currently in Battle.cpp; missing entry banner and unimplemented breakable abilities"),
-    "Cheek Pouch": ("partly", "Heals extra 1/3 max HP on eating Oran Berry; missing all other Berries and Heal Block gate"),
+    **{name: ("right", "") for name in RIGHT_ABILITIES},
+    "Natural Cure": ("partly", "Cures on switching; missing the end of a battle"),
+    "Unburden": ("partly", "Doubles Speed once its item is used up; missing items that are taken away (Knock Off, Thief)"),
+    "Cheek Pouch": ("partly", "Heals 1/3 more with an Oran Berry; other Berries are not eaten yet"),
+    "Ripen": ("partly", "Doubles an Oran Berry; other Berries are not eaten yet"),
+    "Aroma Veil": ("partly", "Blocks Attract; Taunt, Encore, Disable, Torment and Heal Block are not made"),
+    "Guard Dog": ("partly", "Answers Intimidate; being forced out is not made"),
+    "One Blow": ("partly", "Strengthens contact moves; Protect is not made"),
+    "Rapid Flow": ("partly", "Fast in rain; Protect is not made"),
+    "Canopy": ("partly", "Negates weather; Grassy Terrain is not made"),
 }
+# names in the rules that only say what cannot be changed, copied or passed on
+UNCHANGEABLE = {"Multitype", "RKS System", "Stance Change", "Schooling", "Shields Down", "Disguise", "Battle Bond", "Power Construct", "Zen Mode", "Ice Face", "Gulp Missile", "Zero to Hero",
+                "Tera Shift", "Tera Shell", "Teraform Zero", "Illusion", "Imposter", "Forecast", "Flower Gift"}
 
 
 def norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]", "", s.lower())
 
 
-def engine_passes_use(m: dict) -> bool:
-    """Exact mirror of FBattle::Use() gate in Source/Remaster/Battle.cpp."""
-    b_plain = m["quality"] in (0, 4, 6, 7, 8)
-    b_strikes = m["category"] > 0
-    if m["condition"] > 5 or m["condition"] < 0 or (m["flags"] & 6):
+def gate_lists() -> dict[str, set[int]]:
+    """The effect numbers in FBattle::Made()'s three lists, read from the code itself."""
+    numbers = {k: int(v) for k, v in re.findall(r"(\w+) = (\d+)", EFFECTS_H.read_text(encoding="utf-8").split("namespace No")[0])}
+    cpp = BATTLE_CPP.read_text(encoding="utf-8")
+    body = cpp[cpp.index("bool FBattle::Made("):]
+    body = body[: body.index("\n}")]
+    return {n: {numbers[x] for x in re.findall(r"Fx::(\w+)", re.search(n + r"\[\] = \{(.*?)\}", body, re.S)[1])} for n in ("Charged", "Own", "Hits")}
+
+
+GATE = gate_lists()
+
+
+def engine_passes_use(i: int, m: dict) -> bool:
+    """Mirror of FBattle::Made() in Source/Remaster/Battle.cpp."""
+    quality, condition, effect = m["quality"], m["condition"], m["effect"]
+    if (m["flags"] & 2 and effect not in GATE["Charged"]) or i in (912, 575):
         return False
-    if b_strikes:
-        return b_plain and m["power"] >= 2
-    return 1 <= m["quality"] <= 3
+    if i == 165:
+        return True
+    if m["category"] > 0:
+        extra = condition <= 5 or (quality == 4 and condition in (6, 8) and m["chance"] > 0) or i == 827 or effect == 36
+        return effect in GATE["Hits"] or (quality in (0, 4, 6, 7, 8) and m["power"] >= 2 and extra)
+    if effect in GATE["Own"] or i == 816:
+        return True
+    if condition == 6:
+        return quality in (1, 5)
+    return condition <= 5 and 1 <= quality <= 3
+
+
+# groups of the notes that the rules now carry out whole; a move stays out by being in PARTLY_MOVES
+MADE_GROUPS = """aqua_ring attract aurora_veil belly_drum bind charge_attack charge_boost charge_boost_attack confuse confuse_boost confuse_hit counter crash curse defog dire_claw electro electro_shot endeavor final_gambit
+fixed focus_energy gyro halve halve_current_hp haze heavy helping_hand hidden_power hp_cost_omni_boost identify ingrain level low_hp lucky_chant magnet_rise memento metal_burst mist ohko party_cure psych_up psywave
+punishment recharge reflect_type refresh rest role_play safeguard screen seed self_trap_boost set_ability shell_smash side_heal skill_swap skull_bash sleep_gate soak solar spikes spite splash split sport stealth_rock
+sticky_web suppress swap_stage tailwind target_hp toxic_spikes trap tri trump_card weather weight_bp yawn acrobatics assurance body_press brine clear_smog explode facade fainted_count_scale fell_stinger first_strike_double
+first_turn_priority foul_play friendship fury hex high_hp ignore_abilities ignore_stages mind_blown_recoil payback poltergeist rampage revelation_dance revenge spare special_defense_override spin status_cure_hit
+stored_power sucker_punch thunderclap synchronoise target_burn_cure_hit trap_hit venoshock weather_ball super_effective_mod bad_poison blizzard captivate charge drain_status electric_status first_turn forced_crit growth
+hazard_hit heal_pulse lighten minimize mortal_spin multi_hit_escalate omni_boost_hit powder_status status_double stomp thaw thaw_status_hit tidy_up triple_kick weather_heal""".split()
+MADE_MOVES = {280, 706}  # Brick Break and Psychic Fangs, not Raging Bull, whose type is its form's
 
 
 def verify_battle_cpp_sync() -> None:
-    """Verify Battle.cpp still has the exact Use() gate and Has() abilities modeled here."""
-    cpp = BATTLE_CPP.read_text(encoding="utf-8")
-    h = BATTLE_H.read_text(encoding="utf-8")
-    gate_fragment = (
-        "const bool bPlain = V.Quality == 0 || V.Quality == 4 || (V.Quality >= 6 && V.Quality <= 8), "
-        "bStrikes = V.Category > 0;\n"
-        "\tif (V.Condition > 5 || V.Condition < 0 || V.Flags & 6 || "
-        "(bStrikes ? !bPlain || V.Power < 2 : V.Quality < 1 || V.Quality > 3))"
-    )
-    assert gate_fragment.replace("\n", "\r\n") in cpp or gate_fragment in cpp, "Battle.cpp Use() gate changed!"
-    found_abilities = set(re.findall(r'Has\([^,]+,\s*TEXT\("([^"]+)"\)\)', cpp + "\n" + h))
-    expected_abilities = set(ENGINE_ABILITY_STATUS) | {"Overgrow", "Blaze", "Torrent"}
-    # Note: Overgrow/Blaze/Torrent are in Pinch[][2] array passed as P[0], not literal Has(..., TEXT("..."))
-    literal_expected = set(ENGINE_ABILITY_STATUS) - {"Overgrow", "Blaze", "Torrent"}
-    assert found_abilities == literal_expected, f"Battle.cpp Has() mismatch: {found_abilities ^ literal_expected}"
-    for pinch in ("Overgrow", "Blaze", "Torrent"):
-        assert f'TEXT("{pinch}")' in cpp, f"Missing {pinch} in Battle.cpp"
+    """Every Ability the rules name exists in the ROM and is judged here, and the other way round."""
+    cpp = "\n".join(p.read_text(encoding="utf-8") for p in RULES)
+    names = {a for a in json.loads(BATTLE_JSON.read_text(encoding="utf-8"))["abilities"] if a and not a.startswith("-")}
+    found = set()
+    for args in re.findall(r"\b(?:Has|Any|Guards|If)\((.*?)\)(?:[ ;,)&|?]|$)", cpp, re.M):
+        found |= set(re.findall(r'TEXT\("([A-Z][^"]*)"', args))
+    # tables: { TEXT("Name"), ... with the name first in its row
+    found |= {t for t in re.findall(r'TEXT\("([A-Z][^"]*)"', cpp) if t in names}
+    strange = {f for f in found if f not in names} - {"Air Balloon", "Safety Goggles", "Oran Berry", "Master Ball", "Ultra Ball", "Great Ball"}
+    assert not strange, f"no such Ability in the ROM: {strange}"
+    judged = set(ENGINE_ABILITY_STATUS) | UNCHANGEABLE
+    assert found & names == judged, f"judged here, but not in the rules or the other way round: {(found & names) ^ judged}"
 
 
 def parse_abilities_md(path: Path) -> dict[str, dict]:
@@ -192,29 +192,10 @@ def parse_abilities_md(path: Path) -> dict[str, dict]:
     return out
 
 
-def gate_reason(m: dict) -> str:
-    reasons = []
-    if m["flags"] & 2:
-        reasons.append("charge-turn flag (Flags & 2)")
-    if m["flags"] & 4:
-        reasons.append("recharge-turn flag (Flags & 4)")
-    if m["condition"] > 5 or m["condition"] < 0:
-        reasons.append(f"Condition={m['condition']} (>5)")
-    if m["category"] > 0:
-        if m["quality"] not in (0, 4, 6, 7, 8):
-            reasons.append(f"Quality={m['quality']}")
-        if m["power"] < 2:
-            reasons.append(f"Power={m['power']} (<2)")
-    else:
-        if not (1 <= m["quality"] <= 3):
-            reasons.append(f"Quality={m['quality']}")
-    return ", ".join(reasons)
-
-
 def describe_group_missing(group: str, params: dict, fail: list, status: str, m: dict) -> str:
     bits = []
     if status == "nothing":
-        bits.append(f"Rejected by Use() ({gate_reason(m)})")
+        bits.append(f"Not made: the battle says so")
     else:
         bits.append("Deals plain damage only")
     if params:
@@ -312,18 +293,15 @@ def build_coverage() -> dict:
             source = "notes/gemini/modern/modern-moves.json"
 
         group = "shell_smash" if i == 504 else raw_group
-        passes = engine_passes_use(m)
+        passes = engine_passes_use(i, m)
 
         if not passes:
             status = "nothing"
-            if i == 504:
-                missing = "Rejected by Use() (Quality=13); raises Atk/SpA/Spe +2 and lowers Def/SpD -1"
-            else:
-                missing = describe_group_missing(group, params, fail, status, m)
+            missing = describe_group_missing(group, params, fail, status, m)
         elif i in PARTLY_MOVES:
             status = "partly"
             group, missing = PARTLY_MOVES[i]
-        elif group in RIGHT_GROUPS or (group == "quake" and i == 523):
+        elif group in RIGHT_GROUPS or group in MADE_GROUPS or i in MADE_MOVES or (group == "quake" and i == 523):
             status = "right"
             missing = ""
             if group == "quake" and i == 523:
@@ -516,13 +494,13 @@ def run_checks(cov: dict) -> None:
         "Tackle": "right",
         "Growl": "right",
         "Ember": "right",
-        "Leech Seed": "nothing",
+        "Leech Seed": "right",
         "Protect": "nothing",
         "Substitute": "nothing",
         "Fury Swipes": "right",
-        "SolarBeam": "nothing",
-        "Counter": "nothing",
-        "Stealth Rock": "nothing",
+        "SolarBeam": "right",
+        "Counter": "right",
+        "Stealth Rock": "right",
     }
     for mname, expected in hand_picked.items():
         actual = by_name[mname]["status"]

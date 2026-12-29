@@ -44,6 +44,10 @@ def make(job):
     S.write_wav(stage, pcm, S.RATE); stage.replace(path)
     return kind, n, len(pcm), loop and [int(v) for v in loop]
 
+def rain(n):      # the ROM has no rain that goes on; Rain Dance's is even throughout, so its end is faded over its start
+    pcm = np.frombuffer((OUT / f'{n}.wav').read_bytes()[44:], '<i2').reshape(-1, 2)*.4; k = S.RATE//2; pcm = pcm[k//8:-k//8]; f = np.sqrt(np.linspace(0, 1, k))[:, None]
+    body = pcm[:-k].copy(); body[:k] = body[:k]*f + pcm[-k:]*f[::-1]; S.write_wav(OUT / 'rain.wav', body, S.RATE)
+
 if __name__ == '__main__':
     start(sys.argv[1]); battle = json.loads((ROOT / 'extracted/battle/battle.json').read_text('utf8')); game = json.loads((ROOT / 'extracted/game/scenes.json').read_text('utf8')); scenes = game['scenes']
     assert FORMS[1309] == 194 and FORMS[1323] == 263
@@ -65,5 +69,6 @@ if __name__ == '__main__':
         for kind, n, long, loop in pool.map(make, todo, chunksize=4):
             if kind == 'music': loops[str(n)] = loop or [long - 1, long]      # one that ends stays silent
     assert all(str(n) in loops for n in music), 'a tune without a loop'
+    rain(moves[240])
     stage = manifest.with_suffix(f'.{os.getpid()}.new'); stage.write_text(json.dumps(dict(loops=loops, moves=moves)), 'utf8'); stage.replace(manifest)
     print(len(jobs), 'sounds,', len(todo), 'new;', len(music), 'tunes;', len(moves), 'moves')

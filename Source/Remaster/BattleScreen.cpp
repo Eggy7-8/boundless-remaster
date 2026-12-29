@@ -163,7 +163,7 @@ void ARemasterGame::Wake() // after a lost battle, where they were healed last
 
 void ARemasterGame::Open()
 {
-	Dex.Player = Story.Name; const int Seed = Luck.RandHelper(1 << 30); Fight = Foe ? MakeUnique<FBattle>(Dex, Team(), Foe, Seed) : MakeUnique<FBattle>(Dex, Team(), bMet ? Met : Dex.Meet(Luck, Zone), Seed); bMet = false;
+	Dex.Player = Story.Name; const int Seed = Luck.RandHelper(1 << 30); const ECombatWeather Outside = WantedWeather == EWeather::Rain ? ECombatWeather::Rain : WantedWeather == EWeather::Snow ? ECombatWeather::Hail : ECombatWeather::Clear; Fight = Foe ? MakeUnique<FBattle>(Dex, Team(), Foe, Seed, Outside) : MakeUnique<FBattle>(Dex, Team(), bMet ? Met : Dex.Meet(Luck, Zone), Seed, Outside); bMet = false; WeatherOnStage.Reset();
 	Fight->bDemo = bDemo; Thrower = bDemo ? 1000 : 0; bDemo = false;
 	Levels.Reset(); for (const FMon& M : Story.Party) Levels.Add(M.Level);
 	Clearing(); // shortcut: also in caves, rooms and on beaches; when the story gets to one
@@ -211,6 +211,7 @@ void ARemasterGame::Play(float Seconds)
 	if (Beat > 0 || Lesson || Pages.Num()) return;
 	if (Fight->End != FBattle::EEnd::No) { Turning = -1; return; }
 	if (Board == EBoard::None && Fight->bDemo) return Teach();
+	if (Fight->Goes()) { Fight->Fight(-1); return FinishChoice(); }
 	if (Board == EBoard::None) { Board = Fight->bMustSwitch ? EBoard::Party : Fight->bOffers ? EBoard::Offer : EBoard::Commands; Row = FMath::Max(0, Cells().IndexOfByPredicate([](const FCell& C) { return !C.bOff; })); return; }
 	Choose();
 }
@@ -239,6 +240,7 @@ void ARemasterGame::Show(const FShow& S)
 	case EShow::Stat: for (int i = 0; i < 18; i++) Sparks.Add({ Spot(S.Who, S.A ? 0 : 170) + FVector(Any(-90.f, 90.f), 40, 0), FVector(0, 0, S.A ? 190 : -190), 0.8f, 0.8f, Any(4.f, 9.f), 0, S.A ? FLinearColor(1, 0.5f, 0.15f) : FLinearColor(0.25f, 0.5f, 1), 0 }); Shine(S.A ? 20 : 21); Beat = 0.35f; break;
 	case EShow::Hp: if (S.A > F.Mon.Now) { Shine(19); Speaker->Play(SE_HEAL); } Beat = 0.25f + FMath::Abs(F.Hp - S.A) / Dex.Most(F.Mon) / 1.5f; F.Mon.Now = S.A; break;
 	case EShow::Status: F.Mon.Status = (EStatus)S.A; break;
+	case EShow::Weather: WeatherOnStage = ECombatWeather(S.A); break;
 	case EShow::Faint: Speaker->Play(SE_FAINT); bWon |= S.Who == 1 && Fight->End == FBattle::EEnd::Won; F.SunkTo = 1; Scatter(Spot(S.Who, 70), FLinearColor(0.35f, 0.65f, 1), 40, 130, -40); ShotLeft = 0; Beat = 0.8f; break;
 	case EShow::Ball: // in the lesson Bianca is seen throwing, and the Ball leaves their hand (BallTime: below 0 till then)
 		Speaker->Play(SE_THROW); BallTime = 0; if (Fight->bDemo) { MeTo = 1; MeTime = 0; BallTime = -LET_GO; } BallShakes = S.A; bBallHolds = S.B != 0; Beat = FLY + CLOSE + SHAKE * S.A + 0.4f - BallTime; break;

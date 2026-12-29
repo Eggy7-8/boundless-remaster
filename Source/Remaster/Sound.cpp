@@ -15,7 +15,7 @@ void USpeaker::Begin(AActor* Owner)
 	if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("extracted/sound/sound.json"))) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), D)) { UE_LOG(LogRemasterSound, Error, TEXT("no sound: run convert/sound.py")); return; }
 	for (const auto& P : D->GetObjectField(TEXT("loops"))->Values) { const auto& V = P.Value->AsArray(); Loops.Add(FCString::Atoi(*FString(P.Key)), { (int)V[0]->AsNumber(), (int)V[1]->AsNumber() }); }
 	for (const auto& P : D->GetObjectField(TEXT("moves"))->Values) Moves.Add(FCString::Atoi(*FString(P.Key)), (int)P.Value->AsNumber());
-	SetSampleRate(RATE); NumChannels = 2; Duration = INDEFINITELY_LOOPING_DURATION; bLooping = true; SoundGroup = SOUNDGROUP_Music;
+	Shower.Clip = Get(TEXT("rain"), false); SetSampleRate(RATE); NumChannels = 2; Duration = INDEFINITELY_LOOPING_DURATION; bLooping = true; SoundGroup = SOUNDGROUP_Music;
 	Voice = UGameplayStatics::SpawnSound2D(Owner, this, 1, 1, 0, nullptr, false, true);
 }
 
@@ -72,6 +72,7 @@ int32 USpeaker::OnGeneratePCMAudio(TArray<uint8>& Out, int32 Samples) // on the 
 			const bool bTwo = bBlend && Goal == 0; Tune(Now, bTwo ? FMath::Sqrt(Volume) : Volume); if (bTwo) Tune(Next, FMath::Sqrt(1 - Volume));
 		}
 		for (int k = Voices.Num() - 1; k >= 0; k--) { Take(Voices[k], 1); if (Voices[k].At >= Voices[k].Clip->Frames()) Voices.RemoveAt(k); }
+		if (Shower.Clip && (Heard > 0 || Wet > 0)) { const float Goes = Wet; Heard = FMath::FInterpConstantTo(Heard, Goes, 1, 5.f / RATE); Take(Shower, Heard); if (Shower.At >= Shower.Clip->Frames()) Shower.At = 0; }
 		To[i * 2] = (int16)FMath::Clamp(L, -32767.f, 32767.f); To[i * 2 + 1] = (int16)FMath::Clamp(R, -32767.f, 32767.f);
 	}
 	return Frames * 2;
@@ -91,5 +92,10 @@ bool USpeaker::Check()
 	{
 		FScopeLock Hold(&Lock); Bad += Got[4] != 602 || Got[6] != 0 || Got[8] != 1 || Now.Id != 6 || Now.At != 2 || Next.Clip.IsValid();
 		Now = FVoice(); Volume = Goal = 1;
+		Shower.Clip = Ramp(100, 3); Heard = Wet = 1;
+	}
+	Out.Reset(); OnGeneratePCMAudio(Out, 8); Got = (const int16*)Out.GetData();
+	{
+		FScopeLock Hold(&Lock); Bad += Got[0] != 100 || Got[4] != 102 || Got[6] != 100; Shower = FVoice(); Heard = Wet = 0; // the rain goes round
 	} UE_LOG(LogRemasterSound, Display, TEXT("sound check: %d wrong"), Bad); return !Bad;
 }

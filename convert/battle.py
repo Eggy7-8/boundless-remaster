@@ -95,6 +95,16 @@ said.update({k: pages(text(banks[13])[i]) for k, i in dict(do_summary=74, do_rel
 said.update({'box%d' % i: pages(text(banks[13])[6 + i]) for i in range(24)})
 moved = [pages(v) for v in text(banks[441])]; said.update(to_someone=moved[177], to_amanita=moved[178], demo_tip=ball[0], demo_throw=ball[1])
 assert said['box0'] == ['BOX 1'] and said['box23'] == ['BOX 24'] and said['demo_throw'] == ['Bianca used\na Pok\u00e9 Ball!'] and said['last'][0].startswith("That's your last") and said['do_deposit'] == ['DEPOSIT']
+# the field, and what Abilities say. sky1 to 4: sun, rain, sand, hail, as Battle.h numbers them
+said.update({k: T[19][i] for k, i in dict(sky1=84, sky2=85, sky3=86, sky4=87, clear1=89, clear2=90, clear3=91, clear4=92, no_sky=94, rages=95, crashes=96, one_hit=97, haze=101, ability=103, aroma=112, pain=113, **{'magnitude%d' % n: 100 + n for n in range(4, 11)}).items()})
+both.update({k: [T[19][i], T[19][i + 1], T[19][i + 1]] for k, i in dict(reflect=124, no_reflect=126, light_screen=128, no_light_screen=130, safeguard=132, no_safeguard=134, mist=136, no_mist=138, tailwind=140, no_tailwind=142,
+    lucky=144, no_lucky=146, spikes=148, no_spikes=150, poison_spikes=152, no_poison_spikes=154, rocks=156, no_rocks=158, nervous=176, aurora=256, no_aurora=258, web=260, no_web=262).items()})      # your team's, the other one's
+both.update({k: T[18][i:i + 3] for k, i in dict(no_changes=195, kept=198, kept1=201, untouched=216, badly=237, melted=303, stays_awake=318, nightmare=321, nightmare_hurt=324, in_love=327, loves=333, love_stops=336, normal=342, tired=360, traced=381, sand_hurt=396, hail_hurt=399, hurts=402,
+    acquired=405, popped=411, fire_up=427, was_hurt=430, alerted=433, shudders=436, frisked=439, breaks_mold=442, loafs=445, mummy=463, bounced=466, maxed=481, tormented=484, pressure=487, slow=496, fast=499, bursting=502, blazing=505, swapped=508,
+    whirlwind=547, harsh_light=550, took_light=553, tucked=556, no_ability=565, ringed=601, ring=604, drum=613, slept=638, rises=658, falls=661, charging=664, swap_all=673, swap_attack=676, swap_defense=679, roots=736, root=739, recharges=848, spiked=851, stoned=854,
+    freezing_light=863, freezing_air=866, no_escape=872, type=896, cannot_use=905, cursed=1064, curse=1071, same_type=1089, nimble=1102, power=1159, space=1171, electricity=1180, copied=1047, webbed=1195, trapped_self=1168).items()})
+assert all(w in ' '.join(both[k][0][0].split()) for k, w in dict(badly='badly', in_love='in love', loves='in love', stoned='stones', webbed='sticky web', type='{w1} type', nervous='nervous', recharges='recharge', cursed='curse', space='space power', no_web='disappeared', same_type="match {w1}'s").items())
+assert all(w in ' '.join(said[k][0].split()) for k, w in dict(sky1='sunlight', sky2='rain', sky3='sandstorm', sky4='hail', clear4='hail stopped', ability="{w0}'s {w1}").items())
 # The binding message is chosen by move number. Messages with two battlers distinguish both sides.
 bind = {20: [804, 806, 808], 35: [811, 813, 815], 128: [818, 820, 822], 250: [824, 825, 826],
         83: [827, 828, 829], 463: [830, 831, 832], 328: [833, 834, 835]}

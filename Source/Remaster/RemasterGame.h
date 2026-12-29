@@ -36,7 +36,7 @@ struct FFighter
 	UStaticMeshComponent* Quad = nullptr; UStaticMeshComponent* Earth = nullptr; UMaterialInstanceDynamic* Look = nullptr; float Time = 0; // Earth: the patch it stands on
 	float Came = -1, Lunge = 0, LungeTo = 0, Stayed = 0; bool bDown = false; // Came: seconds since its Ball was thrown, -1 when it stands; Lunge: how far it has jumped at the other one
 };
-enum class EWeather : uint8 { Clear, Rain, Fog, Leaves, Petals, Snow, Count };
+enum class EWeather : uint8 { Clear, Rain, Fog, Leaves, Petals, Snow, Sun, Sand, Count };
 struct FSpark { FVector At, Go; float Left, Life, Size, Fall; FLinearColor Ink; int Kind; }; // Kind: 0 a square, 1 dust, 2 a thin ray, 3 a spike of a burst; Size in cm
 enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer }; // Offer: change before the trainer's next one comes?
 struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
@@ -160,7 +160,7 @@ private:
 	void Build(const FObj& S); void Load(int NewZone, FIntPoint At, int Facing, const FSaved* Visit = nullptr);
 	void ReadWeather(const FObj& S); void Weather(float Seconds); void WeatherLight(const AActor* On, float Sun, float Sky);
 	void StepWeather(const FFigure& F); void WeatherScript(int Code); void CheckWeather();
-	EWeather WantedWeather = EWeather::Clear; float WeatherMix[(int)EWeather::Count] = {}, WeatherTime = 0, WeatherLightWait = 0, RainWait = 0;
+	EWeather WantedWeather = EWeather::Clear; TOptional<ECombatWeather> WeatherOnStage; float WeatherMix[(int)EWeather::Count] = {}, WeatherTime = 0, WeatherLightWait = 0, RainWait = 0;
 	struct FPressGrass { FVector At = FVector::ZeroVector; float Left = 0; };
 	FPressGrass PressGrass[4]; int NextPress = 0; bool bGrassBent = false;
 	TWeakObjectPtr<class UMaterialParameterCollection> Wind;

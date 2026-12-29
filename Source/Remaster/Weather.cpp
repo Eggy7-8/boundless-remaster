@@ -17,7 +17,7 @@ namespace
 {
 constexpr int TILE = 100;
 enum { LEAF = 4, PRINT, DROP };
-const TCHAR* const Names[] = { TEXT("clear"), TEXT("rain"), TEXT("fog"), TEXT("leaves"), TEXT("petals"), TEXT("snow") };
+const TCHAR* const Names[] = { TEXT("clear"), TEXT("rain"), TEXT("fog"), TEXT("leaves"), TEXT("petals"), TEXT("snow"), TEXT("sun"), TEXT("sand") };
 static_assert(UE_ARRAY_COUNT(Names) == (int)EWeather::Count);
 
 EWeather ReadKind(const FString& Name, EWeather Else)
@@ -79,14 +79,15 @@ void ARemasterGame::WeatherScript(int Code)
 void ARemasterGame::WeatherLight(const AActor* On, float Sun, float Sky)
 {
 	const float Rain = WeatherMix[(int)EWeather::Rain], Fog = WeatherMix[(int)EWeather::Fog], Snow = WeatherMix[(int)EWeather::Snow];
-	if (auto* L = On->FindComponentByClass<UDirectionalLightComponent>()) L->SetIntensity(Sun * (1 - 0.34f * Rain - 0.15f * Fog - 0.14f * Snow));
+	const float Sunlight = WeatherMix[(int)EWeather::Sun], Sand = WeatherMix[(int)EWeather::Sand];
+	if (auto* L = On->FindComponentByClass<UDirectionalLightComponent>()) L->SetIntensity(Sun * (1 + 0.20f * Sunlight - 0.34f * Rain - 0.15f * Fog - 0.14f * Snow - 0.22f * Sand));
 	if (auto* L = On->FindComponentByClass<USkyLightComponent>()) L->SetIntensity(Sky * (1 - 0.24f * Rain - 0.06f * Fog));
 	if (auto* F = On->FindComponentByClass<UExponentialHeightFogComponent>())
 	{
-		const float Haze = FMath::Max3(Fog, Rain * 0.24f, Snow * 0.18f);
+		const float Haze = FMath::Max(Sand * 0.62f, FMath::Max3(Fog, Rain * 0.24f, Snow * 0.18f));
 		F->SetFogDensity(0.012f + Haze * 0.064f);
 		F->SetStartDistance(FMath::Lerp(3200.f, 350.f, Haze));
-		F->SetFogInscatteringColor(FLinearColor(0.28f, 0.34f, 0.40f) * (FMath::Clamp(Sun * 0.27f, 0.15f, 0.95f) * FMath::Min(1.f, Haze * 3)));
+		F->SetFogInscatteringColor(FMath::Lerp(FLinearColor(0.28f, 0.34f, 0.40f), FLinearColor(0.50f, 0.33f, 0.19f), Sand) * (FMath::Clamp(Sun * 0.27f, 0.15f, 0.95f) * FMath::Min(1.f, Haze * 3)));
 		if (Field) F->SetVisibility(Haze > 0.001f);
 	}
 }
@@ -94,7 +95,9 @@ void ARemasterGame::WeatherLight(const AActor* On, float Sun, float Sky)
 void ARemasterGame::Weather(float Seconds)
 {
 	WeatherTime += Seconds;
-	const bool bChanging = FadeWeather(WeatherMix, WantedWeather, Seconds);
+	static const EWeather BattleLooks[] = { EWeather::Clear, EWeather::Sun, EWeather::Rain, EWeather::Sand, EWeather::Snow };
+	const EWeather Desired = Fight && WeatherOnStage.IsSet() ? BattleLooks[int(WeatherOnStage.GetValue())] : WantedWeather;
+	const bool bChanging = FadeWeather(WeatherMix, Desired, Seconds); if (Speaker) Speaker->Rain(WeatherMix[(int)EWeather::Rain]);
 	if (bChanging || WeatherLightWait > 0)
 	{
 		WeatherLightWait -= Seconds;
@@ -223,8 +226,8 @@ void ARemasterHUD::DrawWeather(const ARemasterGame& G, int S)
 			else
 			{
 				const double Pixel = FMath::Max(2.f, S * Size * (Kind == EWeather::Snow ? 2 : 1.4f)), XX = FMath::GridSnap(X, Pixel), YY = FMath::GridSnap(Y, Pixel);
-				DrawRect(C, XX, YY, Pixel, Pixel);
-				if (Kind != EWeather::Snow) DrawRect(C, XX + Pixel, YY + (FMath::Sin(T * 3 + i) > 0 ? Pixel : -Pixel), Pixel, Pixel);
+				DrawRect(C, XX, YY, Kind == EWeather::Sand ? Pixel * 7 : Pixel, Pixel);
+				if (Kind == EWeather::Leaves || Kind == EWeather::Petals) DrawRect(C, XX + Pixel, YY + (FMath::Sin(T * 3 + i) > 0 ? Pixel : -Pixel), Pixel, Pixel);
 			}
 		}
 		if (Rain.Num() && Canvas->DefaultTexture && Canvas->DefaultTexture->GetResource())
@@ -233,7 +236,10 @@ void ARemasterHUD::DrawWeather(const ARemasterGame& G, int S)
 			Batch.BlendMode = SE_BLEND_Translucent; Canvas->DrawItem(Batch);
 		}
 	};
+	const auto Veil = [&](EWeather Kind, FLinearColor Ink) { Ink.A *= G.WeatherMix[(int)Kind]; if (Ink.A > 0.002f) DrawRect(Ink, 0, 0, W, H); };
+	Veil(EWeather::Sand, FLinearColor(0.50f, 0.33f, 0.15f, 0.30f)); Veil(EWeather::Sun, FLinearColor(1, 0.62f, 0.18f, 0.09f));
 	Paint(EWeather::Rain, 300, 1.7, 0.18, FLinearColor(0.75f, 0.84f, 0.90f, 0.62f));
+	Paint(EWeather::Sand, 260, 0.05, 1.1, FLinearColor(0.80f, 0.62f, 0.36f, 0.66f));
 	Paint(EWeather::Snow, 150, 0.068, 0.025, FLinearColor(0.89f, 0.94f, 1, 0.83f));
 	Paint(EWeather::Leaves, 38, 0.038, 0.14, FLinearColor(0.61f, 0.66f, 0.23f, 0.80f));
 	Paint(EWeather::Petals, 44, 0.034, 0.10, FLinearColor(0.93f, 0.59f, 0.71f, 0.76f));

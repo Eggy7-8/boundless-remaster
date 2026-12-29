@@ -21,6 +21,7 @@ public:
 	float Cry(int Index);
 	void Hush() { FScopeLock Hold(&Lock); Voices.Reset(); } // cuts all effects off
 	float Move(int Move) { const int* Id = Moves.Find(Move); return Id ? Play(*Id) : 0; }
+	void Rain(float Loud) { Wet = Loud; } // 0 to 1, as the rain outside
 	virtual int32 OnGeneratePCMAudio(TArray<uint8>& Out, int32 Samples) override;
 	bool Check(); // that a loop has no gap and a jingle holds the tune
 	std::atomic<int64> Made{0}; // frames, so far
@@ -31,4 +32,5 @@ private:
 	FHeld Get(const FString& Name, bool bKeep); float Add(FHeld Clip, bool bJingle);
 	TMap<FString, FHeld> Kept; TMap<int, FIntPoint> Loops; TMap<int, int> Moves, Left; // Left: where each tune was
 	FCriticalSection Lock; FVoice Now, Next, Jingle; TArray<FVoice> Voices; float Volume = 1, Goal = 1, Step = 1; bool bBlend = false; // the music's; under Lock
+	FVoice Shower; std::atomic<float> Wet{0}; float Heard = 0; // the rain's
 };
