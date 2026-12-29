@@ -43,7 +43,7 @@ def sections(d): n = U16(d, 2); o = struct.unpack_from('<%dI' % (n + 1), d, 4); 
 def save_model(name, data, outdoor, *banks):
     """One .glb, with its textures; returns its name."""
     if name in done: return name
-    m = Model(data); parts = {}; own = Textures(data)
+    m = Model(data); parts = {}; far = {}; own = Textures(data)
     for mat, bill, tris in m.parts:
         M = m.materials[mat]
         if not M['alpha'] and M['mode'] != 3 and M['tex'] is None: continue
@@ -64,11 +64,13 @@ def save_model(name, data, outdoor, *banks):
                 if all(math.dist(at, l) > 1.5 for l in lamps.setdefault(name, [])): lamps[name].append([round(v, 2) for v in at])
             continue
         if M['tex'] and 'kage' in M['tex']: continue       # painted shadows
+        if M['tex'] and M['tex'].endswith('_air'): continue      # a painted haze before the mountains: grey stripes under the new sky
         wrap = M['wrap']; key += '_%d%s' % (wrap, kind[0])
         im.save(OUT / 'textures' / (key + '.png'))
         materials[key] = dict(kind=kind, sides=M['cull'], alpha=M['alpha']/31 if M['alpha'] else 1, wrap=[('clamp', 'mirror' if wrap >> 2 + i & 1 else 'wrap')[wrap >> i & 1] for i in (0, 1)],
                               glow=float(outdoor and not M['lights']), billboard=bill, size=im.size)
-        parts.setdefault(key, []).extend(tris)
+        (far if name.startswith('map') and '_yama' in (M['tex'] or '') else parts).setdefault(key, []).extend(tris)
+    if far: glb(OUT / 'meshes' / (name + '_far.glb'), sorted(far.items()), UNIT); done[name + '_far'] = 1      # mountains: a model of their own, to go on past their piece
     glb(OUT / 'meshes' / (name + '.glb'), sorted(parts.items()), UNIT); done[name] = 1; return name
 
 class Bundle:
@@ -94,6 +96,7 @@ def piece(file, zone, ox, oz, seen=None):
     other = area(seen or zone)[1]; S = Textures(N['sets'][other]); S.tag = 't%d' % other      # where two zones meet, a piece also uses the other one's
     model, ground, *_, placed = sections(N['land'][file]); cx, cz = ox + 16, oz + 16
     models = [dict(mesh=save_model('map%d' % file, model, outdoor, T, S, B.tex), at=[cx, 0, cz], yaw=0)]
+    if models[0]['mesh'] + '_far' in done: models.append(dict(models[0], mesh=models[0]['mesh'] + '_far'))
     for i in range(U32(placed, 0)):
         x, y, z = (v/4096/UNIT for v in struct.unpack_from('<3i', placed, 4 + i*16)); yaw = U16(placed, 16 + i*16)*360/65536; n = struct.unpack_from('>H', placed, 18 + i*16)[0]
         if outdoor and n in BACKDROPS: continue
@@ -186,7 +189,8 @@ def scene(zone, more=()):
         if (cx, cz) in mine: grid.update({(cx*32 - x0 + i % w, cz*32 - z0 + i//w): t for i, t in enumerate(tiles)})
     if zone == CITY:    # nothing lies east and west of it: the woods at its edge go on as in a mirror. A piece reaches 8 tiles past its 32
         models += [dict(m, at=[edge*2 - m['at'][0], *m['at'][1:]], mirror=1) for m in models if m['mesh'] in ['map%d' % cells[cz*mw + cx] for cx, cz in mine] for edge in (-8, 40)]
-        models += [dict(m, at=[-25*2 - m['at'][0], *m['at'][1:]], mirror=1) for m in models if m['mesh'] == 'map%d' % cells[21*mw + 1]]    # the hills north-west of it end at -25
+        models += [dict(m, at=[-25*2 - m['at'][0], *m['at'][1:]], mirror=1) for m in models if m['mesh'].startswith('map%d' % cells[21*mw + 1])]    # the hills north-west of it end at -25
+    if zone == CITY: models += [dict(m, at=[32.4*2 - m['at'][0], *m['at'][1:]], mirror=1) for m in models if m['mesh'] == 'map%d_far' % cells[21*mw + 1] and 'mirror' not in m]    # and the mountains also end in the east
     W, D = max(k[0] for k in grid) + 1, max(k[1] for k in grid) + 1; e = N['people'][H[11]]; a, b, c, d = e[4:8]; p = 8
     signs = []; people = []; doors = []
     for i in range(a):

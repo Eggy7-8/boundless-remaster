@@ -16,7 +16,7 @@ class USpeaker : public USoundWaveProcedural
 public:
 	static constexpr int RATE = 32728;
 	void Begin(AActor* Owner); void End();
-	void Music(int Id, bool bGoOn = false, float Out = 0.4f); // bGoOn: where it was when it last stopped; Out: seconds the old one takes to fade
+	void Music(int Id, bool bGoOn = false, float Out = 0.4f, bool bBoth = false); // bGoOn: where it was when it last stopped; Out: seconds the old one takes to fade; bBoth: the new one rises meanwhile
 	float Play(int Id, bool bJingle = false); // how many seconds it lasts; the music waits for a jingle
 	float Cry(int Index);
 	float Move(int Move) { const int* Id = Moves.Find(Move); return Id ? Play(*Id) : 0; }
@@ -29,5 +29,5 @@ private:
 	struct FVoice { FHeld Clip; int Id = -1, At = 0; };
 	FHeld Get(const FString& Name, bool bKeep); float Add(FHeld Clip, bool bJingle);
 	TMap<FString, FHeld> Kept; TMap<int, FIntPoint> Loops; TMap<int, int> Moves, Left; // Left: where each tune was
-	FCriticalSection Lock; FVoice Now, Next, Jingle; TArray<FVoice> Voices; float Volume = 1, Goal = 1, Step = 1; // the music's; under Lock
+	FCriticalSection Lock; FVoice Now, Next, Jingle; TArray<FVoice> Voices; float Volume = 1, Goal = 1, Step = 1; bool bBlend = false; // the music's; under Lock
 };

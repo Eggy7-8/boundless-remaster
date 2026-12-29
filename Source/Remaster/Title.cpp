@@ -15,6 +15,8 @@
 void ARemasterGame::Title()
 {
 	if (Stage) Stage->Destroy();
+	if (Day) { Day->Destroy(); Day = nullptr; }
+	Beyond.Reset(); Base = FVector::ZeroVector; Known.Reset(); Banner = -1;
 	Stage = GetWorld()->SpawnActor<AActor>(); Stage->SetRootComponent(NewObject<USceneComponent>(Stage, TEXT("Root"))); Stage->GetRootComponent()->RegisterComponent();
 	Speaker->Music(TUNE_TITLE); ReadSave(); bTitle = true; bAsked = false; TitleTime = 0; Row = 0; Fade = 1; Guests.Reset();
 	const auto Put = [&](const TCHAR* Name, FVector2D Pixels, float Size, FVector Feet, bool bFlip = false) // Size: cm to a pixel; Feet: the middle of its lower edge

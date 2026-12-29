@@ -2,7 +2,7 @@
 #   .\convert\test.ps1 "S:start D3 F Q" -Size 3440x1440 -At 427,15,58
 param([string]$Play, [string]$Size = '3440x1440', [string]$At = '', [string[]]$More = @(), [switch]$Pad, [switch]$Fast, [switch]$Sound)   # -Pad: takes the real controllers too; -Fast: a 20th of a second of game per picture, however quickly those come
 $root = Split-Path $PSScriptRoot; $w, $h = $Size.Split('x'); $log = "$root\Saved\Logs\test-$PID.log"
-$a = @("$root\BoundlessRemaster.uproject", '-game', '-RenderOffscreen', '-windowed', "-ResX=$w", "-ResY=$h", '-ForceRes', '-nosplash', '-novsync', "-Play=$Play", "-abslog=$log")
+$a = @("$root\BoundlessRemaster.uproject", '-game', '-RenderOffscreen', '-windowed', "-ResX=$w", "-ResY=$h", '-ForceRes', '-nosplash', '-novsync', '-Multiprocess', "-Play=$Play", "-abslog=$log")
 if (-not $Pad) { $a += '-unattended' }
 if (-not $Sound) { $a += '-nosound' }      # -Sound: with the real audio engine; nothing is heard, as the game is not the window in front
 if ($Fast) { $a += '-benchmark', '-fps=20' }

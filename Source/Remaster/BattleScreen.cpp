@@ -45,7 +45,7 @@ UStaticMeshComponent* ARemasterGame::Figure(const FString& Name)
 
 void ARemasterGame::Clearing() // the battle's own stage; the zone's waits, hidden
 {
-	FieldLook = Camera->PostProcessSettings; Field = Stage; Field->SetActorHiddenInGame(true); Stage = GetWorld()->SpawnActor<AActor>(); Stage->SetRootComponent(NewObject<USceneComponent>(Stage, TEXT("Root"))); Stage->GetRootComponent()->RegisterComponent();
+	FieldLook = Camera->PostProcessSettings; Field = Stage; Field->SetActorHiddenInGame(true); if (Day) Day->SetActorHiddenInGame(true); Stage = GetWorld()->SpawnActor<AActor>(); Stage->SetRootComponent(NewObject<USceneComponent>(Stage, TEXT("Root"))); Stage->GetRootComponent()->RegisterComponent();
 	{ TGuardValue<bool> Outdoors(bOutside, true); Light(); }
 	Stage->FindComponentByClass<UExponentialHeightFogComponent>()->SetVisibility(false); // so low, the camera looks through too much of it
 	auto* Sun = Stage->FindComponentByClass<UDirectionalLightComponent>(); Sun->SetRelativeRotation(FRotator(-40, -36, 0));
@@ -106,7 +106,7 @@ void ARemasterGame::Close()
 	const FMon& M = Team()[0]; UE_LOG(LogRemasterBattle, Display, TEXT("battle over: %s; first is %s, level %d, %d of %d HP; %d in the party, %d balls"), Ends[(int)Fight->End], *Dex.Name(M), M.Level, M.Now, Dex.Most(M), Story.Party.Num(), Story.Bag.FindRef(4));
 	for (FFighter& F : Fighters) { if (F.Quad) F.Quad->DestroyComponent(); F.Earth->DestroyComponent(); F = FFighter(); }
 	Speaker->Music(FieldTune, true);
-	Stage->Destroy(); Stage = Field; Field = nullptr; Stage->SetActorHiddenInGame(false); Above = nullptr; SunScale = SkyScale = 1; LitFor = -1; Camera->PostProcessSettings = FieldLook; Ball = Face = Me = nullptr; Sparks.Reset(); Parade = Versus = -1; Fight.Reset(); Foe = 0; Lent.Reset(); Pages.Reset(); Board = EBoard::None;
+	Stage->Destroy(); Stage = Field; Field = nullptr; Stage->SetActorHiddenInGame(false); if (Day) Day->SetActorHiddenInGame(false); Above = nullptr; SunScale = SkyScale = 1; LitFor = -1; Camera->PostProcessSettings = FieldLook; Ball = Face = Me = nullptr; Sparks.Reset(); Parade = Versus = -1; Fight.Reset(); Foe = 0; Lent.Reset(); Pages.Reset(); Board = EBoard::None;
 	Hero.Quad->SetHiddenInGame(false); for (FFigure& F : People) F.Quad->SetHiddenInGame(false);
 }
 
@@ -180,8 +180,7 @@ void ARemasterGame::Stand(float Seconds)
 		const FVector P = FMath::Lerp(Spot(0, 150), Spot(1, 90), T) + FVector(Tilt * 12, 0, FMath::Sin(PI * T) * 130 - Drop * Drop * (90 - Side / 2)) + FVector(0, 12, 0);
 		Ball->SetRelativeTransform(FTransform(Upright(T < 1 ? -T * 4 * PI : Tilt), P, FVector(Side, Side, 100) / 100)); Ball->SetVisibility(bBallHolds || Shaken < Whole);
 	}
-	Jolt = FMath::Max(0.f, Jolt - Seconds * 2.5f); ShotLeft -= Seconds;
-	for (FSpark& P : Sparks) { P.Left -= Seconds; P.At += P.Go * Seconds; P.Go.Z -= P.Fall * Seconds; P.Go *= FMath::Pow(P.Kind == 1 ? 0.05f : 0.35f, Seconds); } Sparks.RemoveAll([](const FSpark& P) { return P.Left <= 0; });
+	Drift(Seconds); ShotLeft -= Seconds;
 	if (Me)
 	{
 		To(MeAt, MeTo, 3); if (MeTime >= 0 && (MeTime += Seconds) > LET_GO + 0.45f) MeTo = 0; if (MeAt <= 0) MeTime = -1;
@@ -239,6 +238,12 @@ void ARemasterGame::Aim()
 	const float Yaw = Of < 0 ? FMath::RadiansToDegrees(FMath::Atan2(Eyepoint.X, 1000)) : 0; LensYaw = bCut ? Yaw : FMath::FInterpTo(LensYaw, Yaw, Seconds, Rate); bCut = false;
 	const FVector Shake = FVector(FMath::Sin(Clock * 71), 0, FMath::Sin(Clock * 93)) * 13 * Jolt * Jolt;
 	Frame(Eyepoint + Shake, LensDown, Of < 0 ? 1000 : FMath::Max(150., Eyepoint.Y - SPOTS[Of].Y), Blur, LensYaw);
+}
+
+void ARemasterGame::Drift(float Seconds) // sparks and dust, in battle and on the way
+{
+	Jolt = FMath::Max(0.f, Jolt - Seconds * 2.5f);
+	for (FSpark& P : Sparks) { P.Left -= Seconds; P.At += P.Go * Seconds; P.Go.Z -= P.Fall * Seconds; P.Go *= FMath::Pow(P.Kind == 1 ? 0.05f : 0.35f, Seconds); } Sparks.RemoveAll([](const FSpark& P) { return P.Left <= 0; });
 }
 
 void ARemasterGame::Scatter(FVector At, FLinearColor Ink, int Count, float Pace, float Fall)
@@ -397,6 +402,13 @@ void ARemasterHUD::DrawVersus(const ARemasterGame& G, int S) // the band over th
 	if (T > 0.3f) { const int V = FMath::RoundToInt(S * (5 + 9 * (1 - In(0.3f, 0.2f)))); const FString Text = TEXT("VS"); const float X = Mid - Wide(Text) * V / 2, Y = Top + Tall / 2 - 8 * V; Slant(X - 14 * S, Top + Tall / 2 - 24 * S, Wide(Text) * V + 14 * S, 48, S, 14, FLinearColor(0.01f, 0.01f, 0.015f)); Write(Text, X, Y, V, 9, 1, true); }
 	if (T > 0.8f) { Write(TEXT("Nate"), Mid - Side - Wide(TEXT("Nate")) * S, Top + Tall + 8 * S, 2 * S, 9, 1, true); Write(Who.Name, Mid + Side - Wide(Who.Name) * S, Top + Tall + 8 * S, 2 * S, 99, 1, true); }
 	const float White = In(1.95f, 0.25f); if (White > 0) DrawRect(FLinearColor(1, 1, 1, White), 0, 0, W, H);
+}
+
+void ARemasterHUD::DrawPlace(const ARemasterGame& G, int S) // where the player has come to
+{
+	const float T = G.Banner, In = 1 - FMath::Cube(1 - FMath::Clamp(T / 0.45f, 0.f, 1.f)) - FMath::Square(FMath::Clamp((T - 2.95f) / 0.45f, 0.f, 1.f)); const int Long = Wide(G.Known) * 2 + 62; const float X = -(1 - In) * (Long + 20) * S, Y = 18 * S;
+	Slant(X - 20 * S, Y + 4 * S, (Long + 26) * S, 30, S, 10, FLinearColor(Colour(TEXT("1590A8")))); Slant(X - 20 * S, Y, (Long + 20) * S, 30, S, 10, FLinearColor(0.008f, 0.009f, 0.012f));
+	Write(G.Known, X + 20 * S, Y + 1 * S, 2 * S, int(FMath::Max(0.f, T - 0.15f) * 60), 1, true);
 }
 
 void ARemasterHUD::DrawClosing(float Part) // black strips from both sides, in steps

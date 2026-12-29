@@ -27,7 +27,8 @@
    "items in battle",
    "learning moves",
    "shop",
-   "day and night"
+   "day and night",
+   "Running Shoes"
   ],
   "todo": [
    "PC boxes",
@@ -38,7 +39,6 @@
    "evolving",
    "TMs",
    "key items and Bicycle",
-   "Running Shoes",
    "nicknames",
    "double battles",
    "field moves and surfing",
@@ -55,18 +55,18 @@
    "pause menu",
    "party screen",
    "Trainer's challenge",
-   "moving battle camera"
+   "moving battle camera",
+   "lookout's skyline",
+   "rooms' camera",
+   "Alder's jump",
+   "seamless ways between places"
   ],
   "todo": [
    "professor's opening",
    "starter choice",
-   "lookout's skyline",
    "move animations",
-   "rooms' camera",
    "shop with Delibird",
    "Bianca's lesson",
-   "Hugh's jump",
-   "seamless ways between places",
    "weather",
    "battle stages by place",
    "water"

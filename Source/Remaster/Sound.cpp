@@ -31,7 +31,7 @@ USpeaker::FHeld USpeaker::Get(const FString& Name, bool bKeep)
 	return C;
 }
 
-void USpeaker::Music(int Id, bool bGoOn, float Out)
+void USpeaker::Music(int Id, bool bGoOn, float Out, bool bBoth)
 {
 	{ FScopeLock Hold(&Lock); if (Id == (Goal == 0 ? Next.Id : Now.Id)) return; }
 	FVoice V; V.Id = Id; if (Id >= 0) V.Clip = Get(FString::FromInt(Id), false);
@@ -39,7 +39,7 @@ void USpeaker::Music(int Id, bool bGoOn, float Out)
 	UE_LOG(LogRemasterSound, Display, TEXT("tune %d"), Id);
 	FScopeLock Hold(&Lock); if (Now.Id >= 0) Left.Add(Now.Id, Now.At);
 	if (bGoOn && V.Clip) V.At = Left.FindRef(Id) % FMath::Max(1, V.Clip->Frames());
-	Next = V; Goal = 0; Step = 1 / FMath::Max(1.f, Out * RATE);
+	Next = V; bBlend = bBoth; Goal = 0; Step = 1 / FMath::Max(1.f, Out * RATE);
 }
 
 float USpeaker::Add(FHeld Clip, bool bJingle)
@@ -68,7 +68,8 @@ int32 USpeaker::OnGeneratePCMAudio(TArray<uint8>& Out, int32 Samples) // on the 
 		{
 			Volume = Volume < Goal ? FMath::Min(Goal, Volume + Step) : FMath::Max(Goal, Volume - Step);
 			if (Goal == 0 && (Volume <= 0 || !Now.Clip)) { Now = Next; Next = FVoice(); Volume = Goal = 1; }
-			if (Now.Clip) { Take(Now, Volume); if (Now.Clip->To && Now.At >= Now.Clip->To) Now.At = Now.Clip->From; else if (Now.At >= Now.Clip->Frames()) Now.Clip.Reset(); }
+			const auto Tune = [&](FVoice& V, float Gain) { if (!V.Clip) return; Take(V, Gain); if (V.Clip->To && V.At >= V.Clip->To) V.At = V.Clip->From; else if (V.At >= V.Clip->Frames()) V.Clip.Reset(); };
+			const bool bTwo = bBlend && Goal == 0; Tune(Now, bTwo ? FMath::Sqrt(Volume) : Volume); if (bTwo) Tune(Next, FMath::Sqrt(1 - Volume));
 		}
 		for (int k = Voices.Num() - 1; k >= 0; k--) { Take(Voices[k], 1); if (Voices[k].At >= Voices[k].Clip->Frames()) Voices.RemoveAt(k); }
 		To[i * 2] = (int16)FMath::Clamp(L, -32767.f, 32767.f); To[i * 2 + 1] = (int16)FMath::Clamp(R, -32767.f, 32767.f);

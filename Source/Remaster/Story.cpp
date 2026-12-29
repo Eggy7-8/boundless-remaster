@@ -215,7 +215,7 @@ void FRunner::Step()
 	case 0x68: Var(A[0]) = Game.Hero.At.X + Zero.X; Var(A[1]) = Game.Hero.At.Y + Zero.Y; return;
 	case 0x6E: Var(A[0]) = Game.Hero.Facing; return;
 	case 0x6D: if (FFigure* F = Game.Who(A[0])) { F->At = F->From = F->Start = FIntPoint(A[1], A[3]) - Zero; F->Facing = F->Home = A[4] & 3; F->Moving = 0; Game.Pose(*F, false); } return;
-	case 0x7B: if (FFigure* F = Game.Who(A[0])) { F->From = F->At; F->At = F->Start = FIntPoint(A[1], A[3]) - Zero; F->Speed = 30.f / 16; F->Moving = 1; F->Hop = F->HopFor = 16 / 30.f; } return;
+	case 0x7B: if (FFigure* F = Game.Who(A[0])) { F->From = F->At; F->At = F->Start = FIntPoint(A[1], A[3]) - Zero; const float For = FMath::Abs(Game.Height(F->At) - Game.Height(F->From)) > 2 ? 0.95f : 16 / 30.f; F->Speed = 1 / For; F->Moving = 1; F->Hop = F->HopFor = For; } return;
 	case 0x1D9: Game.Placed.Add(A[0], { FIntPoint(A[2], A[4]) - Zero, A[1] & 3 }); return; // who, facing, x, height, z
 	case 0x69: Game.Appear(A[3], A[4], FIntPoint(A[0], A[1]) - Zero, A[2] & 3); return;
 	case 0x6B: Game.Appear(A[0]); return;
@@ -229,8 +229,8 @@ void FRunner::Step()
 	case 0x1A4: case 0x1A6: case 0x1AC: case 0x1AE: Game.FadeTo = 1; return;
 	case 0x1A3: case 0x1A5: case 0x1A8: case 0x1AB: case 0x1AD: Game.FadeTo = 0; return;
 	case 0xB4: case 0x1A7: Wait = EWait::Fade; return;
-	case 0x143: Game.Watch(FVector2D(A[3], A[5]) / 65536 - FVector2D(Zero), A[6] * FRAME); Left = A[6] * FRAME; return;
-	case 0x144: case 0x147: Game.bAway = false; Left = A[0] * FRAME; return;
+	case 0x143: Game.Watch(FVector2D(A[3], A[5]) / 65536 - FVector2D(Zero), A[4] / 65536.f, A[6] * FRAME); Left = A[6] * FRAME; return;
+	case 0x144: case 0x147: Game.bAway = false; Left = Game.WatchFor = A[0] * FRAME; return;
 	case 0x145: Wait = EWait::Camera; return;
 	case 0x140: Game.bAway = false; return;
 	case 0xC2: return Move(A[0], A[1], A[2], A[3] & 3);

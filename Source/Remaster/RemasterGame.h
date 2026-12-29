@@ -21,7 +21,7 @@ struct FFigure
 	float Nudge = 0; // cm nearer: two in one plane would paint their empty pixels over each other
 	float Moving = 0, Speed = 0; // tiles left in this step, tiles a second
 	FVector2D Size = FVector2D(2, 2); // in tiles
-	TArray<TPair<int, int>> Queue; float Pause = 0, Hop = 0, HopFor = 0; bool bLocked = false, bStill = false; TCHAR Bubble = 0; float BubbleLeft = 0; // what a script makes them do: movement code, times
+	TArray<TPair<int, int>> Queue; float Pause = 0, Hop = 0, HopFor = 0, Raise = 0; bool bLocked = false, bStill = false; TCHAR Bubble = 0; float BubbleLeft = 0; // what a script makes them do: movement code, times
 	bool Busy() const { return Moving > 0 || Pause > 0 || Queue.Num(); }
 	int Sight = 0; // of a trainer, in tiles
 	TArray<int> Ways; bool bWalks = false, bScenePerson = false; FIntPoint Start = FIntPoint::ZeroValue, Area = FIntPoint::ZeroValue; float Wait = 1; // turns or walks by itself
@@ -78,7 +78,7 @@ public:
 	bool bPlayStationLayout = true; // cross confirms; off: circle confirms, where Nintendo's A is
 	TArray<FString> Rows; TArray<int> Values; int OnCancel = -1, Chosen = 0; // a question of the story and its answers
 	TArray<TPair<FVector, TCHAR>> Bubbles() const;
-	FVector Feet() const { return Place(Hero); }
+	FVector Feet() const { return Base + Place(Hero); }
 	TArray<FCell> MenuRows() const;
 	FString Named(const FString& Text) const;
 	int Letters(const FString& Text) const { return Named(Text).Len(); }
@@ -139,11 +139,11 @@ private:
 	int Width = 0, Depth = 0; FBox2D Room; bool bOutside = true;
 	FIntPoint Origin; int ScriptFile = 0, TextFile = 0; // the zone's first tile and files, as the ROM numbers them
 	TArray<FString> Blocked; TArray<TArray<float>> Heights; TArray<FFigure> People; TArray<FSign> Signs; TArray<FDoor> Doors; TArray<FTrigger> Triggers, Waiting; TMap<int, TPair<FIntPoint, int>> Placed; // Placed: where the story puts people before they appear
-	FFigure Hero; float Held = 0, CameraHeight = 0; int Going = -1; FIntPoint Arrive; int ArriveFacing = SOUTH;
+	FFigure Hero; float Held = 0, CameraHeight = 0, Slope = 50; FVector Base = FVector::ZeroVector; /* where the zone lies in the world: next to its neighbours */ AActor* Day = nullptr; /* the light outside, kept from zone to zone */ TArray<UMaterialInstanceDynamic*> Heavens; TSharedPtr<struct FStreamableHandle> Ahead; TArray<FFigure> Beyond; /* the people over the border */ float Blend = 0, Banner = -1; FString Known; /* the place whose name was last shown */ int Going = -1; FIntPoint Arrive; int ArriveFacing = SOUTH;
 
 	void Build(const FObj& S); void Load(int NewZone, FIntPoint At, int Facing, const FSaved* Visit = nullptr);
 	void Light(); void Lamp(USceneComponent* On, FVector At); void Daylight(); float SunScale = 1, SkyScale = 1, LitFor = -1; UMaterialInstanceDynamic* Above = nullptr; /* the battle's painted sky */ TArray<class UPointLightComponent*> Lamps; // Daylight: what the clock makes of the light; LitFor: the hour it was made for
-	void Dress(FFigure& F, int Sprite);
+	void Dress(FFigure& F, int Sprite); void Land(FFigure& F, float Seconds);
 	void Pose(FFigure& F, bool bRunning);
 	FVector Place(const FFigure& F) const;
 	float Height(FIntPoint T) const;
@@ -157,7 +157,7 @@ private:
 	// the story
 	TSharedPtr<FJsonObject> Tale; TMap<int, FStoryFile> StoryFiles; TMap<int, FCommand> Commands; TSet<int> Skipped;
 	FRunner Runner = FRunner(*this); bool bHold = false; TArray<FString> Offer; // bHold: the last page waits for an answer
-	float FadeTo = 0; bool bAway = false; FVector2D Watched; float WatchFor = 0; FVector2D Eyes; // bAway: the camera looks at Watched
+	float FadeTo = 0; bool bAway = false; FVector2D Watched; float WatchedHigh = 0; float WatchFor = 0; FVector2D Eyes; // bAway: the camera looks at Watched
 	bool Begin(int Number, int WithPerson = -1) { return Number > 0 && Runner.Start(Number, WithPerson); }
 	void AtOnce(int Number);
 	void Ask(const TArray<FString>& What, const TArray<int>& Answers, int First, int IfCancelled);
@@ -171,7 +171,7 @@ private:
 	void Route(FFigure& F, FIntPoint To, int Frames, bool bAcrossFirst);
 	void Act(FFigure& F, float Seconds);
 	void Follow(FIntPoint To);
-	void Watch(FVector2D At, float For) { Watched = At; WatchFor = For; bAway = true; }
+	void Watch(FVector2D At, float High, float For) { Watched = At; WatchedHigh = High; WatchFor = For; bAway = true; }
 	void Walk(float Seconds);
 	void Live(FFigure& F, float Seconds, bool bFree);
 	void Look(float Seconds);
@@ -188,7 +188,7 @@ private:
 	void OpenShop(int Id, int Person); void ShopCounter(); void PlayShop(int Along, int Across); void AnswerShop(EAsk What);
 	static void CheckShop();
 	void Pick(int What); void Turn(EScreen To); void Question(EAsk What, const FString& Text, const TArray<FString>& Answers, int IfCancelled, int First = 0); void Answered(); void PlayScreen();
-	bool Confirm() const; bool Cancel() const; bool Running() const;
+	bool Confirm() const; bool Cancel() const; bool Running() const; float Pace() const; float Steep() const; void Drift(float Seconds);
 
 	// -Play="R5 U3 A S:name": presses the controller's buttons by itself, for tests without a window
 	TArray<FString> Script; float ScriptWait = 0; FName ScriptKey; FIntPoint ScriptGoal; int ScriptSteps = 0; int Counted = 0; double CountedFrom = 0; float Slowest = 0; FString FilmName; float FilmStep = 0, FilmWait = 0; int FilmLeft = 0, FilmAt = 0;
@@ -212,7 +212,7 @@ private:
 	void Plate(const ARemasterGame& G, int Who, int S);
 	void DrawFight(const ARemasterGame& G, int S);
 	void DrawTitle(const ARemasterGame& G, int S);
-	void DrawSparks(const ARemasterGame& G, int S); void DrawParade(const ARemasterGame& G, int S); void DrawVersus(const ARemasterGame& G, int S); void DrawClosing(float Part);
+	void DrawSparks(const ARemasterGame& G, int S); void DrawParade(const ARemasterGame& G, int S); void DrawVersus(const ARemasterGame& G, int S); void DrawClosing(float Part); void DrawPlace(const ARemasterGame& G, int S);
 	void Trainer(const ARemasterGame& G, int Look, float X, float FeetY, int Big, float Time, int Rows = 999);
 	void DrawScreen(const ARemasterGame& G);
 	void DrawPause(const ARemasterGame& G, float Alpha);
