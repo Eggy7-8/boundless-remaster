@@ -1,5 +1,11 @@
 # Where it stands (28 Dec 2026)
 
+## 28 December 2026, late: Bag in battle, fifth move, the videos, GitHub
+
+- The Bag works in battle (medicine, berries, X items, balls) and a fifth move asks which one to forget (`notes/chatgpt/growing`). Seen in the game: X Attack, Razor Shell for Water Sport. A Potion used in battle is only covered by `-BattleCheck`.
+- `notes/video/gamma-emerald.md`: what the look to follow does, from the user's videos. Next work comes from there.
+- Every commit uploads itself to github.com/Eggy7-8/boundless-remaster (private) through `.git/hooks/post-commit`; `.git/upload.log` says how it went.
+
 ## 28 December 2026, night: the ranch, the Gym, the first badge
 
 - Played scene by scene without a window, each started at its point of the story (not yet in one go from a new game): the ranch (Hugh, the owner, Herdier, Team Plasma), Alder afterwards, Shauna, Tierno and Trevor in the school, the Gym's court with both Trainers and Cheren, Bianca with the C-Gear, the hiker and Cheren with Hugh on Route 20.
