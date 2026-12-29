@@ -134,7 +134,7 @@ private:
 	void FinishChoice(); void BattleMessage(const FSaid& What);
 	void MovePause(const TArray<FCell>& Cells, FIntPoint Direction);
 	void Clearing(); FPostProcessSettings FieldLook; // the camera's, for after the battle
-	void Title(); void PlayTitle(float Seconds); void NewGame(); void Begun(); TUniquePtr<FStaging> Staging; struct FGuest { int Kind; UMaterialInstanceDynamic* Look; }; TArray<FGuest> Guests; UMaterialInstanceDynamic* Lit = nullptr; // the Pokemon on the title screen; Lit: the ice of the one far off
+	void Title(); void PlayTitle(float Seconds); void PlayBoot(float Seconds); float Boot = -1; /* seconds of the logo at the start */ void NewGame(); void Begun(); TUniquePtr<FStaging> Staging; struct FGuest { int Kind; UMaterialInstanceDynamic* Look; }; TArray<FGuest> Guests; UMaterialInstanceDynamic* Lit = nullptr; // the Pokemon on the title screen; Lit: the ice of the one far off
 	void Frame(FVector At, float Down, float Sharp, float Blur, float Yaw = 0);
 	UStaticMeshComponent* Figure(const FString& Name);
 
@@ -228,7 +228,7 @@ private:
 	void Plate(const ARemasterGame& G, int Who, int S);
 	void DrawFight(const ARemasterGame& G, int S);
 	void DrawTitle(const ARemasterGame& G, int S);
-	bool DrawFieldSpark(const FSpark& P, FVector At, float Cm, float Rest, FLinearColor Ink, int S); void DrawWeather(const ARemasterGame& G, int S); void DrawSparks(const ARemasterGame& G, int S); void DrawParade(const ARemasterGame& G, int S); void DrawVersus(const ARemasterGame& G, int S); void DrawClosing(float Part); void DrawPlace(const ARemasterGame& G, int S);
+	bool DrawFieldSpark(const FSpark& P, FVector At, float Cm, float Rest, FLinearColor Ink, int S); void DrawWeather(const ARemasterGame& G, int S); void DrawBoot(const ARemasterGame& G); void DrawSparks(const ARemasterGame& G, int S); void DrawParade(const ARemasterGame& G, int S); void DrawVersus(const ARemasterGame& G, int S); void DrawClosing(float Part); void DrawPlace(const ARemasterGame& G, int S);
 	void DrawMoveShow(const ARemasterGame& G);
 	void Trainer(const ARemasterGame& G, int Look, float X, float FeetY, int Big, float Time, int Rows = 999);
 	void DrawScreen(const ARemasterGame& G);

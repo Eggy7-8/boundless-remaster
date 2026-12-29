@@ -23,7 +23,9 @@ bar = lambda s, n=20: '█'*round(s*n) + '░'*(n - round(s*n))
 <text x="400" y="40" fill="#fff" font-family="Consolas,monospace" font-size="22" font-weight="bold" text-anchor="middle">{total:.0f}% OF THE WHOLE GAME</text></svg>
 ''', 'utf8', newline='\n')
 lists = lambda k, what: f'**{what}**\n\n' + '\n'.join([f'- [x] {t}' for t in P[k]['done']] + [f'- [ ] {t}' for t in P[k]['todo']]) + '\n'
-(HERE / 'README.md').write_text(f'''# Boundless Remaster
+(HERE / 'README.md').write_text(f'''<img src="art/logo/banner.svg" alt="Boundless Deluxe" width="100%">
+
+# Boundless Remaster
 
 An HD-2D remaster of Pokemon Boundless Black 2 in Unreal Engine 5.9. Private hobby project, in work.
 
@@ -48,6 +50,7 @@ Now playable: from a new game in Aspertia City to the first badge and Route 20.
 
 - `Source/`: the game, in C++.
 - `convert/`: Python scripts that make every map, picture, text and sound from your own ROM.
+- `art/`: the logo.
 - `notes/`: where it stands (`STATUS.md`), the plan (`PLAN.md`), how to build and run it (`HOW-TO.md`), what to fix next (`FEEDBACK.md`).
 
 Nothing taken out of the ROM is in here: no maps, pictures, music or texts. The scripts make them on your own computer, so the game does not run from this repository alone.

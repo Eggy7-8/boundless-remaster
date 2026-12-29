@@ -1,3 +1,5 @@
+<img src="art/logo/banner.svg" alt="Boundless Deluxe" width="100%">
+
 # Boundless Remaster
 
 An HD-2D remaster of Pokemon Boundless Black 2 in Unreal Engine 5.9. Private hobby project, in work.
@@ -89,6 +91,7 @@ Now playable: from a new game in Aspertia City to the first badge and Route 20.
 
 - `Source/`: the game, in C++.
 - `convert/`: Python scripts that make every map, picture, text and sound from your own ROM.
+- `art/`: the logo.
 - `notes/`: where it stands (`STATUS.md`), the plan (`PLAN.md`), how to build and run it (`HOW-TO.md`), what to fix next (`FEEDBACK.md`).
 
 Nothing taken out of the ROM is in here: no maps, pictures, music or texts. The scripts make them on your own computer, so the game does not run from this repository alone.

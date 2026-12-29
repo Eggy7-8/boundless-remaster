@@ -132,7 +132,10 @@ return lerp(1, 0.35, smoothstep(0.50, 0.60, n));""")
     for n, k in (('UV', u.MaterialExpressionTextureCoordinate), ('T', u.MaterialExpressionTime)): mel.connect_material_expressions(mel.create_material_expression(m, k, -600, 0), '', c, n)
     mel.connect_material_property(c, '', u.MaterialProperty.MP_EMISSIVE_COLOR); mel.recompile_material(m)
 
-clouds(); around(); T = textures('textures'); S = textures('sprites'); textures('ui'); W = textures('mons')
+clouds(); around(); T = textures('textures'); S = textures('sprites')
+for k, x in textures('ui').items():
+    if k.startswith('boot_'): x.set_editor_property('mip_gen_settings', u.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE); x.set_editor_property('filter', u.TextureFilter.TF_TRILINEAR)      # drawn smooth, at any size
+W = textures('mons')
 B = u.BlendMode; base = dict(opaque=master('M_Opaque', B.BLEND_OPAQUE), cutout=master('M_Cutout', B.BLEND_MASKED), glass=master('M_Glass', B.BLEND_TRANSLUCENT)); figure = master('M_Sprite', B.BLEND_MASKED, True)
 def field_material(name):
     if re.search(r'_(ike01|kawa01[ab]|c13_kawa0[13]|mizu_sita2)_', name, re.I): return 'water'

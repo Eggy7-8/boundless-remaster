@@ -100,6 +100,7 @@ void ARemasterGame::BeginPlay()
 		for (const FString& One : All) { FString K, V; if (!One.Split(TEXT(":"), &K, &V)) continue; if (K[0] == 'P') Story.Party.Add(Dex.Make(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V), Luck)); else if (K[0] == 'I') Story.Bag.Add(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V)); else if (K[0] != 'F') Story.Vars.Add(FParse::HexNumber(*K), FCString::Atoi(*V)); else if (V == TEXT("1")) Story.Flags.Add(FCString::Atoi(*K.Mid(1))); else Story.Flags.Remove(FCString::Atoi(*K.Mid(1))); }
 	}
 	if (FParse::Value(FCommandLine::Get(), TEXT("-At="), At, false)) { TArray<FString> P; At.ParseIntoArray(P, TEXT(",")); for (int i = 0; i < P.Num() && i < 3; i++) Start[i] = FCString::Atoi(*P[i]); }
+	if (bNew && (!Script.Num() || FParse::Param(FCommandLine::Get(), TEXT("Boot")))) { Boot = ScriptWait = 0; return; } // tests begin at the title, unless they ask for the logo
 	if (bNew) return Title();
 	Load(Start[0], { Start[1], Start[2] }, SOUTH); Fade = 1;
 }
@@ -638,7 +639,8 @@ void ARemasterGame::Look(float Seconds)
 
 void ARemasterGame::Tick(float Seconds)
 {
-	Super::Tick(Seconds); if (!Stage) return;
+	Super::Tick(Seconds); if (Boot >= 0) { Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); return PlayBoot(Seconds); }
+	if (!Stage) return;
 	if ((bOutside || Fight) && !bTitle && !Staging && FMath::Abs(HourNow() - LitFor) > 0.015f) Daylight(); // once a minute
 	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); if (!bTitle && !Staging) Weather(Seconds); SoundLeft -= Seconds; if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);
 	const bool bChoosing = Choosing(), bReading = Pages.Num() && !Fight && !bChoosing, bOpen = bMenu || bAsked; const uint32 Was = Spot() + Page * 7919 + Pages.Num();
@@ -840,6 +842,7 @@ void ARemasterHUD::DrawHUD()
 {
 	Super::DrawHUD(); const ARemasterGame* G = GetWorld()->GetAuthGameMode<ARemasterGame>(); if (!G) return;
 	const float W = Canvas->SizeX, H = Canvas->SizeY; const int S = FMath::Max(1, FMath::RoundToInt(H / 288)); const auto Ease = [](float T) { return 1 - FMath::Square(1 - T); };
+	if (G->Boot >= 0) return DrawBoot(*G);
 	if (!G->bTitle && !G->Staging) DrawWeather(*G, S);
 	if (G->Fight) DrawFight(*G, S);
 	if (G->bTitle) DrawTitle(*G, S);

@@ -19,6 +19,7 @@ public:
 	void Music(int Id, bool bGoOn = false, float Out = 0.4f, bool bBoth = false); // bGoOn: where it was when it last stopped; Out: seconds the old one takes to fade; bBoth: the new one rises meanwhile
 	float Play(int Id, bool bJingle = false); // how many seconds it lasts; the music waits for a jingle
 	float Cry(int Index);
+	void Hush() { FScopeLock Hold(&Lock); Voices.Reset(); } // cuts all effects off
 	float Move(int Move) { const int* Id = Moves.Find(Move); return Id ? Play(*Id) : 0; }
 	virtual int32 OnGeneratePCMAudio(TArray<uint8>& Out, int32 Samples) override;
 	bool Check(); // that a loop has no gap and a jingle holds the tune
