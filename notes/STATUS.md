@@ -14,7 +14,9 @@
 - Castelia to the Insect Badge is in (`Castelia.cpp`, `convert/castelia.py`, `notes/helpers/castelia/`): the city, sewers, Gym and the ship over; `convert/story.ps1` has 15 pieces. At night the deep streets get more light from the sky (`Daylight`), and Burgh's Gym less sun (`Light`).
 - Two against two is in (`BattleDouble.cpp`, `BattleScreenTwo.cpp`, `notes/helpers/doubles/README.md`): pairs of Trainers, a friend at the player's side, pairs in dark grass. A Trainer without pictures (no built place has them) is passed over with a message, by `FDex::Shown`.
 - In the story check a Pokemon handed over with `+:P…` must be healed between battles, or its first move runs out and the run hangs; one that lives in no built place has no picture (a grey board, tests only).
-- Helpers at work: Nimbasa to the fourth badge, effects in battle.
+- Boundless's own rules, part 1 (`Own.cpp`; list with places in the ROM: `notes/helpers/own/systems.md`): level cap by badges, difficulty, Select options (Tab), Mints and Caps, move relearner in the party menu. Check: `-OwnCheck`. Coming: the Pokemon that walks behind the player, DexNav, medals.
+- Eggs: groundwork from ChatGPT in `notes/helpers/eggs/`, not merged until breeding and the ROM's own Egg picture and words are in.
+- Helpers at work: Nimbasa to the fourth badge, effects in battle, Boundless's own systems, day care.
 - Not checked: sound by ear, a real controller, an older real save with version 10.
 
 ## 28 December 2026, late night: the user's list after playing

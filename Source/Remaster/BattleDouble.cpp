@@ -11,7 +11,7 @@ bool IsPledge(int Effect) { return Effect == Fx::WaterPledge || Effect == Fx::Fi
 FBattle::FBattle(const FDex& D, TArray<FMon>& P, const FTwo& T, int Seed, ECombatWeather Outside) : Wild(T.A), Trainer(T.Trainer), Dex(D), Party(P), Luck(Seed)
 {
 	bDouble = true; Trainer2 = T.Trainer2; Partner = T.Partner; Wild2 = T.B; for (bool& bSeen : bFaintSeen) bSeen = true; // nobody stands anywhere yet
-	const auto Brings = [&](TArray<FMon>& To, int Who, int From) { if (!Who) return; To = D.Team(Who); for (int i = 0; i < To.Num(); i++) To[i].Tag = From + i; }; Brings(Others, Trainer, 0); Brings(Others2, Trainer2, 10); Brings(Helpers, Partner, 0);
+	const auto Brings = [&](TArray<FMon>& To, int Who, int From) { if (!Who) return; To = D.Team(Who, &To != &Helpers); for (int i = 0; i < To.Num(); i++) To[i].Tag = From + i; }; Brings(Others, Trainer, 0); Brings(Others2, Trainer2, 10); Brings(Helpers, Partner, 0);
 	const auto Joint = [&](const TCHAR* Words, const TArray<FString>& Names, auto Do) { const TArray<FShow> Was = MoveTemp(Shows); Shows.Reset(); Do(); Shows.RemoveAll([](const FShow& S) { return S.What == EShow::Say; }); const TArray<FShow> Came = MoveTemp(Shows); Shows = Was; Say(Dex.Said[Words], Names); Shows.Append(Came); }; // one message for both
 	TArray<int> Can; for (int i = 0; i < Party.Num(); i++) if (Party[i].Now > 0) Can.Add(i); Active = Can.Num() ? Can[0] : 0; const bool bTwo = !Partner && Can.Num() > 1;
 	if (!Trainer)

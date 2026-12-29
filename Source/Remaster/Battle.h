@@ -32,8 +32,10 @@ struct FTrainer { FString Name, Kind; int Look = 0, AI = 0, Money = 0, Act = 0, 
 
 struct FDex
 {
+	int Cap = 100, Shift = 0; bool bHard = false; TMap<int, int> Shifts; TArray<TArray<int>> Eggs; // Boundless's own rules, Own.cpp: no Exp. Points from Cap on; Shift: levels the Trainers get on top, bHard: they think further; Shifts: by zone; Eggs: moves by kind
+	FSaid Special(int Item, FMon& M) const; TArray<int> Forgotten(const FMon& M, bool bEggs) const; TMap<int, FString> Mints; TArray<FString> StatNames; const FString& Stat(int S) const { return StatNames[S]; }
 	TArray<FTrainer> Trainers; TMap<int, TMap<int, FSaid>> Speech; // Speech: by trainer, then 0 before, 1 beaten, 2 afterwards
-	TArray<FMon> Team(int Trainer) const; bool Shown(int Trainer) const; // Shown: it and all of its Pokemon have pictures
+	TArray<FMon> Team(int Trainer, bool bFoe = true) const; bool Shown(int Trainer) const; // Shown: it and all of its Pokemon have pictures
 	struct FGood { int Pocket, Price, Heal, PP, bAll, Cure, bRevive, Hold, Thrown, Weight, Gift, Sort; }; TArray<FGood> Goods; TArray<FString> ItemSaid, MoveSaid, AbilitySaid, Natures; TMap<int, FString> Places; // Heal: 255 all, 254 half, 253 a quarter; PP: 127 all, bAll: of every move; Hold: what it does when it is held; Thrown, Weight: Fling's effect and power; Gift, Sort: Natural Gift's power and type
 	TArray<FKind> Kinds; TArray<FMove> Moves; TArray<TArray<int>> Growth, Chart; TArray<FString> Types, Abilities, Items;
 	struct FMeet { int Index, Low, High; }; struct FGrass { struct FPool { int Rate = 0; TArray<FMeet> Slots; }; TArray<FPool> Seasons; const FPool& Pool() const; }; TMap<int, FGrass> Wild, SurfWild, FishWild, DarkWild; TArray<int> Starters; struct FPicture { FIntPoint Size; FIntRect Box; int Frames = 1, Long = 1; TArray<TPair<int, int>> Steps; int At(float Time) const { int Tick = int(Time) % Long, Step = 0; while (Tick >= Steps[Step].Value) Tick -= Steps[Step++].Value; return Steps[Step].Key; } }; TMap<int, TArray<FPicture>> Pictures, Faces; // Faces: of trainers, by their Look; the front, the back; Box: what is drawn of it; Steps: frame, 60ths of a second
@@ -100,6 +102,7 @@ public:
 	TArray<FShow> Shows; int Active = 0; bool bMustSwitch = false, bOffers = false; EEnd End = EEnd::No; FMon Wild; int Trainer = 0; TArray<FMon> Others; // bOffers: before the trainer's next one comes; Wild: also the trainer's that is out; Others: the trainer's still to come
 	enum EPlace { InTown, OnPlain, InCave, InGrass, OnWater, InPuddle, OnSnow, OnIce }; int Place = InGrass, Coins = 0; // for Nature Power and its like; from Pay Day
 private:
+	friend class ARemasterGame;
 	friend struct FDex;
 	const FDex& Dex; TArray<FMon>& Party; FRandomStream Luck; int Tries = 0, Turns = 0; TSet<int> Fought[2]; // which of the party has met 1, and 3
 	enum ESide { Reflect, LightScreen, AuroraVeil, Mist, Safeguard, Tailwind, LuckyChant, Rainbow, FireSea, Swamp, SideCount };

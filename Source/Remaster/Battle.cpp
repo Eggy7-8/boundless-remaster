@@ -68,6 +68,7 @@ bool FDex::Load(const FString& Path)
 	for (const auto& V : D->GetArrayField(TEXT("goods"))) { const auto& G = V->AsArray(); const auto N = [&](int i) { return (int)G[i]->AsNumber(); }; Goods.Add({ N(0), N(1), N(2), N(3), N(4), N(5), N(6), N(7), N(8), N(9), N(10), N(11) }); }
 	const auto Texts = [&](const TCHAR* Field, TArray<FString>& Out) { for (const auto& V : D->GetArrayField(Field)) Out.Add(V->AsString()); };
 	Texts(TEXT("itemsaid"), ItemSaid); Texts(TEXT("movesaid"), MoveSaid); Texts(TEXT("abilitysaid"), AbilitySaid); Texts(TEXT("natures"), Natures);
+	{ const auto& O = D->GetObjectField(TEXT("own")); for (const auto& P : O->GetObjectField(TEXT("shift"))->Values) Shifts.Add(FCString::Atoi(*FString(P.Key)), (int)P.Value->AsNumber()); for (const auto& P : O->GetObjectField(TEXT("mints"))->Values) Mints.Add(FCString::Atoi(*FString(P.Key)), P.Value->AsString()); for (const auto& V : O->GetArrayField(TEXT("eggs"))) Eggs.Add(Row(V->AsArray())); StatNames = Words(O->GetArrayField(TEXT("stats"))); }
 	for (const auto& P : D->GetObjectField(TEXT("places"))->Values) Places.Add(FCString::Atoi(*FString(P.Key)), P.Value->AsString());
 	for (const auto& P : D->GetObjectField(TEXT("said"))->Values) Said.Add(FString(P.Key), Words(P.Value->AsArray()));
 	for (const auto& P : D->GetObjectField(TEXT("both"))->Values) Both.Add(FString(P.Key), Pair(P.Value->AsArray()));
@@ -105,12 +106,13 @@ void FDex::Heal(FMon& M) const { M.Now = Most(M); M.Status = EStatus::Well; M.Sl
 
 FSaid FDex::Use(int Item, FMon& M, TArray<int>* Lessons) const
 {
-	if (!Goods.IsValidIndex(Item) || Item == 887) return {};
-	if (Item == 50)
+	if (!Goods.IsValidIndex(Item)) return {};
+	if (Item == 50 || Item == 887)
 	{
-		if (!Lessons || M.Level >= 100) return {};
+		if (!Lessons || M.Level >= Cap) return {};
 		M.Exp = Growth[Kinds[M.Index].Growth][M.Level + 1]; return Grow(M, *Lessons);
 	}
+	if (Lessons) if (const FSaid Did = Special(Item, M); Did.Num()) return Did;
 	return Recovery(Goods[Item], M);
 }
 
@@ -165,12 +167,12 @@ FMon FDex::Meet(FRandomStream& Luck, int Zone, int Kind) const
 	const int (&H)[3] = Kinds[M.Index].Held; Roll = Luck.RandHelper(100); M.Item = H[0] && H[0] == H[1] ? H[0] : Roll < 50 ? H[0] : Roll < 55 ? H[1] : 0; return M;
 }
 
-TArray<FMon> FDex::Team(int Trainer) const
+TArray<FMon> FDex::Team(int Trainer, bool bFoe) const
 {
 	TArray<FMon> R; FRandomStream Luck(Trainer); // the same ones every time
 	for (const TArray<int>& T : Trainers[Trainer].Team)
 	{
-		FMon& M = R.Add_GetRef(Make(T[0], T[1], Luck)); const FKind& K = Kinds[T[0]]; for (int& V : M.IV) V = T[2];
+		FMon& M = R.Add_GetRef(Make(T[0], FMath::Clamp(T[1] + (bFoe ? Shift : 0), 1, 100), Luck)); const FKind& K = Kinds[T[0]]; for (int& V : M.IV) V = T[2];
 		if (T[3] && M.Gender < 2) M.Gender = T[3] - 1;
 		M.Ability = K.Abilities[FMath::Clamp(T[4] - 1, 0, 2)]; M.Item = T[5]; if (T.Num() > 6) { M.Moves.Reset(); for (int i = 6; i < T.Num(); i++) M.Moves.Add({ T[i], 0 }); }
 		Heal(M);
@@ -323,7 +325,7 @@ int FBattle::Picks(int Who)
 // The ROM's trainers add up points for each move: notes/chatgpt/trainer-ai.md. shortcut: their bits 0, 1 and 4, not the expert's (2) nor the rare ones; when Gym Leaders come. They don't switch or use items either
 int FBattle::Worth(int Move, int Who)
 {
-	const int Foe = Facing(Who); const FMon& T = Mon(Foe); const FMon& M = Mon(Who); const int AI = Boss(Who).AI; int R = Made(Dex.Moves[Move]) ? 100 : 80;
+	const int Foe = Facing(Who); const FMon& T = Mon(Foe); const FMon& M = Mon(Who); const int AI = Boss(Who).AI | (Dex.bHard ? 0x107 : 0); int R = Made(Dex.Moves[Move]) ? 100 : 80;
 	if (Dex.Moves[Move].Effect == Fx::Copycat)
 	{
 		if (!Copyable(LastMove)) return 90; // the other one may still go first
@@ -860,7 +862,7 @@ FSaid FDex::Grow(FMon& M, TArray<int>& Lessons) const
 
 void FBattle::Gain(int For, int Exp, int From)
 {
-	const int At = For == Active ? 0 : For == Member(2) ? 2 : -1; FMon& M = Party[For]; const FKind& K = Dex.Kinds[M.Index]; const TArray<int>& Needs = Dex.Growth[K.Growth]; if (M.Level >= 100) return;
+	const int At = For == Active ? 0 : For == Member(2) ? 2 : -1; FMon& M = Party[For]; const FKind& K = Dex.Kinds[M.Index]; const TArray<int>& Needs = Dex.Growth[K.Growth]; if (M.Level >= Dex.Cap) return; Exp = FMath::Min(Exp, Needs[Dex.Cap] - M.Exp);
 	int Sum = 0; for (int V : M.EV) Sum += V;
 	for (int i = 0; i < 6; i++) { const int By = FMath::Min3(Dex.Kinds[Mon(From).Index].Evs[i], 255 - M.EV[i], 510 - Sum); M.EV[i] += By; Sum += By; }
 	M.Now = FMath::Min(M.Now, Dex.Most(M)); M.Exp = FMath::Min(M.Exp + Exp, Needs[100]); Say(Dex.Said[TEXT("exp")], { Dex.Name(M), FString::FromInt(Exp) });
@@ -1010,7 +1012,7 @@ bool FDex::Check() const
 		Uses(TEXT("Potion when well"), 17, false, 207); P.Now = 157; Uses(TEXT("Potion"), 17, true, 177); Uses(TEXT("Max Potion"), 24, true, 207); P.Status = EStatus::Burned; Uses(TEXT("Antidote on a burn"), 18, false, 207); Uses(TEXT("Burn Heal"), 19, true, 207); Is(TEXT("burn"), (int)P.Status, 0);
 		P.Now = 0; Uses(TEXT("Potion when fainted"), 17, false, 0); Uses(TEXT("Revive"), 28, true, 103); Uses(TEXT("Revive when well"), 28, false, 103); Uses(TEXT("Poke Ball"), 4, false, 103); Uses(TEXT("Ether"), 38, true, 103); Is(TEXT("Ether"), P.Moves[0].PP, 13); Is(TEXT("Ether on one"), P.Moves[1].PP, 20);
 		P.Status = EStatus::Poisoned; Uses(TEXT("Poke Ball when poisoned"), 4, false, 103); Is(TEXT("Poke Ball leaves poison"), P.Status == EStatus::Poisoned, 1);
-		P.Now = 0; Uses(TEXT("Inf. Rare Candy when fainted"), 887, false, 0); Is(TEXT("Inf. Rare Candy leaves level"), P.Level, 50);
+		P.Now = 0; Uses(TEXT("Inf. Rare Candy in battle"), 887, false, 0); Is(TEXT("Inf. Rare Candy leaves level"), P.Level, 50);
 		const TArray<int>& Needs = Growth[Kinds[P.Index].Growth]; P.Exp = Needs[50]; TArray<int> Lessons; const bool bGrew = Use(50, P, &Lessons).Num() > 0;
 		Is(TEXT("Rare Candy levels up and restores the HP gained"), bGrew && P.Level == 51 && P.Exp == Needs[51] && P.Now == Most(P) - 207 && P.Status == EStatus::Poisoned, 1);
 		P.Level = 100; P.Exp = Needs[100]; Is(TEXT("Rare Candy at level cap"), Use(50, P, &Lessons).Num(), 0);

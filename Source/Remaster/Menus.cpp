@@ -323,6 +323,7 @@ void ARemasterGame::Question(EAsk What, const FString& Text, const TArray<FStrin
 void ARemasterGame::Answered()
 {
 	const EAsk Was = Asked; Asked = EAsk::No;
+	if (Was == EAsk::Own) return AnswerOwn();
 	if (Was == EAsk::Box) return AnswerBoxes();
 	if (Was == EAsk::KeyItem) return AnswerKeyItem();
 	if (Was == EAsk::FieldMove) return AnswerFieldMove();
@@ -343,7 +344,8 @@ void ARemasterGame::Answered()
 		FMon& M = Story.Party[Cursor];
 		if (Chosen == 0) Turn(EScreen::Summary);
 		else if (Chosen == 1) Lifted = Cursor;
-		else if (Chosen == 2 && M.Item) { Say({ TEXT("Took the ") + Dex.Items[M.Item] + TEXT("\nfrom ") + Dex.Name(M) + TEXT(".") }); Story.Bag.FindOrAdd(M.Item)++; M.Item = 0; }
+		else if (Chosen == 2) AskOwn(true);
+		else if (Chosen == 3 && M.Item) { Say({ TEXT("Took the ") + Dex.Items[M.Item] + TEXT("\nfrom ") + Dex.Name(M) + TEXT(".") }); Story.Bag.FindOrAdd(M.Item)++; M.Item = 0; }
 	}
 	else if (const TArray<int> L = Goods(); Chosen < 2 && L.IsValidIndex(InList))
 	{
@@ -425,7 +427,7 @@ void ARemasterGame::PlayScreen()
 	if (OnShow == EScreen::Save) return Turn(EScreen::None); // its question is answered and its message read
 	if (OnShow == EScreen::Party)
 	{
-		if (bDone) { bDone = false; if (Using == 50) Evolve(Cursor); Using = 0; return Turn(EScreen::Bag); }
+		if (bDone) { bDone = false; if (Using == 50 || Using == 887) Evolve(Cursor); Using = 0; return Turn(EScreen::Bag); }
 		const int Vertical = Along + (Pressed(TEXT("S"), NAME_None) ? 1 : 0) - (Pressed(TEXT("W"), NAME_None) ? 1 : 0);
 		if (Num) Cursor = FMath::Clamp(Cursor + FMath::Sign(Vertical), 0, Num - 1);
 		if (Cancel()) { if (Lifted >= 0) Lifted = -1; else if (Using) { Using = 0; Turn(EScreen::Bag); } else Turn(EScreen::None); return; }
@@ -441,8 +443,8 @@ void ARemasterGame::PlayScreen()
 		if (Lifted >= 0) { if (Lifted != Cursor) Story.Party.Swap(Lifted, Cursor); Lifted = -1; return; }
 		if (!Using)
 		{
-			TArray<FString> What = { TEXT("Summary"), TEXT("Switch"), TEXT("Cancel") }; if (M.Item) What.Insert(TEXT("Take item"), 2);
-			return Question(EAsk::Mon, FString(), What, 3);
+			TArray<FString> What = { TEXT("Summary"), TEXT("Switch"), TEXT("Move relearner"), TEXT("Cancel") }; if (M.Item) What.Insert(TEXT("Take item"), 3);
+			return Question(EAsk::Mon, FString(), What, 4);
 		}
 		if (Pocket == 2) return TeachMachine();
 		int& Left = Story.Bag.FindOrAdd(Using);
@@ -454,8 +456,9 @@ void ARemasterGame::PlayScreen()
 		else if (Dex.Ripe(M, Story.Party, false, Using)) { Left--; bDone = true; return Evolve(Cursor, Using); }
 		else
 		{
-			const FSaid Did = Dex.Use(Using, M, &CandyLessons); if (Did.IsEmpty()) return Say({ TEXT("It won't have any effect.") });
-			Left--; Say(Did);
+			if (Using == 811) return AskOwn(false);
+			OwnRules(); const FSaid Did = Dex.Use(Using, M, &CandyLessons); if (Did.IsEmpty()) return Say({ TEXT("It won't have any effect.") });
+			if (Using != 887) Left--; Say(Did); // that one never runs out
 		}
 		UE_LOG(LogRemasterMenu, Display, TEXT("%s: %s"), *Dex.Items[Using], *Pages[0].Replace(TEXT("\n"), TEXT(" "))); bDone = true;
 	}
@@ -527,13 +530,14 @@ void ARemasterHUD::Disc(float X, float Y, int R, int S, FLinearColor Ink)
 void ARemasterHUD::DrawChoices(const ARemasterGame& G, const TArray<FString>& Choices, int Selected, int S, float Top, float Bottom, FLinearColor Accent)
 {
 	const float Right = Canvas->SizeX;
-	const int Step = FMath::Clamp(FMath::FloorToInt((Bottom - Top) / S) / FMath::Max(1, Choices.Num()), 20, 23);
+	const int Room = FMath::Max(1, FMath::FloorToInt((Bottom - Top) / S) / 20), Most = FMath::Min(Room, Choices.Num()), First = FMath::Clamp(Selected - Most / 2, 0, Choices.Num() - Most); // a longer list goes along with the cursor
+	const int Step = FMath::Clamp(FMath::FloorToInt((Bottom - Top) / S) / FMath::Max(1, Most), 20, 23);
 	const int Tall = Step - 3, Lean = 11;
-	const float Y = Bottom - Choices.Num() * Step * S;
+	const float Y = Bottom - (First + Most) * Step * S;
 	int Width = 94;
 	for (const FString& Choice : Choices) Width = FMath::Max(Width, Wide(G.Named(Choice)) + 43);
 	Width = FMath::Min(Width, 172);
-	for (int i = 0; i < Choices.Num(); i++)
+	for (int i = First; i < First + Most; i++)
 	{
 		const bool bOn = i == Selected;
 		const int Reach = Width + (bOn ? 9 : 0);
@@ -691,7 +695,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 	}
 	else if (G.OnShow == EScreen::Party)
 	{
-		const FString Target = G.Lifted >= 0 ? FString(TEXT("Move it where?")) : G.Using ? (G.bGive ? TEXT("Give the ") : TEXT("Use the ")) + Dex.Items[G.Using] + (G.bGive ? TEXT(" to which?") : TEXT(" on which?")) : FString(TEXT("Choose a Pok\u00E9mon."));
+		const FString Target = G.Rows.Num() && G.Hints.IsValidIndex(G.Row) ? G.Hints[G.Row] : G.Lifted >= 0 ? FString(TEXT("Move it where?")) : G.Using ? (G.bGive ? TEXT("Give the ") : TEXT("Use the ")) + Dex.Items[G.Using] + (G.bGive ? TEXT(" to which?") : TEXT(" on which?")) : FString(TEXT("Choose a Pok\u00E9mon."));
 		const int Move = G.Fight ? 0 : G.MachineMove(G.Using);
 		DrawParty(G, S, X0, Y0, G.Cursor, Move ? TEXT("Teach ") + Dex.Moves[Move].Name + TEXT(" to whom?") : Target);
 	}

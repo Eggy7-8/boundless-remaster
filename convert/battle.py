@@ -273,5 +273,10 @@ for key, group in ((0, 0), (TEACHER, 6), *((2000 + look, g) for look, g in PARTN
     for im, t in render([b'', b'', f[1], b'', *f[2:6], f[6], *[b'']*9, f[7], b''], 'front', act=1)[0]: strip.append(im); steps += [len(strip) - 1, t]
     w, h = strip[0].size; sheet = Image.new('RGBA', (w*len(strip), h)); [sheet.paste(im, (k*w, 0)) for k, im in enumerate(strip)]; sheet.save(OUT / 'mons' / ('t%d.png' % key)); data['faces'][key] = dict(size=[w, h], box=strip[0].getbbox(), frames=len(strip), steps=steps)
 data['seasons'] = {**clearing.season_materials(OUT), **{k: v for k, v in game.get('seasons', {}).items() if '_yama' in k or '_hana01' in k}}
+# Boundless's own: how many levels its difficulties add in each zone, Mints, Egg moves, and what its items say (Own.cpp)
+T = [pages(m) for m in text(banks[178])]; mints = dict(zip(range(749, 770), (T[192 + i][0].split()[-1].strip('!.') for i in range(21)))); assert set(mints.values()) <= set(names['natures']) and mints[750] == 'Adamant' and T[222][0].startswith('There are no moves')
+said.update({'mint%d' % (749 + i): T[192 + i] for i in range(21)}, base_rose=T[56], bases_reset=T[213], ability_now=T[214], max_which=T[216], maxed_stat=T[218], already_max=T[219], all_maxed=T[220], none_forgotten=T[222])
+eggs = [list(struct.unpack_from('<%dH' % struct.unpack_from('<H', d)[0], d, 2)) if d else [] for d in rom.narc('a/1/2/4')]; assert 276 in eggs[498]
+data['own'] = dict(shift={z: struct.unpack_from('<H', zones, int(z)*48 + 34)[0] >> 13 for z in mine}, mints=mints, eggs=eggs, stats=['HP', 'Attack', 'Defense', 'Sp. Atk', 'Sp. Def', 'Speed']); assert data['own']['shift']['427'] == 1
 (OUT / 'battle' / 'battle.json').write_text(json.dumps(data, ensure_ascii=False), 'utf8')
 print(len(data['pictures']), 'Pokemon with pictures;', ', '.join('%s %d-%d' % (name[a], b, c) for a, b, c in grass), '; ball', im.size)

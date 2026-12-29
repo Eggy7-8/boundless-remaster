@@ -25,6 +25,7 @@ Paths: engine `C:\Users\blake\Epic Games\UE_5.9`, this project `C:\Users\blake\D
 `Boundless Deluxe\roms\`. Needs Python with Pillow, and Visual Studio 2022 with C++ and the .NET Framework 4.8 SDK.
 
 1. ROM to files (2 seconds, writes `extracted/`):
+   Everything at once, the safe way: `bash convert/all.sh` (all converters in their order, then the import). Never run `aspertia.py` or `battle.py` alone: they empty folders that the others fill (options, Town Map, Pokedex, title pictures).
    `python -X utf8 convert\aspertia.py "C:\Users\blake\Documents\Boundless Deluxe\roms\Boundless Black 2 v1.1.0.nds"`
    Pokemon, moves, trainers and encounters, into `extracted/data/`: the same with `convert\data.py`.
    The wild battle, into `extracted/battle/` and `extracted/mons/`: the same with `convert\battle.py`, always after `aspertia.py`.

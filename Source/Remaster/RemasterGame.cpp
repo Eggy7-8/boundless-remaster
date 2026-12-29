@@ -83,6 +83,7 @@ void ARemasterGame::BeginPlay()
 	if (FObj D; Read(TEXT("dex.json"), D)) LoadDex(D); if (FObj D; Zukan && Read(TEXT("card.json"), D)) LoadCard(D);
 	ReadFieldItems();
 	if (FParse::Param(FCommandLine::Get(), TEXT("SaveCheck"))) { CheckSaves(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
+	if (FParse::Param(FCommandLine::Get(), TEXT("OwnCheck"))) { CheckOwn(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("FieldItemsCheck"))) { CheckFieldItems(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("ShopCheck"))) { Data.Reset(); CheckShop(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("BoxCheck"))) { const FObj Scenes = Data; Data.Reset(); CheckBoxes(Scenes, Dex); CheckNames(Scenes, Dex); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
@@ -547,7 +548,7 @@ bool ARemasterGame::Confirm() const { return Pressed(bPlayStationLayout ? TEXT("
 bool ARemasterGame::Cancel() const { return Pressed(bPlayStationLayout ? TEXT("Gamepad_FaceButton_Right") : TEXT("Gamepad_FaceButton_Bottom"), TEXT("X"), TEXT("BackSpace")); }
 bool ARemasterGame::Running() const { return Down(bPlayStationLayout ? TEXT("Gamepad_FaceButton_Right") : TEXT("Gamepad_FaceButton_Bottom"), TEXT("X"), TEXT("LeftShift")); }
 
-float ARemasterGame::Pace() const { return bRiding ? 12.f : Running() && Story.Vars.FindRef(0x40A1) >= 7 ? RUN : WALK; } // from 7 on the player has the Running Shoes
+float ARemasterGame::Pace() const { return bRiding ? 12.f : Running() != AutoRun() && Story.Vars.FindRef(0x40A1) >= 7 ? RUN : WALK; } // from 7 on the player has the Running Shoes
 
 int ARemasterGame::Wanted() const
 {
@@ -650,7 +651,7 @@ bool ARemasterGame::Leap(FIntPoint T) // down a ledge
 
 bool ARemasterGame::Rustle() // a step in tall grass or on water
 {
-	if (!Story.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; })) return false;
+	if (RepelsAll() || !Story.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; })) return false;
 	const TCHAR On = Ground(Hero.At);
 	if (bSurfing && On == '~')
 	{
@@ -809,6 +810,7 @@ void ARemasterGame::Tick(float Seconds)
 	else if (FieldMove.Move != EFieldMove::None) TickFieldMove(Seconds);
 	else if (Fish.Phase != EFishPhase::None) TickFishing(Seconds);
 	else if (Pressed(TEXT("Gamepad_Special_Right"), TEXT("Escape")) && Hero.Moving <= 0) { bMenu = true; Row = 0; }
+	else if (Pressed(TEXT("Gamepad_Special_Left"), TEXT("Tab")) && Hero.Moving <= 0) Begin(10862); // Boundless's options on Select
 	else if (bRepelExpired) { bRepelExpired = false; Say({ TEXT("The Repel wore off.") }); }
 	else if (Hero.Moving <= 0 && RegisteredShortcut()) {}
 	else if (Confirm() && Hero.Moving <= 0) Talk();
@@ -1051,7 +1053,7 @@ void ARemasterHUD::DrawHUD()
 		const FString Text = G->Named(G->Pages[G->Page]); Box(X, Y, Bw, Bh, S, A); Write(Text, X + 16 * S, Y + 10 * S, S, (int)G->Shown, A);
 		if (G->Shown >= Text.Len() && !G->Rows.Num()) Write(TEXT("\u25BC"), X + Bw - 22 * S, Y + Bh - 20 * S + FMath::RoundToFloat(FMath::Sin(GetWorld()->GetTimeSeconds() * 7)) * S, S, 1, A);
 	}
-	if (G->Rows.Num() && !G->Pages.Num() && G->Hints.IsValidIndex(G->Row) && !G->Hints[G->Row].IsEmpty())
+	if (G->Rows.Num() && !G->Pages.Num() && G->OnShow == EScreen::None && G->Hints.IsValidIndex(G->Row) && !G->Hints[G->Row].IsEmpty())
 	{
 		const float Bw = 280 * S, Bh = 52 * S, X = FMath::RoundToFloat((W - Bw) / 2), Y = H - Bh - 10 * S; Box(X, Y, Bw, Bh, S, 1); Write(G->Named(G->Hints[G->Row]), X + 16 * S, Y + 10 * S, S, 999, 1);
 	}
@@ -1060,8 +1062,8 @@ void ARemasterHUD::DrawHUD()
 		const int Ui = FMath::Max(1, FMath::FloorToInt(FMath::Min(W / 480, H / 270)));
 		const float Y = FMath::FloorToFloat((H - 270 * Ui) / 2);
 		const FLinearColor Accent = FLinearColor(FColor::FromHex(G->OnShow == EScreen::Party || G->OnShow == EScreen::Boxes ? TEXT("9DDACD") : G->OnShow == EScreen::Shop ? TEXT("2A918F") : G->OnShow == EScreen::Bag ? TEXT("E0A81E") : TEXT("9FC5F2")));
-		const float Top = G->OnShow == EScreen::Party ? Y + 126 * Ui : bHigh && G->Pages.Num() ? 66 * S : Y + 47 * Ui;
-		const float Bottom = (G->Pages.Num() && !bHigh) || G->Hints.Num() ? H - 66 * S : Y + 235 * Ui;
+		const float Top = G->OnShow == EScreen::Party && G->Asked != EAsk::Own ? Y + 126 * Ui : bHigh && G->Pages.Num() ? 66 * S : Y + 47 * Ui;
+		const float Bottom = (G->Pages.Num() && !bHigh) || (G->Hints.Num() && G->OnShow == EScreen::None) ? H - 66 * S : Y + 235 * Ui;
 		DrawChoices(*G, G->Rows, G->Row, Ui, Top, Bottom, Accent);
 	}
 	if (G->bMenu || (G->MenuOpen > 0 && G->OnShow == EScreen::None && !G->Rows.Num() && !G->Pages.Num()))
