@@ -100,7 +100,7 @@ void ARemasterGame::BeginPlay()
 	Load(Start[0], { Start[1], Start[2] }, SOUTH); Fade = 1;
 }
 
-void ARemasterGame::NewGame() { bTitle = false; Guests.Reset(); Load(428, { 13, 5 }, SOUTH); Fade = 1; Begin(17); } // the player's room; Mom comes home
+void ARemasterGame::NewGame() { bTitle = false; Guests.Reset(); OwnSave = {}; OwnBackup = {}; Load(428, { 13, 5 }, SOUTH); Fade = 1; Begin(17); } // the player's room; Mom comes home
 
 // ---- the scene ----
 
@@ -119,18 +119,21 @@ void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a 
 	}
 }
 
-void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing)
+void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Visit)
 {
 	const FObj S = Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(NewZone));
 	if (Stage) Stage->Destroy();
 	Build(S);
-	Speaker->Music(FieldTune = S->GetIntegerField(TEXT("music")), true);
+	Speaker->Music(FieldTune = Visit && Visit->bVisit ? Visit->Tune : S->GetIntegerField(TEXT("music")), true);
 	Zone = NewZone; bOutside = S->GetBoolField(TEXT("outside")); Width = S->GetIntegerField(TEXT("w")); Depth = S->GetIntegerField(TEXT("h"));
 	Blocked = Strings(S, TEXT("blocked")); Heights.Reset(); People.Reset(); Signs.Reset(); Doors.Reset(); Triggers.Reset(); Waiting.Reset(); Placed.Reset(); Spotter = -1; Beside.Reset();
 	for (const auto& V : S->GetArrayField(TEXT("beside"))) { const FObj O = V->AsObject(); Beside.Add({ (int)O->GetIntegerField(TEXT("to")), (int)O->GetIntegerField(TEXT("x")), (int)O->GetIntegerField(TEXT("z")) }); }
 	Origin = { S->GetIntegerField(TEXT("x0")), S->GetIntegerField(TEXT("z0")) }; ScriptFile = S->GetIntegerField(TEXT("script")); TextFile = S->GetIntegerField(TEXT("text"));
-	for (int i = 0; i < 100; i++) Story.Flags.Remove(i); // these are a zone's own, as in the game
-	for (int i = 0x4000; i < 0x4020; i++) Story.Vars.Remove(i);
+	if (!Visit)
+	{
+		for (int i = 0; i < 100; i++) Story.Flags.Remove(i); // these are a zone's own, as in the game
+		for (int i = 0x4000; i < 0x4020; i++) Story.Vars.Remove(i);
+	}
 	for (const auto& R : S->GetArrayField(TEXT("height"))) { auto& Line = Heights.AddDefaulted_GetRef(); for (const auto& V : R->AsArray()) Line.Add(V->AsNumber()); }
 
 	for (const auto& V : S->GetArrayField(TEXT("signs"))) Signs.Add({ Tile(V->AsObject()), (int)V->AsObject()->GetIntegerField(TEXT("script")) });
@@ -139,7 +142,11 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing)
 		const FObj O = V->AsObject(); const FIntPoint T = Tile(O);
 		Triggers.Add({ O->GetIntegerField(TEXT("script")), O->GetIntegerField(TEXT("value")), O->GetIntegerField(TEXT("var")), T.X, T.Y, O->GetIntegerField(TEXT("w")), O->GetIntegerField(TEXT("h")) });
 	}
-	for (const auto& V : S->GetArrayField(TEXT("when"))) { const auto& W = V->AsArray(); Waiting.Add({ (int)W[2]->AsNumber(), (int)W[1]->AsNumber(), (int)W[0]->AsNumber(), 0, 0, 0, 0 }); }
+	const auto& When = S->GetArrayField(TEXT("when"));
+	for (int i = 0; i < When.Num(); i++) if (!Visit || !Visit->bVisit || Visit->Waiting.Contains(i))
+	{
+		const auto& W = When[i]->AsArray(); Waiting.Add({ (int)W[2]->AsNumber(), (int)W[1]->AsNumber(), (int)W[0]->AsNumber(), 0, 0, 0, 0, i });
+	}
 	for (const auto& V : S->GetArrayField(TEXT("doors")))
 	{
 		const FObj O = V->AsObject(); const FIntPoint T = Tile(O);
@@ -148,9 +155,31 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing)
 	const FBox Box = Stage->GetComponentsBoundingBox(true); Room = FBox2D(FVector2D(Box.Min), FVector2D(Box.Max));
 	Hero = FFigure(); Hero.At = Hero.From = At; Hero.Facing = Facing; Hero.Id = 255; Dress(Hero, Data->GetIntegerField(TEXT("hero")));
 	const auto Scripts = [&](const TCHAR* Key) { for (const auto& V : S->GetArrayField(Key)) AtOnce((int)V->AsNumber()); };
-	Scripts(TEXT("first")); for (const auto& V : S->GetArrayField(TEXT("people"))) if (!Story.Flags.Contains(V->AsObject()->GetIntegerField(TEXT("hidden")))) Appear(V->AsObject());
-	if (Story.Friend.bOn) { Appear(254, Story.Friend.Sprite, At, Facing); if (FFigure* F = Who(254)) F->Quad->SetVisibility(false); } // out of sight behind the player until the first step
-	Scripts(TEXT("then")); CameraHeight = Height(At); Eyes = FVector2D(At) + 0.5; Light();
+	if (Visit && Visit->bVisit)
+	{
+		Placed = Visit->Placed;
+		for (const FSavedPerson& P : Visit->People)
+		{
+			if (P.bScenePerson) Appear(P.Id); else Appear(P.Id, P.Sprite, P.At, P.Facing);
+			if (FFigure* F = Who(P.Id))
+			{
+				F->At = F->From = P.At; F->Start = P.Start; F->Facing = P.Facing; F->Home = P.Home; F->bLocked = P.bLocked; F->bStill = P.bStill;
+				F->Quad->SetVisibility(P.bVisible); Pose(*F, false);
+			}
+		}
+	}
+	else
+	{
+		Scripts(TEXT("first")); for (const auto& V : S->GetArrayField(TEXT("people"))) if (!Story.Flags.Contains(V->AsObject()->GetIntegerField(TEXT("hidden")))) Appear(V->AsObject());
+		if (Story.Friend.bOn) { Appear(254, Story.Friend.Sprite, At, Facing); if (FFigure* F = Who(254)) F->Quad->SetVisibility(false); }
+		Scripts(TEXT("then"));
+		if (Visit)
+		{
+			Story = Visit->Story; Hero.At = Hero.From = At; Hero.Facing = Hero.Home = Facing; Pose(Hero, false);
+			if (Zone == 428 && Story.Vars.FindRef(0x40A0) == 1) if (FFigure* Mom = Who(0)) { Mom->At = Mom->From = { 8, 7 }; Pose(*Mom, false); }
+		}
+	}
+	CameraHeight = Height(At); Eyes = FVector2D(At) + 0.5; Light();
 	UE_LOG(LogRemaster, Display, TEXT("zone %d: %d people, at %d,%d, %s"), Zone, People.Num(), At.X, At.Y, *Room.ToString());
 }
 
@@ -164,6 +193,7 @@ void ARemasterGame::Appear(const FObj& O)
 {
 	const int Id = O->GetIntegerField(TEXT("id")); const auto* To = Placed.Find(Id); Appear(Id, O->GetIntegerField(TEXT("sprite")), To ? To->Key : Tile(O), To ? To->Value : O->GetIntegerField(TEXT("facing")));
 	FFigure* F = Who(Id); if (!F) return;
+	F->bScenePerson = true;
 	for (const auto& W : O->GetArrayField(TEXT("ways"))) F->Ways.Add((int)W->AsNumber());
 	const auto& Area = O->GetArrayField(TEXT("area")); F->Area = { (int)Area[0]->AsNumber(), (int)Area[1]->AsNumber() }; F->bWalks = O->GetBoolField(TEXT("walks")); F->Sight = O->GetIntegerField(TEXT("sight")); F->Script = O->GetIntegerField(TEXT("script"));
 }

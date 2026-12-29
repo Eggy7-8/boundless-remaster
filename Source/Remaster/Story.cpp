@@ -214,7 +214,7 @@ void FRunner::Step()
 	case 0x6B: Game.Appear(A[0]); return;
 	case 0x6C: Game.Vanish(A[0]); return;
 	case 0x74: if (FFigure* F = Game.Who(Person)) { F->Facing = Game.Hero.Facing ^ 1; Game.Pose(*F, false); } return;
-	case 0x250: if (FFigure* F = Game.Who(A[0])) { S.Flags.Add(ACCOMPANIED); S.Friend.bOn = true; S.Friend.bMoves = false; S.Friend.Sprite = F->Sprite; S.Friend.Script = A[4]; F->Id = FRIEND; F->Script = A[4]; F->Ways.Reset(); } return;
+	case 0x250: if (FFigure* F = Game.Who(A[0])) { S.Flags.Add(ACCOMPANIED); S.Friend.bOn = true; S.Friend.bMoves = false; S.Friend.Sprite = F->Sprite; S.Friend.Script = A[4]; F->Id = FRIEND; F->bScenePerson = false; F->Script = A[4]; F->Ways.Reset(); } return;
 	case 0x251: S.Flags.Remove(ACCOMPANIED); S.Friend.bOn = false; return;
 	case 0x253: S.Friend.bMoves = A[0] != 0; return;
 	// the picture

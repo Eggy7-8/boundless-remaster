@@ -24,7 +24,7 @@ struct FFigure
 	TArray<TPair<int, int>> Queue; float Pause = 0, Hop = 0, HopFor = 0; bool bLocked = false, bStill = false; TCHAR Bubble = 0; float BubbleLeft = 0; // what a script makes them do: movement code, times
 	bool Busy() const { return Moving > 0 || Pause > 0 || Queue.Num(); }
 	int Sight = 0; // of a trainer, in tiles
-	TArray<int> Ways; bool bWalks = false; FIntPoint Start = FIntPoint::ZeroValue, Area = FIntPoint::ZeroValue; float Wait = 1; // turns or walks by itself
+	TArray<int> Ways; bool bWalks = false, bScenePerson = false; FIntPoint Start = FIntPoint::ZeroValue, Area = FIntPoint::ZeroValue; float Wait = 1; // turns or walks by itself
 	UStaticMeshComponent* Quad = nullptr; UMaterialInstanceDynamic* Look = nullptr;
 };
 // A Pokemon in battle, as it is shown: the rules are already further
@@ -39,10 +39,25 @@ struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = fals
 enum class EScreen : uint8 { None, Party, Summary, Bag, Save };
 enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit }; // what the question on the screen is about
 enum { DO_FIGHT = 21, DO_NEW = 23, DO_PARTY = 26, DO_BAG, DO_RESUME, DO_SAVE, DO_BUTTONS, DO_QUIT = 32 }; // the menu's rows, by their icon
-struct FSaved { FStory Story; int Zone = 0, Facing = 0; FIntPoint At = FIntPoint::ZeroValue; double Played = 0; };
+struct FSavedPerson
+{
+	int Id = 0, Sprite = 0, Facing = 0, Home = 0; FIntPoint At = FIntPoint::ZeroValue, Start = FIntPoint::ZeroValue;
+	bool bScenePerson = false, bVisible = true, bLocked = false, bStill = false;
+};
+struct FSaved
+{
+	FStory Story; int Zone = 0, Facing = 0; FIntPoint At = FIntPoint::ZeroValue; double Played = 0;
+	bool bVisit = false; int Tune = 0; TArray<FSavedPerson> People; TArray<int> Waiting; TMap<int, TPair<FIntPoint, int>> Placed;
+};
+struct FSaveFileState
+{
+	TArray<uint8> Bytes; uint32 Stamp[9] = {}; bool bPresent = false, bKnown = true;
+	bool operator==(const FSaveFileState& R) const { return bKnown && R.bKnown && bPresent == R.bPresent && FMemory::Memcmp(Stamp, R.Stamp, sizeof Stamp) == 0 && Bytes == R.Bytes; }
+};
+enum class ESaveResult { Failed, Written, Other, Unreadable };
 struct FDoor { int To, Door, Way, X, Z, W, H; };
 struct FSign { FIntPoint At; int Script; };
-struct FTrigger { int Script, Value, Var, X, Z, W, H; };
+struct FTrigger { int Script, Value, Var, X, Z, W, H; int VisitId = INDEX_NONE; };
 
 UCLASS()
 class ARemasterGame : public AGameModeBase
@@ -106,7 +121,7 @@ private:
 	TArray<FString> Blocked; TArray<TArray<float>> Heights; TArray<FFigure> People; TArray<FSign> Signs; TArray<FDoor> Doors; TArray<FTrigger> Triggers, Waiting; TMap<int, TPair<FIntPoint, int>> Placed; // Placed: where the story puts people before they appear
 	FFigure Hero; float Held = 0, CameraHeight = 0; int Going = -1; FIntPoint Arrive; int ArriveFacing = SOUTH;
 
-	void Build(const FObj& S); void Load(int NewZone, FIntPoint At, int Facing);
+	void Build(const FObj& S); void Load(int NewZone, FIntPoint At, int Facing, const FSaved* Visit = nullptr);
 	void Light();
 	void Dress(FFigure& F, int Sprite);
 	void Pose(FFigure& F, bool bRunning);
@@ -146,8 +161,9 @@ private:
 	void SwapButtons();
 	UPROPERTY() TObjectPtr<USpeaker> Speaker; int FieldTune = -1; float SoundLeft = 0, Bumped = 0; bool bWon = false; TArray<uint8> Recorded; bool bRecords = false; // FieldTune: what plays here outside battles; SoundLeft: seconds of the last sound a script waits for; Recorded: -Record writes what would be heard
 	bool Choosing() const; void Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was); uint32 Spot() const { return HashCombine(HashCombine(Row + Cursor * 64, Pocket + InList * 8), Leaf + Reading * 8 + (int)Board * 64); }
-	FSaved Saved; bool bSaved = false, bOwn = false, bDone = false; EAsk Asked = EAsk::No; int MenuAt = 0; // bSaved: there is one; bOwn: it is of this journey; bDone: the item is used, back to the Bag
-	FString SaveFile() const; bool ReadSave(); bool WriteSave(); void Resume();
+	FSaved Saved; bool bSaved = false, bSavedFromBackup = false, bDone = false; EAsk Asked = EAsk::No; int MenuAt = 0;
+	FSaveFileState SaveSource, OwnSave, OwnBackup, AskedSave, AskedBackup; // identities of the files read, written or offered for replacement
+	FString SaveFile() const; bool ReadSave(); ESaveResult WriteSave(bool bApproved); void Resume();
 	void Pick(int What); void Turn(EScreen To); void Question(EAsk What, const FString& Text, const TArray<FString>& Answers, int IfCancelled, int First = 0); void Answered(); void PlayScreen();
 	bool Confirm() const; bool Cancel() const; bool Running() const;
 

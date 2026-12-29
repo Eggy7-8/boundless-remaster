@@ -1,6 +1,7 @@
 // The menus of the field (Pokemon and its summary, Bag, Save) and the saved game itself.
 #include "RemasterGame.h"
 #include "Dom/JsonObject.h"
+#include "Components/StaticMeshComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
 #include "Engine/World.h"
@@ -8,8 +9,10 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Crc.h"
-#include "Misc/FileHelper.h"
+#include "Misc/Guid.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
+#include "Windows/WindowsHWrapper.h"
 #include "Serialization/MemoryReader.h"
 #include "Serialization/MemoryWriter.h"
 
@@ -17,61 +20,208 @@ DEFINE_LOG_CATEGORY_STATIC(LogRemasterMenu, Log, All);
 
 // ---- the saved game ----
 
-static constexpr uint32 SAVE_MARK = 0x584C4442, SAVE_VERSION = 2; // "BDLX"; the version goes up when what follows changes, and older ones must then still be read
+static constexpr uint32 SAVE_MARK = 0x584C4442, SAVE_VERSION = 3; // "BDLX"
+static constexpr int MAX_SAVE = 1024 * 1024, ROM_WORD = 0xFFFF, PEOPLE = 255;
 
+static bool Between(int N, int Low, int High) { return N >= Low && N <= High; }
+static int Count(FArchive& Ar, int Num, int Limit, int Bytes)
+{
+	Ar << Num; if (Ar.IsLoading() && (!Between(Num, 0, Limit) || int64(Num) * Bytes > Ar.TotalSize() - Ar.Tell())) Ar.SetError();
+	return Ar.IsError() ? 0 : Num;
+}
+template<class T> static void Array(FArchive& Ar, TArray<T>& A, int Limit, int Bytes)
+{
+	const int N = Count(Ar, A.Num(), Limit, Bytes); if (Ar.IsLoading()) A.SetNum(N);
+	for (T& V : A) { if (Ar.IsError()) break; Ar << V; }
+}
+static void Numbers(FArchive& Ar, TSet<int>& S)
+{
+	const int N = Count(Ar, S.Num(), ROM_WORD + 1, 4);
+	if (Ar.IsSaving()) { for (int V : S) Ar << V; return; }
+	for (int i = 0; i < N && !Ar.IsError(); i++)
+	{
+		int V = 0; Ar << V; if (!Between(V, 0, ROM_WORD) || S.Contains(V)) Ar.SetError(); else S.Add(V);
+	}
+}
+template<class T> static void Entries(FArchive& Ar, TMap<int, T>& M, int Limit, int Bytes)
+{
+	const int N = Count(Ar, M.Num(), Limit, Bytes);
+	if (Ar.IsSaving()) { for (auto& P : M) { int K = P.Key; Ar << K << P.Value; } return; }
+	for (int i = 0; i < N && !Ar.IsError(); i++)
+	{
+		int K = 0; T V{}; Ar << K << V; if (M.Contains(K)) Ar.SetError(); else M.Add(K, V);
+	}
+}
 static FArchive& operator<<(FArchive& Ar, FSlot& S) { return Ar << S.Move << S.PP; }
 static FArchive& operator<<(FArchive& Ar, FMon& M)
 {
 	Ar << M.Index << M.Level << M.Exp << M.Now << M.Nature << M.Ability << M.Item << M.Sleep << M.Gender; for (int& V : M.IV) Ar << V; for (int& V : M.EV) Ar << V;
-	uint8 Status = (uint8)M.Status; Ar << Status; M.Status = (EStatus)Status; return Ar << M.Moves;
+	uint8 Status = (uint8)M.Status; Ar << Status; M.Status = (EStatus)Status; Array(Ar, M.Moves, 4, 8); return Ar;
 }
-static void All(FArchive& Ar, FSaved& G, uint32 Version = SAVE_VERSION)
+static FArchive& operator<<(FArchive& Ar, FSavedPerson& P)
 {
-	FStory& S = G.Story; Ar << G.Zone << G.At.X << G.At.Y << G.Facing << G.Played << S.Flags << S.Beaten << S.Badges << S.Vars << S.Bag << S.Money << S.Difficulty << S.Party;
+	return Ar << P.Id << P.Sprite << P.Facing << P.Home << P.At.X << P.At.Y << P.Start.X << P.Start.Y << P.bScenePerson << P.bVisible << P.bLocked << P.bStill;
+}
+static void All(FArchive& Ar, FSaved& G, uint32 Version, int Items)
+{
+	FStory& S = G.Story; Ar << G.Zone << G.At.X << G.At.Y << G.Facing << G.Played;
+	// UE's v1/v2 containers wrote an int32 count followed by elements (key then value for a map).
+	Numbers(Ar, S.Flags); Numbers(Ar, S.Beaten); Numbers(Ar, S.Badges); Entries(Ar, S.Vars, ROM_WORD + 1, 8); Entries(Ar, S.Bag, Items, 8);
+	Ar << S.Money << S.Difficulty; Array(Ar, S.Party, 6, 89);
 	Ar << S.Friend.bOn << S.Friend.bMoves << S.Friend.Sprite << S.Friend.Script; if (Version > 1) Ar << S.RestZone << S.RestAt.X << S.RestAt.Y;
+	G.bVisit = Version >= 3;
+	if (G.bVisit) { Ar << G.Tune; Array(Ar, G.People, PEOPLE, 48); Array(Ar, G.Waiting, ROM_WORD + 1, 4); Entries(Ar, G.Placed, PEOPLE, 16); }
 }
-static bool Unpack(const FString& Path, FSaved& Out)
+static bool Unpack(const TArray<uint8>& D, FSaved& G, const FObj& Data, const FDex& Dex)
 {
-	TArray<uint8> D; if (!FFileHelper::LoadFileToArray(D, *Path, FILEREAD_Silent) || D.Num() < 12) return false;
-	uint32 Head[3]; FMemory::Memcpy(Head, D.GetData(), 12); if (Head[0] != SAVE_MARK || Head[1] < 1 || Head[1] > SAVE_VERSION || Head[2] != FCrc::MemCrc32(D.GetData() + 12, D.Num() - 12)) return false;
-	D.RemoveAt(0, 12); FMemoryReader In(D); All(In, Out, Head[1]); return !In.IsError();
+	if (D.Num() < 12 || D.Num() > MAX_SAVE) return false;
+	uint32 Head[3]; FMemory::Memcpy(Head, D.GetData(), sizeof Head); if (Head[0] != SAVE_MARK || (Head[1] < 1 || Head[1] > SAVE_VERSION) || Head[2] != FCrc::MemCrc32(D.GetData() + 12, D.Num() - 12)) return false;
+	FMemoryReader In(D); In.Seek(12); All(In, G, Head[1], Dex.Items.Num()); if (In.IsError() || In.Tell() != D.Num()) return false;
+
+	const FObj Scenes = Data->GetObjectField(TEXT("scenes")), Sprites = Data->GetObjectField(TEXT("sprites")); const FObj *Here, *Rest;
+	const auto TileIn = [](const FObj& Scene, FIntPoint T, int Edge = 0) { return Between(T.X, -Edge, Scene->GetIntegerField(TEXT("w")) - 1 + Edge) && Between(T.Y, -Edge, Scene->GetIntegerField(TEXT("h")) - 1 + Edge); };
+	const auto Facing = [](int V) { return Between(V, NORTH, EAST); };
+	const auto Sprite = [&](int V) { return Sprites->HasField(FString::FromInt(V)); };
+	FStory& S = G.Story;
+	if (!Scenes->TryGetObjectField(FString::FromInt(G.Zone), Here) || !TileIn(*Here, G.At) || !Facing(G.Facing) ||
+		!Scenes->TryGetObjectField(FString::FromInt(S.RestZone), Rest) || !TileIn(*Rest, S.RestAt) ||
+		!FMath::IsFinite(G.Played) || G.Played < 0 || G.Played > double(MAX_int32) || !Between(S.Difficulty, 0, 2) || !Between(S.Money, 0, MAX_int32 / 2)) return false;
+	if (!Between(S.Friend.Script, 0, ROM_WORD) || !Between(S.Friend.Sprite, 0, ROM_WORD) || (S.Friend.bOn && !Sprite(S.Friend.Sprite)) || (G.bVisit && !Between(G.Tune, -1, ROM_WORD))) return false;
+	for (const auto& V : S.Vars) if (!Between(V.Key, 0, 0x7FFF) || !Between(V.Value, -ROM_WORD, ROM_WORD)) return false;
+	const auto Item = [&](int I) { return Dex.Items.IsValidIndex(I) && Dex.Goods.IsValidIndex(I) && Dex.ItemSaid.IsValidIndex(I); };
+	for (const auto& V : S.Bag) if (!Item(V.Key) || !Between(V.Value, 0, MAX_int32 / 2)) return false;
+	for (const FMon& M : S.Party)
+	{
+		if (M.Index <= 0 || !Dex.Kinds.IsValidIndex(M.Index) || !Between(M.Level, 1, 100) || !Between(M.Nature, 0, 24) || !Dex.Natures.IsValidIndex(M.Nature) ||
+			!Dex.Abilities.IsValidIndex(M.Ability) || !Dex.AbilitySaid.IsValidIndex(M.Ability) || !Item(M.Item) || !Between(M.Gender, 0, 2) ||
+			!Between((int)M.Status, 0, (int)EStatus::Poisoned) || !Between(M.Sleep, M.Status == EStatus::Asleep ? 1 : -1, 4)) return false;
+		int EV = 0; for (int i = 0; i < 6; i++) { if (!Between(M.IV[i], 0, 31) || !Between(M.EV[i], 0, 255)) return false; EV += M.EV[i]; }
+		const FKind& Kind = Dex.Kinds[M.Index]; if (Kind.Name.IsEmpty()) return false;
+		const int Growth = Kind.Growth; if (!Dex.Growth.IsValidIndex(Growth) || !Dex.Growth[Growth].IsValidIndex(100)) return false;
+		const auto& Needs = Dex.Growth[Growth]; if (EV > 510 || !Between(M.Exp, Needs[M.Level], M.Level < 100 ? Needs[M.Level + 1] - 1 : Needs[100]) || !Between(M.Now, 0, Dex.Most(M))) return false;
+		for (const FSlot& V : M.Moves)
+			if (V.Move <= 0 || !Dex.Moves.IsValidIndex(V.Move) || !Dex.Used.IsValidIndex(V.Move) || Dex.Used[V.Move].Num() < 2 || !Dex.MoveSaid.IsValidIndex(V.Move) || !Between(V.PP, 0, Dex.Moves[V.Move].PP)) return false;
+	}
+
+	int Last = -1; const int Triggers = (*Here)->GetArrayField(TEXT("when")).Num();
+	for (int Id : G.Waiting) { if (Id <= Last || Id >= Triggers) return false; Last = Id; }
+	for (const auto& P : G.Placed) if (!Between(P.Key, 0, 253) || !TileIn(*Here, P.Value.Key, 32) || !Facing(P.Value.Value)) return false;
+	TSet<int> Seen;
+	for (const FSavedPerson& P : G.People)
+	{
+		if (!Between(P.Id, 0, 254) || Seen.Contains(P.Id) || !Sprite(P.Sprite) || !TileIn(*Here, P.At, 32) || !TileIn(*Here, P.Start, 32) || !Facing(P.Facing) || !Facing(P.Home)) return false;
+		Seen.Add(P.Id);
+		if (P.Id == 254 && (P.bScenePerson || P.Sprite != S.Friend.Sprite)) return false;
+		if (P.bScenePerson && !(*Here)->GetArrayField(TEXT("people")).ContainsByPredicate([&](const auto& V) { const FObj O = V->AsObject(); return O->GetIntegerField(TEXT("id")) == P.Id && O->GetIntegerField(TEXT("sprite")) == P.Sprite; })) return false;
+	}
+	return true;
 }
+
+// Open once, bound the allocation by that handle's length, and identify unreadable files separately from missing files.
+static FSaveFileState FileState(const FString& Path)
+{
+	FSaveFileState R; const DWORD Share = FILE_SHARE_READ | FILE_SHARE_DELETE;
+	HANDLE File = ::CreateFileW(*Path, GENERIC_READ, Share, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr); const bool bRead = File != INVALID_HANDLE_VALUE;
+	if (!bRead)
+	{
+		const DWORD Error = ::GetLastError(); if (Error == ERROR_FILE_NOT_FOUND || Error == ERROR_PATH_NOT_FOUND) return R;
+		File = ::CreateFileW(*Path, FILE_READ_ATTRIBUTES, Share | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+	}
+	R.bPresent = true; R.bKnown = false; if (File == INVALID_HANDLE_VALUE) return R;
+	ON_SCOPE_EXIT { ::CloseHandle(File); };
+	BY_HANDLE_FILE_INFORMATION I{}; if (!::GetFileInformationByHandle(File, &I) || (I.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) return R;
+	const uint32 Stamp[] = { I.dwVolumeSerialNumber, I.nFileIndexHigh, I.nFileIndexLow, I.nFileSizeHigh, I.nFileSizeLow, I.ftCreationTime.dwHighDateTime, I.ftCreationTime.dwLowDateTime, I.ftLastWriteTime.dwHighDateTime, I.ftLastWriteTime.dwLowDateTime };
+	FMemory::Memcpy(R.Stamp, Stamp, sizeof Stamp); R.bKnown = true;
+	if (bRead && I.nFileSizeHigh == 0 && I.nFileSizeLow <= MAX_SAVE)
+	{
+		R.Bytes.SetNumUninitialized(I.nFileSizeLow); DWORD Got = 0;
+		if (I.nFileSizeLow && (!::ReadFile(File, R.Bytes.GetData(), I.nFileSizeLow, &Got, nullptr) || Got != I.nFileSizeLow)) R.Bytes.Reset();
+	}
+	return R;
+}
+
+static bool StageBytes(const FString& Path, const TArray<uint8>& Bytes)
+{
+	HANDLE File = ::CreateFileW(*Path, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (File == INVALID_HANDLE_VALUE) return false;
+	DWORD Written = 0; const bool bGood = ::WriteFile(File, Bytes.GetData(), Bytes.Num(), &Written, nullptr) && Written == (DWORD)Bytes.Num() && ::FlushFileBuffers(File);
+	::CloseHandle(File); if (!bGood) ::DeleteFileW(*Path); return bGood;
+}
+
 static FString Hours(double Seconds) { return FString::Printf(TEXT("%d:%02d"), int(Seconds / 3600), int(Seconds / 60) % 60); }
 
 FString ARemasterGame::SaveFile() const // tests have one of their own, so that they never touch the player's
 {
 	FString Name = FCString::Strifind(FCommandLine::Get(), TEXT("-Play=")) ? TEXT("test") : TEXT("boundless"); FParse::Value(FCommandLine::Get(), TEXT("-Save="), Name);
-	return FPaths::ProjectDir() / TEXT("saves") / Name + TEXT(".sav");
+	return FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("saves") / Name + TEXT(".sav"));
 }
 
 bool ARemasterGame::ReadSave()
 {
-	for (const FString& Path : { SaveFile(), SaveFile() + TEXT(".bak") })
+	const FString Path = SaveFile(); bSaved = false; SaveSource = {}; OwnSave = {}; OwnBackup = {};
+	for (int i = 0; i < 2; i++)
 	{
-		FSaved G; if (!Unpack(Path, G)) { if (IFileManager::Get().FileExists(*Path)) UE_LOG(LogRemasterMenu, Warning, TEXT("%s is damaged"), *Path); continue; }
-		Saved = MoveTemp(G); return bSaved = true;
+		const FString At = i ? Path + TEXT(".bak") : Path; FSaveFileState File = FileState(At); FSaved G;
+		if (!Unpack(File.Bytes, G, Data, Dex)) { if (File.bPresent) UE_LOG(LogRemasterMenu, Warning, TEXT("%s is unreadable"), *At); continue; }
+		Saved = MoveTemp(G); SaveSource = MoveTemp(File); bSavedFromBackup = i != 0; return bSaved = true;
 	}
-	return bSaved = false;
+	return false;
 }
 
-bool ARemasterGame::WriteSave()
+ESaveResult ARemasterGame::WriteSave(bool bApproved)
 {
-	FSaved G; G.Story = Story; G.Zone = Zone; G.At = Hero.At; G.Facing = Hero.Facing; G.Played = Played;
-	TArray<uint8> Body, D; { FMemoryWriter Out(Body); All(Out, G); }
-	const uint32 Head[3] = { SAVE_MARK, SAVE_VERSION, FCrc::MemCrc32(Body.GetData(), Body.Num()) }; D.Append((const uint8*)Head, 12); D.Append(Body);
-	// written beside the old one and read again before it takes its place; the old one stays as .bak, unless it is damaged
-	const FString Path = SaveFile(), New = Path + TEXT(".new"); IFileManager& Files = IFileManager::Get(); FSaved Again, Old;
-	bool bGood = FFileHelper::SaveArrayToFile(D, *New) && Unpack(New, Again) && Again.Story.Party.Num() == Story.Party.Num();
-	if (bGood && Unpack(Path, Old)) bGood = Files.Move(*(Path + TEXT(".bak")), *Path);
-	bGood = bGood && Files.Move(*Path, *New);
-	UE_LOG(LogRemasterMenu, Display, TEXT("saved: %s, zone %d at %d,%d, %d in the party, %d kinds of item, %d flags"), bGood ? TEXT("yes") : TEXT("NO"), Zone, Hero.At.X, Hero.At.Y, Story.Party.Num(), Story.Bag.Num(), Story.Flags.Num());
-	if (bGood) { Saved = MoveTemp(G); bSaved = bOwn = true; }
-	return bGood;
+	const FString Path = SaveFile(), Bak = Path + TEXT(".bak"), Lock = Path + TEXT(".lock");
+	IFileManager& Files = IFileManager::Get(); Files.MakeDirectory(*FPaths::GetPath(Path), true);
+	// Keep the lock file: closing the share-denied handle unlocks the slot, even after process termination.
+	HANDLE Guard = ::CreateFileW(*Lock, GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+	if (Guard == INVALID_HANDLE_VALUE) return ESaveResult::Failed;
+	ON_SCOPE_EXIT { ::CloseHandle(Guard); };
+	const FSaveFileState Main = FileState(Path), Back = FileState(Bak);
+	FSaved Old, Backup; const bool bMain = Unpack(Main.Bytes, Old, Data, Dex), bBack = Unpack(Back.Bytes, Backup, Data, Dex);
+	const bool bOwnMain = bMain && Main == OwnSave;
+	const bool bOccupied = Main.bPresent || Back.bPresent, bReadable = Main.bPresent ? bMain : bBack;
+	const bool bOwn = Main.bPresent ? bOwnMain : bBack && Back == OwnBackup;
+	if (bApproved && (!Main.bKnown || !Back.bKnown)) return ESaveResult::Failed;
+	if (bOccupied && (!bOwn || !bReadable) && (!bApproved || !(Main == AskedSave && Back == AskedBackup)))
+	{
+		AskedSave = Main; AskedBackup = Back; return bReadable ? ESaveResult::Other : ESaveResult::Unreadable;
+	}
+	if (!Main.bKnown || !Back.bKnown) return ESaveResult::Failed;
+
+	FSaved G; G.Story = Story; G.Zone = Zone; G.At = Hero.At; G.Facing = Hero.Facing; G.Played = Played; G.Tune = FieldTune; G.Placed = Placed;
+	for (const FFigure& F : People) G.People.Add({ F.Id, F.Sprite, F.Facing, F.Home, F.At, F.Start, F.bScenePerson, F.Quad->IsVisible(), F.bLocked, F.bStill });
+	for (const FTrigger& T : Waiting) G.Waiting.Add(T.VisitId);
+	TArray<uint8> Body, D; { FMemoryWriter Out(Body); All(Out, G, SAVE_VERSION, Dex.Items.Num()); }
+	const uint32 Head[] = { SAVE_MARK, SAVE_VERSION, FCrc::MemCrc32(Body.GetData(), Body.Num()) }; D.Append((const uint8*)Head, sizeof Head); D.Append(Body);
+
+	const FString Id = FGuid::NewGuid().ToString(), New = Path + TEXT(".new-") + Id, Previous = Path + TEXT(".previous-") + Id;
+	if (!StageBytes(New, D)) return ESaveResult::Failed;
+	ON_SCOPE_EXIT { ::DeleteFileW(*New); };
+	FSaved Again; const FSaveFileState Fresh = FileState(New);
+	if (Fresh.Bytes != D || !Unpack(Fresh.Bytes, Again, Data, Dex)) return ESaveResult::Failed;
+
+	// Copy borrowed or unreadable files aside before replacing anything. Keep the current backup until the new primary is in place.
+	if (Main.bPresent && !bOwnMain && !::CopyFileW(*Path, *(Path + TEXT(".replaced-") + Id), true)) return ESaveResult::Failed;
+	if (bMain && Back.bPresent && (!bBack || !(Back == OwnBackup)) && !::CopyFileW(*Bak, *(Bak + TEXT(".replaced-") + Id), true)) return ESaveResult::Failed;
+	if (bMain && !StageBytes(Previous, Main.Bytes)) return ESaveResult::Failed;
+	bool bCommitted = false; ON_SCOPE_EXIT { if (bMain && !bCommitted) ::DeleteFileW(*Previous); };
+	if (!(Main == FileState(Path)) || !(Back == FileState(Bak))) return ESaveResult::Failed;
+	if (!::MoveFileExW(*New, *Path, MOVEFILE_WRITE_THROUGH | (Main.bPresent ? MOVEFILE_REPLACE_EXISTING : 0))) return ESaveResult::Failed;
+	bCommitted = true;
+	if (bMain)
+	{
+		if (::MoveFileExW(*Previous, *Bak, MOVEFILE_WRITE_THROUGH | (Back.bPresent ? MOVEFILE_REPLACE_EXISTING : 0))) OwnBackup = FileState(Bak);
+		else UE_LOG(LogRemasterMenu, Warning, TEXT("could not update %s; the previous primary is at %s"), *Bak, *Previous);
+	}
+	Saved = MoveTemp(G); bSaved = true; OwnSave = FileState(Path);
+	UE_LOG(LogRemasterMenu, Display, TEXT("saved: zone %d at %d,%d, %d in the party, %d kinds of item, %d flags"), Zone, Hero.At.X, Hero.At.Y, Story.Party.Num(), Story.Bag.Num(), Story.Flags.Num());
+	return ESaveResult::Written;
 }
 
 void ARemasterGame::Resume()
 {
-	bTitle = false; Guests.Reset(); Story = Saved.Story; Played = Saved.Played; bOwn = true; Load(Saved.Zone, Saved.At, Saved.Facing);
+	if (bSavedFromBackup) OwnBackup = SaveSource; else OwnSave = SaveSource;
+	bTitle = false; Guests.Reset(); Story = Saved.Story; Played = Saved.Played; Load(Saved.Zone, Saved.At, Saved.Facing, &Saved);
 	UE_LOG(LogRemasterMenu, Display, TEXT("goes on: zone %d at %d,%d, %d in the party, %d kinds of item, %d flags"), Zone, Hero.At.X, Hero.At.Y, Story.Party.Num(), Story.Bag.Num(), Story.Flags.Num());
 }
 
@@ -100,7 +250,7 @@ void ARemasterGame::Pick(int What)
 	if (What == DO_FIGHT) Seek();
 	else if (What == DO_PARTY) { Cursor = 0; Turn(EScreen::Party); }
 	else if (What == DO_BAG) Turn(EScreen::Bag);
-	else if (What == DO_SAVE) { ReadSave(); Turn(EScreen::Save); Question(EAsk::Save, TEXT("Would you like to save the game?"), { TEXT("Yes"), TEXT("No") }, 1); }
+	else if (What == DO_SAVE) { Turn(EScreen::Save); Question(EAsk::Save, TEXT("Would you like to save the game?"), { TEXT("Yes"), TEXT("No") }, 1); }
 	else Question(EAsk::Quit, TEXT("Quit to the desktop?\nWhat you did since saving is lost."), { TEXT("Yes"), TEXT("No") }, 1, 1);
 }
 
@@ -125,9 +275,11 @@ void ARemasterGame::Answered()
 	else if (Was == EAsk::Save || Was == EAsk::Over)
 	{
 		if (Chosen) return Turn(EScreen::None);
-		if (Was == EAsk::Save && bSaved && !bOwn) return Question(EAsk::Over, TEXT("There is a save from another journey.\nReplace it with this one?"), { TEXT("Yes"), TEXT("No") }, 1, 1);
-		const bool bGood = WriteSave(); if (bGood) Speaker->Play(SE_SAVE);
-		Say({ bGood ? TEXT("Nate saved the game.") : TEXT("The game could not be saved.\nThe earlier save is still there.") });
+		const ESaveResult Result = WriteSave(Was == EAsk::Over);
+		if (Result == ESaveResult::Other || Result == ESaveResult::Unreadable)
+			return Question(EAsk::Over, Result == ESaveResult::Unreadable ? TEXT("This slot contains a save the game cannot read.\nReplace it with this one?") : TEXT("There is a save from another journey.\nReplace it with this one?"), { TEXT("Yes"), TEXT("No") }, 1, 1);
+		if (Result == ESaveResult::Written) Speaker->Play(SE_SAVE);
+		Say({ Result == ESaveResult::Written ? TEXT("Nate saved the game.") : TEXT("The game could not be saved.\nPlease try again.") });
 	}
 	else if (Was == EAsk::Mon)
 	{
