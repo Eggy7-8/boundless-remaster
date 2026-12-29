@@ -6,10 +6,10 @@ using FSaid = TArray<FString>; // a message's pages, with {w0}, {w1} for names a
 enum { HP, ATTACK, DEFENSE, SPATTACK, SPDEFENSE, SPEED, ACCURACY, EVASION }; // as the ROM's moves number the stats
 enum class EStatus : uint8 { Well, Paralyzed, Asleep, Frozen, Burned, Poisoned }; // as its moves number them
 
-struct FKind { FString Name; int Stats[6], Evs[6], Types[2], Abilities[3], Held[3], Catch, Exp, Growth, Gender; TArray<TPair<int, int>> Learns; }; // move, level
+struct FKind { FString Name; int Stats[6], Evs[6], Types[2], Abilities[3], Held[3], Catch, Exp, Growth, Gender, Weight; TArray<TPair<int, int>> Learns; }; // move, level
 struct FMove
 {
-	FString Name; int Type, Quality, Category, Power, Accuracy, PP, Priority, Condition, Chance, CritStage, Flinch, Drain, Heal, Target, MinHits, MaxHits, Flags;
+	FString Name; int Type, Quality, Category, Power, Accuracy, PP, Priority, Condition, Chance, CritStage, Flinch, Drain, Heal, Target, MinHits, MaxHits, Flags, Effect, MinTurns, MaxTurns;
 	struct FChange { int Stat, Stages, Chance; }; TArray<FChange> Changes;
 	bool OnSelf() const { return Target == 7 || Target == 1 || Target == 6; }
 };
@@ -41,7 +41,7 @@ struct FDex
 	void Heal(FMon& M) const;
 	FString Use(int Item, FMon& M) const; // out of the Bag; says what it did, or nothing when it did nothing
 	const FString& Name(const FMon& M) const { return Kinds[M.Index].Name; }
-	int Against(int Type, const FMon& M) const; // 16 is plain
+	int Against(int Type, const FMon& M, bool bSeen = false) const; // 16 is plain
 	static int Damage(int Level, int Power, int Attack, int Defense, bool bCritical, int Roll, bool bOwnType, int Effect, bool bBurned);
 	static int Staged(int Value, int Stage, int Base = 2) { return Value * (Base + FMath::Max(Stage, 0)) / (Base + FMath::Max(-Stage, 0)); }
 	static int Award(int Pool, int Loser, int Winner);
@@ -64,20 +64,32 @@ public:
 	bool Usable() { return Mon(0).Moves.ContainsByPredicate([](const FSlot& S) { return S.PP > 0; }); }
 	TArray<FShow> Shows; int Active = 0; bool bMustSwitch = false, bOffers = false; EEnd End = EEnd::No; FMon Wild; int Trainer = 0; TArray<FMon> Others; // bOffers: before the trainer's next one comes; Wild: also the trainer's that is out; Others: the trainer's still to come
 private:
+	friend struct FDex;
 	const FDex& Dex; TArray<FMon>& Party; FRandomStream Luck; int Tries = 0, Turns = 0; TSet<int> Fought;
 	int Stage[2][8] = {}; bool bFlinched[2] = {}, bLight[2] = {};
+	struct FVolatile
+	{
+		int Confused = 0, Bound = 0, Binder = 0, BindPart = 16, Drowsy = 0, Last = 0, Sports = 0;
+		bool bFocused = false, bSeeded = false, bSeen = false;
+	} Vol[2];
+	int LastMove = 0;
 	int Below(int N) { return Luck.RandHelper(N); }
 	bool Has(int Who, const TCHAR* Ability) { return Dex.Abilities[Mon(Who).Ability] == Ability; }
+	bool Holds(int Who, int Item) { return Mon(Who).Item == Item; }
+	bool KindsType(int Who, int Type) { const int (&T)[2] = Dex.Kinds[Mon(Who).Index].Types; return T[0] == Type || T[1] == Type; }
 	bool Broken(int Who) { return Has(!Who, TEXT("Mold Breaker")); } // the other one's attack ignores this one's Ability
 	void Say(const FSaid& What, const TArray<FString>& Names = {});
 	void Both(const TCHAR* What, int Who, const FString& Second = FString()) { Say(Dex.Both[What][Side(Who)], { Dex.Name(Mon(Who)), Second }); }
 	void Hurt(int Who, int By); void Restore(int Who, int By); void Ill(int Who, EStatus S);
-	int Pace(int Who);
+	int Pace(int Who); int Power(int Who, const FMove& V); int Critical(int Who, const FMove& V); void Clear(int Who);
 	int Side(int Who) const { return !Who ? 0 : Trainer ? 2 : 1; } // whose message
 	int Picks(); // the other one's move
 	int Worth(int Move); // how good a trainer finds it; 100 is plain
 	static bool Made(const FMove& M);
 	int Blow(int Who, const FMove& M, int Power, int Strength, bool bCritical, int Roll, bool bOwn, int Effect); void Next();
-	void Use(int Who, int Slot); void Strike(int Who, const FMove& M); bool Afflict(int Who, int Condition, bool bSay); void Change(int Who, int Stat, int By, bool bByOther, bool bSay);
+	bool Copyable(int Number) const; bool CanConfuse(int Who); bool Confuse(int Who, const FMove& V, bool bDirect);
+	bool CanYawn(int Who); FSlot* Spited(int Who); void Bind(int Who, int Number); void Unbind(int Who, bool bSay);
+	void Use(int Who, int Slot); void Execute(int Who, int Number); void Strike(int Who, const FMove& V, int Number); void Crash(int Who);
+	bool Afflict(int Who, int Condition, bool bSay, bool bIgnoreAbility = false); void Change(int Who, int Stat, int By, bool bByOther, bool bSay);
 	void Eat(int Who); bool Fallen(); void After(); void Reward(); void Gain(int Member, int Exp); void Enter(int To);
 };

@@ -77,9 +77,28 @@ def patch():
 T = {b: [pages(v) for v in text(banks[b])] for b in (16, 18, 19)}
 said = {k: T[19][i] for k, i in dict(appeared=1, go=11, back=26, hits=32, lost=57, grew=60, shake0=61, shake1=62, shake2=63, shake3=64, caught=65, dex=66,
     what=69, failed=71, away=72, stuck=73, exp=42, strong=78, weak=79, critical=81, empty=82,
-    challenged=7, sent=14, next=20, defeated=44, lostto=46, out=54, panic=55, paid=56, won=58, blocked=67, norun=76).items()}
+    challenged=7, sent=14, next=20, defeated=44, lostto=46, out=54, panic=55, paid=56, won=58, blocked=67, norun=76, noescape=74, selfhit=80, nothing=102, bell=111, water_sport=114, mud_sport=115).items()}
 both = {k: T[18][i:i + 3] for k, i in dict(fainted=0, unaffected=210, avoided=213, poisoned=234, burned=255, burn=261, paralyzed=273, numb=276, frozen=288, ice=291, thawed=294,
-    asleep=306, sleeping=309, woke=312, flinched=363, recoil=378, learned=688, drained=899, berry=908, restored=387, kept2=204, kept6=207).items()}     # the player's, the wild one's, a trainer's
+    asleep=306, sleeping=309, woke=312, flinched=363, recoil=378, learned=688, drained=899, berry=908, restored=387, kept2=204, kept6=207,
+    confused=345, confusion=348, snapped=351, already_confused=354, no_confusion=357, identified=369, bind_hurt=372, bind_free=375,
+    seeded=607, seed_hurt=610, focus=616, spite=641, drowsy=667, cannot_switch=875, crash=902, snapped_berry=932, ooze=457, endured=514, hung_on=1007, blew_away=782,
+    cured_numb=279, cured_burn=264, cured_poison=246).items()}     # the player's, the wild one's, a trainer's
+# The binding message is chosen by move number. Messages with two battlers distinguish both sides.
+bind = {20: [804, 806, 808], 35: [811, 813, 815], 128: [818, 820, 822], 250: [824, 825, 826],
+        83: [827, 828, 829], 463: [830, 831, 832], 328: [833, 834, 835]}
+for m, ids in bind.items(): both['bind%d' % m] = [T[18][i] for i in ids]
+both['bind0'] = T[18][872:875]
+for m, i in ((20, 805), (35, 812), (128, 819)):
+    said['bind%d' % m] = T[18][i]
+    assert "the foe's" in ' '.join(said['bind%d' % m]).lower()
+assert all(w in ' '.join(both['bind%d' % m][0]) for m, w in
+           ((20, 'squeezed'), (35, 'wrapped'), (128, 'clamped'), (250, 'vortex'), (83, 'fiery'), (463, 'magma'), (328, 'Sand Tomb'), (0, 'escape')))
+assert all(w in ' '.join(both[k][0]) for k, w in dict(confused='became', confusion='confused!', snapped='snapped out', already_confused='already',
+    no_confusion="doesn't", identified='was identified', bind_hurt='by {w1}', bind_free='was freed', seeded='was seeded', seed_hurt='sapped',
+    focus='tightening', spite='by {w2}', drowsy='grew drowsy', cannot_switch="can't escape", crash='crashed', snapped_berry='snapped', ooze='liquid ooze', endured='endured', hung_on='hung on', blew_away='blew away',
+    cured_numb='cured of', cured_burn='burn was healed', cured_poison='cured of').items())
+assert said['selfhit'] == ['It hurt itself in its confusion!'] and said['nothing'] == ['But nothing happened!'] and said['noescape'] == ["Can't escape!"]
+assert said['bell'] == ['A bell chimed!'] and said['water_sport'] == ["Fire's power was weakened!"] and said['mud_sport'] == ["Electricity's power was weakened!"]
 both['hurt'] = next(T[18][i:i + 3] for i, m in enumerate(T[18]) if m and 'hurt' in m[0] and 'poison' in m[0])
 stats = {k: [T[18][i + s*3:i + s*3 + 3] for s in range(7)] for k, i in dict(up1=27, up2=48, up3=69, down1=90, down2=111, down3=132, top=153, bottom=174).items()}
 used = [T[16][m*3:m*3 + 3] for m in range(len(moves))]
@@ -89,16 +108,17 @@ for z in map(int, mine):
     number = struct.unpack_from('<H', zones, z*48 + 20)[0] & 0x1FFF; group = number < len(encounters) and next(iter(encounters[number].values()))['groups']['grass']
     if group and group['slots'][0]['species']: wild[z] = dict(rate=group['rate'], slots=[[index(s['species'], s['form']), s['min_level'], s['max_level']] for s in group['slots']])
 grass = wild[GRASS]['slots']
-KEEP = ('name', 'type', 'quality', 'category', 'power', 'accuracy', 'pp', 'priority', 'condition', 'chance', 'min_turns', 'max_turns', 'crit_stage', 'flinch', 'drain', 'heal', 'target', 'min_hits', 'max_hits', 'flags')
+KEEP = ('name', 'type', 'quality', 'category', 'power', 'accuracy', 'pp', 'priority', 'condition', 'chance', 'min_turns', 'max_turns', 'crit_stage', 'flinch', 'drain', 'heal', 'target', 'min_hits', 'max_hits', 'flags', 'effect')
 ORDER = ('hp', 'attack', 'defense', 'special_attack', 'special_defense', 'speed')     # as the moves' stat numbers go
 name = {i: p['name'] for i, p in enumerate(pokemon) if p}
 for i, p in enumerate(pokemon):
     if p and p['name'] and p['first_form']: name.update({p['first_form'] + k: p['name'] for k in range(p['form_count'] - 1) if not name.get(p['first_form'] + k)})
-data = dict(pokemon=[p and dict(name=name[i], stats=[p['stats'][k] for k in ORDER], evs=[p['ev_yields'][k] for k in ORDER], types=p['types'], catch=p['catch_rate'], exp=p['base_exp'], growth=p['growth'],
+data = dict(pokemon=[p and dict(name=name[i], stats=[p['stats'][k] for k in ORDER], evs=[p['ev_yields'][k] for k in ORDER], types=p['types'], catch=p['catch_rate'], exp=p['base_exp'], growth=p['growth'], weight=p['weight'],
                         gender=p['gender_ratio'], abilities=p['abilities'], held=p['held_items'], learns=[[l['move'], l['level']] for l in p['learns']]) for i, p in enumerate(pokemon)],
             moves=[dict({k: m[k] for k in KEEP}, stats=[[s['stat'], s['stages'], s['chance']] for s in m['stat_changes'] if s['stat']]) for m in moves],
             growth=[list(struct.unpack('<101I', f)) for f in rom.narc('a/0/1/7')], chart=names['chart'], types=names['types'], abilities=names['abilities'], items=names['items'],
             wild=wild, starters=STARTERS, said=said, both=both, stats=stats, used=used)
+assert data['pokemon'][25]['weight'] == 60 and data['pokemon'][143]['weight'] == 4600 and all(m['effect'] == 196 for m in (data['moves'][67], data['moves'][447]))
 # for the menus. An item: pocket (0 items, 1 medicine, 2 TMs, 3 berries, 4 key), price, HP (255 all, 254 half, 253 a quarter), PP (127 all), PP of every move, what it cures, wakes the fainted
 goods = [[struct.unpack_from('<H', r, 8)[0] >> 7 & 15, struct.unpack_from('<H', r)[0]*10, r[29], r[30], r[21] >> 1 & 1, r[16], r[17] & 1] for r in rom.narc('a/0/2/4')]
 lines = lambda bank: [' '.join(' '.join(pages(v)).split()) for v in text(banks[bank])]
