@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/HUD.h"
+#include "Sound.h"
 #include "Story.h"
 #include "RemasterGame.generated.h"
 
@@ -51,6 +52,7 @@ public:
 	ARemasterGame();
 	virtual void BeginPlay() override;
 	virtual void Tick(float Seconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type Why) override;
 
 	// What the HUD draws
 	TArray<FString> Pages; int Page = 0; float Shown = 0, Opened = 0;
@@ -135,6 +137,8 @@ private:
 	bool Down(FName A, FName B, FName C = NAME_None) const;
 	bool Pressed(FName A, FName B, FName C = NAME_None) const;
 	void SwapButtons();
+	UPROPERTY() TObjectPtr<USpeaker> Speaker; int FieldTune = -1; float SoundLeft = 0, Bumped = 0; bool bWon = false; TArray<uint8> Recorded; bool bRecords = false; // FieldTune: what plays here outside battles; SoundLeft: seconds of the last sound a script waits for; Recorded: -Record writes what would be heard
+	bool Choosing() const; void Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was); uint32 Spot() const { return HashCombine(HashCombine(Row + Cursor * 64, Pocket + InList * 8), Leaf + Reading * 8 + (int)Board * 64); }
 	FSaved Saved; bool bSaved = false, bOwn = false, bDone = false; EAsk Asked = EAsk::No; int MenuAt = 0; // bSaved: there is one; bOwn: it is of this journey; bDone: the item is used, back to the Bag
 	FString SaveFile() const; bool ReadSave(); bool WriteSave(); void Resume();
 	void Pick(int What); void Turn(EScreen To); void Question(EAsk What, const FString& Text, const TArray<FString>& Answers, int IfCancelled, int First = 0); void Answered(); void PlayScreen();

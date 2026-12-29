@@ -56,7 +56,7 @@ void ARemasterGame::Seek() // out of the menu; and again when the question of a 
 		TArray<FString> Names = { TEXT("Not now") }; TArray<int> Numbers = { 0 }; for (int K : Dex.Starters) { Names.Insert(Dex.Kinds[K].Name, Names.Num() - 1); Numbers.Insert(K, Numbers.Num() - 1); }
 		Say({ TEXT("Nate has no Pok\u00E9mon yet.\nBorrow one for this battle?") }); Ask(Names, Numbers, 0, 0); bLending = true; return;
 	}
-	Turning = 1;
+	Turning = 1; bWon = false; Speaker->Music(TUNE_WILD, false, 0);
 }
 
 void ARemasterGame::Open()
@@ -76,6 +76,7 @@ void ARemasterGame::Close()
 	if (Fight->End == FBattle::EEnd::Lost) for (FMon& M : Team()) Dex.Heal(M); // shortcut: healed where the player stands; the game goes back to the last Center
 	const FMon& M = Team()[0]; UE_LOG(LogRemasterBattle, Display, TEXT("battle over: %s; first is %s, level %d, %d of %d HP; %d in the party, %d balls"), Ends[(int)Fight->End], *Dex.Name(M), M.Level, M.Now, Dex.Most(M), Story.Party.Num(), Story.Bag.FindRef(4));
 	for (FFighter& F : Fighters) { if (F.Quad) F.Quad->DestroyComponent(); F.Earth->DestroyComponent(); F = FFighter(); }
+	Speaker->Music(FieldTune, true);
 	Clear(false); Ball->DestroyComponent(); Ball = nullptr; Fight.Reset(); Lent.Reset(); Pages.Reset(); Board = EBoard::None;
 	Hero.Quad->SetHiddenInGame(false); for (FFigure& F : People) F.Quad->SetHiddenInGame(false);
 }
@@ -84,7 +85,8 @@ void ARemasterGame::Close()
 
 void ARemasterGame::Play(float Seconds)
 {
-	Clock += Seconds; Stand(Seconds);
+	Clock += Seconds; Stand(Seconds); const FFighter& Own = Fighters[0];
+	if (bWon) Speaker->Music(TUNE_WON); else if (Own.Quad && Own.Mon.Now > 0 && Own.Hp * 5 <= Dex.Most(Own.Mon)) Speaker->Music(TUNE_PINCH, false, 0.1f); else Speaker->Music(TUNE_WILD, true, 0.1f);
 	if (Pages.Num())
 	{
 		const bool bAll = Shown >= Letters(Pages[Page]), bPress = Confirm() || Cancel(); Shown = bPress ? 9999 : Shown + Seconds * 55; if (!bAll) return;
@@ -104,20 +106,23 @@ void ARemasterGame::Show(const FShow& S)
 	FFighter& F = Fighters[S.Who]; const auto Part = [&](int Exp) { const TArray<int>& G = Dex.Growth[Dex.Kinds[F.Mon.Index].Growth]; const int L = F.Mon.Level; return L >= 100 ? 0 : FMath::Clamp(float(Exp - G[L]) / (G[L + 1] - G[L]), 0.f, 1.f); }; const auto Shine = [&](int Row) { F.Effect = Row; F.EffectTime = 0; };
 	switch (S.What)
 	{
-	case EShow::Say: { const FShow* Then = Showing < Fight->Shows.Num() ? &Fight->Shows[Showing] : nullptr; Say(S.Pages); Rest = 0; Log.Add({ Pages[0], Then && Then->What == EShow::Act ? Then->Who : -1 }); } for (const FString& P : S.Pages) UE_LOG(LogRemasterBattle, Display, TEXT("  %s"), *P.Replace(TEXT("\n"), TEXT(" "))); break;
+	case EShow::Say: if (Fight->End == FBattle::EEnd::Away) Speaker->Play(SE_FLEE); if (Fight->End == FBattle::EEnd::Caught && !bWon) { bWon = true; Speaker->Play(JINGLE_CAUGHT, true); }
+	{ const FShow* Then = Showing < Fight->Shows.Num() ? &Fight->Shows[Showing] : nullptr; Say(S.Pages); Rest = 0; Log.Add({ Pages[0], Then && Then->What == EShow::Act ? Then->Who : -1 }); } for (const FString& P : S.Pages) UE_LOG(LogRemasterBattle, Display, TEXT("  %s"), *P.Replace(TEXT("\n"), TEXT(" "))); break;
 	case EShow::Come:
+		if (!S.Who) Speaker->Play(SE_OUT);
+		Speaker->Cry(S.Mon.Index);
 		F.Mon = S.Mon; F.Hp = S.Mon.Now; F.Exp = F.ExpTo = Part(S.Mon.Exp); F.Size = S.Who; F.SizeTo = 1; F.Sunk = F.SunkTo = 0; if (F.Quad) F.Quad->DestroyComponent();
 		F.Quad = Figure(FString::Printf(TEXT("%d%s"), F.Mon.Index, S.Who ? TEXT("f") : TEXT("b"))); F.Look = F.Quad->CreateDynamicMaterialInstance(0); F.Look->SetScalarParameterValue(TEXT("Frames"), Dex.Pictures[F.Mon.Index][1 - S.Who].Frames); Beat = S.Who ? 0.1f : 0.4f; break;
 	case EShow::Leave: F.SizeTo = 0; Beat = 0.35f; break;
-	case EShow::Act: F.Act = 1; F.Type = S.A; F.Category = S.B; Beat = S.B == 2 ? 0.5f : 0.3f; break;
-	case EShow::Hit: F.Hurt = 1; Shine(Fighters[!S.Who].Type); Beat = 0.35f; break;
+	case EShow::Act: Speaker->Move(S.Move); F.Act = 1; F.Type = S.A; F.Category = S.B; Beat = S.B == 2 ? 0.5f : 0.3f; break;
+	case EShow::Hit: Speaker->Play(S.A > 16 ? SE_STRONG : S.A < 16 ? SE_WEAK : SE_HIT); F.Hurt = 1; Shine(Fighters[!S.Who].Type); Beat = 0.35f; break;
 	case EShow::Stat: Shine(S.A ? 20 : 21); Beat = 0.35f; break;
-	case EShow::Hp: if (S.A > F.Mon.Now) Shine(19); Beat = 0.25f + FMath::Abs(F.Hp - S.A) / Dex.Most(F.Mon) / 1.5f; F.Mon.Now = S.A; break;
+	case EShow::Hp: if (S.A > F.Mon.Now) { Shine(19); Speaker->Play(SE_HEAL); } Beat = 0.25f + FMath::Abs(F.Hp - S.A) / Dex.Most(F.Mon) / 1.5f; F.Mon.Now = S.A; break;
 	case EShow::Status: F.Mon.Status = (EStatus)S.A; break;
-	case EShow::Faint: F.SunkTo = 1; Beat = 0.5f; break;
-	case EShow::Ball: BallTime = 0; BallShakes = S.A; bBallHolds = S.B != 0; Beat = FLY + CLOSE + SHAKE * S.A + 0.4f; break;
+	case EShow::Faint: Speaker->Play(SE_FAINT); bWon |= S.Who == 1; F.SunkTo = 1; Beat = 0.5f; break;
+	case EShow::Ball: Speaker->Play(SE_THROW); BallTime = 0; BallShakes = S.A; bBallHolds = S.B != 0; Beat = FLY + CLOSE + SHAKE * S.A + 0.4f; break;
 	case EShow::Exp: F.ExpTo = Part(S.A); Beat = 0.2f + FMath::Abs(F.ExpTo - F.Exp) * 0.7f; break;
-	case EShow::Level: F.Mon = S.Mon; F.Hp = S.Mon.Now; F.Exp = F.ExpTo = 0; break;
+	case EShow::Level: Speaker->Play(JINGLE_LEVEL, true); F.Mon = S.Mon; F.Hp = S.Mon.Now; F.Exp = F.ExpTo = 0; break;
 	}
 }
 
@@ -126,8 +131,11 @@ void ARemasterGame::Stand(float Seconds)
 	const auto To = [&](float& V, float Goal, float Rate) { V = FMath::FInterpConstantTo(V, Goal, Seconds, Rate); };
 	if (BallTime >= 0)
 	{
-		BallTime += Seconds; const float Shaken = BallTime - FLY - CLOSE, Whole = SHAKE * BallShakes; Fighters[1].SizeTo = BallTime > FLY && (bBallHolds || Shaken < Whole);
+		BallTime += Seconds; const float Shaken = BallTime - FLY - CLOSE, Whole = SHAKE * BallShakes; const auto Past = [&](float T) { return BallTime >= T && BallTime - Seconds < T; }; Fighters[1].SizeTo = BallTime > FLY && (bBallHolds || Shaken < Whole);
 		const float T = FMath::Min(1.f, BallTime / FLY), Tilt = Shaken > 0 && Shaken < Whole ? FMath::Sin(FMath::Fmod(Shaken, SHAKE) / SHAKE * 2 * PI) * 0.5f : 0; Fighters[1].SizeTo = BallTime < FLY || (!bBallHolds && Shaken >= Whole);
+		if (Past(FLY)) Speaker->Play(SE_INTO);
+		for (int i = 0; i < BallShakes; i++) if (Past(FLY + CLOSE + SHAKE * i)) Speaker->Play(SE_SHAKE);
+		if (!bBallHolds && Past(FLY + CLOSE + Whole)) Speaker->Play(SE_OUT);
 		const float Drop = FMath::Clamp((BallTime - FLY) / CLOSE, 0.f, 1.f), Side = 9 * PIXEL;
 		const FVector P = FMath::Lerp(Spot(0, 150), Spot(1, 90), T) + FVector(Tilt * 12, 0, FMath::Sin(PI * T) * 130 - Drop * Drop * (90 - Side / 2)) + FVector(0, 12, 0);
 		Ball->SetRelativeTransform(FTransform(Upright(T < 1 ? -T * 4 * PI : Tilt), P, FVector(Side, Side, 100) / 100)); Ball->SetVisibility(bBallHolds || Shaken < Whole);

@@ -71,6 +71,7 @@ bool FRunner::Ready(float Seconds)
 	case EWait::Walk: return !Game.Hero.Busy() && !Game.People.ContainsByPredicate([](const FFigure& F) { return F.Queue.Num() || (F.Moving > 0) || F.Pause > 0; });
 	case EWait::Fade: return FMath::IsNearlyEqual(Game.Fade, Game.FadeTo, 0.01f);
 	case EWait::Zone: return Game.Going < 0;
+	case EWait::Sound: return Game.SoundLeft <= 0;
 	default: return true;
 	}
 }
@@ -240,6 +241,16 @@ void FRunner::Step()
 	case 0x184: S.Difficulty = A[0] > 2 ? 1 : A[0]; return;
 	case 0x2AF: Var(A[0]) = S.Difficulty; return;
 	// shortcut: every battle counts as won, until there are battles
+	// sounds: tunes, effects, jingles, cries
+	case 0x98: case 0x235: Game.Speaker->Music(Game.FieldTune = A[0]); return;
+	case 0x9F: Game.Speaker->Music(A[0]); return;
+	case 0x9E: case 0x238: Game.FieldTune = Game.Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(Game.Zone))->GetIntegerField(TEXT("music")); Game.Speaker->Music(Game.FieldTune, true); return;
+	case 0xA1: case 0x245: case 0x246: Game.Speaker->Music(-1); return;
+	case 0xA2: Game.Speaker->Music(Game.FieldTune, true); return;
+	case 0xA6: Game.SoundLeft = Game.Speaker->Play(A[0]); return;
+	case 0xA9: Game.SoundLeft = Game.Speaker->Play(A[0], true); return;
+	case 0xAB: case 0x23A: Game.SoundLeft = Game.Speaker->Cry(A[0]); return;
+	case 0xA8: case 0xAA: case 0xAC: Wait = EWait::Sound; return;
 	case 0x85: Game.Say({ TEXT("(Battles are not made yet.\nThis one counts as won.)") }); Wait = EWait::Message; return;
 	case 0x8D: Var(A[0]) = 1; return;
 	case 0x149: Game.Say({ TEXT("(The shop is not made yet.)") }); Wait = EWait::Message; return;

@@ -16,7 +16,7 @@ void ARemasterGame::Title()
 {
 	if (Stage) Stage->Destroy();
 	Stage = GetWorld()->SpawnActor<AActor>(); Stage->SetRootComponent(NewObject<USceneComponent>(Stage, TEXT("Root"))); Stage->GetRootComponent()->RegisterComponent();
-	ReadSave(); bTitle = true; bAsked = false; TitleTime = 0; Row = 0; Fade = 1; Guests.Reset();
+	Speaker->Music(TUNE_TITLE); ReadSave(); bTitle = true; bAsked = false; TitleTime = 0; Row = 0; Fade = 1; Guests.Reset();
 	const auto Put = [&](const TCHAR* Name, FVector2D Pixels, float Size, FVector Feet, bool bFlip = false) // Size: cm to a pixel; Feet: the middle of its lower edge
 	{
 		UStaticMeshComponent* C = Figure(Name); C->SetRelativeTransform(FTransform(FRotationMatrix::MakeFromXZ(FVector(1, 0, 0), FVector(0, 1, 0)).ToQuat(), Feet + FVector(0, 0, Pixels.Y * Size / 2), FVector(Pixels.X * Size, Pixels.Y * Size, 100) / 100));

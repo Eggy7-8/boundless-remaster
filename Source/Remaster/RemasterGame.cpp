@@ -22,6 +22,7 @@
 #include "Misc/ConfigCacheIni.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/ScopeExit.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "UObject/ConstructorHelpers.h"
@@ -73,7 +74,9 @@ void ARemasterGame::BeginPlay()
 		Data.Reset(); UE_LOG(LogRemaster, Error, TEXT("extracted/battle is missing or broken: run convert/battle.py"));
 		return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
 	}
-	if (FParse::Param(FCommandLine::Get(), TEXT("BattleCheck"))) { Data.Reset(); Dex.Check(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
+	Speaker = NewObject<USpeaker>(this);
+	if (FParse::Param(FCommandLine::Get(), TEXT("BattleCheck"))) { Data.Reset(); Dex.Check(); Speaker->Check(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
+	bRecords = FParse::Param(FCommandLine::Get(), TEXT("Record")); Speaker->Begin(this);
 	int Seed = FMath::Rand(); FParse::Value(FCommandLine::Get(), TEXT("-Seed="), Seed); Luck.Initialize(Seed);
 	GAreScreenMessagesEnabled = false;
 	GConfig->GetBool(TEXT("Remaster"), TEXT("PlayStationLayout"), bPlayStationLayout, GGameUserSettingsIni);
@@ -106,6 +109,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing)
 	const FObj S = Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(NewZone));
 	if (Stage) Stage->Destroy();
 	Stage = GetWorld()->SpawnActor<AActor>(); Stage->SetRootComponent(NewObject<USceneComponent>(Stage, TEXT("Root"))); Stage->GetRootComponent()->RegisterComponent();
+	Speaker->Music(FieldTune = S->GetIntegerField(TEXT("music")), true);
 	Zone = NewZone; bOutside = S->GetBoolField(TEXT("outside")); Width = S->GetIntegerField(TEXT("w")); Depth = S->GetIntegerField(TEXT("h"));
 	Blocked = Strings(S, TEXT("blocked")); Heights.Reset(); People.Reset(); Signs.Reset(); Doors.Reset(); Triggers.Reset(); Waiting.Reset();
 	Origin = { S->GetIntegerField(TEXT("x0")), S->GetIntegerField(TEXT("z0")) }; ScriptFile = S->GetIntegerField(TEXT("script")); TextFile = S->GetIntegerField(TEXT("text"));
@@ -369,6 +373,27 @@ FString ARemasterGame::Named(const FString& Text) const
 		.Replace(TEXT("{btn:START}"), bXbox ? TEXT("Menu") : TEXT("Options")).Replace(TEXT("{btn:SELECT}"), bXbox ? TEXT("View") : TEXT("Create"));
 }
 
+bool ARemasterGame::Choosing() const // a cursor is on the screen
+{
+	const bool bRead = Pages.Num() && Shown < Letters(Pages[Page]);
+	return !Turning && Going < 0 && (Fight ? Board != EBoard::None && !Pages.Num() : bMenu || (bTitle && bAsked) || (Rows.Num() && !bRead) || (OnShow != EScreen::None && OnShow != EScreen::Save && !Pages.Num()));
+}
+
+void ARemasterGame::Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was) // the clicks of menus and texts; the rest is as it was before this picture
+{
+	const bool bMoved = Spot() + Page * 7919 + Pages.Num() != Was;
+	if (bChoosing) { if (Confirm()) Speaker->Play(SE_YES); else if (Cancel()) Speaker->Play(SE_NO); else if (bMoved) Speaker->Play(SE_MOVE); }
+	else if (!bOpen && (bMenu || bAsked)) Speaker->Play(SE_OPEN);
+	else if (bReading && bMoved && (Confirm() || Cancel())) Speaker->Play(SE_PAGE);
+}
+
+void ARemasterGame::EndPlay(const EEndPlayReason::Type Why)
+{
+	if (Speaker) UE_LOG(LogRemaster, Display, TEXT("sound: %.1f seconds played"), double(Speaker->Made) / USpeaker::RATE);
+	if (bRecords) FFileHelper::SaveArrayToFile(Recorded, *(FPaths::ProjectDir() / TEXT("pictures/sound.pcm")));
+	Super::EndPlay(Why);
+}
+
 void ARemasterGame::Say(const TArray<FString>& What) { if (What.Num()) { Pages = What; Page = 0; Shown = Opened = 0; } }
 
 void ARemasterGame::Talk()
@@ -392,7 +417,7 @@ bool ARemasterGame::Enter(FIntPoint T)
 		// out of it the other way than it is gone into; off its tile where that is inside a wall
 		ArriveFacing = Way == 1 ? NORTH : Way == 2 ? SOUTH : Open(Arrive + STEP[WEST]) ? WEST : EAST;
 		if (!Open(Arrive)) Arrive += STEP[ArriveFacing];
-		Going = D.To; return true;
+		Speaker->Play(bOutside ? SE_DOOR : SE_DOOR_SHUT); Going = D.To; return true;
 	}
 	return false;
 }
@@ -411,7 +436,7 @@ void ARemasterGame::Walk(float Seconds)
 	Hero.Facing = Way; if (Held < TURN && Hero.Moving == 0) { Held += Seconds; return Pose(Hero, false); }
 	const FIntPoint To = Hero.At + STEP[Way];
 	if (Free(To)) { Hero.From = Hero.At; Hero.At = To; Hero.Speed = Running() ? RUN : WALK; Hero.Moving = FMath::Max(1 + Hero.Moving, 0.01f); Follow(Hero.From); }
-	else { Hero.Moving = 0; if (!Enter(To)) Enter(Hero.At); }
+	else { Hero.Moving = 0; if (!Enter(To) && !Enter(Hero.At) && (Bumped -= Seconds) <= 0) { Speaker->Play(SE_BUMP); Bumped = 0.5f; } }
 	Pose(Hero, Hero.Moving > 0 && Hero.Speed > WALK);
 }
 
@@ -456,7 +481,9 @@ void ARemasterGame::Look(float Seconds)
 void ARemasterGame::Tick(float Seconds)
 {
 	Super::Tick(Seconds); if (!Stage) return;
-	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds);
+	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); SoundLeft -= Seconds; if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);
+	const bool bChoosing = Choosing(), bReading = Pages.Num() && !Fight && !bChoosing, bOpen = bMenu || bAsked; const uint32 Was = Spot() + Page * 7919 + Pages.Num();
+	ON_SCOPE_EXIT { Ring(bChoosing, bReading, bOpen, Was); };
 	MenuOpen = FMath::Clamp(MenuOpen + (bMenu || (bTitle && bAsked) ? Seconds : -Seconds) * 8, 0.f, 1.f);
 	if (Going >= 0) { Fade += Seconds * 5; if (Fade >= 1.2f) { const int To = Going; Going = -1; Load(To, Arrive, ArriveFacing); Fade = 1; } Look(Seconds); return; }
 	if (Turning) { Fade += Seconds * 4; if (Fade >= 1.1f) { Turning > 2 ? Resume() : Turning > 1 ? NewGame() : Turning > 0 ? Open() : Close(); Turning = 0; Fade = 1; } Look(Seconds); return; }

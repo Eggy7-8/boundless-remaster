@@ -1,0 +1,31 @@
+// Plays the ROM's music, effects and cries (extracted/sound, made by convert/sound.py), mixed by itself so that tunes loop to the sample.
+#pragma once
+#include "CoreMinimal.h"
+#include "Sound/SoundWaveProcedural.h"
+#include "Sound.generated.h"
+
+// The ROM's numbers. A tune of -1 is silence, 0 the title's
+enum { TUNE_TITLE = 0, TUNE_WILD = 1128, TUNE_PINCH = 1146, TUNE_WON = 1148, JINGLE_LEVEL = 1301, JINGLE_CAUGHT = 1304, SE_PAGE = 1351, SE_MOVE = 1352, SE_YES = 1356, SE_NO = 1361, SE_OPEN = 1364, SE_SAVE = 1368, SE_BUMP = 1370,
+	SE_STRONG = 1379, SE_HIT = 1380, SE_WEAK = 1381, SE_THROW = 1382, SE_INTO = 1383, SE_OUT = 1384, SE_FLEE = 1386, SE_SHAKE = 1387, SE_FAINT = 1388, SE_HEAL = 1391, SE_DOOR = 1669, SE_DOOR_SHUT = 1670 };
+
+UCLASS()
+class USpeaker : public USoundWaveProcedural
+{
+	GENERATED_BODY()
+public:
+	static constexpr int RATE = 32728;
+	void Begin(AActor* Owner);
+	void Music(int Id, bool bGoOn = false, float Out = 0.4f); // bGoOn: where it was when it last stopped; Out: seconds the old one takes to fade
+	float Play(int Id, bool bJingle = false); // how many seconds it lasts; the music waits for a jingle
+	float Cry(int Index);
+	float Move(int Move) { const int* Id = Moves.Find(Move); return Id ? Play(*Id) : 0; }
+	virtual int32 OnGeneratePCMAudio(TArray<uint8>& Out, int32 Samples) override;
+	bool Check(); // that a loop has no gap and a jingle holds the tune
+	int64 Made = 0; // frames, so far
+private:
+	struct FClip { TArray<int16> Data; int From = 0, To = 0; int Frames() const { return Data.Num() / 2; } }; using FHeld = TSharedPtr<FClip, ESPMode::ThreadSafe>; // From, To: the loop
+	struct FVoice { FHeld Clip; int Id = -1, At = 0; };
+	FHeld Get(const FString& Name, bool bKeep); float Add(FHeld Clip, bool bJingle);
+	TMap<FString, FHeld> Kept; TMap<int, FIntPoint> Loops; TMap<int, int> Moves, Left; // Left: where each tune was
+	FCriticalSection Lock; FVoice Now, Next, Jingle; TArray<FVoice> Voices; float Volume = 1, Goal = 1, Step = 1; // the music's; under Lock
+};

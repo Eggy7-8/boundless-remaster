@@ -46,7 +46,7 @@ struct FDex
 };
 
 enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Exp, Level, Stat };
-struct FShow { EShow What; int Who = 0, A = 0, B = 0; FSaid Pages; FMon Mon; }; // Who: 0 the player's, 1 the wild one; Mon: as it was then, for Come and Level
+struct FShow { EShow What; int Who = 0, A = 0, B = 0; FSaid Pages; FMon Mon; int Move = 0; }; // Who: 0 the player's, 1 the wild one; A of a Hit: how well it works, 16 is plain; Move: of an Act; Mon: as it was then, for Come and Level
 
 class FBattle
 {

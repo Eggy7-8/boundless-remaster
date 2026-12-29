@@ -126,7 +126,8 @@ void ARemasterGame::Answered()
 	{
 		if (Chosen) return Turn(EScreen::None);
 		if (Was == EAsk::Save && bSaved && !bOwn) return Question(EAsk::Over, TEXT("There is a save from another journey.\nReplace it with this one?"), { TEXT("Yes"), TEXT("No") }, 1, 1);
-		Say({ WriteSave() ? TEXT("Nate saved the game.") : TEXT("The game could not be saved.\nThe earlier save is still there.") });
+		const bool bGood = WriteSave(); if (bGood) Speaker->Play(SE_SAVE);
+		Say({ bGood ? TEXT("Nate saved the game.") : TEXT("The game could not be saved.\nThe earlier save is still there.") });
 	}
 	else if (Was == EAsk::Mon)
 	{

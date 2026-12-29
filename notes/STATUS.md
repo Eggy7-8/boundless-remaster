@@ -27,10 +27,15 @@ Aspertia City (zone 427) and its rooms: walking, collisions, doors, stairs, peop
   `.bak`; saving over another journey asks first. Tested: round trip, a damaged save, `-BattleCheck` for the items. Not yet: TMs, key items, choosing
   the move for an Ether, Pokedex, trainer card, options, boxes. Items numbered 639 and up have no picture. The small Pokemon pictures of
   Boundless's own need a row each in `OWN` (`convert/battle.py`): their table in the game was not found.
+- **Sound** (`Sound.cpp`, files from `convert/sound.py`, which uses ChatGPT's reader of the ROM's archive): each zone's music, the title's, wild battle,
+  low HP and victory, jingles, menu clicks, doors, bumps, blows, balls, cries, and what the story's scripts ask for. One mixer of our own, so that
+  loops fit to the sample. Checked by numbers and a recording, not yet by ear. Boundless's own Pokemon cry from wave archive number + 1580.
+  A tune the log says is missing ("no sound 1088") goes into `MUSIC` in `convert/sound.py`. Not yet: volume settings, trainers' tunes, footsteps,
+  waterfalls and machines, most moves (146 have one sound; Tackle and others use sounds the game picks in its animations).
 - **Its look** follows Gamma Emerald (the user's pictures, `pictures/gamma-emerald/`, not in git) with Black 2's font, colours and Pokemon; all
   panels, dirt patches and the sky are drawn by our own code. The menu and text boxes have the same look.
 - **Not in battles yet**: moves that numbers alone don't describe say "(This move is not made yet.)", most abilities, held items, a fifth move
-  (not learned), evolving, trainers, female pictures, move animations, sounds. A lost battle heals on the spot. Whether Boundless changed
+  (not learned), evolving, trainers, female pictures, move animations. A lost battle heals on the spot. Whether Boundless changed
   the damage or catch formulas is not known.
 - **Stand-ins in the story**: every trainer battle counts as won and says so; the shop says it is not made; no nicknames; the party, bag and money are
   in the menus.
@@ -63,4 +68,4 @@ Aspertia City (zone 427) and its rooms: walking, collisions, doors, stairs, peop
   so take numbers only from `moves.json`. Moves 560 and up are Boundless's own and not covered.
 - Gamma Emerald itself is in the user's Downloads. Its file list was read, nothing was run or taken out: it is another maker's art. We follow its look only.
 
-Not done: doors and moving signs don't move, no sound, and Running Shoes don't matter yet (you can always run). Next: `PLAN.md`, "Order".
+Not done: doors and moving signs don't move, and Running Shoes don't matter yet (you can always run). Next: `PLAN.md`, "Order".

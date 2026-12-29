@@ -178,7 +178,7 @@ void FBattle::Use(int Who, int Slot)
 	// shortcut: only the kinds of moves that numbers describe; the others when trainers and later towns need them
 	const bool bPlain = V.Quality == 0 || V.Quality == 4 || (V.Quality >= 6 && V.Quality <= 8), bStrikes = V.Category > 0;
 	if (V.Condition > 5 || V.Condition < 0 || V.Flags & 6 || (bStrikes ? !bPlain || V.Power < 2 : V.Quality < 1 || V.Quality > 3)) return Say({ TEXT("(This move is not made yet.)") });
-	Shows.Add({ EShow::Act, Who, V.Type, V.Category });
+	Shows.Add({ EShow::Act, Who, V.Type, V.Category }); Shows.Last().Move = Number;
 	if (!V.OnSelf() && V.Accuracy <= 100)
 	{
 		const int By = FMath::Clamp(Stage[Who][ACCURACY] - Stage[!Who][EVASION], -6, 6);
@@ -208,7 +208,7 @@ void FBattle::Strike(int Who, const FMove& V)
 		const int In[] = { 16, 8, 4, 3, 2 }; const bool bCritical = Below(In[FMath::Clamp(V.CritStage, 0, 4)]) == 0;
 		const int Up = bCritical ? FMath::Max(0, Stage[Who][A]) : Stage[Who][A], Guard = bCritical ? FMath::Min(0, Stage[Foe][D]) : Stage[Foe][D];
 		const int By = FMath::Min(T.Now, FDex::Damage(M.Level, Power, FDex::Staged(Strength, Up), FDex::Staged(Dex.Stat(T, D), Guard), bCritical, Below(16), bOwn, Effect, A == ATTACK && M.Status == EStatus::Burned));
-		Hits++; All += By; Shows.Add({ EShow::Hit, Foe }); Hurt(Foe, By); if (bCritical) Say(Dex.Said[TEXT("critical")]);
+		Hits++; All += By; Shows.Add({ EShow::Hit, Foe, Effect }); Hurt(Foe, By); if (bCritical) Say(Dex.Said[TEXT("critical")]);
 		if (V.Flags & 1 && M.Status == EStatus::Well && M.Now > 0) // it was touched
 		{
 			if (Has(Foe, TEXT("Static")) && Below(10) < 3) Afflict(Who, (int)EStatus::Paralyzed, true);

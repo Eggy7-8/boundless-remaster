@@ -28,6 +28,7 @@ Paths: engine `C:\Users\blake\Epic Games\UE_5.9`, this project `C:\Users\blake\D
    `python -X utf8 convert\aspertia.py "C:\Users\blake\Documents\Boundless Deluxe\roms\Boundless Black 2 v1.1.0.nds"`
    Pokemon, moves, trainers and encounters, into `extracted/data/`: the same with `convert\data.py`.
    The wild battle, into `extracted/battle/` and `extracted/mons/`: the same with `convert\battle.py`, always after `aspertia.py`.
+   Music, effects and cries, into `extracted/sound/` (30 seconds the first time, then only what is missing): the same with `convert\sound.py`, after `battle.py`.
    The title screen's art: the same with `convert\title.py`, always after `battle.py`.
 2. Compile the C++ (about 30 seconds): `...\UE_5.9\Engine\Build\BatchFiles\Build.bat BoundlessRemasterEditor Win64 Development "-Project=<project>\BoundlessRemaster.uproject"`
 3. Files to Unreal assets (writes `Content/Boundless/`), after step 1 changed models, textures or sprites:
@@ -36,6 +37,8 @@ Paths: engine `C:\Users\blake\Epic Games\UE_5.9`, this project `C:\Users\blake\D
 4. Test without a window: `convert\test.ps1 "rD5 S:street F Q" -Size 3440x1440`. The words press the controller's buttons:
    U D L R + tiles walk, r before it runs, A confirm, B cancel, M menu, W2 waits, G goes through a whole scene,
    C1 or CB answers the next question with the second row or back (after A or a trigger, put W1 before G), S:name saves `pictures\name.png`, F logs the frame rate, Q quits.
+   `-Sound` uses the real audio engine (silent: the game isn't the window in front). `-More '-Record'` writes what would be heard to `pictures\sound.pcm`
+   (16 bit, stereo, 32728 Hz) and `-More '-LogCmds=LogRemasterSound Verbose'` logs each sound.
    Bare U D L R move a cursor. P:Save picks the row of a menu or question that begins with "Save" (P:Pok, P:Bag, P:Wild, P:Yes); a menu must be open or opening.
    Tests save to `saves\test.sav`, or `-More '-Save=name'` to `saves\name.sav`, never to the player's. In a battle, T waits for the next choice or the end, and X fights to the end with the first move.
    `-More '-Seed=5','-Set=P498:8,I4:9'` makes the luck repeat and gives a level 8 Tepig and nine Poke Balls. `-More '-BattleCheck'` tests the rules alone.
