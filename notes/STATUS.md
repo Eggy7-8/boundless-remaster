@@ -1,11 +1,20 @@
 # Where it stands (28 Dec 2026)
 
+## 28 December 2026, evening: battle scenery, light, music
+
+- Battles have a stage of their own (`convert/clearing.py`, drawn by `convert/clearing_art.py` after the rules in `notes/ART.md`); the painted city is gone. Smaller leaning plates, both teams' balls, the trainer stays in sight, new buttons.
+- Light outdoors turned down (sun 2.6, sky 1.6): the ground had been nearly white.
+- The music stopped after a minute because nothing held Unreal's sound component. Held now; played on past 72 seconds.
+- With the DualSense's speaker as Windows' sound output, Unreal's whole mixer ran 15 to 19 times too fast in tests without a window. Not ours; not checked by ear.
+- Gamma Emerald's package is encrypted: only its look is followed.
+- Every battle is in the woods, also indoors.
+
 ## 28 December 2026: trainer battles, and the way to Floccesy Ranch
 
 Made: trainers (their ROM teams, pictures, words, prize money, sight, loss), zones 437 and 439 to 446 and 614, walking from one into the next, tall grass with the ROM's own rates (1 or 2 steps in 100), ledges, the ROM's tables for box and item icons (`notes/gemini/pictures`).
 Played without a window: from the title through Hugh's first battle to the Center; the gate; Bianca and Alder on Route 19; into Floccesy Town; a trainer on the ranch won and lost; both battles in Alder's house.
 Not played yet: the ranch's story (Hugh, Herdier, Team Plasma), Route 20, Pledge Grove, a lost wild battle, ledges, an encounter in the grass, speed in the new zones.
-Missing: about 20 moves say "not made yet", Bianca's catching demo, items in battle, shops, battle scenery other than the city's pond.
+Missing: about 20 moves say "not made yet", Bianca's catching demo, items in battle, shops.
 Next: the real bugs of `notes/chatgpt/review.md` (saving first), then the ranch's story to the Gym.
 
 

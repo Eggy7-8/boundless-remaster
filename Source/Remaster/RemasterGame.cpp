@@ -293,10 +293,10 @@ void ARemasterGame::Light()
 	FPostProcessSettings& P = Camera->PostProcessSettings; P = FPostProcessSettings();
 	if (bOutside)
 	{
-		Sun->SetRelativeRotation(FRotator(-48, -62, 0)); Sun->SetIntensity(3.2f); Sun->SetLightColor(FLinearColor(1, 0.93f, 0.8f)); Sun->SetAtmosphereSunLight(true);
+		Sun->SetRelativeRotation(FRotator(-48, -62, 0)); Sun->SetIntensity(2.6f); Sun->SetLightColor(FLinearColor(1, 0.93f, 0.8f)); Sun->SetAtmosphereSunLight(true);
 		Sun->DynamicShadowDistanceMovableLight = 9000; Sun->LightSourceAngle = 0.8f; Sun->RegisterComponent();
 		Add<USkyAtmosphereComponent>(Stage)->RegisterComponent();
-		Sky->bRealTimeCapture = true; Sky->SetIntensity(3); Sky->RegisterComponent();
+		Sky->bRealTimeCapture = true; Sky->SetIntensity(1.6f); Sky->RegisterComponent();
 		UExponentialHeightFogComponent* Fog = Add<UExponentialHeightFogComponent>(Stage); Fog->SetFogDensity(0.012f); Fog->SetStartDistance(3200); Fog->SetFogMaxOpacity(0.85f); Fog->RegisterComponent();
 	}
 	else
@@ -409,6 +409,7 @@ void ARemasterGame::Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was) 
 
 void ARemasterGame::EndPlay(const EEndPlayReason::Type Why)
 {
+	if (Speaker) Speaker->End();
 	if (Speaker) UE_LOG(LogRemaster, Display, TEXT("sound: %.1f seconds played"), double(Speaker->Made) / USpeaker::RATE);
 	if (bRecords) FFileHelper::SaveArrayToFile(Recorded, *(FPaths::ProjectDir() / TEXT("pictures/sound.pcm")));
 	Super::EndPlay(Why);

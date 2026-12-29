@@ -14,7 +14,7 @@ class USpeaker : public USoundWaveProcedural
 	GENERATED_BODY()
 public:
 	static constexpr int RATE = 32728;
-	void Begin(AActor* Owner);
+	void Begin(AActor* Owner); void End();
 	void Music(int Id, bool bGoOn = false, float Out = 0.4f); // bGoOn: where it was when it last stopped; Out: seconds the old one takes to fade
 	float Play(int Id, bool bJingle = false); // how many seconds it lasts; the music waits for a jingle
 	float Cry(int Index);
@@ -23,6 +23,7 @@ public:
 	bool Check(); // that a loop has no gap and a jingle holds the tune
 	int64 Made = 0; // frames, so far
 private:
+	UPROPERTY() TObjectPtr<class UAudioComponent> Voice; // held, or the garbage collector ends the sound after a minute
 	struct FClip { TArray<int16> Data; int From = 0, To = 0; int Frames() const { return Data.Num() / 2; } }; using FHeld = TSharedPtr<FClip, ESPMode::ThreadSafe>; // From, To: the loop
 	struct FVoice { FHeld Clip; int Id = -1, At = 0; };
 	FHeld Get(const FString& Name, bool bKeep); float Add(FHeld Clip, bool bJingle);

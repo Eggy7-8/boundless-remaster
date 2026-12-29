@@ -1,4 +1,5 @@
 #include "Sound.h"
+#include "Components/AudioComponent.h"
 #include "Dom/JsonObject.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/FileHelper.h"
@@ -15,8 +16,10 @@ void USpeaker::Begin(AActor* Owner)
 	for (const auto& P : D->GetObjectField(TEXT("loops"))->Values) { const auto& V = P.Value->AsArray(); Loops.Add(FCString::Atoi(*FString(P.Key)), { (int)V[0]->AsNumber(), (int)V[1]->AsNumber() }); }
 	for (const auto& P : D->GetObjectField(TEXT("moves"))->Values) Moves.Add(FCString::Atoi(*FString(P.Key)), (int)P.Value->AsNumber());
 	SetSampleRate(RATE); NumChannels = 2; Duration = INDEFINITELY_LOOPING_DURATION; bLooping = true; SoundGroup = SOUNDGROUP_Music;
-	UGameplayStatics::SpawnSound2D(Owner, this, 1, 1, 0, nullptr, true, false);
+	Voice = UGameplayStatics::SpawnSound2D(Owner, this, 1, 1, 0, nullptr, false, false);
 }
+
+void USpeaker::End() { if (Voice) Voice->Stop(); Voice = nullptr; }
 
 USpeaker::FHeld USpeaker::Get(const FString& Name, bool bKeep)
 {
@@ -30,7 +33,7 @@ USpeaker::FHeld USpeaker::Get(const FString& Name, bool bKeep)
 
 void USpeaker::Music(int Id, bool bGoOn, float Out)
 {
-	if (Id == (Next.Id >= -1 && Goal == 0 ? Next.Id : Now.Id)) return; // only this thread changes what comes next; the other one only takes it over
+	{ FScopeLock Hold(&Lock); if (Id == (Goal == 0 ? Next.Id : Now.Id)) return; }
 	FVoice V; V.Id = Id; if (Id >= 0) V.Clip = Get(FString::FromInt(Id), false);
 	if (V.Clip) { const FIntPoint* L = Loops.Find(Id); V.Clip->To = L ? FMath::Min(L->Y, V.Clip->Frames()) : 0; V.Clip->From = L ? L->X : 0; }
 	UE_LOG(LogRemasterSound, Display, TEXT("tune %d"), Id);
