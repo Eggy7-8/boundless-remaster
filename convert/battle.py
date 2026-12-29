@@ -148,7 +148,7 @@ speech = {}
 for m, (who, when) in zip(text(banks[381]), struct.iter_unpack('<HH', rom.narc('a/0/8/9')[0])): speech.setdefault(who, {}).setdefault(when, pages(m))
 data.update(trainers=trainers, speech=speech)
 assert speech[180][1][0].startswith('I guess it was I') and trainers[180]['kind'] == 'Youngster' and said['norun'][0].startswith('No!') and all(len(v) == 3 and v[2] for v in both.values())
-FOES = sorted(set(game['foes']) | {p['script'] - 3000 for s in mine.values() for p in s['people'] if 3000 <= p['script'] < 5000})      # those of the story, and those who stand on the way
+FOES = sorted({t for t in game['foes'] if t < len(trainers) and trainers[t] and trainers[t]['team']} | {p['script'] - 3000 for s in mine.values() for p in s['people'] if 3000 <= p['script'] < 5000})      # those of the story, and those who stand on the way
 
 said.update({k: pages(text(banks[364])[i]) for k, i in dict(evolving=0, unevolved=1, evolved=2).items()})
 assert said['evolving'] == ['What?\n{w0} is evolving!'] and said['unevolved'] == ['Huh? {w0}\nstopped evolving!'] and said['evolved'] == ['Congratulations! Your {w0}\nevolved into {w1}!']
@@ -181,7 +181,7 @@ for i in sorted(grown({g[0] for w in wild.values() for g in w['slots']} | set(ST
         for k, im in enumerate(strip): sheet.paste(im, (k*w, 0))
         sheet.save(OUT / 'mons' / ('%d%s.png' % (i, 'fb'[back]))); box = strip[0].getbbox(); kept = still(i, back).getbbox()
         low = max(im.getbbox()[3] for im in strip if im.getbbox())
-        assert kept[2] - kept[0] == 96 or abs((box[2] - box[0]) - (kept[2] - kept[0])) < 14 and abs((box[3] - box[1]) - (kept[3] - kept[1])) < 14, (i, box, kept)      # as big as its still picture, if that had room for all of it
+        sizes = [(b[2] - b[0], b[3] - b[1]) for b in (im.getbbox() for im in strip) if b]; assert kept[2] - kept[0] == 96 or all(min(s[k] for s in sizes) - 14 < kept[2 + k] - kept[k] < max(s[k] for s in sizes) + 14 for k in (0, 1)), (i, box, kept)      # as big as its still picture; Koffing's gas comes and goes
         sides.append(dict(size=[w, h], box=[*box[:3], low], frames=len(strip), steps=steps))
     data['pictures'][i] = sides      # box: left, top, right, bottom of what is drawn at first: its feet stand on the ground
 actors = rom.narc('a/0/4/7')[0]; at = next(p for p in range(4, len(actors), 28) if U16(actors, p) == BALL); t = Textures(rom.narc('a/0/4/8')[U16(actors, at + 16)])

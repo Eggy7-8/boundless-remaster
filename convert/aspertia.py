@@ -15,7 +15,8 @@ from shop import write_shops
 OUT = Path(__file__).parent.parent / 'extracted'
 CITY, CENTER = 427, 435
 ROOMS = [428, 429, 430, 431, 432, 433, 434, CENTER, 436, 489, 438,    # homes, Center, school, Gym, gate
-         437, 439, 440, 441, 442, 443, 446, 444, 445, 614]          # Route 19, Floccesy Town, its rooms, Route 20, the ranch's gate, the ranch, Pledge Grove
+         437, 439, 440, 441, 442, 443, 446, 444, 445, 614,          # Route 19, Floccesy Town, its rooms, Route 20, the ranch's gate, the ranch, Pledge Grove
+         447, 448, 449, 450, 451, 452, 453, 454, 455, 502, 456, 457]     # Virbank City's gate, itself, its homes, the way to the studios, Center, Gym and stage, the Complex
 HERO = 231
 SEE = [(1, 21), (2, 21), (3, 21), (3, 20)]      # pieces of the world only seen from the city
 BACKDROPS = (442, 443)                           # the lookout's painted night sky and clouds, for a scene of the DS: here they would stand in the land
@@ -149,7 +150,7 @@ SIZE = dict(B=1, H=2, I=4, A=2, V=2)
 tunes = set(); foes = set()       # that the scripts ask for
 def follow(d):
     """Checks that a script file can be read to every end, and returns the looks of the people it makes appear."""
-    todo = []; p = 0; seen = set(); looks = set()
+    todo = []; p = 0; seen = set(); looks = set(); given = {}; asked = set()     # given: the numbers put into each variable; asked: the variables that name a trainer
     while U16(d, p) != 0xFD13: todo.append(p + 4 + U32(d, p) & 0xFFFFFFFF); p += 4
     while todo:
         p = todo.pop()
@@ -160,9 +161,11 @@ def follow(d):
             if op in (0x04, 0x1E, 0x1F, 0x20): todo.append(q + U32(d, q - 4) & 0xFFFFFFFF)
             if op in (0x98, 0x9F, 0x235) and U16(d, p + 2) < 0x4000: tunes.add(U16(d, p + 2))
             if op == 0x69: looks.add(U16(d, p + 10))
-            if op == 0x85: foes.update(v for v in (U16(d, p + 2), U16(d, p + 4)) if 0 < v < 0x4000)
+            if op == 0x28: given.setdefault(U16(d, p + 2), set()).add(U16(d, p + 4))
+            if op == 0x85: asked.add(U16(d, p + 2)); foes.update(v for v in (U16(d, p + 2), U16(d, p + 4)) if 0 < v < 0x4000)
             if op in (0x02, 0x05, 0x1D, 0x1E): break
             p = q
+    foes.update(v for a in asked for v in given.get(a, ()) if v)
     return looks
 
 def at_times(d):
@@ -256,7 +259,8 @@ if __name__ == '__main__':
             n = sum(free(s, x, y) and free(t, x + a + dx, y + c + dz) for y in range(s['h']) for x in range(s['w']) for a, c in ((1, 0), (-1, 0), (0, 1), (0, -1)) if not (0 <= x + a < s['w'] and 0 <= y + c < s['h'])); print(z, '->', b['to'], n, 'tiles wide')
     shared = COMMANDS['shared']; files = {s['script'] for s in scenes.values()} | {g[2] for g in shared}; texts = {s['text'] for s in scenes.values()} | {g[3] for g in shared}
     tms = machines(); assert tms[410] == 526 and tms[420] == 15 and tms[620] == 555      # Work Up, Cut, Snarl
-    story = dict(tms=tms, commands=COMMANDS['commands'], shared=shared, scripts={f: base64.b64encode(N['scripts'][f]).decode() for f in files}, texts={t: [pages(v) for v in text(N['story'][t])] for t in texts},
+    mom = pages(text(rom.narc('a/0/0/2')[385])[0]); assert 'Virbank' in ' '.join(mom)
+    story = dict(calls={1: ['Mom: ' + mom[0], *mom[1:]]}, tms=tms, commands=COMMANDS['commands'], shared=shared, scripts={f: base64.b64encode(N['scripts'][f]).decode() for f in files}, texts={t: [pages(v) for v in text(N['story'][t])] for t in texts},
                  names={k: [''.join(chr(c) for c in v if c < 0xF000) for v in text(rom.narc('a/0/0/2')[bank])] for k, bank in dict(species=90, items=64, natures=27, classes=383, moves=403).items()})
     (OUT / 'materials.json').write_text(json.dumps(materials, indent=1)); (OUT / 'game' / 'story.json').write_text(json.dumps(story, ensure_ascii=False), 'utf8'); (OUT / 'game' / 'scenes.json').write_text(json.dumps(dict(hero=HERO, tunes=sorted(tunes), foes=sorted(foes), font=font(rom.narc('a/0/2/3')[0]), sprites=sprites, scenes=scenes), ensure_ascii=False), 'utf8')
     write_shops(rom, OUT / 'game')

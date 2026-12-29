@@ -4,16 +4,16 @@
 
 An HD-2D remaster of Pokemon Boundless Black 2 in Unreal Engine 5.9. Private hobby project, in work.
 
-![25% done](notes/progress.svg)
+![28% done](notes/progress.svg)
 
 100% is the full game, from the first scene to what comes after the League.
 
 | Part | Weight | Done | |
 |---|---:|---:|---|
-| Story | 25% | `██░░░░░░░░░░░░░░░░░░` 9% | 1 of 11 parts of the story |
-| Places | 25% | `░░░░░░░░░░░░░░░░░░░░` 2% | 22 of 880 zones |
+| Story | 25% | `████░░░░░░░░░░░░░░░░` 18% | 2 of 11 parts of the story |
+| Places | 25% | `█░░░░░░░░░░░░░░░░░░░` 4% | 34 of 880 zones |
 | Battle rules | 15% | `█████░░░░░░░░░░░░░░░` 24% | 341 of 758, 12 of 326 moves and abilities |
-| Pokemon | 10% | `███░░░░░░░░░░░░░░░░░` 14% | 188 of 1372 with their moving pictures |
+| Pokemon | 10% | `████░░░░░░░░░░░░░░░░` 18% | 252 of 1372 with their moving pictures |
 | Menus and systems | 15% | `██████████░░░░░░░░░░` 50% | 13 of 26 systems |
 | Look and scenes | 10% | `████████████████████` 100% | 18 of 18 scenes and effects |
 
@@ -24,7 +24,7 @@ Now playable: from a new game in Aspertia City to the first badge and Route 20.
 **Story**
 
 - [x] Aspertia City to the first badge and Route 20
-- [ ] Virbank to the second badge
+- [x] Virbank to the second badge
 - [ ] Castelia to the third badge
 - [ ] Nimbasa to the fourth badge
 - [ ] Driftveil to the fifth badge

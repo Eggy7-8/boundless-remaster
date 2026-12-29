@@ -404,7 +404,7 @@ void ARemasterGame::Light()
 		UPointLightComponent* Lamp = Add<UPointLightComponent>(Stage); Lamp->SetRelativeLocation(FVector(7, 12, 6) * TILE); Lamp->SetIntensityUnits(ELightUnits::Unitless);
 		Lamp->SetIntensity(12000); Lamp->SetAttenuationRadius(1800); Lamp->SetLightColor(FLinearColor(1, 0.9f, 0.75f)); Lamp->SetCastShadows(false); Lamp->RegisterComponent();
 		UStaticMeshComponent* Floor = Add<UStaticMeshComponent>(Stage); Floor->SetStaticMesh(Plane); Floor->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boundless/M_Around.M_Around")));
-		Floor->SetRelativeLocation(FVector(Room.GetCenter(), -400)); Floor->SetRelativeScale3D(FVector(100, 100, 1)); Floor->SetCastShadow(false); Floor->SetCollisionEnabled(ECollisionEnabled::NoCollision); Floor->RegisterComponent();
+		Floor->SetRelativeLocation(FVector(Room.GetCenter(), FMath::Min(-400., Stage->GetComponentsBoundingBox(true).Min.Z - 100))); Floor->SetRelativeScale3D(FVector(100, 100, 1)); Floor->SetCastShadow(false); Floor->SetCollisionEnabled(ECollisionEnabled::NoCollision); Floor->RegisterComponent();
 	}
 	P.bOverride_DepthOfFieldFstop = P.bOverride_DepthOfFieldSensorWidth = P.bOverride_DepthOfFieldFocalDistance = true; P.DepthOfFieldFstop = 2.2f;
 	P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.5f; P.bOverride_VignetteIntensity = true; P.VignetteIntensity = 0.35f;
@@ -426,7 +426,8 @@ void ARemasterGame::Dress(FFigure& F, int Sprite)
 void ARemasterGame::Pose(FFigure& F, bool bRunning)
 {
 	const bool bStep = F.Moving > 0.5f && !F.bStill, bOther = F.Steps & 1; bool bFlip = false; int Frame;
-	if (F.Frames >= 12) Frame = F.Facing * 3 + (bStep ? 1 + bOther : 0) + (bRunning && F.Frames >= 24 ? 12 : 0);
+	if (F.Frames < 7) Frame = 0; // a ball on the ground, a tree to cut: one picture
+	else if (F.Frames >= 12) Frame = F.Facing * 3 + (bStep ? 1 + bOther : 0) + (bRunning && F.Frames >= 24 ? 12 : 0);
 	else // seven pictures: right is left turned round, and the other foot is the same one turned round
 	{
 		Frame = F.Facing < WEST ? F.Facing * 2 + bStep : 4 + (bStep ? 1 + bOther : 0);

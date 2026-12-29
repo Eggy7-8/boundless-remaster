@@ -46,7 +46,7 @@ bool FRunner::Find(int Script, FPlace& Out) const
 bool FRunner::Start(int Script, int WithPerson)
 {
 	FPlace P; if (!Find(Script, P)) { UE_LOG(LogStory, Warning, TEXT("no script %d in zone %d"), Script, Game.Zone); return false; }
-	Places = { P }; Stack.Reset(); Local.Reset(); Words.Reset(); Person = WithPerson; Next = 0; Wait = EWait::No; bOn = true;
+	Places = { P }; Stack.Reset(); Local.Reset(); Words.Reset(); Person = WithPerson; Local.Add(0x8011, WithPerson); Next = 0; Wait = EWait::No; bOn = true;
 	if (!bNow) UE_LOG(LogStory, Display, TEXT("script %d in zone %d starts"), Script, Game.Zone);
 	return true;
 }
@@ -221,6 +221,7 @@ void FRunner::Step()
 	case 0x7B: if (FFigure* F = Game.Who(A[0])) { F->From = F->At; F->At = F->Start = FIntPoint(A[1], A[3]) - Zero; const float For = FMath::Abs(Game.Height(F->At) - Game.Height(F->From)) > 2 ? 0.95f : 16 / 30.f; F->Speed = 1 / For; F->Moving = 1; F->Hop = F->HopFor = For; } return;
 	case 0x1D9: Game.Placed.Add(A[0], { FIntPoint(A[2], A[4]) - Zero, A[1] & 3 }); return; // who, facing, x, height, z
 	case 0x69: Game.Appear(A[3], A[4], FIntPoint(A[0], A[1]) - Zero, A[2] & 3); return;
+	case 0x6A: for (const auto& V : Game.Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(Game.Zone))->GetArrayField(TEXT("people"))) if (V->AsObject()->GetIntegerField(TEXT("id")) == A[0]) Var(A[1]) = V->AsObject()->GetIntegerField(TEXT("hidden")); return; // the flag that keeps this person away: an item that was taken
 	case 0x6B: Game.Appear(A[0]); return;
 	case 0x6C: Game.Vanish(A[0]); return;
 	case 0x74: if (FFigure* F = Game.Who(Person)) { F->Facing = Game.Hero.Facing ^ 1; Game.Pose(*F, false); } return;
@@ -244,15 +245,19 @@ void FRunner::Step()
 	case 0xB6: { int& Has = S.Bag.FindOrAdd(A[0]); Var(A[2]) = Has >= A[1]; Has = FMath::Max(0, Has - A[1]); return; }
 	case 0xB7: Var(A[2]) = 1; return;
 	case 0xB8: Var(A[2]) = S.Bag.FindRef(A[0]) >= A[1]; return;
+	case 0xBA: Var(A[1]) = Game.Tale->GetObjectField(TEXT("tms"))->HasField(FString::FromInt(A[0])); return;
 	case 0xF9: S.Money += A[0]; return;
 	case 0xD5: Var(A[0]) = S.Badges.Contains(A[1]); return;
 	case 0xD6: S.Badges.Add(A[0]); return;
+	case 0xD7: Var(A[0]) = S.Badges.Num(); return;
 	case 0x103: Var(A[0]) = S.Party.Num(); return;
 	case 0x101: Var(A[0]) = S.Party.IsValidIndex(A[1]) && S.Party[A[1]].Now == Game.Dex.Most(S.Party[A[1]]); return;
 	case 0x24E: Var(A[0]) = S.Party.IsValidIndex(A[1]) && !S.Party[A[1]].Moves.ContainsByPredicate([&](const FSlot& M) { return M.PP < Game.Dex.Moves[M.Move].PP; }); return;
 	case 0x104: for (FMon& M : S.Party) Game.Dex.Heal(M); if (!Game.bOutside) { S.RestZone = Game.Zone; S.RestAt = Game.Hero.At; } return;
 	case 0x10C: S.Keep(Game.Dex, Game.Dex.Make(A[1], A[3], Game.Luck)); Var(A[0]) = 1; UE_LOG(LogStory, Display, TEXT("%s joins, level %d"), *Name(TEXT("species"), A[1]), A[3]); return;
 	case 0x105: case 0x10D: case 0x110: Var(A[0]) = 0; return;    // shortcut: no nickname, always the first Pokemon and the first nature; when Pokemon are real
+	case 0x2CF: Var(A[3]) = 0; return;                        // shortcut: no Habitat List is full; when the Pokedex counts them
+	case 0x116: { const int At = S.Party.IndexOfByPredicate([&](const FMon& M) { return M.Moves.ContainsByPredicate([&](const FSlot& Q) { return Q.Move == A[1]; }); }); Var(A[0]) = At == INDEX_NONE ? 6 : At; return; } // who knows this move; 6: nobody
 	case 0x184: S.Difficulty = A[0] > 2 ? 1 : A[0]; return;
 	case 0x2AF: Var(A[0]) = S.Difficulty; return;
 	// sounds: tunes, effects, jingles, cries
@@ -265,6 +270,8 @@ void FRunner::Step()
 	case 0xA9: Game.SoundLeft = Game.Speaker->Play(A[0], true); return;
 	case 0xAB: case 0x23A: Game.SoundLeft = Game.Speaker->Cry(A[0]); return;
 	case 0xA8: case 0xAA: case 0xAC: Wait = EWait::Sound; return;
+	case 0xA5: Var(A[0]) = !Var(0x3FFF + A[1]); return; // is this part of the band still playing? Roxie's scripts note who has stopped in 4000 to 4003, and only fight once it is quiet
+	case 0x155: { const TArray<TSharedPtr<FJsonValue>>* T = nullptr; if (!bNow && Game.Tale->GetObjectField(TEXT("calls"))->TryGetArrayField(FString::FromInt(A[0]), T)) { TArray<FString> Said; for (const auto& V : *T) Said.Add(V->AsString()); Game.Say(Said); Wait = EWait::Message; } return; } // shortcut: a call is words on black, without faces; when the Xtransceiver is made
 	// battles. shortcut: one trainer at a time, A[1] being a second one; when the first pair of them comes
 	case 0x85: case 0x174:
 	{
