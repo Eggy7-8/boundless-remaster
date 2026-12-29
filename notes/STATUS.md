@@ -7,7 +7,9 @@
 - `convert/story.ps1` has 21 pieces. When pieces are new, run it `-InOrder` first: side by side they need each other's saves.
 - Pokemon that only live in rustling grass or rippling water get their battle pictures too now (`convert/battle.py`; the DexNav check found four without one).
 - Known: a single slow frame when a big place appears (up to 1.2 s at the park). Being worked on.
-- Helpers at work: Driftveil to the fifth badge, breeding, battle places (desert, Nimbasa, Lostlorn Forest, bridge, mine), slow frames.
+- Six more battle places (`-Arena=9` to `14`: desert, fairground, forest, bridge, mine, marsh). Zones without an entry of their own in `StageFor` go by the ROM's battle place (`arenas` in battle.json). A battle has the field's weather, sandstorm too; the place alone never brings any.
+- "Wild battle" stands in the menu only in tests (`-Play`), there in every zone; players no longer see it in Aspertia.
+- Helpers at work: Driftveil to the fifth badge, breeding, slow frames. Gemini's quota is used up until about 4 January 2027.
 
 ## 29 December 2026, after midnight: Virbank and the second badge
 

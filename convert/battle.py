@@ -174,7 +174,8 @@ goods = [[struct.unpack_from('<H', r, 8)[0] >> 7 & 15, struct.unpack_from('<H', 
 lines = lambda bank: [' '.join(' '.join(pages(v)).split()) for v in text(banks[bank])]
 places = lines(109)
 both.update(duos); assert all(w in ' '.join(both[k][0][0].split()) for k, w in dict(weakened='weakened the damage', not_stolen='cannot be stolen', exchanged='switched items', found='found one', burnt='burnt up', gravity_bars='because of gravity', psychic_safe='Psychic Terrain', belch_bars='eaten a Berry', twice_bars='twice in a row', salt_hurt='Salt Cure', berry1_1="raised {w0}'s Attack", berry2_7='sharply raised', stole='stole', received='received', hurt_by='is hurt by').items()) and 'grass disappeared' in ' '.join(said['no_land2'][0].split())
-data.update(goods=goods, itemsaid=lines(63), movesaid=lines(402), abilitysaid=lines(375), natures=names['natures'], places={z: places[zones[int(z)*48 + 26]] for z in mine})
+data.update(goods=goods, itemsaid=lines(63), movesaid=lines(402), abilitysaid=lines(375), natures=names['natures'], places={z: places[zones[int(z)*48 + 26]] for z in mine},
+            arenas=[struct.unpack_from('<H', zones, z*48 + 30)[0] & 0x3FF for z in range(len(zones) // 48)])
 assert goods[17][:7] == [1, 300, 20, 0, 0, 0, 0] and goods[201][7:] == [36, 16, 10, 80, 11] and goods[18][5] == 2 and goods[28][2:7:4] == [254, 1] and goods[4][0] == 0 and goods[155][:3] == [3, 20, 10] and goods[450][0] == 4 and data['places']['427'] == 'Aspertia City'
 
 # the trainers: class, name, what they are clever at, money, what they do when beaten (1 heal, 2 give a gift), and of each Pokemon: number, level, IV, gender (1, 2: given), ability (1 to 3: given), item, moves. speech: by trainer, what is said when (0 before, 1 beaten, 2 afterwards)

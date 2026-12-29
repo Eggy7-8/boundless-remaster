@@ -435,9 +435,9 @@ void ARemasterGame::Daylight()
 	const FHour &A = Hours[i], &B = Hours[i + 1]; const float Part = (At - A.At) / (B.At - A.At), Power = FMath::Lerp(A.Power, B.Power, Part), Dark = 1 - FMath::SmoothStep(0.75f, 2.4f, Power);
 	Sun->SetLightColor(FMath::Lerp(A.Sun, B.Sun, Part)); Sky->SetLightColor(FMath::Lerp(A.Sky, B.Sky, Part)); WeatherLight(On, Power * (1 + 0.35f * Dark) * SunScale, FMath::Lerp(A.SkyPower, B.SkyPower, Part) * (1 + 0.8f * Dark) * SkyScale * (LooksDown && !Field ? 1.7f + 0.9f * Dark : 1)); // a night one can still find the way in
 	TArray<UMaterialInstanceDynamic*> Painted = Heavens; if (Above) Painted.Add(Above);
-	const float Rain = WeatherMix[(int)EWeather::Rain], Fog = WeatherMix[(int)EWeather::Fog], Snow = WeatherMix[(int)EWeather::Snow];
-	const float Overcast = FMath::Clamp(Rain + Fog + Snow, 0.f, 1.f);
-	const TCHAR* WeatherSky = Fog >= Rain && Fog >= Snow ? TEXT("fog") : Snow >= Rain ? TEXT("snow") : TEXT("rain");
+	const float Rain = WeatherMix[(int)EWeather::Rain], Fog = WeatherMix[(int)EWeather::Fog], Snow = WeatherMix[(int)EWeather::Snow], Sand = WeatherMix[(int)EWeather::Sand];
+	const float Overcast = FMath::Clamp(Rain + Fog + Snow + Sand * 0.78f, 0.f, 1.f);
+	const TCHAR* WeatherSky = Fog >= Rain && Fog >= Snow && Fog >= Sand ? TEXT("fog") : Snow >= Rain && Snow >= Sand ? TEXT("snow") : Sand >= Rain ? TEXT("fog") : TEXT("rain");
 	static const float SkyOff[4][4] = { { 5.7f, 7.5f, 17.5f, 19.3f }, { 4.7f, 6.7f, 19.2f, 20.5f }, { 6.7f, 8.5f, 17.5f, 19.3f }, { 7.7f, 9.5f, 16.9f, 18.4f } };
 	const TCHAR* Which = At < SkyOff[Season][0] || At >= SkyOff[Season][3] ? TEXT("night") : At < SkyOff[Season][1] || At >= SkyOff[Season][2] ? TEXT("dusk") : TEXT("sky");
 	UTexture* ClearTex = LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("/Game/Boundless/textures/T_clearing_%s.T_clearing_%s"), Which, Which));

@@ -84,7 +84,7 @@ void ARemasterGame::WeatherLight(const AActor* On, float Sun, float Sky)
 	if (auto* L = On->FindComponentByClass<USkyLightComponent>()) L->SetIntensity(Sky * (1 - 0.24f * Rain - 0.06f * Fog));
 	if (auto* F = On->FindComponentByClass<UExponentialHeightFogComponent>())
 	{
-		const float Haze = FMath::Max(Sand * 0.62f, FMath::Max3(Fog, Rain * 0.24f, Snow * 0.18f));
+		const float Haze = FMath::Max(Sand * 0.85f, FMath::Max3(Fog, Rain * 0.24f, Snow * 0.18f));
 		F->SetFogDensity(0.012f + Haze * 0.064f);
 		F->SetStartDistance(FMath::Lerp(3200.f, 350.f, Haze));
 		F->SetFogInscatteringColor(FMath::Lerp(FLinearColor(0.28f, 0.34f, 0.40f), FLinearColor(0.50f, 0.33f, 0.19f), Sand) * (FMath::Clamp(Sun * 0.27f, 0.15f, 0.95f) * FMath::Min(1.f, Haze * 3)));

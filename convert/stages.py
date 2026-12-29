@@ -829,6 +829,455 @@ def _make_water(out, mats, bank):
     b.finish('water')
 
 
+def _stand_desert():
+    """Wind-rippled desert sand battle circle with pebble rim."""
+    luck = random.Random(101)
+    n = 96
+    im = Image.new('RGBA', (n, n))
+    lumps = [(luck.uniform(4, 13) // 1, luck.uniform(0, 6.3), luck.uniform(.006, .018)) for _ in range(7)]
+    for y in range(n):
+        for x in range(n):
+            u, v = (x + .5) / n * 2 - 1, (y + .5) / n * 2 - 1
+            a = math.atan2(v, u)
+            r = math.hypot(u, v) + sum(h * math.sin(k * a + s) for k, s, h in lumps)
+            if r < .58:
+                c = (158, 134, 92) if int((v * 14 + math.sin(u * 4) * 1.4)) % 3 else (148, 124, 84)
+            elif r < .77:
+                c = (138, 114, 78)
+            elif r < .87:
+                c = (98, 78, 52)
+            elif r < .93:
+                c = (52, 42, 30)
+            else:
+                continue
+            if luck.random() < .09:
+                c = tuple(max(0, k - 12) for k in c)
+            im.putpixel((x, y), (*c, 255))
+    return im
+
+
+def _stand_lostlorn():
+    """Mossy forest earth battle circle with dark leaf rim."""
+    luck = random.Random(107)
+    n = 96
+    im = Image.new('RGBA', (n, n))
+    lumps = [(luck.uniform(5, 14) // 1, luck.uniform(0, 6.3), luck.uniform(.008, .022)) for _ in range(7)]
+    for y in range(n):
+        for x in range(n):
+            u, v = (x + .5) / n * 2 - 1, (y + .5) / n * 2 - 1
+            a = math.atan2(v, u)
+            r = math.hypot(u, v) + sum(h * math.sin(k * a + s) for k, s, h in lumps)
+            if r < .58:
+                c = (98, 104, 68)
+            elif r < .78:
+                c = (80, 88, 56)
+            elif r < .88:
+                c = (52, 62, 38)
+            elif r < .94:
+                c = (28, 38, 24)
+            else:
+                continue
+            if luck.random() < .10:
+                c = tuple(max(0, k - 10) for k in c)
+            im.putpixel((x, y), (*c, 255))
+    return im
+
+
+def _lostlorn_leaves():
+    """Dense fallen forest leaves cluster in muted Black 2 olive, rust, and amber tones."""
+    luck = random.Random(109)
+    n = 48
+    im = Image.new('RGBA', (n, n), (0, 0, 0, 0))
+    tones = [(92, 74, 42), (112, 84, 44), (74, 82, 46), (118, 66, 38), (62, 68, 38)]
+    for _ in range(64):
+        cx, cy = luck.randint(4, n - 5), luck.randint(4, n - 5)
+        if math.hypot(cx - n / 2, cy - n / 2) > n * 0.44:
+            continue
+        col = luck.choice(tones)
+        for dx, dy in ((0, 0), (1, 0), (0, 1), (-1, 0)):
+            im.putpixel((cx + dx, cy + dy), (*col, 255))
+        im.putpixel((cx + 1, cy + 1), (42, 40, 26, 255))
+    return im
+
+
+def _make_desert(out, mats, bank):
+    """Route 4 / Desert Resort: undulating sand dunes, half-buried stone ruins, distant desert ridges."""
+    b = _Builder(out, mats, seed=113)
+    b.add_sky()
+    sand_k = bank.ensure_tex('s22', 22, 'sabaku01', wrap='wrap', kind_override='opaque')
+    dune_k = bank.ensure_tex('s22', 22, 'yamaga_s01', wrap='wrap', kind_override='opaque')
+    cap_k = bank.ensure_tex('s22', 22, 'gake_futa', wrap='wrap', kind_override='opaque')
+
+    far, tile = 95, 3.6
+    # Calm matte desert sand across entire camera frustum
+    b.quad(sand_k, [(-far, 0, 14), (far, 0, 14), (far, 0, -far), (-far, 0, -far)],
+           [(-far / tile, 14 / tile), (far / tile, 14 / tile), (far / tile, -far / tile), (-far / tile, -far / tile)], (.50, .45, .38))
+
+    # Continuous undulating 3D dune waves across full width (no split-gap seams)
+    def dune_wave(z0, z1, h_base, amp, phase, tint, cap_depth=16.0):
+        segs = 18
+        xs = [-far + (2 * far * i) / segs for i in range(segs + 1)]
+        ys = [h_base + amp * math.sin(i * 0.65 + phase) for i in range(segs + 1)]
+        zs_f = [z0 - 1.2 * math.cos(i * 0.5 + phase) for i in range(segs + 1)]
+        zs_b = [z1 - 1.2 * math.cos(i * 0.5 + phase) for i in range(segs + 1)]
+        for i in range(segs):
+            x0, x1 = xs[i], xs[i + 1]
+            u0, u1 = x0 / 4.5, x1 / 4.5
+            v = math.hypot(zs_b[i] - zs_f[i], ys[i]) / 4.0
+            b.quad(dune_k, [(x0, 0.0, zs_f[i]), (x1, 0.0, zs_f[i + 1]), (x1, ys[i + 1], zs_b[i + 1]), (x0, ys[i], zs_b[i])],
+                   [(u0, v), (u1, v), (u1, 0), (u0, 0)], tint)
+            b.quad(cap_k, [(x0, ys[i], zs_b[i]), (x1, ys[i + 1], zs_b[i + 1]), (x1, ys[i + 1] - 0.3, zs_b[i + 1] - cap_depth), (x0, ys[i] - 0.3, zs_b[i] - cap_depth)],
+                   [(u0, 4), (u1, 4), (u1, 0), (u0, 0)], tint)
+
+    dune_wave(-18.0, -25.5, 2.3, 0.65, 0.4, (.47, .42, .35))
+    dune_wave(-31.0, -42.0, 4.4, 1.10, 1.9, (.42, .37, .31), cap_depth=24.0)
+    # Gentle low side dune shoulders
+    b.quad(dune_k, [(-26, 0, 8), (-15.5, 0, 8), (-16.5, 0, -20), (-26, 1.6, -20)], [(0, 4), (2, 4), (2, 0), (0, 0)], (.48, .43, .36))
+    b.quad(dune_k, [(16.5, 0, 6), (26, 0, 6), (26, 1.6, -21), (17.5, 0, -21)], [(0, 4), (2, 4), (2, 0), (0, 0)], (.46, .41, .34))
+
+    # Distant desert ridges along far horizon
+    for i, hx in enumerate((-56, -34, -12, 12, 35, 58)):
+        b.stand('t210_C12_yama003_3c' if i % 2 == 0 else 't210_C12_yama004_3c', hx, -66, (.46, .39, .28), .16, flip=(i % 2 == 1), y=0.6)
+
+    # Authentic ROM Relic Castle ruins & half-buried desert stone blocks (bun 5 pids 37, 38) + Route 4 sandbags (pid 36)
+    for px, py, pz, yaw, sc, tint in (
+        (-10.5, -0.35, -13.8, 22, 0.95, (.54, .48, .40)),
+        (11.0, -0.45, -15.2, -18, 1.00, (.52, .46, .38)),
+    ):
+        bank.emit_prop(b, 37, 5, True, 22, 's22', px, py, pz, yaw, sc, tint)
+    for px, py, pz, yaw, sc, tint in (
+        (-6.2, -2.05, -16.5, 14, 0.90, (.54, .48, .40)),
+        (7.4, -2.15, -17.2, -26, 0.95, (.52, .46, .38)),
+        (-14.2, -2.00, -9.5, 32, 1.05, (.50, .44, .36)),
+        (14.5, -2.10, -11.5, -35, 1.00, (.48, .42, .34)),
+    ):
+        bank.emit_prop(b, 38, 5, True, 22, 's22', px, py, pz, yaw, sc, tint)
+    for pid, px, py, pz, yaw, sc, tint in (
+        (36, -4.0, -0.10, -15.0, 22, 1.25, (.54, .48, .40)),
+        (36, 4.2, -0.12, -15.8, -15, 1.15, (.52, .46, .38)),
+        (153, -8.4, -0.30, -14.8, 12, 1.10, (.52, .46, .38)),
+    ):
+        bank.emit_prop(b, pid, 5, True, 22, 's22', px, py, pz, yaw, sc, tint)
+    for px, pz in ((-11.2, -11.4), (-5.2, -15.8), (8.2, -13.6), (11.8, -16.2), (-9.0, -5.8)):
+        b.stand('clearing_tuft_' + str(b.luck.randint(1, 2)), px, pz, (.62, .54, .38), .028)
+
+    b.finish('desert')
+
+
+def _emit_fwheel(b, bank, fx, fy, fz, yaw, sc, tint):
+    """Emit Nimbasa's c04_fwheel_01 with unscaled wheel_a/b/c rim & spokes rescaled onto the hub."""
+    bank.emit_prop(b, 129, 35, True, 142, 's142', fx, fy, fz, yaw, sc, tint, origin=(0.0, 0.0, 0.0))
+    info, ptex = bank.bundle(35, True)
+    m = Model(info[129])
+    rad = math.radians(yaw)
+    cs, sn = math.cos(rad), math.sin(rad)
+    rgb = tuple(max(0, min(255, round(255 * c))) for c in (tint if isinstance(tint, tuple) else (tint,) * 3))
+    s = sc / 16.0
+    for mi, _, tris in m.parts:
+        M = m.materials[mi]
+        tn = M.get('tex')
+        if tn not in ('wheel_a', 'wheel_b', 'wheel_c'):
+            continue
+        ys = [v[0][1] for tr in tris for v in tr]
+        if not ys or max(ys) >= 15.0:
+            continue
+        k = f's142_fw_{tn}'
+        if k not in b.mats:
+            im = ptex.image(tn, M.get('pal', ''))
+            kind = 'cutout' if tn == 'wheel_c' else 'opaque'
+            b.add_mat(k, im, kind, wrap='wrap', sides=3)
+        b.ensure(k)
+        dst = b.parts[k][1]
+        for tr in tris:
+            pts = []
+            for pos, uv, col, _ in tr:
+                lx = pos[0] * 25.5 * s
+                ly = ((pos[1] - 5.04) * 25.5 + 142.0) * s
+                lz = pos[2] * s
+                wx = fx + lx * cs - lz * sn
+                wy = fy + ly
+                wz = fz + lx * sn + lz * cs
+                c = tuple(col[i] * rgb[i] // 255 for i in range(3))
+                pts.append(((wx, wy, wz), uv, c, None))
+            dst.append(pts)
+
+
+def _make_fairground(out, mats, bank):
+    """Nimbasa City fairground plaza: slate pavers, evening lamps, spoked Ferris wheel, city skyline."""
+    b = _Builder(out, mats, seed=127)
+    b.add_sky()
+    pave_k = bank.ensure_tex('s142', 142, 'out36_yuka01', wrap='wrap', kind_override='opaque')
+    trim_k = bank.ensure_tex('s142', 142, 'out36michi01', wrap='wrap', kind_override='opaque')
+    med_k = bank.ensure_tex('s142', 142, 'out36_yuka06', wrap='clamp', kind_override='opaque')
+    lamp_pole_k = 'stage_fair_pole'
+    lamp_glow_k = 'stage_fair_lamp'
+    b.add_mat(lamp_pole_k, _solid_rgba((58, 62, 72, 255)), 'opaque', wrap='clamp', sides=3)
+    b.add_mat(lamp_glow_k, _solid_rgba((224, 182, 92, 255)), 'opaque', glow=0.24, wrap='clamp', sides=3)
+
+    far, tile = 95, 2.6
+    b.quad(pave_k, [(-far, 0, 14), (far, 0, 14), (far, 0, -24), (-far, 0, -24)],
+           [(-far / tile, 14 / tile), (far / tile, 14 / tile), (far / tile, -24 / tile), (-far / tile, -24 / tile)], (.46, .48, .52))
+    b.quad(trim_k, [(-far, 0, -24), (far, 0, -24), (far, 0, -far), (-far, 0, -far)],
+           [(-far / 4, 0), (far / 4, 0), (far / 4, -18), (-far / 4, -18)], (.36, .40, .38))
+    b.quad(med_k, [(-6.0, 0.02, -16.5), (6.0, 0.02, -16.5), (6.0, 0.02, -20.5), (-6.0, 0.02, -20.5)], [(0, 1), (1, 1), (1, 0), (0, 0)], (.48, .48, .54))
+
+    # Spoked Ferris wheel (positioned back & framed so top gondola clears upper edge at 16:9 & 21:9)
+    _emit_fwheel(b, bank, -14.5, 0.0, -48.0, 14.0, 1.06, (.52, .52, .58))
+    # Nimbasa Stadium, Musical & city skyline blocks forming continuous park backdrop
+    bank.emit_prop(b, 109, 6, True, 26, 's26', 6.5, 0.0, -48.0, -8.0, 0.92, (.46, .48, .54))
+    bank.emit_prop(b, 108, 6, True, 26, 's26', 23.0, 0.0, -42.0, -18.0, 1.05, (.50, .52, .56))
+    bank.emit_prop(b, 111, 6, True, 26, 's26', 38.0, 0.0, -36.0, -24.0, 1.00, (.46, .48, .54))
+    bank.emit_prop(b, 147, 6, True, 26, 's26', -31.0, 0.0, -31.0, 16.0, 1.05, (.50, .52, .56))
+    for pid, bx, bz, yaw, sc in (
+        (94, -44.0, -35.0, 10.0, 1.05), (95, -24.0, -38.0, 4.0, 0.95),
+        (94, 48.0, -35.0, -12.0, 1.05), (95, -5.0, -46.0, 0.0, 0.85),
+    ):
+        bank.emit_prop(b, pid, 6, True, 26, 's26', bx, 0.0, bz, yaw, sc, (.44, .46, .52))
+    # Park hedge line along the plaza rail edge
+    for hx in range(-44, 48, 4):
+        if -5 < hx < 5:
+            continue
+        b.stand('clearing_bush_' + str(1 + abs(hx) % 2), hx, -24.2, (.38, .44, .40), .038)
+
+    # Planters & evening lamps along foreground flanks (keeping Spot(1) and Fight menu calm)
+    for px, pz, sc in ((-11.8, -14.5, 0.95), (12.2, -14.5, 0.95), (-18.5, -18.5, 1.0), (19.0, -18.5, 1.0)):
+        bank.emit_prop(b, 131, 35, True, 142, 's142', px, 0.0, pz, 0.0, sc, (.54, .56, .54))
+    for lx, lz in ((-9.2, -13.5), (9.6, -13.5), (-14.5, -21.0), (15.0, -21.0)):
+        b.box(lamp_pole_k, lx, 0, lz, 0.16, 2.8, 0.16, .62)
+        b.box(lamp_glow_k, lx, 2.8, lz, 0.42, 0.42, 0.42, (.92, .84, .64))
+
+    b.finish('fairground')
+
+
+def _make_lostlorn(out, mats, bank):
+    """Lostlorn Forest: old dark wood, mossy ground, thick fallen leaves, soft light shafts."""
+    b = _Builder(out, mats, seed=137)
+    b.add_sky()
+    grass_k = bank.ensure_tex('s202', 202, 'd2grass01ax', wrap='wrap', kind_override='opaque')
+    path_k = bank.ensure_tex('s202', 202, 'd2michi02a', wrap='wrap', kind_override='opaque')
+    cliff_k = bank.ensure_tex('s202', 202, 'd2_gake01', wrap='wrap', kind_override='opaque')
+    b.add_mat('stage_lostlorn_leaves', _lostlorn_leaves(), 'cutout', wrap='clamp', sides=3)
+
+    # Diagonal sunbeam quad using ROM's d2_hika02 soft gradient alpha -> clear calm canopy light shafts
+    hika_T = bank.area_tex(202)
+    him = hika_T.image('d2_hika02', next(iter(hika_T.pal))).convert('RGBA')
+    beam_im = Image.new('RGBA', him.size)
+    pxs = []
+    for r, g, bl, _ in him.get_flattened_data():
+        lum = (r + g + bl) / (3 * 255.0)
+        a = max(0, min(255, round(255 * max(0.0, (lum - 0.12) * 0.40))))
+        pxs.append((212, 222, 178, a))
+    beam_im.putdata(pxs)
+    b.add_mat('stage_lostlorn_beam', beam_im, 'glass', glow=0, wrap='clamp', sides=3)
+
+    far, tile = 95, 3.4
+    b.quad(grass_k, [(-far, 0, 14), (far, 0, 14), (far, 0, -far), (-far, 0, -far)],
+           [(-far / tile, 14 / tile), (far / tile, 14 / tile), (far / tile, -far / tile), (-far / tile, -far / tile)], (.40, .44, .38))
+    b.quad(path_k, [(-far, 0.015, -14.0), (far, 0.015, -14.0), (far, 0.015, -17.0), (-far, 0.015, -17.0)],
+           [(-far / 3, 1), (far / 3, 1), (far / 3, 0), (-far / 3, 0)], (.42, .44, .40))
+    b.quad(cliff_k, [(-far, 0, -34.0), (far, 0, -34.0), (far, 3.2, -34.0), (-far, 3.2, -34.0)],
+           [(-far / 4, 1), (far / 4, 1), (far / 4, 0), (-far / 4, 0)], (.36, .40, .36))
+
+    # Thick fallen leaves on the ground (avoiding stands & keeping Spot(0)/Spot(1) crisp)
+    for _ in range(58):
+        lx = b.luck.uniform(-22, 22)
+        lz = b.luck.uniform(-16.5, 4.5)
+        if all(math.hypot(lx - q[0], lz - q[1]) > q[2] + 0.45 for q in SPOTS):
+            s = b.luck.uniform(1.15, 2.15)
+            b.quad('stage_lostlorn_leaves', [(lx - s, 0.02, lz + s), (lx + s, 0.02, lz + s), (lx + s, 0.02, lz - s), (lx - s, 0.02, lz - s)],
+                   [(0, 1), (1, 1), (1, 0), (0, 0)], b.luck.uniform(.64, .82))
+
+    # Old solid tree stumps (pid 19) & mossy forest boulders (cleanly off to flanks away from HP bars)
+    for px, pz, yaw, sc in ((-9.2, -12.0, 12, 1.15), (9.8, -13.0, -24, 1.10), (-13.2, -6.8, 42, 1.25)):
+        bank.emit_prop(b, 19, 50, True, 202, 's202', px, 0.0, pz, yaw, sc, (.48, .50, .46))
+    for rx, rz, rk in ((-11.2, -14.2, 1), (11.5, -14.5, 2), (7.6, -15.8, 1)):
+        b.stand(f'clearing_rock_{rk}', rx, rz, (.46, .52, .46), .030)
+
+    # Dark old forest ring (denser and deeper in value than Route 19 clearing)
+    pick = lambda kind, n: f'{kind}_{b.luck.randint(1, n)}'
+    for z, step, tint in ((-33, 3.0, (.26, .32, .28)), (-26, 3.4, (.34, .40, .36)), (-20, 3.8, (.42, .48, .42)), (-15.5, 5.2, (.48, .54, .46))):
+        x = -38 + b.luck.random() * step
+        while x < 38:
+            if not (z > -18 and -5.0 < x < 5.5):
+                b.stand(pick('clearing_tree', 4), x, z + b.luck.uniform(-1.0, 1.0), tint, TREE * b.luck.uniform(1.0, 1.18))
+            x += step * b.luck.uniform(.75, 1.15)
+    for side in (-1, 1):
+        for z in (-12.5, -8.0, -3.5, 3.0):
+            b.stand(pick('clearing_tree', 4), side * (11.5 + b.luck.random() * 2.5), z, (.44, .50, .44), TREE)
+    for i in range(26):
+        bx = -30 + i * 2.4 + b.luck.uniform(-.4, .4)
+        b.stand(pick('clearing_bush', 2), bx, -15.2 + b.luck.uniform(-.6, .4), (.46, .52, .44), .036)
+
+    # Diagonal translucent light shafts slanting through the canopy
+    for bx, bz, w in ((-6.8, -14.5, 1.9), (-0.6, -18.0, 2.2), (6.5, -15.5, 1.9)):
+        b.quad('stage_lostlorn_beam', [(bx - w, 0.1, bz), (bx + w, 0.1, bz), (bx - 2.6 + w, 13.5, bz - 3.5), (bx - 2.6 - w, 13.5, bz - 3.5)],
+               [(0, 1), (1, 1), (1, 0), (0, 0)], (.78, .82, .68))
+
+    b.finish('lostlorn')
+
+
+def _stand_ring(seed, c_in, c_mid, c_out, c_rim):
+    """Build a 64x64 irregular organic ground circle for a battle stage."""
+    luck = random.Random(seed)
+    n = 64
+    im = Image.new('RGBA', (n, n), (0, 0, 0, 0))
+    lumps = [(k, luck.random() * 6.28, luck.uniform(.02, .05)) for k in (3, 5, 7)]
+    for y in range(n):
+        for x in range(n):
+            u, v = (x + .5) / n * 2 - 1, (y + .5) / n * 2 - 1
+            a = math.atan2(v, u)
+            r = math.hypot(u, v) + sum(h * math.sin(k * a + s) for k, s, h in lumps)
+            if r < .58:
+                c = c_in
+            elif r < .78:
+                c = c_mid
+            elif r < .88:
+                c = c_out
+            elif r < .94:
+                c = c_rim
+            else:
+                continue
+            if luck.random() < .10:
+                c = tuple(max(0, k - 10) for k in c)
+            im.putpixel((x, y), (*c, 255))
+    return im
+
+
+def _stand_bridge():
+    return _stand_ring(149, (92, 98, 108), (72, 78, 88), (50, 56, 66), (32, 36, 44))
+
+
+def _stand_mine():
+    return _stand_ring(151, (90, 80, 68), (68, 60, 50), (46, 40, 34), (28, 24, 20))
+
+
+def _stand_marsh():
+    return _stand_ring(157, (80, 86, 60), (62, 68, 46), (42, 48, 34), (26, 32, 24))
+
+
+def _make_bridge(out, mats, bank):
+    """Driftveil Drawbridge: dark steel road deck, truss girders, towers, wide water below, open sky."""
+    b = _Builder(out, mats, seed=149)
+    b.add_sky()
+    deck_k = bank.ensure_tex('s30', 30, 'h02_hasi2', wrap='wrap', kind_override='opaque')
+    steel_k = bank.ensure_tex('s30', 30, 'h02_hasi3', wrap='wrap', kind_override='opaque')
+    sea_k = bank.ensure_tex('s30', 30, 'sea_mizu1', wrap='wrap', kind_override='opaque')
+
+    far, tile = 95, 3.2
+    # Wide dark river/bay water far below the bridge deck (visible through the open bridge railing!)
+    b.quad(sea_k, [(-far, -11.5, 14), (far, -11.5, 14), (far, -11.5, -far), (-far, -11.5, -far)],
+           [(-far / 6, 14 / 6), (far / 6, 14 / 6), (far / 6, -far / 6), (-far / 6, -far / 6)], (.26, .38, .48))
+
+    # Steel asphalt bridge deck running left-right across the water (rotated UVs so lanes run horizontally)
+    b.quad(deck_k, [(-far, 0, 14), (far, 0, 14), (far, 0, -14.2), (-far, 0, -14.2)],
+           [(14 / tile, -far / tile), (14 / tile, far / tile), (-14.2 / tile, far / tile), (-14.2 / tile, -far / tile)], (.42, .44, .48))
+    b.quad(steel_k, [(-far, 0.02, -13.6), (far, 0.02, -13.6), (far, 0.02, -14.5), (-far, 0.02, -14.5)],
+           [(-far / 2.5, 1), (far / 2.5, 1), (far / 2.5, 0), (-far / 2.5, 0)], (.38, .40, .46))
+
+    # Repeated ROM steel bridge girders, trusses, towers, and streetlamps seamlessly across full horizon
+    truss = ('h02_hasi1', 'h02_hasi5', 'h02_hasi6', 'h02_hasi7', 'h02_light')
+    for bx, cid in ((-48.0, 132), (-16.0, 133), (16.0, 132), (48.0, 133)):
+        bank.emit_land(b, cid, 30, 's30', origin=(0.0, 0.0, 4.0), at=(bx, 0.0, -14.6),
+                       scale=1.0, tint=(.46, .48, .54), only_tex=truss, bounds=(-16.0, 16.0, -2.5, 14.0, -10.0, 10.0))
+    # Open safety railing curb + slim top rail so the water far below remains clearly visible between girders
+    b.box(steel_k, 0.0, 0.0, -14.5, far * 2, 0.30, 0.35, (.40, .42, .48), tile_uv=2.5)
+    b.box(steel_k, 0.0, 1.15, -14.5, far * 2, 0.16, 0.22, (.42, .44, .50), tile_uv=2.5)
+
+    b.finish('bridge')
+
+
+def _make_mine(out, mats, bank):
+    """Clay's Gym / Relic Passage / Clay Tunnel: dark bedrock cavern, timber struts, lamps, rails, minecart."""
+    b = _Builder(out, mats, seed=151)
+    floor_k = bank.ensure_tex('s332', 332, 'd29bedrock', wrap='wrap', kind_override='opaque')
+    wall_k = bank.ensure_tex('s332', 332, 'd29cliff', wrap='wrap', kind_override='opaque')
+    rail_k = bank.ensure_tex('s332', 332, 'd29sen', wrap='wrap', kind_override='opaque')
+    wood_k = bank.ensure_tex('s332', 332, 'd29wood1', wrap='wrap', kind_override='opaque')
+    lamp_k = 'stage_mine_lamp'
+    b.add_mat(lamp_k, _solid_rgba((224, 158, 72, 255)), 'opaque', glow=0.26, wrap='clamp', sides=3)
+
+    far, tile = 55, 3.0
+    # Dark matte bedrock floor and cavern ceiling (no void on Aim() ball throws)
+    b.quad(floor_k, [(-far, 0, 14), (far, 0, 14), (far, 0, -far), (-far, 0, -far)],
+           [(-far / tile, 14 / tile), (far / tile, 14 / tile), (far / tile, -far / tile), (-far / tile, -far / tile)], (.38, .35, .32))
+    b.quad(wall_k, [(-far, 11.5, -far), (far, 11.5, -far), (far, 11.5, 16), (-far, 11.5, 16)],
+           [(-far / 4, -far / 4), (far / 4, -far / 4), (far / 4, 4), (-far / 4, 4)], (.20, .18, .18))
+
+    # Curved cavern rock wall surrounding background and flanks
+    segs = 10
+    for i in range(segs):
+        a0 = math.pi * (0.06 + 0.88 * i / segs)
+        a1 = math.pi * (0.06 + 0.88 * (i + 1) / segs)
+        x0, z0 = -28 * math.cos(a0), -5.0 - 15.0 * math.sin(a0)
+        x1, z1 = -28 * math.cos(a1), -5.0 - 15.0 * math.sin(a1)
+        b.quad(wall_k, [(x0, 0, z0), (x1, 0, z1), (x1, 11.8, z1), (x0, 11.8, z0)], [(i, 3), (i + 1, 3), (i + 1, 0), (i, 0)], (.42, .38, .35))
+
+    # Minecart iron track across back court + single ROM minecart (d29torok) tucked left away from nameplates
+    b.quad(rail_k, [(-45, 0.02, -11.6), (45, 0.02, -11.6), (45, 0.02, -13.6), (-45, 0.02, -13.6)],
+           [(-22, 1), (22, 1), (22, 0), (-22, 0)], (.48, .44, .40))
+    bank.emit_land(b, 700, 332, 's332', origin=(11.98, 0.25, -1.52), at=(-7.8, 0.0, -12.6),
+                   scale=1.15, tint=(.56, .52, .48), only_tex=('d29torok',), bounds=(10.0, 14.0, 0.0, 2.0, -3.5, 0.0))
+
+    # Wooden mine support posts, crossbeams, and warm hanging oil lanterns
+    for sx in (-10.2, 10.2, -16.8, 16.8):
+        b.box(wood_k, sx, 0.0, -13.5, 0.55, 5.4, 0.55, (.52, .46, .38), tile_uv=2.0)
+        b.box(wood_k, sx * 0.72, 4.8, -13.5, 6.2, 0.45, 0.45, (.48, .42, .35), tile_uv=2.0)
+    for lx in (-10.2, 10.2):
+        b.box(wood_k, lx, 3.3, -13.1, 0.14, 0.5, 0.35, (.45, .40, .34))
+        b.box(lamp_k, lx, 2.7, -12.9, 0.38, 0.48, 0.38, (.95, .78, .46))
+
+    # Cavern boulders along side edges cleanly away from fighters
+    for rx, rz, yaw, sc in ((-12.8, -14.8, 18, 1.3), (12.8, -15.2, -22, 1.35), (-14.5, -6.5, 42, 1.4)):
+        bank.emit_prop(b, 39, 50, False, 332, 's332', rx, 0.0, rz, yaw, sc, (.44, .40, .38))
+
+    b.finish('mine')
+
+
+def _make_marsh(out, mats, bank):
+    """Route 8 / Moor of Icirrus: wet muddy banks, calm dark swamp puddles, boardwalk stakes, marsh trees."""
+    b = _Builder(out, mats, seed=157)
+    b.add_sky()
+    water_k = bank.ensure_tex('s42', 42, 'mizu_sita2', wrap='wrap', kind_override='opaque')
+    grass_k = bank.ensure_tex('s42', 42, 'grass01ax', wrap='wrap', kind_override='opaque')
+    mud_k = bank.ensure_tex('s42', 42, 'sp_marsh', wrap='wrap', kind_override='opaque')
+    stake_k = bank.ensure_tex('s42', 42, 'stake', wrap='wrap', kind_override='opaque')
+
+    far, tile = 95, 3.2
+    # Calm wet dark peat/grass ground across court (dark muted olive-mud so wet rain & fight menu never glare)
+    b.quad(grass_k, [(-far, 0.0, 14), (far, 0.0, 14), (far, 0.0, -far), (-far, 0.0, -far)],
+           [(-far / tile, 14 / tile), (far / tile, 14 / tile), (far / tile, -far / tile), (-far / tile, -far / tile)], (.32, .36, .28))
+    # Shallow dark murky rainwater pond across mid-back swamp (-12.5..-20.5) + flanking puddles
+    b.quad(water_k, [(-far, 0.01, -12.8), (far, 0.01, -12.8), (far, 0.01, -20.5), (-far, 0.01, -20.5)],
+           [(-far / 5, 0), (far / 5, 0), (far / 5, -2), (-far / 5, -2)], (.20, .26, .26))
+    for px, pz, rx, rz in ((-9.5, -2.5, 4.2, 2.4), (9.8, -5.5, 4.5, 2.8), (-13.5, -9.5, 4.8, 2.6)):
+        b.quad(mud_k, [(px - rx, 0.012, pz + rz), (px + rx, 0.012, pz + rz), (px + rx, 0.012, pz - rz), (px - rx, 0.012, pz - rz)],
+               [(0, 2), (2, 2), (2, 0), (0, 0)], (.30, .34, .28))
+
+    # Wooden marsh stakes protruding from the shallow puddles + plank rail accents
+    for sx, sz, h in ((-10.2, -13.2, 1.3), (-8.4, -14.8, 1.1), (8.2, -12.8, 1.25), (10.0, -14.5, 1.4), (-13.5, -7.8, 1.2)):
+        b.box(stake_k, sx, -0.1, sz, 0.36, h, 0.36, (.46, .42, .36), tile_uv=1.2)
+    b.box(stake_k, -9.3, 0.45, -14.0, 2.2, 0.22, 0.22, (.44, .40, .34))
+    b.box(stake_k, 9.1, 0.45, -13.6, 2.2, 0.22, 0.22, (.44, .40, .34))
+
+    # Marsh reed tufts & continuous damp wetland tree/bush treeline along back shore
+    for px, pz in ((-11.2, -10.4), (-6.8, -12.0), (6.8, -11.5), (11.6, -12.2), (-9.4, -5.0), (10.4, -5.8)):
+        b.stand('clearing_tuft_' + str(b.luck.randint(1, 2)), px, pz, (.42, .48, .32), .030)
+    pick = lambda kind, n: f'{kind}_{b.luck.randint(1, n)}'
+    for z, step, tint in ((-32, 3.4, (.24, .32, .30)), (-25, 3.8, (.30, .38, .34)), (-21.5, 4.8, (.36, .44, .38))):
+        x = -38 + b.luck.random() * step
+        while x < 38:
+            if not (z > -23 and -5.0 < x < 5.0):
+                b.stand(pick('clearing_tree', 4), x, z + b.luck.uniform(-0.8, 0.8), tint, TREE * b.luck.uniform(.95, 1.12))
+            x += step * b.luck.uniform(.8, 1.2)
+    for i in range(24):
+        bx = -32 + i * 2.7 + b.luck.uniform(-.4, .4)
+        b.stand(pick('clearing_bush', 2), bx, -21.2 + b.luck.uniform(-.5, .4), (.34, .42, .36), .036)
+    for i, hx in enumerate((-52, -32, -12, 12, 32, 52)):
+        b.stand('t210_C12_yama003_3c' if i % 2 == 0 else 't210_C12_yama004_3c', hx, -66, (.28, .34, .34), .16, flip=(i % 2 == 1), y=-0.4)
+
+    b.finish('marsh')
+
+
 def make(out, rom=None):
     if rom is None:
         from nds import Rom
@@ -844,6 +1293,11 @@ def make(out, rom=None):
     _stand_club().save(out / 'mons' / 'stand_club.png')
     _stand_room().save(out / 'mons' / 'stand_room.png')
     _stand_water().save(out / 'mons' / 'stand_water.png')
+    _stand_desert().save(out / 'mons' / 'stand_desert.png')
+    _stand_lostlorn().save(out / 'mons' / 'stand_lostlorn.png')
+    _stand_bridge().save(out / 'mons' / 'stand_bridge.png')
+    _stand_mine().save(out / 'mons' / 'stand_mine.png')
+    _stand_marsh().save(out / 'mons' / 'stand_marsh.png')
     _make_street(out, mats)
     _make_ranch(out, mats)
     _make_gym(out, mats)
@@ -852,9 +1306,15 @@ def make(out, rom=None):
     _make_club(out, mats, bank)
     _make_room(out, mats, bank)
     _make_water(out, mats, bank)
-    for n in ('street', 'ranch', 'gym', 'harbour', 'water'):
+    _make_desert(out, mats, bank)
+    _make_fairground(out, mats, bank)
+    _make_lostlorn(out, mats, bank)
+    _make_bridge(out, mats, bank)
+    _make_mine(out, mats, bank)
+    _make_marsh(out, mats, bank)
+    for n in ('street', 'ranch', 'gym', 'harbour', 'water', 'desert', 'fairground', 'lostlorn', 'bridge', 'marsh'):
         assert any(m == 'clearing_sky' and tris for m, tris in _read_glb_parts(out / 'meshes' / f'{n}.glb')[0]), n
-    for n in ('cave', 'club', 'room'):
+    for n in ('cave', 'club', 'room', 'mine'):
         parts = _read_glb_parts(out / 'meshes' / f'{n}.glb')[0]
         assert parts and all(m in mats for m, _ in parts), n
     (out / 'materials.json').write_text(json.dumps(mats), 'utf8')

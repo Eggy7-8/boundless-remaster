@@ -84,6 +84,7 @@ bool FDex::Load(const FString& Path)
 	for (const auto& P : D->GetObjectField(TEXT("faces"))->Values) Read(P.Value->AsObject(), Faces.FindOrAdd(FCString::Atoi(*FString(P.Key))).AddDefaulted_GetRef());
 	const TSharedPtr<FJsonObject>* SeasonObj = nullptr;
 	if (D->TryGetObjectField(TEXT("seasons"), SeasonObj)) for (const auto& P : (*SeasonObj)->Values) { TArray<FString>& List = SeasonMats.Add(FString(P.Key)); for (const auto& V : P.Value->AsArray()) List.Add(V->AsString()); }
+	if (const TArray<TSharedPtr<FJsonValue>>* ArenaList = nullptr; D->TryGetArrayField(TEXT("arenas"), ArenaList)) Arenas = Row(*ArenaList);
 	return true;
 }
 

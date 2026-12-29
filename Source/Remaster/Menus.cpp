@@ -325,7 +325,7 @@ TArray<FCell> ARemasterGame::MenuRows() const // Type: the row's icon, which als
 		if (Story.Bag.FindRef(NAV_ITEM) > 0) Add(Dex.Items[NAV_ITEM], NAV_ITEM);
 		Add(TEXT("Bag"), DO_BAG); Add(TEXT("Save"), DO_SAVE); if (Card) Add(TEXT("Card"), DO_CARD);
 		if (Medals && Story.Bag.FindRef(MEDAL_ITEM) > 0) Add(Dex.Items[MEDAL_ITEM], MEDAL_ITEM);
-		if (int Tested; Zone == 427 || FParse::Value(FCommandLine::Get(), TEXT("-Foe="), Tested)) Add(TEXT("Wild battle"), DO_FIGHT); // shortcut: from the menu, in the city only, until a route with tall grass is built
+		if (FString Tested; FParse::Value(FCommandLine::Get(), TEXT("-Play="), Tested)) Add(TEXT("Wild battle"), DO_FIGHT); // for tests; players meet them in the grass
 	}
 	Add(bTitle ? Named(TEXT("{btn:A} confirms, {btn:B} runs")) : FString(TEXT("Options")), DO_BUTTONS); Add(TEXT("Quit to desktop"), DO_QUIT); return R;
 }
