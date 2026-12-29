@@ -4,6 +4,7 @@
 
 - Driftveil City to the way into Chargestone Cave: Clay's mine and the fifth badge, the tournament, the Plasma Frigate, Route 6 (`Driftveil.cpp`, `convert/driftveil.py`; scenes in `notes/helpers/driftveil/README.md`). Part 1; its `story.ps1` pieces from 22 and the last pictures come with part 2.
 - Breeding after Boundless's own code with the ROM's Egg (`Breeding.cpp`, `convert/eggs.py`), shiny Pokemon (`Shiny.cpp`, `-Shiny` makes all new ones shiny, `-ShinyCheck`), Premier Balls, more Medals. No zone built so far has a day care, so it is tested by switches (`notes/helpers/breeding/README.md`).
+- Places load ahead in threads (`Travel.cpp`): the slowest frame of a change of place is under 50 ms at 3440x1440 (it was up to 1.7 s). `convert/hitch_check.ps1` measures it.
 - Saves are version 12; the next saved field needs 13. The Egg block stays last. `extracted/shiny/` is read by the game directly.
 
 ## 29 December 2026, late morning: Nimbasa, the fourth badge, Medals
@@ -12,10 +13,9 @@
 - All 255 Medals with Mr. Medal and the Medal Box (`Medals.cpp`, `convert/medals.py`); `notes/helpers/own/README.md` lists those that cannot be earned yet. Saves were version 11 then.
 - `convert/story.ps1` has 21 pieces. When pieces are new, run it `-InOrder` first: side by side they need each other's saves.
 - Pokemon that only live in rustling grass or rippling water get their battle pictures too now (`convert/battle.py`; the DexNav check found four without one).
-- Known: a single slow frame when a big place appears (up to 1.2 s at the park). Being worked on.
 - Six more battle places (`-Arena=9` to `14`: desert, fairground, forest, bridge, mine, marsh). Zones without an entry of their own in `StageFor` go by the ROM's battle place (`arenas` in battle.json). A battle has the field's weather, sandstorm too; the place alone never brings any.
 - "Wild battle" stands in the menu only in tests (`-Play`), there in every zone; players no longer see it in Aspertia.
-- Helpers at work: Driftveil part 2, Mistralton to the sixth badge, slow frames. Gemini's quota is used up until about 4 January 2027.
+- Helpers at work: Driftveil part 2, Mistralton to the sixth badge, start-up time and long sessions. Gemini's quota is used up until about 4 January 2027.
 
 ## 29 December 2026, after midnight: Virbank and the second badge
 

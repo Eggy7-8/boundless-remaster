@@ -1,4 +1,5 @@
 #include "Sound.h"
+#include "Async/Async.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Components/AudioComponent.h"
 #include "Dom/JsonObject.h"
@@ -22,21 +23,44 @@ void USpeaker::Begin(AActor* Owner)
 
 void USpeaker::End() { if (IsValid(Voice.Get())) Voice->Stop(); Voice = nullptr; }
 
-USpeaker::FHeld USpeaker::Get(const FString& Name, bool bKeep)
+USpeaker::FHeld USpeaker::ReadClip(const FString& Path)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(LoadSoundClip);
-	if (bKeep) if (const FHeld* K = Kept.Find(Name)) return *K;
-	TArray<uint8> File; FHeld C; const FString Path = FPaths::ProjectDir() / TEXT("extracted/sound") / Name + TEXT(".wav");
+	TArray<uint8> File; FHeld C;
 	if (FFileHelper::LoadFileToArray(File, *Path, FILEREAD_Silent) && File.Num() > 48) { C = MakeShared<FClip, ESPMode::ThreadSafe>(); C->Data.SetNumUninitialized((File.Num() - 44) / 4 * 2); FMemory::Memcpy(C->Data.GetData(), File.GetData() + 44, C->Data.Num() * 2); } // convert/sound.py writes a plain 44 byte head
-	else if (Loops.Num()) UE_LOG(LogRemasterSound, Warning, TEXT("no sound %s"), *Name);
+	return C;
+}
+
+USpeaker::FHeld USpeaker::Get(const FString& Name, bool bKeep)
+{
+	if (bKeep) if (const FHeld* K = Kept.Find(Name)) return *K;
+	FHeld C = ReadClip(FPaths::ProjectDir() / TEXT("extracted/sound") / Name + TEXT(".wav"));
+	if (!C && Loops.Num()) UE_LOG(LogRemasterSound, Warning, TEXT("no sound %s"), *Name);
 	if (bKeep) Kept.Add(Name, C);
 	return C;
+}
+
+void USpeaker::WarmMusic(int Id)
+{
+	if (Id == WarmedId) return;
+	WarmedClip = TFuture<FHeld>(); WarmedId = -1;
+	if (Id < 0) return;
+	{ FScopeLock Hold(&Lock); if (Id == (Goal == 0 ? Next.Id : Now.Id)) return; }
+	WarmedId = Id;
+	const FString Path = FPaths::ProjectDir() / TEXT("extracted/sound") / FString::FromInt(Id) + TEXT(".wav");
+	WarmedClip = Async(EAsyncExecution::ThreadPool, [Path] { return ReadClip(Path); });
 }
 
 void USpeaker::Music(int Id, bool bGoOn, float Out, bool bBoth)
 {
 	{ FScopeLock Hold(&Lock); if (Id == (Goal == 0 ? Next.Id : Now.Id)) return; }
-	FVoice V; V.Id = Id; if (Id >= 0) V.Clip = Get(FString::FromInt(Id), false);
+	FVoice V; V.Id = Id;
+	if (Id == WarmedId && WarmedClip.IsValid() && WarmedClip.IsReady())
+	{
+		V.Clip = WarmedClip.Consume(); WarmedId = -1;
+		if (!V.Clip && Loops.Num()) UE_LOG(LogRemasterSound, Warning, TEXT("no sound %d"), Id);
+	}
+	else if (Id >= 0) V.Clip = Get(FString::FromInt(Id), false);
 	if (V.Clip) { const FIntPoint* L = Loops.Find(Id); V.Clip->To = L ? FMath::Min(L->Y, V.Clip->Frames()) : 0; V.Clip->From = L ? L->X : 0; }
 	UE_LOG(LogRemasterSound, Display, TEXT("tune %d"), Id);
 	FScopeLock Hold(&Lock); if (Now.Id >= 0) Left.Add(Now.Id, Now.At);

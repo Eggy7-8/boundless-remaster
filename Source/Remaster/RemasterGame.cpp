@@ -135,25 +135,6 @@ void ARemasterGame::ApplySeason(UStaticMeshComponent* C, const TMap<FString, TAr
 				C->SetMaterial(i, Mat);
 }
 
-static void AddZoneMeshes(const FObj& Scene, TArray<FSoftObjectPath>& Paths)
-{
-	for (const auto& V : Scene->GetArrayField(TEXT("models")))
-	{
-		const FString Name = V->AsObject()->GetStringField(TEXT("mesh"));
-		Paths.AddUnique(FSoftObjectPath(FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), *Name, *Name)));
-	}
-}
-
-void ARemasterGame::WarmTravel(int To)
-{
-	if (WarmingZone == To) return;
-	const FObj* Scene;
-	if (!Data->GetObjectField(TEXT("scenes"))->TryGetObjectField(FString::FromInt(To), Scene)) return;
-	WarmingZone = To;
-	TArray<FSoftObjectPath> Paths; AddZoneMeshes(*Scene, Paths);
-	TravelAhead = Paths.Num() ? UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths) : nullptr;
-}
-
 void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a stage of their own
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(BuildFieldGeometry);
@@ -258,10 +239,10 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 		}
 	}
 	TArray<FSoftObjectPath> Next;
-	for (const FBeside& N : Beside) AddZoneMeshes(Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(N.To)), Next);
+	for (const FBeside& N : Beside) ZoneAssets(Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(N.To)), {}, Next);
 	BattleAssets(Next);
 	Ahead = Next.Num() ? UAssetManager::GetStreamableManager().RequestAsyncLoad(Next) : nullptr;
-	TravelAhead.Reset(); WarmingZone = INDEX_NONE; // so that walking over does not stall
+	ClearTravel(); // so that walking over does not stall
 	Heavens.Reset(); if (Zone == 427) for (int i = -1; i < 2; i++) // a painted sky, seen from the lookout
 	{
 		UStaticMeshComponent* C = Add<UStaticMeshComponent>(Stage); C->SetStaticMesh(Plane); C->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boundless/materials/MI_clearing_sky.MI_clearing_sky"))); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(false);
@@ -480,6 +461,7 @@ void ARemasterGame::Light()
 
 void ARemasterGame::Dress(FFigure& F, int Sprite)
 {
+	TRACE_CPUPROFILER_EVENT_SCOPE(DressFieldActor);
 	if (Sprite >= 8195 && Sprite <= 8197)
 	{
 		F.Sprite = Sprite; F.Frames = 1; F.Size = FVector2D(1, 1);
@@ -644,6 +626,7 @@ bool ARemasterGame::Cross(FIntPoint T) // over the edge into the next zone, with
 	const FIntPoint To = T + Origin - FIntPoint(There->GetIntegerField(TEXT("x0")), There->GetIntegerField(TEXT("z0"))), Step = T - Hero.At;
 	if (!Walls.IsValidIndex(To.Y) || !Walls[To.Y].IsValidIndex(To.X)) return false;
 	const TCHAR Dst = Walls[To.Y][To.X]; if (bSurfing ? Dst != '~' : !Open(Dst)) return false;
+	WarmTravel(B->To); if (!TravelReady()) return true;
 	const float Left = Hero.Moving, High = CameraHeight, Leans = Slope; const double Began = FPlatformTime::Seconds(); const int Steps = Hero.Steps; const FIntPoint Behind = Buddy.At + Origin; const bool bBehind = BuddyOut(); { TGuardValue<float> Soft(Blend, 2.5f); Load(B->To, To, Hero.Facing); }
 	Hero.From = To - Step; Hero.Steps = Steps; Hero.Speed = bSurfing ? 8.f : Pace(); Hero.Moving = FMath::Max(1 + Left, 0.01f); CameraHeight = High; Slope = Leans; if (bBehind) { TickBuddy(0); Buddy.At = Buddy.From = Behind - Origin; BuddyTo(Hero.From); }
 	UE_LOG(LogRemaster, Display, TEXT("walked into zone %d in %.0f ms"), Zone, (FPlatformTime::Seconds() - Began) * 1000); return true;
@@ -678,7 +661,7 @@ bool ARemasterGame::Rustle() // a step in tall grass or on water
 
 void ARemasterGame::Walk(float Seconds)
 {
-	Land(Hero, Seconds);
+	WarmNearby(); Land(Hero, Seconds);
 	if (Hero.Moving > 0)
 	{
 		Hero.Moving -= Seconds * Hero.Speed;
@@ -774,9 +757,15 @@ void ARemasterGame::Tick(float Seconds)
 	ON_SCOPE_EXIT { Ring(bChoosing, bReading, bOpen, Was); };
 	MenuOpen = FMath::Clamp(MenuOpen + (bMenu || (bTitle && bAsked) ? Seconds : -Seconds) * 8, 0.f, 1.f);
 	if (!Fight) { Drift(Seconds); TickNav(Seconds); if (Banner >= 0 && (Banner += Seconds) > 3.4f) Banner = -1; if (SeasonBanner >= 0 && (SeasonBanner += Seconds) > 2.0f) SeasonBanner = -1; }
-	if (Going >= 0) { WarmTravel(Going); Fade += Seconds * 5; if (Fade >= 1.2f) { const int To = Going; Going = -1; Load(To, Arrive, ArriveFacing); Fade = 1; } Look(Seconds); return; }
+	if (Going >= 0)
+	{
+		WarmTravel(Going); Fade = FMath::Min(1.2f, Fade + Seconds * 5);
+		const bool bReady = TravelReady();
+		if (Fade >= 1.2f && bReady) { const int To = Going; Going = -1; Load(To, Arrive, ArriveFacing); Fade = 1; }
+		Look(Seconds); return;
+	}
 	if (Turning == 1 && Versus >= 0 && Versus < 2.2f) { Versus += Seconds; Look(Seconds); return; }
-	if (Turning) { Fade += Seconds * (Turning == 1 && Versus < 0 ? 1.8f : 4); if (Fade >= 1.1f) { Turning > 2 ? Resume() : Turning > 1 ? NewGame() : Turning > 0 ? Open() : Close(); Turning = 0; Fade = 1; } Look(Seconds); return; }
+	if (Turning) { Fade += Seconds * (Turning == 1 && Versus < 0 ? 1.8f : 4); if (Fade >= 1.1f && (Turning != 1 || TravelReady())) { Turning > 2 ? Resume() : Turning > 1 ? NewGame() : Turning > 0 ? Open() : Close(); if (Turning == 1) ClearTravel(); Turning = 0; Fade = 1; } Look(Seconds); return; }
 	if (Evolving) { PlayEvolve(Seconds); return Look(Seconds); }
 	Fade = FMath::FInterpConstantTo(Fade, FadeTo, Seconds, 3);
 	if (Fight) { Play(Seconds); return Look(Seconds); }
@@ -958,7 +947,10 @@ void ARemasterGame::RunScript(float Seconds)
 		TArray<FString> Target; T.Mid(2).ParseIntoArray(Target, TEXT(","));
 		if (Target.Num() == 3 && Data->GetObjectField(TEXT("scenes"))->HasField(Target[0]))
 		{
-			Load(FCString::Atoi(*Target[0]), { FCString::Atoi(*Target[1]), FCString::Atoi(*Target[2]) }, SOUTH); Fade = 1;
+			const int To = FCString::Atoi(*Target[0]);
+			WarmTravel(To);
+			if (!TravelReady()) { Script.Insert(T, 0); return; }
+			Load(To, { FCString::Atoi(*Target[1]), FCString::Atoi(*Target[2]) }, SOUTH); Fade = 1;
 		}
 	}
 	else if (T[0] == 'W') ScriptWait = FCString::Atof(*T.Mid(1));

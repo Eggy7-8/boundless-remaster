@@ -8,6 +8,7 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/AssetManager.h"
 #include "Engine/Canvas.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/StaticMesh.h"
@@ -120,7 +121,7 @@ const TCHAR* StandFor(int Zone, bool bFieldOutside, const FDex& Dex) { return ST
 
 void ARemasterGame::BattleAssets(TArray<FSoftObjectPath>& Paths) const
 {
-	const int Place = int(StageFor(Zone, bOutside, false, &Dex));
+	const int Place = int(StageFor(Zone, bOutside, bSurfing || WildKind > 0, &Dex));
 	const TCHAR* Mesh = STAGE_MESHES[Place];
 	Paths.AddUnique(FSoftObjectPath(FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), Mesh, Mesh)));
 	for (const TCHAR* Name : { STAGE_STANDS[Place], TEXT("ball") })
@@ -191,6 +192,9 @@ void ARemasterGame::Seek() // out of the menu; and again when the question of a 
 		Say({ Story.Name + TEXT(" has no Pok\u00E9mon yet.\nBorrow one for this battle?") }); Ask(Names, Numbers, 0, 0); bLending = true; return;
 	}
 	FParse::Value(FCommandLine::Get(), TEXT("-Foe="), Foe); // for tests
+	ClearTravel();
+	TArray<FSoftObjectPath> Paths; BattleAssets(Paths);
+	TravelAhead = UAssetManager::GetStreamableManager().RequestAsyncLoad(Paths);
 	Turning = 1; bWon = false; Speaker->Music(Tune(), false, 0); Versus = Foe && (Tune() == TUNE_LEADER || Tune() == TUNE_RIVAL) && Dex.Faces.Contains(Dex.Trainers[Foe].Look) ? 0 : -1;
 }
 

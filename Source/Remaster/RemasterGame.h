@@ -197,7 +197,10 @@ private:
 	TArray<FString> Blocked; TArray<TArray<float>> Heights; TArray<FFigure> People; TArray<FSign> Signs; TArray<FDoor> Doors; TArray<FTrigger> Triggers, Waiting; TMap<int, TPair<FIntPoint, int>> Placed; // Placed: where the story puts people before they appear
 	FFigure Hero; float Held = 0, CameraHeight = 0, Slope = 50; FVector Base = FVector::ZeroVector; /* where the zone lies in the world: next to its neighbours */ AActor* Day = nullptr; /* the light outside, kept from zone to zone */ TArray<UMaterialInstanceDynamic*> Heavens; TSharedPtr<struct FStreamableHandle> Ahead, TravelAhead; int WarmingZone = INDEX_NONE; TArray<FFigure> Beyond; /* the people over the border */ float Blend = 0, Banner = -1, SeasonBanner = -1; int SeenSeason = -1; FString Known; /* the place whose name was last shown */ int Going = -1; FIntPoint Arrive; int ArriveFacing = SOUTH;
 
-	void WarmTravel(int To); void BattleAssets(TArray<FSoftObjectPath>& Paths) const;
+	void WarmTravel(int To); void WarmNearby(); bool TravelReady(); void ClearTravel();
+	static void ZoneAssets(const FObj& Scene, const FObj& Sprites, TArray<FSoftObjectPath>& Paths);
+	TSharedPtr<struct FStreamableHandle> TravelSeason; bool bTravelSeasonRequested = false;
+	void BattleAssets(TArray<FSoftObjectPath>& Paths) const;
 	void Build(const FObj& S); void Load(int NewZone, FIntPoint At, int Facing, const FSaved* Visit = nullptr);
 	void ReadWeather(const FObj& S); void Weather(float Seconds); void WeatherLight(const AActor* On, float Sun, float Sky);
 	void StepWeather(const FFigure& F); void WeatherScript(int Code); void CheckWeather();
