@@ -143,6 +143,7 @@ void ARemasterGame::AnswerShop(EAsk What)
 		if (Trade(Story, ShopItem, Dex.Goods[ShopItem], bShopSell, ShopCount))
 		{
 			UE_LOG(LogRemasterShop, Display, TEXT("%s %d; owned %d, money %d"), bShopSell ? TEXT("sold") : TEXT("bought"), ShopCount, Story.Bag.FindRef(ShopItem), Story.Money);
+			if (!bShopSell) { Count(21); Count(22, Before - Story.Money); }
 			ShopHad = Before;
 			ShopDoes(bShopSell ? 2 : 1, bShopSell ? ShopLine(TEXT("sold"), { Name, FString::FromInt(Story.Money - Before) }) : ShopLine(TEXT("thanks")));
 		}

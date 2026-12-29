@@ -109,6 +109,7 @@ public:
 	FSaid Barred(int Who, int Number, bool bNow = false); // what keeps it from using this move, in the game's words; bNow: as it is about to, else when it is chosen
 	bool bSet = false; // the option: a trainer's next one comes without an offer to change
 	bool bDemo = false; // Bianca's lesson: the other one is never knocked out, and their Ball holds
+	TMap<int, int> Tally; void Note(int Who, int What) { if (!(Who & 1)) Tally.FindOrAdd(What)++; } // what the Medals count of the player's moves
 	TArray<FShow> Shows; TArray<FBattleFieldSnap> FieldSnaps; FBattleFieldSnap VisualNow() const; void PushField(); int Active = 0; bool bMustSwitch = false, bOffers = false; EEnd End = EEnd::No; FMon Wild; int Trainer = 0; TArray<FMon> Others; // bOffers: before the trainer's next one comes; Wild: also the trainer's that is out; Others: the trainer's still to come
 	enum EPlace { InTown, OnPlain, InCave, InGrass, OnWater, InPuddle, OnSnow, OnIce }; int Place = InGrass, Coins = 0; // for Nature Power and its like; from Pay Day
 private:

@@ -80,7 +80,7 @@ void ARemasterGame::BeginPlay()
 		return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
 	}
 	Read(TEXT("shop.json"), ShopData); if (!Read(TEXT("options.json"), Extra)) UE_LOG(LogRemaster, Error, TEXT("extracted/game/options.json is missing: run convert/options.py"));
-	if (FObj D; Read(TEXT("dex.json"), D)) LoadDex(D); if (FObj D; Zukan && Read(TEXT("card.json"), D)) LoadCard(D);
+	if (FObj D; Read(TEXT("dex.json"), D)) LoadDex(D); if (FObj D; Zukan && Read(TEXT("card.json"), D)) LoadCard(D); if (FObj D; Read(TEXT("medals.json"), D)) LoadMedals(D);
 	ReadFieldItems(); ReadWalk();
 	if (FParse::Param(FCommandLine::Get(), TEXT("EggCheck"))) { CheckEggs(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("SaveCheck"))) { CheckSaves(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
@@ -107,7 +107,7 @@ void ARemasterGame::BeginPlay()
 	Story.Id = GetTypeHash(FGuid::NewGuid()) & 0xFFFF; Story.Began = FDateTime::Now().GetTicks();
 	int Start[3] = { 427, 0, 0 }; FString At;
 	const bool bNew = !FCString::Strifind(FCommandLine::Get(), TEXT("-At="));
-	FString Set; if (FParse::Value(FCommandLine::Get(), TEXT("-Set="), Set, false)) // for tests: 40A1:3 a variable, F745:1 a flag, P501:5 a Pokemon and its level, I4:5 five of item 4, M57:0 Surf in the first place of the Pokemon named just before, B0:1 the first badge
+	FString Set; if (FParse::Value(FCommandLine::Get(), TEXT("-Set="), Set, false)) // for tests: 40A1:3 a variable, F745:1 a flag, P501:5 a Pokemon and its level, I4:5 five of item 4, M57:0 Surf in the first place of the Pokemon named just before, B0:1 the first badge, R0:5000 a count for the Medals
 	{
 		Grant(Set, false);
 	}
@@ -167,7 +167,7 @@ void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a 
 		UStaticMeshComponent* C = Add<UStaticMeshComponent>(Stage); C->SetStaticMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetRelativeLocation(FVector(P[0]->AsNumber(), P[2]->AsNumber(), P[1]->AsNumber()) * TILE);
 		if (M->HasField(TEXT("mirror"))) C->SetRelativeScale3D(FVector(-1, 1, 1));
-		C->SetRelativeRotation(FRotator(0, -M->GetNumberField(TEXT("yaw")), 0)); C->bCastShadowAsTwoSided = true; C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid; ApplySeason(C, SeasonMats); C->RegisterComponent();
+		C->SetRelativeRotation(FRotator(0, -M->GetNumberField(TEXT("yaw")), 0)); C->bCastShadowAsTwoSided = true; if (M->HasField(TEXT("shadeless"))) C->SetCastShadow(false); C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid; ApplySeason(C, SeasonMats); C->RegisterComponent();
 		const TArray<TSharedPtr<FJsonValue>>* Glows; if (M->TryGetArrayField(TEXT("lamps"), Glows)) for (const auto& G : *Glows)
 		{
 			const auto& At = G->AsArray(); Lamp(C, FVector(At[0]->AsNumber(), At[2]->AsNumber(), At[1]->AsNumber()));
@@ -188,7 +188,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	ReadWeather(S);
 	FieldTune = Visit && Visit->bVisit ? Visit->Tune : S->GetIntegerField(TEXT("music")); Speaker->Music(FieldMusic(), true, Blend > 0 ? Blend : 0.4f, Blend > 0);
 	Zone = NewZone; Width = S->GetIntegerField(TEXT("w")); Depth = S->GetIntegerField(TEXT("h"));
-	Blocked = Strings(S, TEXT("blocked")); Heights.Reset(); People.Reset(); Signs.Reset(); Doors.Reset(); Triggers.Reset(); Waiting.Reset(); Placed.Reset(); Spotter = -1; Beside.Reset(); ReadStreets(S, Was);
+	Blocked = Strings(S, TEXT("blocked")); Heights.Reset(); People.Reset(); Signs.Reset(); Doors.Reset(); Triggers.Reset(); Waiting.Reset(); Placed.Reset(); Spotter = -1; Beside.Reset(); ReadStreets(S, Was); ReadCoaster(S); ReadRunway(S);
 	for (const auto& V : S->GetArrayField(TEXT("beside"))) { const FObj O = V->AsObject(); Beside.Add({ (int)O->GetIntegerField(TEXT("to")), (int)O->GetIntegerField(TEXT("x")), (int)O->GetIntegerField(TEXT("z")) }); }
 	Origin = { S->GetIntegerField(TEXT("x0")), S->GetIntegerField(TEXT("z0")) }; ScriptFile = S->GetIntegerField(TEXT("script")); TextFile = S->GetIntegerField(TEXT("text"));
 	if (!Visit)
@@ -393,6 +393,7 @@ bool ARemasterGame::Seen() // by a trainer who has not been beaten: they come ov
 bool ARemasterGame::Waits() // scripts that start as soon as a variable has a value; each once in a visit
 {
 	if (Strung >= 0 || Landing) return Slide();
+	if (Rides()) return true;
 	for (int i = 0; i < Waiting.Num(); i++) if (Story.Vars.FindRef(Waiting[i].Var) == Waiting[i].Value) { const int Number = Waiting[i].Script; Waiting.RemoveAt(i); return Begin(Number); }
 	return false;
 }
@@ -520,6 +521,7 @@ float ARemasterGame::Height(FIntPoint T) const { return Heights[FMath::Clamp(T.Y
 
 FVector ARemasterGame::Place(const FFigure& F) const
 {
+	if (Seat && &F == &Hero) return *Seat;
 	const float Back = FMath::Clamp(F.Moving, 0.f, 1.f), Here = Height(F.At), There = Height(F.From); const FVector2D P = FVector2D(F.At) + FVector2D(F.From - F.At) * Back; float Z = FMath::Lerp(Here, There, Back);
 	if (F.Hop > 0) // thrown up and falling: over the edge first, and only then down
 	{
@@ -617,7 +619,7 @@ void ARemasterGame::Talk()
 
 bool ARemasterGame::Enter(FIntPoint T)
 {
-	if (Climb(T)) return true;
+	if (Climb(T) || BoardCart(T)) return true;
 	for (const FDoor& D : Doors) if (T.X >= D.X && T.X < D.X + D.W && T.Y >= D.Z && T.Y < D.Z + D.H
 		&& (D.Way == 1 ? Hero.Facing == SOUTH : D.Way == 2 ? Hero.Facing == NORTH : Hero.Facing >= WEST))
 	{
@@ -717,6 +719,7 @@ void ARemasterGame::Land(FFigure& F, float Seconds) // the time of a jump, and t
 
 float ARemasterGame::Steep() const // how far down the camera looks
 {
+	if (bAway && Runway && FilmTilt) return FilmTilt;
 	if (LooksDown) return LooksDown;
 	if (!bOutside) return ROOM_PITCH;
 	return Zone == 427 && Hero.At.X < 8 && Hero.At.Y < 20 ? FMath::Lerp(VISTA, PITCH, FMath::SmoothStep(11.f, 19.f, float(Eyes.Y))) : PITCH; // Aspertia's lookout: up the stairs the land comes into view
@@ -724,6 +727,7 @@ float ARemasterGame::Steep() const // how far down the camera looks
 
 void ARemasterGame::Look(float Seconds)
 {
+	GNearClippingPlane = 10;
 	if (Staging) return Staging->Look(Seconds);
 	if (Fight) return Aim();
 	if (AimEvolve()) return;
@@ -733,14 +737,15 @@ void ARemasterGame::Look(float Seconds)
 	if (WatchFor > 0) { const float Part = FMath::Min(1.f, Seconds / WatchFor); Eyes = FMath::Lerp(Eyes, Goal, Part); CameraHeight = FMath::Lerp(CameraHeight, High, Part); WatchFor -= Seconds; } else Eyes = bAway || !Runner.On() ? Goal : FMath::Vector2DInterpTo(Eyes, Goal, Seconds, 8);
 	At.X = Eyes.X * TILE; At.Y = Eyes.Y * TILE; if (WatchFor <= 0) CameraHeight = FMath::FInterpTo(CameraHeight, High, Seconds, 8); Slope = FMath::FInterpTo(Slope, Steep(), Seconds, 4); const float Vista = bOutside ? (PITCH - Slope) / (PITCH - VISTA) : 0; At.Z = CameraHeight * TILE + 90 + 190 * Vista;
 	if (Bends.Num()) { float To; Bent(FVector2D(Hero.At) + FVector2D(Hero.From - Hero.At) * FMath::Clamp(Hero.Moving, 0.f, 1.f) + 0.5, &To); Turned += FMath::FindDeltaAngleDegrees(Turned, To) * (1 - FMath::Exp(-7 * Seconds)); }
-	const FRotator Turn(-Slope, -90 + Turned, 0); const FQuat Round = FRotator(0, Turned, 0).Quaternion(); const float Away = bOutside ? DISTANCE * (1 - 0.35f * Vista) : DISTANCE * 0.8f;
+	const FRotator Turn(-Slope, -90 + Turned, 0); const FQuat Round = FRotator(0, Turned, 0).Quaternion(); const float Usual = bOutside ? DISTANCE * (1 - 0.35f * Vista) : DISTANCE * 0.8f, Away = Closer ? Closer * TILE : Usual, HalfView = FMath::Atan(FMath::Tan(FMath::DegreesToRadians(VIEW / 2)) * Usual / Away); // nearer, but as much to be seen
 	FVector2D Screen(16, 9); if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Screen); const float Aspect = Screen.X / FMath::Max(Screen.Y, 1.);
 	if (!bOutside) // a room stays in the middle of the screen, a bigger one than that scrolls up to its walls
 	{
-		const float Tall = Away * FMath::Tan(FMath::DegreesToRadians(VIEW / 2)); const FVector2D Half(Tall * Aspect, LooksDown ? Away * FMath::Sin(FMath::DegreesToRadians(VIEW / 2)) / FMath::Sin(FMath::DegreesToRadians(Slope + VIEW / 2)) : Tall / FMath::Sin(FMath::DegreesToRadians(Slope))); // seen flatly the near edge counts, the far one lies behind the wall
+		const float Tall = Away * FMath::Tan(HalfView); const FVector2D Half(Tall * Aspect, LooksDown ? Away * FMath::Sin(HalfView) / FMath::Sin(FMath::DegreesToRadians(Slope) + HalfView) : Tall / FMath::Sin(FMath::DegreesToRadians(Slope))); // seen flatly the near edge counts, the far one lies behind the wall
 		const auto Within = [](float V, float Low, float High) { return Low > High ? (Low + High) / 2 : FMath::Clamp(V, Low, High); };
 		At.X = Within(At.X, Room.Min.X + Half.X - TILE, Room.Max.X - Half.X + TILE); At.Y = Within(At.Y, Room.Min.Y + Half.Y - TILE, Room.Max.Y - Half.Y + TILE);
 	}
+	if (Closer) GNearClippingPlane = Away - 9.3f * TILE; // the drawbridge's truss and Join Avenue's roof beams stand before whoever walks behind them: they are cut away
 	const FVector Lens = At - Turn.Vector() * Away; Camera->SetWorldLocationAndRotation(Base + Lens + FVector(FMath::Sin(Jolt * 40), 0, FMath::Sin(Jolt * 55)) * 14 * Jolt * Jolt, Turn);
 	const auto Straighten = [&](FFigure& F) // the higher end is nearer to the camera: moved so much inwards that it stays above the feet
 	{
@@ -752,7 +757,7 @@ void ARemasterGame::Look(float Seconds)
 	Straighten(Hero); if (Buddy.Quad && Walker) Straighten(Buddy); for (FFigure& F : People) Straighten(F); for (FFigure& F : Beyond) Straighten(F);
 	// the same height of world on every screen: a wider one only sees more to the sides
 	Camera->SetAspectRatio(Aspect); // Unreal takes the angle below as this shape's
-	Camera->SetFieldOfView(2 * FMath::RadiansToDegrees(FMath::Atan(FMath::Tan(FMath::DegreesToRadians(VIEW / 2)) * Aspect)));
+	Camera->SetFieldOfView(2 * FMath::RadiansToDegrees(FMath::Atan(FMath::Tan(HalfView) * Aspect)));
 	Camera->PostProcessSettings.DepthOfFieldFocalDistance = Away; Camera->PostProcessSettings.DepthOfFieldSensorWidth = FMath::Lerp(150.f, 25.f, Vista) * Aspect;
 }
 
@@ -827,7 +832,7 @@ void ARemasterGame::Tick(float Seconds)
 	else for (FFigure& F : People) Live(F, Seconds, !bMenu && !Pages.Num() && OnShow == EScreen::None && Spotter < 0 && FieldMove.Move == EFieldMove::None && Fish.Phase == EFishPhase::None);
 	UpdateSurfVisuals(Seconds); UpdateWaterEffects(Seconds);
 	if (bRush && !Staging && !Runner.On() && !bMenu && !Pages.Num() && OnShow == EScreen::None) Rush(Seconds);
-	Look(Seconds);
+	PlayCoaster(Seconds); PlayRunway(Seconds); Look(Seconds);
 }
 
 // ---- tests: U/D/L/R<tiles>, r<way><tiles> running, A B M buttons, G through a whole scene and its battles, C<row> or CB answers the next question, W<seconds>, P:<text> picks the row of a menu or question that begins so, T waits for a battle's next choice (or its end), X fights it to the end with the first move, Y like G but only until the opening or the choice of a Pokemon begins, F frame rate, K:<name> any key of the keyboard, S:<name> picture, V:<name>,<seconds>,<count> pictures all the while, Z:<zone>,<x>,<z> goes there, Q quit ----
@@ -841,7 +846,7 @@ void ARemasterGame::Press(FName Key, bool bDown)
 void ARemasterGame::Grant(const FString& Set, bool bFirst) // bFirst: a Pokemon goes to the front of the party
 {
 	TArray<FString> All; Set.ParseIntoArray(All, TEXT(","));
-	for (const FString& One : All) { FString K, V; if (!One.Split(TEXT(":"), &K, &V)) continue; if (K[0] == 'P') { Story.Party.Insert(Dex.Make(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V), Luck), bFirst ? 0 : Story.Party.Num()); Story.Own(Story.Party[bFirst ? 0 : Story.Party.Num() - 1].Index); } else if (K[0] == 'M') { FMon& M = Story.Party[bFirst ? 0 : Story.Party.Num() - 1]; const int Move = FCString::Atoi(*K.Mid(1)); M.Moves[FCString::Atoi(*V) % M.Moves.Num()] = { Move, Dex.Moves[Move].PP }; } else if (K[0] == 'B') Story.Badges.Add(FCString::Atoi(*K.Mid(1))); else if (K[0] == 'I') Story.Bag.Add(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V)); else if (K[0] != 'F') Story.Vars.Add(FParse::HexNumber(*K), FCString::Atoi(*V)); else if (V == TEXT("1")) Story.Flags.Add(FCString::Atoi(*K.Mid(1))); else Story.Flags.Remove(FCString::Atoi(*K.Mid(1))); }
+	for (const FString& One : All) { FString K, V; if (!One.Split(TEXT(":"), &K, &V)) continue; if (K[0] == 'P') { if (Story.Party.Num() == 6) Story.Party.Pop(); Story.Party.Insert(Dex.Make(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V), Luck), bFirst ? 0 : Story.Party.Num()); Story.Own(Story.Party[bFirst ? 0 : Story.Party.Num() - 1].Index); } else if (K[0] == 'M') { FMon& M = Story.Party[bFirst ? 0 : Story.Party.Num() - 1]; const int Move = FCString::Atoi(*K.Mid(1)); M.Moves[FCString::Atoi(*V) % M.Moves.Num()] = { Move, Dex.Moves[Move].PP }; } else if (K[0] == 'B') Story.Badges.Add(FCString::Atoi(*K.Mid(1))); else if (K[0] == 'I') Story.Bag.Add(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V)); else if (K[0] == 'R') Story.Records.Add(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V)); else if (K[0] != 'F') Story.Vars.Add(FParse::HexNumber(*K), FCString::Atoi(*V)); else if (V == TEXT("1")) Story.Flags.Add(FCString::Atoi(*K.Mid(1))); else Story.Flags.Remove(FCString::Atoi(*K.Mid(1))); }
 }
 
 bool ARemasterGame::Guide(const FString& Where, int& Way, int& Far) const // the test player's next stretch towards "x,z", "z<zone>", "p<person>" or "s<sign's script>"; Far 0: there, but for turning that way; false: no way there
@@ -1051,7 +1056,7 @@ void ARemasterHUD::DrawHUD()
 	if (G->OnShow != EScreen::None) DrawScreen(*G);
 	const bool bHigh = !G->Staging && G->OnShow == EScreen::None && Project(G->Feet()).Y > H * 0.6f; // the talk goes to the top when it would cover the player
 	FVector At; int Face = 0; if (G->Feels(At, Face)) if (const FVector P = Project(At); P.Z > 0) Picture(TEXT("emotes"), TEXT("ui"), FIntRect(Face * 16, 0, Face * 16 + 16, 16), P.X - 16 * S, P.Y - 32 * S, 2 * S);
-	if (G->OnShow == EScreen::None && !G->bMenu) DrawNavMark(*G, S);
+	if (G->OnShow == EScreen::None && !G->bMenu) DrawNavMark(*G, S); DrawMedalGift(*G, S);
 	for (const auto& B : G->Bubbles())
 	{
 		const FVector P = Project(B.Key); const float Side = 22 * S; if (P.Z <= 0) continue;

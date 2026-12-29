@@ -1,5 +1,14 @@
 # Where it stands (29 Dec 2026)
 
+## 29 December 2026, late morning: Nimbasa, the fourth badge, Medals
+
+- Playable to the Bolt Badge and the Driftveil Drawbridge (`Nimbasa.cpp`, `convert/nimbasa.py`): Route 4, Join Avenue's way through, the city, the park, the roller coaster, Elesa's Gym, Route 5 with its Hidden Grotto, Route 16. `notes/helpers/nimbasa/README.md` has a table to replay each scene and what is simplified.
+- All 255 Medals with Mr. Medal and the Medal Box (`Medals.cpp`, `convert/medals.py`); `notes/helpers/own/README.md` lists those that cannot be earned yet. Saves are version 11; the next saved field needs 12.
+- `convert/story.ps1` has 21 pieces. When pieces are new, run it `-InOrder` first: side by side they need each other's saves.
+- Pokemon that only live in rustling grass or rippling water get their battle pictures too now (`convert/battle.py`; the DexNav check found four without one).
+- Known: a single slow frame when a big place appears (up to 1.2 s at the park). Being worked on.
+- Helpers at work: Driftveil to the fifth badge, breeding, battle places (desert, Nimbasa, Lostlorn Forest, bridge, mine), slow frames.
+
 ## 29 December 2026, after midnight: Virbank and the second badge
 
 - The story goes on to the Toxic Badge and to the ship for Castelia (`notes/helpers/virbank/README.md` has a table to replay each scene and the script commands left out). Item balls and trees to cut are visible now, in all zones.

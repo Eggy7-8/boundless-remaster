@@ -1,4 +1,4 @@
-# Plays the story by itself, from "New game" to the third badge in Castelia, and says where it got stuck. Saves are its own (saves\story*.sav), never the player's.
+# Plays the story by itself, from "New game" to the fourth badge and the drawbridge to Driftveil, and says where it got stuck. Saves are its own (saves\story*.sav), never the player's.
 #   .\convert\story.ps1            three pieces side by side, each from the save the last good run left before it (about 6 minutes)
 #   .\convert\story.ps1 -InOrder   one unbroken run, needed when a piece or the start of the story has changed (about 20)     -From 5: from that piece on
 param([int]$From = 1, [int]$Only = 0, [switch]$InOrder)
@@ -19,7 +19,13 @@ $pieces = @(    # what it should reach, and the way there
     @(40, '+: rN:z28 W1 G rN:z31 W1 G rN:p0 A W1 G rN:z28 W1 G rN:z40 W1 G'),
     @(495, '+: rN:z495 W1 G rN:50,9 W1 G'),
     @(488, '+: rN:z40 W1 G rN:z28 W1 G rN:z31 W1 G rN:z29 W1 G rN:16,13 U1 W6 G rN:68,5 U1 W6 G rN:104,17 W1 G +: rN:105,17 U1 W6 G rN:29,4 rN:28,4 L1 W6 G rN:82,14 W1 G rN:82,14 R1 W6 G'),
-    @(30, '+:P430:80 rN:15,11 U1 A W1 G +: rN:9,12 D1 W6 G rN:z31 W1 G rN:z30 W1 G rN:12,7 W1 G')
+    @(30, '+:P430:80 rN:15,11 U1 A W1 G +: rN:9,12 D1 W6 G rN:z31 W1 G rN:z30 W1 G rN:12,7 W1 G'),
+    @(490, '+:P59:70 rN:z32 W1 G rN:z51 W1 G rN:z326 W1 G rN:45,104 W1 G +: rN:z490 W1 G'),
+    @(64, '+: rN:12,73 W1 G rN:z62 W1 G rN:49,18 W1 G rN:z64 W1 G'),
+    @(64, '+: rN:z585 W1 N:14,40 U1 U1 W9 N:29,34 U1 W1 G N:22,40 U1 U1 W9 N:14,16 L1 W1 G N:16,16 U1 U1 W1 G W1 G +: N:16,16 U1 U1 W12 N:45,41 R1 W1 G N:49,41 U1 U1 W1 G W1 G +: N:49,41 U1 U1 W12 N:26,9 L1 W1 G N:28,6 U1 A W1 G N:22,9 U1 U1 W9 rN:z64 W1 G'),
+    @(63, '+: rN:71,12 U1 W1 G +: rN:z63 W1 G rN:15,54 W1 G +: rN:15,39 W1 G +: rN:15,24 W1 G +:P445:90,M337:0 rN:15,6 U1 A W1 G +: rN:15,35 W1 G'),
+    @(62, '+: rN:z64 W1 G rN:z62 W1 G rN:25,21 W1 G +: rN:p0 A W1 G W1 G'),
+    @(253, '+: rN:z91 W1 G rN:z329 W1 G rN:52,21 W1 G rN:15,27 W1 G +:P430:80 +:P59:70 rN:p8 A W1 G +: rN:z253 W1 G')
 )
 if ($Only) # one piece, with a save of its own so that several can run side by side
 {

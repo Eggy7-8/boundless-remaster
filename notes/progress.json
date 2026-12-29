@@ -3,10 +3,10 @@
   "done": [
    "Aspertia City to the first badge and Route 20",
    "Virbank to the second badge",
-   "Castelia to the third badge"
+   "Castelia to the third badge",
+   "Nimbasa to the fourth badge"
   ],
   "todo": [
-   "Nimbasa to the fourth badge",
    "Driftveil to the fifth badge",
    "Mistralton to the sixth badge",
    "Opelucid to the seventh badge",
@@ -41,11 +41,11 @@
    "weather and seasons",
    "field moves and surfing",
    "fishing",
-   "double battles"
+   "double battles",
+   "Boundless's own systems"
   ],
   "todo": [
-   "day care and Eggs",
-   "Boundless's own systems"
+   "day care and Eggs"
   ]
  },
  "look": {
@@ -73,11 +73,11 @@
  },
  "counts": {
   "zones": [
-   74,
+   112,
    880
   ],
   "pokemon": [
-   400,
+   538,
    1372
   ],
   "moves": [

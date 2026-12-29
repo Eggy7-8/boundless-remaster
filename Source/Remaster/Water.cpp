@@ -43,9 +43,11 @@ bool HasBadgeFor(const FStory& S, int Move)
 int PartyWithMove(const FStory& S, int Move)
 {
 	if (!HasBadgeFor(S, Move)) return INDEX_NONE;
-	return S.Party.IndexOfByPredicate([Move](const FMon& M) {
+	const int Who = S.Party.IndexOfByPredicate([Move](const FMon& M) {
 		return M.Moves.ContainsByPredicate([Move](const FSlot& Slot) { return Slot.Move == Move; });
 	});
+	const int Machine = Move == CUT_MOVE ? 420 : Move == SURF_MOVE ? 422 : Move == STRENGTH_MOVE ? 423 : 0; // in Boundless owning it is enough, then the first one does it (its file 1243 of a/0/5/6)
+	return Who == INDEX_NONE && Machine && S.Party.Num() && S.Bag.FindRef(Machine) > 0 ? 0 : Who;
 }
 
 bool IsCutTarget(const FFigure& F) { return F.Sprite == CUT_SPRITE || F.Script == CUT_SCRIPT; }
@@ -218,7 +220,7 @@ bool ARemasterGame::TryPushBoulder(FIntPoint To, int Way)
 	if (!B || B->Busy()) return false;
 	const FIntPoint Next = To + STEP[Way];
 	if (!Free(Next) || Hero.At == Next) return false;
-	B->From = B->At; B->At = Next; B->Speed = 4.5f; B->Moving = 1;
+	Count(10031); B->From = B->At; B->At = Next; B->Speed = 4.5f; B->Moving = 1;
 	Hero.From = Hero.At; Hero.At = To; Hero.Speed = 4.5f; Hero.Moving = 1; Follow(Hero.From);
 	Speaker->Play(SE_BUMP); Jolt = 0.25f;
 	const FVector At = Base + FVector(Next.X + 0.5f, Next.Y + 0.5f, Height(Next) + 0.05f) * TILE;
@@ -432,6 +434,8 @@ void ARemasterGame::CheckWater()
 {
 	int Wrong = 0;
 	const auto Check = [&](bool bOk, const TCHAR* What) { if (!bOk) { ++Wrong; UE_LOG(LogRemasterWater, Error, TEXT("water check: %s"), What); } };
+	FStory Able; Able.Party.SetNum(2); Check(PartyWithMove(Able, CUT_MOVE) == INDEX_NONE, TEXT("nobody can cut")); Able.Bag.Add(420, 1); Check(PartyWithMove(Able, CUT_MOVE) == 0 && PartyWithMove(Able, SURF_MOVE) == INDEX_NONE, TEXT("the machine is enough"));
+	Able.Party[1].Moves.Add({ CUT_MOVE, 1 }); Check(PartyWithMove(Able, CUT_MOVE) == 1, TEXT("who knows it goes first"));
 	Check(RidingSprite > 0 && RidingTune >= 0, TEXT("bicycle sprite and music"));
 	Check(SurfingSprite > 0 && SurfingTune >= 0 && FishingSprite > 0, TEXT("surf/fishing sprite and music"));
 	Check(Dex.SurfWild.Contains(427) && Dex.SurfWild.Contains(437) && Dex.SurfWild.Contains(446) && Dex.FishWild.Contains(446), TEXT("surf and fishing encounter tables"));

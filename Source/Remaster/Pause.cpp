@@ -134,7 +134,7 @@ void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
 			Slant(X(Px), Y(Py), Wd * S, 23, S, 10, bOn ? Lit : Sheet);
 			DrawRect(bOn ? Aqua : Deep, X(Px), Y(Py + 23), Wd * S, (bOn ? 2 : 1) * S);
 			if (bOn) DrawRect(Ink(TEXT("1B5B5E")), X(Px + 6), Y(Py), 22 * S, 23 * S);
-			if (Cell.Type == MEDAL_ITEM) Item(Cell.Type, X(Px - 1), Y(Py - 5), 1); else Icon(Cell.Type, X(Px + Text - 23), Y(Py + 4), S, Alpha);
+			if (Cell.Type == MEDAL_ITEM) Item(Cell.Type, X(Px - 1), Y(Py - 2), 1); else Icon(Cell.Type, X(Px + Text - 23), Y(Py + 4), S, Alpha);
 			Put(Fit(Label, Wd - Text - 6), Px + Text, Py + 4);
 		}
 	}

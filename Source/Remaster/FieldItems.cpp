@@ -175,13 +175,14 @@ void ARemasterGame::UseFieldItem(int Item)
 {
 	if (Story.Bag.FindRef(Item) <= 0 || (Item == 442 && OpenMap())) return; // 442: the Town Map
 	if (Item == NAV_ITEM) return OpenNav();
+	if (Item == MEDAL_ITEM && Medals) return OpenMedals();
 	if (Item >= 445 && Item <= 447) { UseRod(Item); return; }
 	if (Bicycle && Item == Bicycle)
 	{
 		if (!bOutside) return Say({ TEXT("You can't ride the Bicycle indoors.") });
 		if (bSurfing) return Say({ TEXT("You can't ride the Bicycle while surfing.") });
 		bRiding = !bRiding; DressHero();
-		if (bRiding) Speaker->Play(1375);
+		if (bRiding) { Speaker->Play(1375); Count(3); }
 		if (RidingTune >= 0) Speaker->Music(FieldMusic(), true);
 		UE_LOG(LogRemasterFieldItems, Display, TEXT("bicycle: %s"), bRiding ? TEXT("riding") : TEXT("dismounted"));
 	}

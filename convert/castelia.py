@@ -7,6 +7,7 @@ FX = lambda v: v/4096/16
 # zone -> the ROM's rail file, chains of its lines in the order they are walked, the way they go on the screen (4 left, 3 down), and the tile of a chain's first step
 RAILS = {28: (11, [([1, 2, 3, 5, 4], 4, (123, 9))], None),
          30: (12, [([11, 0, 13, 1], 3, (4, 18)), ([2, 14, 3], 3, (12, 21)), ([4, 15, 5], 3, (20, 21)), ([12, 6, 16, 7], 3, (29, 18))], None),
+         66: (2, [([1, 3, 2, 0], 3, (6, 2)), ([5, 4, 6], 4, (19, 34))], None),      # Gear Station. shortcut: a closed ring, cut open in the north; when its trains are made
          36: (1, [([1, 0], 3, (16, 0))], 13.3)}      # the last: how far the camera is turned there, where it does not follow the way
 
 CROWD = (52, 53)      # who fills the avenues
@@ -31,6 +32,7 @@ class Rails:
                     else: n = math.hypot(b[0] - a[0], b[2] - a[2]); dx, dz = (b[0] - a[0])/n, (b[2] - a[2])/n; x, z = a[0] + (b[0] - a[0])*t, a[2] + (b[2] - a[2])*t
                     if turned is not None: yaw = turned
                     elif cameras[camera][0] in (5, 6): k = struct.unpack_from('<3i', N[file], o[3] + camera*36 + 12); yaw = math.degrees(math.atan2(FX(k[0]) - x, z - FX(k[2])))       # seen from outside the ring, towards its middle
+                    elif way == 4: yaw = math.degrees(math.atan2(-dz, -dx))
                     else: yaw = math.degrees(math.atan2(-dx, dz))
                     for i in range(w):
                         side = i - w//2; tile = (x0 - step, z0 - side) if way == 4 else (x0 - side, z0 + step)
@@ -96,8 +98,8 @@ def cocoons(rom):
     return out
 
 def cameras(rom):
-    """zone's number of a camera -> how far down it looks."""
-    d = rom.narc('a/0/5/9')[0]; return [round(struct.unpack_from('<H', d, p + 4)[0]*360/65536, 1) for p in range(0, len(d), 44)]
+    """zone's number of a camera -> how far down it looks, how many tiles away it is."""
+    d = rom.narc('a/0/5/9')[0]; return [(round(struct.unpack_from('<H', d, p + 4)[0]*360/65536, 1), struct.unpack_from('<I', d, p)[0]/16) for p in range(0, len(d), 44)]
 
 def alone(im, shine):
     """A badge off its dark ground, which reaches it from the edge; its white shine becomes what one sees through."""

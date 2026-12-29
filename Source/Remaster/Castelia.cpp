@@ -25,7 +25,7 @@ using namespace Castelia;
 
 void ARemasterGame::ReadStreets(const FObj& S, int From)
 {
-	Bends.Reset(); Threads.Reset(); Lanes.Reset(); Strung = -1; bRush = false; Turned = 0; double Pitch = 0; S->TryGetNumberField(TEXT("pitch"), Pitch); LooksDown = Pitch; Landing = Zone == GYM && From == HATCH;
+	Bends.Reset(); Threads.Reset(); Lanes.Reset(); Strung = -1; bRush = false; Turned = 0; double Pitch = 0; S->TryGetNumberField(TEXT("pitch"), Pitch); LooksDown = Pitch; Pitch = 0; S->TryGetNumberField(TEXT("away"), Pitch); Closer = Pitch; Landing = Zone == GYM && From == HATCH;
 	const TArray<TSharedPtr<FJsonValue>>* All;
 	if (S->TryGetArrayField(TEXT("bend"), All))
 	{

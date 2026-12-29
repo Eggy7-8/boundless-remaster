@@ -205,7 +205,7 @@ def grown(some):
     while new: new = {e[2] for i in new for e in data['pokemon'][i]['evolves']} - some; some = some | new
     return some
 shutil.rmtree(OUT / 'mons', ignore_errors=True); (OUT / 'mons').mkdir(); (OUT / 'battle').mkdir(exist_ok=True); data['pictures'] = {}
-for i in sorted(grown({g[0] for tbl in (wild, surf, fishing, dark) for w in tbl.values() for b in w for g in b['slots']} | set(STARTERS)) | set(DEMO) | {m[0] for t in FOES for m in trainers[t]['team']} | {225}):      # 225: Delibird, for the shop
+for i in sorted(grown({g[0] for tbl in (wild, surf, fishing, dark, shaking, rippling) for w in tbl.values() for b in w for g in b['slots']} | set(STARTERS)) | set(DEMO) | {m[0] for t in FOES for m in trainers[t]['team']} | {225}):      # 225: Delibird, for the shop
     sides = []
     for back in (0, 1):
         try: shown = moving(i, back)

@@ -354,7 +354,7 @@ void FBattle::Comes(int Who) // what was foreseen or wished for
 			Shows.Add({ EShow::Hit, Who, Effect });
 			if (int& Doll = Vol[Who].Doll) { Doll = FMath::Max(0, Doll - By); Both(Doll ? TEXT("doll_hit") : TEXT("doll_gone"), Who); }
 			else { const bool bSturdy = By >= T.Now && Full(Who) && Guards(Who, { TEXT("Sturdy") }); Hurt(Who, bSturdy ? T.Now - 1 : By); if (bSturdy) { Tell(Who); Both(TEXT("endured"), Who); } }
-			if (bCritical) Say(Dex.Said[TEXT("critical")]); if (Effect != 16) Say(Dex.Said[Effect > 16 ? TEXT("strong") : TEXT("weak")]); if (!Down(Who)) Eat(Who);
+			if (bCritical) Say(Dex.Said[TEXT("critical")]); if (Effect != 16) Say(Dex.Said[Effect > 16 ? TEXT("strong") : TEXT("weak")]); if (Effect > 16) Note(Who, 47); if (!Down(Who)) Eat(Who);
 		}
 	}
 	if (S.WishIn && !--S.WishIn && !Down(Who) && !Sated(Who)) { Say(Dex.Both[TEXT("wished")][Side(Who)], { S.Wisher }); Restore(Who, S.WishBy); }

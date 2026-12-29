@@ -324,6 +324,7 @@ TArray<FCell> ARemasterGame::MenuRows() const // Type: the row's icon, which als
 		if (Zukan && Story.Seen.Num()) Add(TEXT("Pokédex"), DO_DEX);
 		if (Story.Bag.FindRef(NAV_ITEM) > 0) Add(Dex.Items[NAV_ITEM], NAV_ITEM);
 		Add(TEXT("Bag"), DO_BAG); Add(TEXT("Save"), DO_SAVE); if (Card) Add(TEXT("Card"), DO_CARD);
+		if (Medals && Story.Bag.FindRef(MEDAL_ITEM) > 0) Add(Dex.Items[MEDAL_ITEM], MEDAL_ITEM);
 		if (int Tested; Zone == 427 || FParse::Value(FCommandLine::Get(), TEXT("-Foe="), Tested)) Add(TEXT("Wild battle"), DO_FIGHT); // shortcut: from the menu, in the city only, until a route with tall grass is built
 	}
 	Add(bTitle ? Named(TEXT("{btn:A} confirms, {btn:B} runs")) : FString(TEXT("Options")), DO_BUTTONS); Add(TEXT("Quit to desktop"), DO_QUIT); return R;
@@ -343,6 +344,7 @@ void ARemasterGame::Pick(int What)
 	else if (What == DO_DEX) OpenDex();
 	else if (What == DO_CARD) OpenCard();
 	else if (What == NAV_ITEM) OpenNav();
+	else if (What == MEDAL_ITEM) OpenMedals();
 	else if (What == DO_SAVE) { Turn(EScreen::Save); Question(EAsk::Save, TEXT("Would you like to save the game?"), { TEXT("Yes"), TEXT("No") }, 1); }
 	else Question(EAsk::Quit, TEXT("Quit to the desktop?\nWhat you did since saving is lost."), { TEXT("Yes"), TEXT("No") }, 1, 1);
 }
@@ -373,7 +375,7 @@ void ARemasterGame::Answered()
 	else if (Was == EAsk::Save || Was == EAsk::Over)
 	{
 		if (Chosen) return Turn(EScreen::None);
-		const ESaveResult Result = WriteSave(Was == EAsk::Over);
+		Count(1); const ESaveResult Result = WriteSave(Was == EAsk::Over); if (Result != ESaveResult::Written) Count(1, -1); // it counts itself
 		if (Result == ESaveResult::Other || Result == ESaveResult::Unreadable)
 			return Question(EAsk::Over, Result == ESaveResult::Unreadable ? TEXT("This slot contains a save the game cannot read.\nReplace it with this one?") : TEXT("There is a save from another journey.\nReplace it with this one?"), { TEXT("Yes"), TEXT("No") }, 1, 1);
 		if (Result == ESaveResult::Newer) return Say({ TEXT("This save needs a newer version.") });
@@ -466,6 +468,7 @@ void ARemasterGame::PlayScreen()
 	if (OnShow == EScreen::Dex || OnShow == EScreen::DexPage) return PlayDex(Along, Across, Side);
 	if (OnShow == EScreen::Card) return PlayCard(Across);
 	if (OnShow == EScreen::Nav) return PlayNav(Along, Across);
+	if (OnShow == EScreen::Medals) return PlayMedals(Along, Across, Side);
 	if (OnShow == EScreen::Save) return Turn(EScreen::None); // its question is answered and its message read
 	if (OnShow == EScreen::Party)
 	{
@@ -737,6 +740,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 	if (G.OnShow == EScreen::Dex || G.OnShow == EScreen::DexPage) return DrawDex(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Card) return DrawCard(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Nav) return DrawNav(G, S, X0, Y0);
+	if (G.OnShow == EScreen::Medals) return DrawMedals(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Save)
 	{
 		DrawRect(FLinearColor(0, 0, 0, 0.45f), 0, 0, W, H); Panel(X(120), Y(22), 240, 158, S, FIntVector4(12, 12, 12, 12), Dark, Rim); Panel(X(130), Y(29), 84, 22, S, Cut, Hex(TEXT("1E6CB8")), Hex(TEXT("58A8F0"))); Mid(TEXT("SAVE"), 172, 32);

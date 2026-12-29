@@ -125,7 +125,7 @@ void ARemasterGame::Ripen() // as in Black 2 after a battle won, left or ended b
 
 void ARemasterGame::Stroll()
 {
-	Hatches.Append(Story.WalkCare(Dex));
+	Count(0); Hatches.Append(Story.WalkCare(Dex));
 	for (FMon& M : Story.Party) if (!M.IsEgg() && ++M.Steps % 128 == 0 && FMath::RandBool()) Dex.Befriend(M, 2, 2, 1);
 }
 
@@ -231,7 +231,7 @@ void ARemasterGame::PlayEvolve(float Seconds)
 		for (float T : { 5.8f, 6.7f, 7.5f }) if (E.Past(T, Seconds)) Speaker->Play(SE_BEAT);
 		if (E.Past(E.BURST - 0.9f, Seconds)) Speaker->Play(SE_CLOSE);
 		if (E.Time < E.BURST) break;
-		Dex.Evolve(Story.Party[E.Member], E.Into, E.Lessons); Story.Own(Story.Party[E.Member].Index); E.bNew = true; E.Flash = 1; E.Go(EStep::Shown); Jolt = 0.8f; Speaker->Play(SE_BURST); Speaker->Music(-1, false, 0.6f); Sparks.Reset(); Scatter(54, 420, 90);
+		Count(10); Dex.Evolve(Story.Party[E.Member], E.Into, E.Lessons); Story.Own(Story.Party[E.Member].Index); E.bNew = true; E.Flash = 1; E.Go(EStep::Shown); Jolt = 0.8f; Speaker->Play(SE_BURST); Speaker->Music(-1, false, 0.6f); Sparks.Reset(); Scatter(54, 420, 90);
 		for (int i = 0; i < 14; i++) { const float A = 2 * PI * (i + FMath::FRand() * 0.6f) / 14; Sparks.Add({ Middle, FVector(FMath::Cos(A), 0, FMath::Sin(A)) * FMath::Max(E.Tall * 3.2f, 900.f), 0.5f, 0.5f, 5, 0, MIST, 2 }); }
 		break;
 	case EStep::Shown: if (E.Past(1.1f, Seconds)) Speaker->Cry(E.Kinds[1]); if (E.Past(2.4f, Seconds)) { Speaker->Play(JINGLE_EVOLVED, true); Tell(TEXT("evolved")); } else if (E.Time > 2.4f) E.Go(EStep::Lessons); break;

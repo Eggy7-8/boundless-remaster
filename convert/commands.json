@@ -663,6 +663,15 @@
   "750": ["MusicalIsPropOwned", "AV"],
   "751": ["MusicalGetOwnedPropCount", "V"],
   "753": ["SetOneShotDRObtained", "A"],
-  "754": ["IsOneShotDRObtained_02F2", "AV"]
+  "754": ["IsOneShotDRObtained_02F2", "AV"],
+  "1000": ["MedalCheck", "H"],
+  "1001": ["MedalNext", "VV"],
+  "1007": ["AvenueActorStep", "AAAA"],
+  "1023": ["AvenueEasyChat", "AA"],
+  "1027": ["AvenueGetActor", "AV"],
+  "1028": ["AvenueShopSet", "AA"],
+  "1030": ["AvenueActorShow", "AA"],
+  "1031": ["AvenueGet", "AV"],
+  "1037": ["AvenueUpdate", "A"]
  }
 }

@@ -4,17 +4,17 @@
 
 An HD-2D remaster of Pokemon Boundless Black 2 in Unreal Engine 5.9. Private hobby project, in work.
 
-![49% done](notes/progress.svg)
+![54% done](notes/progress.svg)
 
 100% is the full game, from the first scene to what comes after the League.
 
 | Part | Weight | Done | |
 |---|---:|---:|---|
-| Story | 25% | `█████░░░░░░░░░░░░░░░` 27% | 3 of 11 parts of the story |
-| Places | 25% | `██░░░░░░░░░░░░░░░░░░` 8% | 74 of 880 zones |
+| Story | 25% | `███████░░░░░░░░░░░░░` 36% | 4 of 11 parts of the story |
+| Places | 25% | `███░░░░░░░░░░░░░░░░░` 13% | 112 of 880 zones |
 | Battle rules | 15% | `██████████████████░░` 90% | 752 of 758, 262 of 326 moves and abilities |
-| Pokemon | 10% | `██████░░░░░░░░░░░░░░` 29% | 400 of 1372 with their moving pictures |
-| Menus and systems | 15% | `██████████████████░░` 92% | 24 of 26 systems |
+| Pokemon | 10% | `████████░░░░░░░░░░░░` 39% | 538 of 1372 with their moving pictures |
+| Menus and systems | 15% | `███████████████████░` 96% | 25 of 26 systems |
 | Look and scenes | 10% | `████████████████████` 100% | 18 of 18 scenes and effects |
 
 Now playable: from a new game in Aspertia City to the first badge and Route 20.
@@ -26,7 +26,7 @@ Now playable: from a new game in Aspertia City to the first badge and Route 20.
 - [x] Aspertia City to the first badge and Route 20
 - [x] Virbank to the second badge
 - [x] Castelia to the third badge
-- [ ] Nimbasa to the fourth badge
+- [x] Nimbasa to the fourth badge
 - [ ] Driftveil to the fifth badge
 - [ ] Mistralton to the sixth badge
 - [ ] Opelucid to the seventh badge
@@ -61,8 +61,8 @@ Now playable: from a new game in Aspertia City to the first badge and Route 20.
 - [x] field moves and surfing
 - [x] fishing
 - [x] double battles
+- [x] Boundless's own systems
 - [ ] day care and Eggs
-- [ ] Boundless's own systems
 
 **Look and scenes**
 

@@ -289,15 +289,15 @@ void FBattleFieldFx::Tick(ARemasterGame& G, float Seconds)
 				const float Tall = Wide / FMath::Cos(FMath::DegreesToRadians(FX_LOW));
 				const float Hop = FMath::Abs(FMath::Sin(Clock * 2.8f + Who)) * 5.f;
 				const float Shake = FMath::Sin(Clock * 65.f) * 8.f * DollHit[Who];
-				const FVector P = G.Spot(Who, ((Who & 1) ? 14.f : 13.f) * Tall + Hop) + FVector(Shake, (Who & 1) ? 28.f : -28.f, 0);
+				const FVector P = G.Spot(Who, ((Who & 1) ? 14.f : 13.f) * Tall + Hop) + FVector(Shake, 36.f, 0);
 				DollQuad[Who]->SetRelativeTransform(FTransform(DollUpright(), P, FVector(96.f * Wide, 96.f * Tall, 100) / 100));
 			}
 		}
 		if (bHasDoll && G.Fighters[Who].Quad)
 		{
 			const FTransform Cur = G.Fighters[Who].Quad->GetRelativeTransform();
-			const FVector Off = (Who & 1) ? FVector(92.f, -135.f, 8.f) : FVector(-98.f, 130.f, 8.f);
-			G.Fighters[Who].Quad->SetRelativeTransform(FTransform(Cur.GetRotation(), Cur.GetLocation() + Off, Cur.GetScale3D() * 0.74f));
+			const FVector Off = (Who & 1) ? FVector(56.f, -130.f, 6.f) : FVector(-44.f, -135.f, 6.f);
+			G.Fighters[Who].Quad->SetRelativeTransform(FTransform(Cur.GetRotation(), Cur.GetLocation() + Off, Cur.GetScale3D() * 0.78f));
 		}
 	}
 	if (ScreenMat[0]) ScreenMat[0]->SetScalarParameterValue(TEXT("Alpha"), 0.22f + 0.04f * FMath::Sin(Clock * 2.2f));
@@ -419,12 +419,13 @@ void FBattleFieldFx::DrawBack(ARemasterHUD& H, const ARemasterGame& G, int Scale
 		}
 		if (S.bRocks)
 		{
-			for (int i = 0; i < 4; i++)
+			for (int i = 0; i < 6; i++)
 			{
-				const float A = Clock * 0.8f + i * PI * 0.5f;
-				const float Bob = FMath::Sin(Clock * 2.2f + i * 1.3f) * 6.f;
-				const FVector P = H.Project(Center + FVector(FMath::Cos(A) * 114.f * Span, FMath::Sin(A) * 86.f, 28.f + Bob));
-				if (P.Z > 0) StampRomFx(H, i % 2 ? ERomFx::SharpRock : ERomFx::Stone, P.X, P.Y, 22.f * Px * RowScale, FLinearColor(0.84f, 0.76f, 0.68f, 0.92f));
+				const float A = Clock * 0.7f + i * (PI / 3.f);
+				const float Bob = FMath::Sin(Clock * 2.2f + i * 1.1f) * 7.f;
+				const FVector P = H.Project(Center + FVector(FMath::Cos(A) * 124.f * Span, FMath::Sin(A) * 92.f, 36.f + (i % 2) * 26.f + Bob));
+				if (P.Z > 0 && !(Side == 0 && P.X > W * 0.56f && P.Y > Hgt * 0.62f))
+					StampRomFx(H, i % 2 ? ERomFx::SharpRock : ERomFx::Stone, P.X, P.Y, 44.f * Px * RowScale, FLinearColor(0.80f, 0.72f, 0.64f, 0.94f));
 			}
 		}
 		if (State.Screens[Side] & (1 << 5)) // Tailwind

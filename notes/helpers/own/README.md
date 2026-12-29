@@ -48,3 +48,8 @@ Differences: no shiny Pokemon (the remaster has none); the ROM's DexNav rolls mo
 - Check: inside `-OwnCheck`.
 
 Not counted, so these Medals cannot be earned yet: Trainer Tips signs, all bridges, all towns, Exp. Points in a day, Hidden Grottoes, Pokerus, shiny Pokemon, Premier Balls from the shop, Fly, and everything in places not made or that needs other players. The sorts' names (Adventure, Battle ...), the numbers in the empty bays and the light round a given Medal are ours; the ROM's sound for it was not looked for, so it is silent.
+
+## Checks of the whole (parts 1 to 4 on 8ae3f0a)
+
+-OwnCheck, -BattleCheck, -SaveCheck, -DexCheck, -BoxCheck, -ShopCheck, -FieldItemsCheck: 0 wrong. `convert/story.ps1`: all 15 pieces right, run one after another with `-Only`.
+Not tried by playing: a DexNav search on the water, a chain over several battles, a rise in Medal rank, a battle at the level cap. The chain and the level cap are covered by the rule checks; the water search and the rank rise by nothing.

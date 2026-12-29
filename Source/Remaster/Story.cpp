@@ -11,6 +11,7 @@ constexpr int OWN_TEXT = 0x400;                             // "the text file th
 constexpr int CANCELLED = 0xFFFE;
 constexpr int PARTNER = 1; /* among the variables, where the ROM has none: which trainer that one is, or 0 */ constexpr int ACCOMPANIED = 2406;                           // the flag the game itself keeps up while someone walks along
 constexpr float FRAME = 1 / 30.f;
+constexpr int HOLLOW = 0x7F00;                               // out of the ROM's own numbers: the grotto that was entered, and from where
 }
 
 int& FRunner::Var(int Number) { return (Number >= 0x8000 ? Local : Game.Story.Vars).FindOrAdd(Number); }
@@ -195,7 +196,7 @@ void FRunner::Step()
 	case 0x3A: case 0x4A: return Message(OWN_TEXT, A[0]);
 	case 0x3C: case 0x3D: case 0x48: return Message(A[0], A[1]);
 	case 0x49: return Message(A[0], A[2]);                   // other words in Black 2 than in White 2
-	case 0x36: case 0x39: case 0x3B: case 0x3E: case 0x3F: case 0x44: if (Game.bHold) { Game.bHold = false; Game.Pages.Reset(); } return;
+	case 0x36: Game.MedalUp = 0; [[fallthrough]]; case 0x39: case 0x3B: case 0x3E: case 0x3F: case 0x44: if (Game.bHold) { Game.bHold = false; Game.Pages.Reset(); } return;
 	case 0x47: Game.Ask({ TEXT("Yes"), TEXT("No") }, { 0, 1 }, 0, 1); Answer = A[0]; Wait = EWait::Choice; return;
 	case 0xAD: case 0xAE: case 0xB2: Game.Offer.Reset(); Game.OfferHints.Reset(); Game.Values.Reset(); Game.Row = A[2]; Game.OnCancel = A[3] & 1 ? CANCELLED : -1; Answer = A[4]; return;
 	case 0xAF: { const TArray<FString> T = Pages(P.Text, A[0]); Game.Offer.Add(T.Num() ? T[0] : FString()); Game.OfferHints.Add(A[1] == 0xFFFF ? FString() : FString::Join(Pages(P.Text, A[1]), TEXT("\n"))); Game.Values.Add(A[2]); return; }
@@ -244,7 +245,7 @@ void FRunner::Step()
 	case 0x1A4: case 0x1A6: case 0x1AC: case 0x1AE: Game.FadeTo = 1; return;
 	case 0x1A3: case 0x1A5: case 0x1A8: case 0x1AB: case 0x1AD: Game.FadeTo = 0; return;
 	case 0xB4: case 0x1A7: Wait = EWait::Fade; return;
-	case 0x143: Game.Watch(FVector2D(A[3], A[5]) / 65536 - FVector2D(Zero), A[4] / 65536.f, A[6] * FRAME); Left = A[6] * FRAME; return;
+	case 0x143: Game.FilmTilt = A[0] * 360 / 65536.f; Game.Watch(FVector2D(A[3], A[5]) / 65536 - FVector2D(Zero), A[4] / 65536.f, A[6] * FRAME); Left = A[6] * FRAME; return;
 	case 0x144: case 0x147: Game.bAway = false; Left = Game.WatchFor = A[0] * FRAME; return;
 	case 0x145: Wait = EWait::Camera; return;
 	case 0x140: Game.bAway = false; return;
@@ -292,11 +293,13 @@ void FRunner::Step()
 	// films. 0x154 sets out for other places too, which are not made; 0x19B's first numbers are for a boy, 55 to 62 for a girl
 	case 0x13F: case 0x141: case 0x142: return;              // the camera is always at hand here
 	case 0x154: if (!bNow && (Game.Staging = FStaging::Crossing(Game)).IsValid()) Wait = EWait::Film; return;
-	case 0x19B: if (const int Badge = A[0] >= 55 && A[0] < 63 ? A[0] - 55 : A[0] == 2 ? 0 : A[0] > 3 && A[0] < 11 ? A[0] - 3 : -1; !bNow && Badge >= 0) { Game.Staging = FStaging::Award(Game, Badge); Wait = EWait::Film; } return;
+	case 0x19B: if (A[0] >= MEDAL_FX && A[0] < MEDAL_FX + 27) { if (!bNow) { Game.MedalUp = A[0] - MEDAL_FX + 1; Game.MedalSince = Game.GetWorld()->GetTimeSeconds(); } return; }
+		if (const int Badge = A[0] >= 55 && A[0] < 63 ? A[0] - 55 : A[0] == 2 ? 0 : A[0] > 3 && A[0] < 11 ? A[0] - 3 : -1; !bNow && Badge >= 0) { Game.Staging = FStaging::Award(Game, Badge); Wait = EWait::Film; } return;
 	// battles: a trainer and perhaps a second one; the player's partner and two trainers; a wild one
+	case 663: A[1] = A[2]; [[fallthrough]];                  // its species, form, level and ways: a wild one in a grotto
 	case 0x86: case 0x85: case 0x174:
 	{
-		const bool bCan = S.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; }), bTrainer = Op != 0x174, bPartner = Op == 0x86; const int First = A[bPartner], Then = !bTrainer ? 0 : bPartner ? A[2] : A[1] != A[0] ? A[1] : 0;
+		const bool bCan = S.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; }), bTrainer = Op == 0x85 || Op == 0x86, bPartner = Op == 0x86; const int First = A[bPartner], Then = !bTrainer ? 0 : bPartner ? A[2] : A[1] != A[0] ? A[1] : 0;
 		if (!bCan || !(bTrainer ? Game.Dex.Shown(First) && (!Then || Game.Dex.Shown(Then)) && (!bPartner || (Game.Dex.Shown(A[0]) && Game.Dex.Faces.Contains(Game.Backs(A[0])))) : Game.Dex.Pictures.Contains(A[0]))) { Game.bWon = true; Game.Say({ TEXT("(This battle is not made yet.\nIt counts as won.)") }); Wait = EWait::Message; return; }
 		if (bTrainer) { Game.Foe = First; Game.Foe2 = Then; Game.Ally = bPartner ? A[0] : 0; } else { Game.Met = Game.Dex.Make(A[0], A[1], Game.Luck); Game.bMet = true; }
 		Game.Seek(); Wait = EWait::Battle; return;
@@ -329,6 +332,21 @@ void FRunner::Step()
 	case 0xC5: { static const FIntPoint Dir[] = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } }; Game.MountSurf(0, Game.Hero.At + Dir[Game.Hero.Facing]); } return;
 	case 0xC7: Game.PlayCutFx(); return;
 	case 0x19C: Game.PlayCutIn(A[0]); return;
-	default: if (!Game.Skipped.Contains(Op)) { Game.Skipped.Add(Op); UE_LOG(LogStory, Display, TEXT("left out: %s"), *C->Name); }
+	case 0x17C: Game.PressSwitch(A[0]); return;
+	case 602: case 604: case 605: case 607: Game.Perform(Op, A[0], A[1], A[2]); return;
+	// Hidden Grottos: which one, and the way back out of it, are kept with the story's other numbers. shortcut: the one Bianca shows, with its first Pokemon; when the others are made
+	case 741: S.Vars.Add(HOLLOW, A[0]); return;
+	case 659: { const FIntPoint Out = Game.Hero.At + Zero; S.Vars.Add(HOLLOW + 1, Out.X); S.Vars.Add(HOLLOW + 2, Out.Y); S.Vars.Add(HOLLOW + 3, Game.Zone); return Move(518, 15, 26, 0); }
+	case 662: return Move(S.Vars.FindRef(HOLLOW + 3), S.Vars.FindRef(HOLLOW + 1), S.Vars.FindRef(HOLLOW + 2), 1);
+	case 661: S.Vars.Remove(HOLLOW); Game.Vanish(224); return;
+	case 742: if (const FObj* In; Game.Tale->GetObjectField(TEXT("grottos"))->TryGetObjectField(FString::FromInt(S.Vars.FindRef(HOLLOW)), In)) { Game.Appear(224, 9100 + (*In)->GetIntegerField(TEXT("who")), { 15, 12 }, 1); if (FFigure* F = Game.Who(224)) F->Script = 1; } return;
+	case 660:
+		if (const FObj* In; Game.Tale->GetObjectField(TEXT("grottos"))->TryGetObjectField(FString::FromInt(S.Vars.FindRef(HOLLOW)), In))
+			Var(A[1]) = A[0] == 0 ? (*In)->GetIntegerField(TEXT("who")) : A[0] == 2 ? FMath::RandRange((*In)->GetIntegerField(TEXT("low")), (*In)->GetIntegerField(TEXT("high"))) : A[0] == 3 ? FMath::RandHelper(100) < (*In)->GetIntegerField(TEXT("female")) : 0;
+		return;
+	// Join Avenue: what its manager likes to say (2: as a greeting, 3: when moved), and the words for it in the text. shortcut: some of the ROM's words, and by the player's own name; when the avenue has its shops
+	case 1023: if (const TArray<TSharedPtr<FJsonValue>>* All = nullptr; !bNow && Game.Tale->GetObjectField(TEXT("phrases"))->TryGetArrayField(FString::FromInt(A[0]), All)) { TArray<FString> What; TArray<int> Which; for (const auto& V : *All) { Which.Add(What.Num()); What.Add(V->AsString()); } Game.Ask(What, Which, 0, 0); Answer = 0x8F00 + A[0]; Wait = EWait::Choice; } return;
+	case 1007: if (A[0] == 4) Words.Add(A[3], S.Name); else if (A[0] == 19 || A[0] == 20) Words.Add(A[3], Game.Tale->GetObjectField(TEXT("phrases"))->GetArrayField(FString::FromInt(A[0] - 17))[Var(0x8F00 + A[0] - 17)]->AsString()); return;
+	default: if (Medal(Op, A)) return; if (!Game.Skipped.Contains(Op)) { Game.Skipped.Add(Op); UE_LOG(LogStory, Display, TEXT("left out: %s"), *C->Name); }
 	}
 }

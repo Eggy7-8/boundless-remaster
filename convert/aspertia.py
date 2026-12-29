@@ -11,7 +11,7 @@ from nds import Rom, blz, narc, overlays, pages, text
 from nitro import Model, Textures, U16, U32, block, glb
 from PIL import Image, ImageDraw
 from shop import write_shops
-import castelia
+import castelia, nimbasa
 
 OUT = Path(__file__).parent.parent / 'extracted'
 CITY, CENTER = 427, 435
@@ -19,8 +19,11 @@ ROOMS = [428, 429, 430, 431, 432, 433, 434, CENTER, 436, 489, 438,    # homes, C
          437, 439, 440, 441, 442, 443, 446, 444, 445, 614,          # Route 19, Floccesy Town, its rooms, Route 20, the ranch's gate, the ranch, Pledge Grove
          447, 448, 449, 450, 451, 452, 453, 454, 455, 502, 456, 457,     # Virbank City's gate, itself, its homes, the way to the studios, Center, Gym and stage, the Complex
          28, 29, 488, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 53, 54, 55, 56, 58, 59, 60, 61,     # Castelia City: the road round the harbour, Gym, plaza, streets, piers, Center, houses and their floors
-         495, 496, 497, 498, 499, 500, 501]     # the sewers and what they lead to
-HERO, CYCLING, SURFING, FISHING, SMASH = 231, 232, 233, 239, 206
+         495, 496, 497, 498, 499, 500, 501,     # the sewers and what they lead to
+         326, 327, 519, 328, 520, 521, 522, 523, 524, 525, 157, 159, 158, 490,     # Route 4 and its houses, the Desert Resort, Join Avenue
+         62, 63, 64, 65, 585, 66, 77, 79, 80, 84, 85, 88, 89, 91, 92, 93, 94, 95,     # Nimbasa City: Gym, amusement park, Center, roller coaster, Gear Station, Musical Theater, stadiums, homes, gates
+         329, 330, 383, 384, 253, 518]     # Route 5, its trailer, Route 16, the Driftveil Drawbridge, the inside of a Hidden Grotto
+HERO, CYCLING, SURFING, FISHING, SMASH, ROSA = 231, 232, 233, 239, 206, 240
 SEE = [(1, 21), (2, 21), (3, 21), (3, 20)]      # pieces of the world only seen from the city
 BACKDROPS = (442, 443)                           # the lookout's painted night sky and clouds, for a scene of the DS: here they would stand in the land
 UNIT = 16                                        # DS units to a tile; a tile is a metre in the .glb files
@@ -82,13 +85,14 @@ def sheer(im):
     count = im.convert('RGBA').getchannel('A').histogram(); soft = sum(count[1:255]); return soft > 0 and not (count[255] > .7*sum(count) and soft < .12*sum(count))
 
 
-def save_model(name, data, outdoor, *banks):
+def save_model(name, data, outdoor, *banks, moved={}):
     """One .glb, with its textures; returns its name."""
     if name in done: return name
     m = Model(data); parts = {}; far = {}; own = Textures(data)
     for mat, bill, tris in m.parts:
         M = m.materials[mat]
         if not M['alpha'] and M['mode'] != 3 and M['tex'] is None: continue
+        if M['name'] in moved: tris = [tuple((v[0], tuple(a + b - c for a, b, c in zip(v[1], M['move'], moved[M['name']])), *v[2:]) for v in t) for t in tris]
         bank = next((b for b in (own, *banks) if has_tex(b, M['tex'])), None)
         if M['tex'] and not bank: print('  no texture', M['tex'], 'for', name); continue
         key = re.sub(r'\W', '_', '%s_%s' % (getattr(bank, 'tag', name), M['tex'])) if M['tex'] else '%s_flat%d' % (name, mat)
@@ -118,12 +122,13 @@ def save_model(name, data, outdoor, *banks):
         if re.fullmatch(r'c03_slamp0\d|c03_slampkg', M['tex'] or '', re.I) or (M['tex'] == 'light' and name.startswith('map')):      # Castelia's: patches of light on the ground
             if 'pkg' not in M['tex']: castelia.glows(tris, lamps.setdefault(name, []))
             continue
+        if re.fullmatch(r'slamp03|r04_b_lamp02|out\d+gai02', M['tex'] or ''): castelia.glows(tris, lamps.setdefault(name, []))      # street lamps that are only modelled: Nimbasa's, Route 4's
         if re.fullmatch('w_gra|gra_w', M['tex'] or '', re.I): continue      # shade painted between houses
         if M['tex'] and 'kage' in M['tex']: continue       # painted shadows
         if M['tex'] and M['tex'].endswith('_air'): continue      # a painted haze before the mountains: grey stripes under the new sky
         wrap = M['wrap']; key += '_%d%s' % (wrap, kind[0])
         wraps = [('clamp', 'mirror' if wrap >> 2 + i & 1 else 'wrap')[wrap >> i & 1] for i in (0, 1)]
-        shines = float(outdoor and not M['lights'] and not re.match('c3_kumo_a|c03_foun', M['tex'] or ''))       # clouds and Castelia's fountain take the light of the hour
+        shines = float(outdoor and (not M['lights'] or bool(re.fullmatch(r'out\d+gai02', M['tex'] or ''))) and not re.match('c3_kumo_a|c03_foun', M['tex'] or ''))       # clouds and Castelia's fountain take the light of the hour
         if ims:
             by_bytes = {}; slots = []
             for s, sim in enumerate(ims):
@@ -186,19 +191,22 @@ def piece(file, zone, ox, oz, seen=None):
     w, h, tiles = tiles_of(grounds[0]); return models, w, h, tiles
 
 def tiles_of(ground):
-    w, h = struct.unpack_from('<HH', ground); splits = 4 + w*h*8; tiles = []
+    w, h = struct.unpack_from('<HH', ground); splits = 4 + w*h*8; tiles = []; whole = len(ground) == 4 + w*h*24      # Join Avenue's: each tile with its own slopes and heights, no table
     what = lambda kind: 'P' if kind & 0xFFFF == PC else LEDGES.get(kind & 0xFFFF) or ('~' if (kind & 0xFFFF) in (65, 68) else '#' if kind >> 16 & 1 else GROUND.get(kind & 0xFFFF, '.'))
     for i in range(w*h):
-        sh, off, kind = struct.unpack_from('<HHI', ground, 4 + i*8); x = (i % w)*16 + 8 - w*8; z = (i//w)*16 + 8 - h*8
+        sh, off, kind = struct.unpack_from('<HHI', ground, 4 + i*8) if not whole else (0, 0, U32(ground, 24 + i*24)); x = (i % w)*16 + 8 - w*8; z = (i//w)*16 + 8 - h*8
         if sh & 3 == 2: s0, s1, o0, o1 = struct.unpack_from('<4H', ground, splits + off*8); sh = s1 << 2; off = o1    # the half at the middle
         if sh & 3 == 1: tiles.append((what(kind), 0)); continue
-        n = slope(sh >> 2); tiles.append((what(kind), round(-(offset(off) + n[0]*x - n[2]*z)/n[1]/UNIT, 4)))
+        n, down = ([v/4096 for v in struct.unpack_from('<3h', ground, 4 + i*24)], struct.unpack_from('<i', ground, 16 + i*24)[0]/4096) if whole else (slope(sh >> 2), offset(off)); tiles.append((what(kind), round(-(down + n[0]*x - n[2]*z)/n[1]/UNIT, 4)))
     return w, h, tiles
 
 def machines():
     """item -> move of every TM and HM, from the game's own code."""
     at, _, _, size = struct.unpack_from('<4I', rom.d, 0x20); d = blz(rom.d[at:at + size]); p = d.find(struct.pack('<4H', 468, 337, 473, 347)); assert p > 0, 'no table of TMs'
-    return dict(zip([*range(328, 426), 618, 619, 620], struct.unpack_from('<101H', d, p)))     # TM01 to 92, the HMs, TM93 to 95
+    said = lambda bank: [[c for c in v if 32 < c < 0xF000] for v in text(rom.narc('a/0/0/2')[bank])]; goods, moves = said(63), said(402); own = {}
+    for i in range(1024, 1123):     # Boundless's own, TM96 to 194, told by their descriptions, the moves' own. shortcut: ten that are worded differently have no name; when one of them is given to the player
+        if same := [k for k, v in enumerate(moves) if v == goods[i]]: own[i] = same[-1]
+    return {**dict(zip([*range(328, 426), 618, 619, 620], struct.unpack_from('<101H', d, p))), **own}     # TM01 to 92, the HMs, TM93 to 95
 
 COMMANDS = json.loads((Path(__file__).parent / 'commands.json').read_text('utf8'))
 SIZE = dict(B=1, H=2, I=4, A=2, V=2)
@@ -275,6 +283,8 @@ def scene(zone, more=()):
         ms, w, h, tiles = piece(cells[cz*mw + cx], owner[cz*mw + cx] if owner[cz*mw + cx] < len(N['zones'][0])//48 else zone, cx*32 - x0, cz*32 - z0, zone); models += ms
         if (cx, cz) in mine: grid.update({(cx*32 - x0 + i % w, cz*32 - z0 + i//w): t for i, t in enumerate(tiles)})
     extra = {}; rails = None; bend = {}
+    if zone == nimbasa.COASTER: extra['coaster'] = nimbasa.coaster(rom, save_model, done)
+    if zone == nimbasa.RUNWAY: extra['runway'] = nimbasa.runway(rom, save_model, done)
     if zone in castelia.RAILS:
         rails = castelia.Rails(rom, zone); bend = {k: v for k, v in rails.cells.items() if min(k) >= 0 and (v[4] or grid.get(k, '#')[0] == '#')}; grid.update({k: ('.' if v[4] else '#', v[3]) for k, v in bend.items()})
         extra['bend'] = [[*k, *v[:3], *v[5:]] for k, v in bend.items()]
@@ -294,7 +304,7 @@ def scene(zone, more=()):
         if railed and s: x, z = rails.tile(*struct.unpack_from('<3H', e, p - 12))
         if s: signs.append(dict(x=x - x0, z=z - z0, script=s))
     for i in range(b):
-        v = struct.unpack_from('<18H', e, p); p += 36
+        v = [*struct.unpack_from('<18H', e, p)]; p += 36; v[1] = ROSA if v[1] == 162 else v[1]      # 162: whichever of the two heroes the player is not
         if sprite(v[1]) is None: print('  person', v[0], 'has no looks of their own'); continue
         x, z = rails.tile(*v[14:17]) if rails and v[12] else (floor(v[14] - x0, v[17]), v[15] - z0)
         people.append(dict(id=v[0], sprite=v[1], x=x, z=z, facing=v[6], ways=[int(w) for w in WAYS.get(v[2], '')], walks=v[2] in (3, 4, 5, 39, 40, 42), sight=v[7] if v[3] else 0, area=[99 if r == 0xFFFF else r for r in v[10:12]],
@@ -304,12 +314,14 @@ def scene(zone, more=()):
         x, z, w, h = rails.box(*v[4:9]) if v[3] else (v[4]//16 - x0, v[6]//16 - z0, *v[7:9])
         doors.append(dict(to=v[0], door=v[1], way=v[2] & 255, x=x, z=z, w=w, h=h))      # walked through going 1 down, 2 up, 3 or 4 sideways
     triggers = [dict(script=v[0], value=v[1], var=v[2], **dict(zip('xzwh', rails.box(*v[5:10]) if v[4] else (floor(v[5] - x0, v[9]//16), v[6] - z0, *v[7:9])))) for v in (struct.unpack_from('<11H', e, p + i*22) for i in range(d))]
-    if H[14] >> 9 not in (0, 24) and (area(zone)[2] or zone == castelia.GYM): extra['pitch'] = 20.75 if zone == 28 else lenses[H[14] >> 9]      # the harbour road's own camera is one of its rails'
-    if zone in range(495, 500): extra['pitch'] = lenses[0]      # the sewers' walls would hide who walks behind them, seen as flat as other rooms are here
+    if H[14] >> 9 not in (0, 24) and (area(zone)[2] or zone == castelia.GYM): extra['pitch'] = 20.75 if zone == 28 else lenses[H[14] >> 9][0]      # the harbour road's own camera is one of its rails'
+    if zone == nimbasa.AVENUE: extra['pitch'] = lenses[H[14] >> 9][0]; models = [dict(m, shadeless=1) for m in models]      # under a roof of glass and steel: it would be dark
+    if zone in (nimbasa.AVENUE, nimbasa.BRIDGE): extra['away'] = lenses[H[14] >> 9][1]      # below the beams overhead
+    if zone in range(495, 500): extra['pitch'] = lenses[0][0]      # the sewers' walls would hide who walks behind them, seen as flat as other rooms are here
     for look in follow(N['scripts'][H[3]]): sprite(look)
     get = lambda x, z: grid.get((x, z), ('#', 0)); models = [m for m in models if (OUT / 'meshes' / (m['mesh'] + '.glb')).exists()]
     # The low bits separate rain variants, the desert sandstorm, snow, and the Giant Chasm haze.
-    weather = {1: 'rain', 2: 'rain', 4: 'snow', 5: 'snow', 8: 'fog', 9: 'fog'}.get(H[14] & 0x3F, 'clear') if area(zone)[2] else 'clear'
+    weather = {1: 'rain', 2: 'rain', 3: 'sand', 12: 'sand', 4: 'snow', 5: 'snow', 8: 'fog', 9: 'fog'}.get(H[14] & 0x3F, 'clear') if area(zone)[2] else 'clear'
     return dict(**extra, zone=zone, beside=beside, weather=weather, x0=x0, z0=z0, script=H[3], text=H[5], triggers=triggers, **at_times(N['scripts'][H[4]]), outside=area(zone)[2], music=H[6], w=W, h=D, blocked=[''.join(get(x, z)[0] for x in range(W)) for z in range(D)],
                 height=[[get(x, z)[1] for x in range(W)] for z in range(D)], models=models, people=people, signs=signs, doors=doors)
 
@@ -341,9 +353,10 @@ if __name__ == '__main__':
             n = sum(free(s, x, y) and free(t, x + a + dx, y + c + dz) for y in range(s['h']) for x in range(s['w']) for a, c in ((1, 0), (-1, 0), (0, 1), (0, -1)) if not (0 <= x + a < s['w'] and 0 <= y + c < s['h'])); print(z, '->', b['to'], n, 'tiles wide')
     save_model('ship', rom.narc('a/1/4/8')[16], True); [sprite(k) for k in castelia.CROWD]
     shared = COMMANDS['shared']; files = {s['script'] for s in scenes.values()} | {g[2] for g in shared}; texts = {s['text'] for s in scenes.values()} | {g[3] for g in shared}
-    tms = machines(); assert tms[410] == 526 and tms[420] == 15 and tms[620] == 555      # Work Up, Cut, Snarl
+    tms = machines(); assert tms[410] == 526 and tms[420] == 15 and tms[620] == 555 and tms[1024] == 581      # Work Up, Cut, Snarl
     mom = pages(text(rom.narc('a/0/0/2')[385])[0]); assert 'Virbank' in ' '.join(mom)
-    story = dict(calls={1: ['Mom: ' + mom[0], *mom[1:]]}, tms=tms, commands=COMMANDS['commands'], shared=shared, scripts={f: base64.b64encode(N['scripts'][f]).decode() for f in files}, texts={t: [pages(v) for v in text(N['story'][t])] for t in texts},
+    phrases = {k: [''.join(map(chr, v)) for v in (text(rom.narc('a/0/0/2')[bank])[i] for i in some)] for k, bank, some in ((2, 164, (1, 16, 17, 14, 15, 35)), (3, 169, (10, 8, 1, 2, 4, 13)))}; assert phrases[2][0] == 'HELLO' and phrases[3][0] == 'WOW'
+    story = dict(phrases=phrases, grottos=nimbasa.grottos(rom, sys.argv[1], OUT, sprites), calls={1: ['Mom: ' + mom[0], *mom[1:]]}, tms=tms, commands=COMMANDS['commands'], shared=shared, scripts={f: base64.b64encode(N['scripts'][f]).decode() for f in files}, texts={t: [pages(v) for v in text(N['story'][t])] for t in texts},
                  names={k: [''.join(chr(c) for c in v if c < 0xF000) for v in text(rom.narc('a/0/0/2')[bank])] for k, bank in dict(species=90, items=64, natures=27, classes=383, moves=403).items()})
     (OUT / 'materials.json').write_text(json.dumps(materials, indent=1)); (OUT / 'game' / 'story.json').write_text(json.dumps(story, ensure_ascii=False), 'utf8'); (OUT / 'game' / 'scenes.json').write_text(json.dumps(dict(hero=HERO, cycling_sprite=CYCLING, cycling_music=1012, surfing_sprite=SURFING, surfing_music=1013, fishing_sprite=FISHING, smash_sprite=SMASH, tunes=sorted(tunes), foes=sorted(foes), font=font(rom.narc('a/0/2/3')[0]), sprites=sprites, seasons=season_mats, scenes=scenes), ensure_ascii=False), 'utf8')
     write_shops(rom, OUT / 'game'); castelia.badges(rom, OUT / 'ui')

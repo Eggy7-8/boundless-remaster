@@ -17,7 +17,7 @@ void ARemasterGame::OpenNaming(int Member) // of the party, or -1: the one just 
 void ARemasterGame::PlayNaming()
 {
 	if (!Namer.Type(*this)) return;
-	FMon& M = Named(); M.Nick = Namer.Typed == Dex.Kinds[M.Index].Name ? FString() : Namer.Typed; OnShow = EScreen::None;
+	FMon& M = Named(); M.Nick = Namer.Typed == Dex.Kinds[M.Index].Name ? FString() : Namer.Typed; OnShow = EScreen::None; if (M.Nick.Len()) Count(30);
 	UE_LOG(LogRemasterName, Display, TEXT("%s is called %s"), *Dex.Kinds[M.Index].Name, *Dex.Name(M)); if (NamingAt < 0) Stow();
 }
 

@@ -41,9 +41,9 @@ enum class EWeather : uint8 { Clear, Rain, Fog, Leaves, Petals, Snow, Sun, Sand,
 struct FSpark { FVector At, Go; float Left, Life, Size, Fall; FLinearColor Ink; int Kind; }; // Kind: 0 a square, 1 dust, 2 a thin ray, 3 a spike of a burst; Size in cm
 enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer, Name, Target }; // Offer: change before the trainer's next one comes? Name: does the caught one get a nickname? Target: whom of four the move goes at
 struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
-enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop, Boxes, Options, Map, Name, Dex, DexPage, Card, Nav };
+enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop, Boxes, Options, Map, Name, Dex, DexPage, Card, Nav, Medals };
 enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit, Shop, Trade, Box, KeyItem, FieldMove, Own }; // what the question on the screen is about
-enum { DO_FIGHT = 21, DO_NEW = 23, DO_DEX = 25, DO_PARTY, DO_BAG, DO_RESUME, DO_CARD = DO_RESUME /* its icon; the one stands only on the title, the other only in the field */, DO_SAVE, DO_BUTTONS, DO_QUIT = 32, NAV_ITEM = 431, MEDAL_ITEM = 627 /* these two by their item */ }; // the menu's rows, by their icon; DO_BUTTONS: the layout on the title, all options in the game
+enum { DO_FIGHT = 21, DO_NEW = 23, DO_DEX = 25, DO_PARTY, DO_BAG, DO_RESUME, DO_CARD = DO_RESUME /* its icon; the one stands only on the title, the other only in the field */, DO_SAVE, DO_BUTTONS, DO_QUIT = 32, NAV_ITEM = 431, MEDAL_ITEM = 627 /* these two by their item */, MEDAL_FX = 0x4E /* from here on a script's effect shows a Medal */ }; // the menu's rows, by their icon; DO_BUTTONS: the layout on the title, all options in the game
 struct FSavedPerson
 {
 	int Id = 0, Sprite = 0, Facing = 0, Home = 0; FIntPoint At = FIntPoint::ZeroValue, Start = FIntPoint::ZeroValue;
@@ -116,6 +116,8 @@ public:
 	void AskKeyItem(); void AnswerKeyItem(); bool IsFieldItem(int Item) const; void UseFieldItem(int Item);
 	void OwnRules(); void AskOwn(bool bRelearn); void AnswerOwn(); void CheckOwn(); bool Switched(int Var) const; bool AutoRun() const; bool RepelsAll() const; TArray<int> OwnMoves; // Own.cpp. OwnMoves: those the relearner offers; none: a Bottle Cap asks for a stat
 	FFigure Buddy; TSharedPtr<struct FWalkTalk> Walker; bool bBuddyPops = false; void ReadWalk(); FMon* Lead(); bool BuddyOut() const; void BuddyTo(FIntPoint To); void TickBuddy(float Seconds); bool TalkBuddy(); void StartTurn(); bool BuddyTalks(float Seconds); void Felt(TArray<uint8>& R, const FMon& M) const; int Answering(const FMon& M, FRandomStream& With) const; bool Feels(FVector& Where, int& Picture) const; void CheckWalk(); // Walking.cpp: the Pokemon behind the player
+	// Medals.cpp. Count: what the ROM counts, by its number; MedalUp: the picture shown while it is given, 0 none
+	TSharedPtr<struct FMedals> Medals; int MedalSort = 0, MedalAt = 0, MedalUp = 0; float MedalSince = 0; void LoadMedals(const FObj& D); void Count(int What, int By = 1); void CountCatch(bool bFished); bool MedalEarned(int Medal) const; void CheckMedals(); int MedalNumber(int Which) const; void OpenMedals(); void PlayMedals(int Along, int Across, int Side); void CheckMedalRules();
 	// DexNav.cpp. Stars: its perfect stats; bFight: in the battle with it
 	struct FNav { bool bOn = false, bFight = false, bWater = false; int Zone = 0, Steps = 0, Stars = 0; FIntPoint At = FIntPoint::ZeroValue; FMon Mon; float Beat = 0; } Nav; int NavPick = 0;
 	TArray<const FDex::FMeet*> NavSlots(bool bWater) const; TArray<int> NavKinds(bool bWater) const; FMon NavMeet(int Index, bool bWater, int& Stars); bool NavSeek(int Index, bool bWater); void NavMeets(); void NavEnds(bool bKept); bool NavStep(); void TickNav(float Seconds); FVector NavAt() const; void OpenNav(); void PlayNav(int Along, int Across); void CheckNav();
@@ -226,10 +228,12 @@ private:
 	void Pose(FFigure& F, bool bRunning);
 	FVector Place(const FFigure& F) const;
 	// Castelia.cpp: streets that bend (tiles laid straight, shown on a curve, the camera turning along), the Gym's threads from cocoon to cocoon, the crowds of the avenues
-	struct FBend { FVector2D At; float Yaw = 0; int Line = 0, Front = 0, Index = 0; bool bOn = false; }; TArray<FBend> Bends; float Turned = 0, LooksDown = 0; // Turned: the camera, clockwise; LooksDown: how far down it looks here, 0 as usual
+	struct FBend { FVector2D At; float Yaw = 0; int Line = 0, Front = 0, Index = 0; bool bOn = false; }; TArray<FBend> Bends; float Turned = 0, LooksDown = 0, Closer = 0; // Turned: the camera, clockwise; LooksDown: how far down it looks here, 0 as usual; Closer: how many tiles away it is, 0 as usual
 	struct FThread { FIntPoint At, To; int Way, Out, Land; }; TArray<FThread> Threads; TArray<TPair<FIntPoint, int>> Lanes; int Strung = -1, Landing = 0; bool bRush = false;
 	void ReadStreets(const FObj& S, int From); const FBend* Bend(FIntPoint T) const; FVector2D Bent(FVector2D P, float* Yaw = nullptr) const; void Stand(FFigure& F);
 	bool Climb(FIntPoint T); bool Slide(); void Rush(float Seconds);
+	TSharedPtr<struct FCoaster> Coaster; TOptional<FVector> Seat; void ReadCoaster(const FObj& S); void PressSwitch(int Which); bool BoardCart(FIntPoint T); bool Rides(); void PlayCoaster(float Seconds); // Nimbasa.cpp; Seat: where the player sits in a cart
+	TSharedPtr<struct FRunway> Runway; float FilmTilt = 0; void ReadRunway(const FObj& S); void Perform(int What, int A, int B, int C); void PlayRunway(float Seconds); // FilmTilt: how far down a film of the Gym looks
 	float Height(FIntPoint T) const;
 	bool Free(FIntPoint T) const; TCHAR Ground(FIntPoint T) const { return Blocked.IsValidIndex(T.Y) && Blocked[T.Y].IsValidIndex(T.X) ? Blocked[T.Y][T.X] : '#'; } // as aspertia.py writes it
 	static bool Open(TCHAR On) { return On == '.' || On == '"' || On == ':'; }
@@ -296,6 +300,7 @@ private:
 	UCanvas* HudCanvas() const { return Canvas; }
 	// drawn in pixels as big as the letters'; Cuts: how much of the corners is cut off, from the upper left one clockwise
 	void Shape(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Ink);
+	void DrawMedals(const ARemasterGame& G, int S, float X0, float Y0); void DrawMedalGift(const ARemasterGame& G, int S);
 	void DrawNav(const ARemasterGame& G, int S, float X0, float Y0); void DrawNavMark(const ARemasterGame& G, int S);
 	void Panel(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Fill, FLinearColor Edge);
 	void Box(float X, float Y, float W, float H, int S, float Alpha);

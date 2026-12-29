@@ -558,7 +558,7 @@ void FBattle::Reach(int Who, const FMove& V, int Number, int Previous, bool bBou
 	if (Together(Who, V) || Special(Who, V)) return;
 	switch (V.Effect)
 	{
-	case Fx::Splash: return Say(Dex.Said[TEXT("nothing")]);
+	case Fx::Splash: Note(Who, 73); return Say(Dex.Said[TEXT("nothing")]);
 	case Fx::Copycat: if (!Copyable(Previous)) return Fail(); return Execute(Who, Previous);
 	case Fx::Metronome: case Fx::MirrorMove: case Fx::SleepTalk: case Fx::Assist: case Fx::MeFirst:
 	{
@@ -622,7 +622,7 @@ void FBattle::Crash(int Who)
 void FBattle::Strike(int Who, const FMove& V, int Number)
 {
 	FMon& M = Mon(Who); const int Foe = Facing(Who); FMon& T = Mon(Foe); FVolatile& B = Vol[Who]; const bool bStruggle = Number == STRUGGLE; FSideField& Its = Sides[Foe];
-	const int Sort = bStruggle ? PLAIN : HitType(Who, V); if (!Sort || (V.Effect == Fx::OneHit && (Guards(Foe, { TEXT("Sturdy") }) || (Number == No::SheerCold && KindsType(Foe, 14))))) { Both(TEXT("unaffected"), Foe); B.Streak = 0; if (V.Effect == Fx::Crash) Crash(Who); return; }
+	if (bStruggle) Note(Who, 74); const int Sort = bStruggle ? PLAIN : HitType(Who, V); if (!Sort || (V.Effect == Fx::OneHit && (Guards(Foe, { TEXT("Sturdy") }) || (Number == No::SheerCold && KindsType(Foe, 14))))) { Note(Who, 75); Both(TEXT("unaffected"), Foe); B.Streak = 0; if (V.Effect == Fx::Crash) Crash(Who); return; }
 	if (V.Effect == Fx::Present && !V.Power) { if (Sated(Foe)) return Say(Dex.Said[TEXT("failed")]); Restore(Foe, Part(Foe, 4)); return Both(TEXT("restored"), Foe); }
 	TArray<int> Gang; if (V.Effect == Fx::BeatUp) { Gang = { M.Index }; for (int i : Reserve(Who)) { const FMon& X = Rest(Who)[i]; if (X.Status == EStatus::Well) Gang.Add(X.Index); } }
 	if (Number == No::SpectralThief && Raised(Foe)) { for (int S = ATTACK; S <= EVASION; S++) if (int& Up = Stage[Foe][S]; Up > 0) { Stage[Who][S] = FMath::Min(6, Stage[Who][S] + Up); Up = 0; } Shows.Add({ EShow::Stat, Who, 1 }); Both(TEXT("stole_stages"), Who); }
@@ -657,7 +657,7 @@ void FBattle::Strike(int Who, const FMove& V, int Number)
 		if (T.Now > 0) Eat(Foe);
 	}
 	B.bCharged &= V.Type != 12; B.Streak++; if (V.Effect == Fx::Roll && B.Streak % 5) B.Locked = Number;
-	if (V.Effect == Fx::OneHit) Say(Dex.Said[TEXT("one_hit")]); else if (Effect != PLAIN) Say(Dex.Said[Effect > PLAIN ? TEXT("strong") : TEXT("weak")]);
+	if (V.Effect == Fx::OneHit) Say(Dex.Said[TEXT("one_hit")]); else if (Effect != PLAIN) { Say(Dex.Said[Effect > PLAIN ? TEXT("strong") : TEXT("weak")]); if (Effect > PLAIN) Note(Who, 47); }
 	if (V.MaxHits > 1) Say(Dex.Said[TEXT("hits")], { FString::FromInt(Hits) });
 	if (V.Drain > 0 && M.Now > 0)
 	{

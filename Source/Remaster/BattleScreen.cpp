@@ -52,6 +52,7 @@ EBattleStage StageFor(int Zone, bool bFieldOutside = true, bool bOnWater = false
 		{ 28, EBattleStage::Street }, { 30, EBattleStage::Street }, { 31, EBattleStage::Street }, { 32, EBattleStage::Street }, { 33, EBattleStage::Street }, { 34, EBattleStage::Street }, { 35, EBattleStage::Street },
 		{ 36, EBattleStage::Harbour }, { 37, EBattleStage::Harbour }, { 38, EBattleStage::Harbour }, { 39, EBattleStage::Harbour }, { 40, EBattleStage::Harbour }, { 29, EBattleStage::Gym }, { 488, EBattleStage::Gym },
 		{ 495, EBattleStage::Cave }, { 496, EBattleStage::Cave }, { 497, EBattleStage::Cave }, { 498, EBattleStage::Cave }, { 499, EBattleStage::Cave }, { 501, EBattleStage::Street },
+		{ 490, EBattleStage::Street }, { 62, EBattleStage::Street }, { 64, EBattleStage::Street }, { 63, EBattleStage::Gym }, { 585, EBattleStage::Gym },
 		{ 455, EBattleStage::Club }, { 502, EBattleStage::Club },
 		{ 238, EBattleStage::Water }, { 240, EBattleStage::Water }, { 312, EBattleStage::Water }, { 316, EBattleStage::Water },
 		{ 374, EBattleStage::Water }, { 387, EBattleStage::Water }, { 412, EBattleStage::Water }, { 423, EBattleStage::Water },
@@ -203,6 +204,7 @@ void ARemasterGame::Close()
 	if (Fight->End == FBattle::EEnd::Caught && !Lent.Num()) Story.Keep(Dex, Fight->Wild);
 	bWon = Fight->End == FBattle::EEnd::Won; if (Fight->End == FBattle::EEnd::Lost && !Foe && !Lent.Num()) Wake(); // against a trainer the story goes on first
 	const FMon& M = Team()[0]; UE_LOG(LogRemasterBattle, Display, TEXT("battle over: %s; first is %s, level %d, %d of %d HP; %d in the party, %d balls"), Ends[(int)Fight->End], *Dex.Name(M), M.Level, M.Now, Dex.Most(M), Story.Party.Num(), Story.Bag.FindRef(4));
+	Count(4); for (const auto& P : Fight->Tally) Count(P.Key, P.Value); if (Fight->End == FBattle::EEnd::Caught) CountCatch(WildKind == 2);
 	NavEnds(Fight->End == FBattle::EEnd::Won || Fight->End == FBattle::EEnd::Caught); Ripen();
 	for (FFighter& F : Fighters) { if (F.Quad) F.Quad->DestroyComponent(); if (F.Earth) F.Earth->DestroyComponent(); F = FFighter(); }
 	Speaker->Music(FieldMusic(), true);
