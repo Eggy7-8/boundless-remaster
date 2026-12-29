@@ -125,11 +125,13 @@ both['hurt'] = next(T[18][i:i + 3] for i, m in enumerate(T[18]) if m and 'hurt' 
 stats = {k: [T[18][i + s*3:i + s*3 + 3] for s in range(7)] for k, i in dict(up1=27, up2=48, up3=69, down1=90, down2=111, down3=132, top=153, bottom=174).items()}
 used = [T[16][m*3:m*3 + 3] for m in range(len(moves))]
 
-zones = rom.narc('a/0/1/2')[0]; game = json.loads((OUT / 'game' / 'scenes.json').read_text('utf8')); mine = game['scenes']; wild = {}      # by zone: how many of 100 steps in tall grass meet one, and the twelve that can be met
+zones = rom.narc('a/0/1/2')[0]; game = json.loads((OUT / 'game' / 'scenes.json').read_text('utf8')); mine = game['scenes']; wild = {}      # by zone: [spring..winter] or [all_year]
 for z in map(int, mine):
-    number = struct.unpack_from('<H', zones, z*48 + 20)[0] & 0x1FFF; group = number < len(encounters) and next(iter(encounters[number].values()))['groups']['grass']
-    if group and group['slots'][0]['species']: wild[z] = dict(rate=group['rate'], slots=[[index(s['species'], s['form']), s['min_level'], s['max_level']] for s in group['slots']])
-grass = wild[GRASS]['slots']
+    number = struct.unpack_from('<H', zones, z*48 + 20)[0] & 0x1FFF; enc = number < len(encounters) and encounters[number]
+    keys = ('spring', 'summer', 'autumn', 'winter') if enc and 'spring' in enc else ('all_year',)
+    blocks = [enc[k]['groups']['grass'] for k in keys] if enc else []
+    if blocks and blocks[0]['slots'][0]['species']: wild[z] = [dict(rate=g['rate'], slots=[[index(s['species'], s['form']), s['min_level'], s['max_level']] for s in g['slots']]) for g in blocks]
+grass = wild[GRASS][0]['slots']
 KEEP = ('name', 'type', 'quality', 'category', 'power', 'accuracy', 'pp', 'priority', 'condition', 'chance', 'min_turns', 'max_turns', 'crit_stage', 'flinch', 'drain', 'heal', 'target', 'min_hits', 'max_hits', 'flags', 'effect')
 ORDER = ('hp', 'attack', 'defense', 'special_attack', 'special_defense', 'speed')     # as the moves' stat numbers go
 name = {i: p['name'] for i, p in enumerate(pokemon) if p}
@@ -177,7 +179,7 @@ def grown(some):
     while new: new = {e[2] for i in new for e in data['pokemon'][i]['evolves']} - some; some = some | new
     return some
 shutil.rmtree(OUT / 'mons', ignore_errors=True); (OUT / 'mons').mkdir(); (OUT / 'battle').mkdir(exist_ok=True); data['pictures'] = {}
-for i in sorted(grown({g[0] for w in wild.values() for g in w['slots']} | set(STARTERS)) | set(DEMO) | {m[0] for t in FOES for m in trainers[t]['team']} | {225}):      # 225: Delibird, for the shop
+for i in sorted(grown({g[0] for w in wild.values() for b in w for g in b['slots']} | set(STARTERS)) | set(DEMO) | {m[0] for t in FOES for m in trainers[t]['team']} | {225}):      # 225: Delibird, for the shop
     sides = []
     for back in (0, 1):
         try: shown = moving(i, back)
@@ -196,6 +198,28 @@ for i in sorted(grown({g[0] for w in wild.values() for g in w['slots']} | set(ST
     data['pictures'][i] = sides      # box: left, top, right, bottom of what is drawn at first: its feet stand on the ground
 actors = rom.narc('a/0/4/7')[0]; at = next(p for p in range(4, len(actors), 28) if U16(actors, p) == BALL); t = Textures(rom.narc('a/0/4/8')[U16(actors, at + 16)])
 im = t.image(next(iter(t.tex)), next(iter(t.pal))); im = im.crop(im.getbbox()); im.save(OUT / 'mons' / 'ball.png'); im.save(OUT / 'ui' / 'ball.png'); shutil.copy(OUT.parent / 'notes' / 'chatgpt' / 'icons.png', OUT / 'ui' / 'icons.png'); [shutil.copy(OUT.parent / 'notes' / 'gemini' / f, OUT / 'ui') for f in ('effects/effects.png', 'menus/status.png', 'menus/pockets.png')]; patch().save(OUT / 'mons' / 'stand.png'); clearing.make(OUT); stages.make(OUT, rom)
+def seasons_ui():
+    """The four short season splash titles from a/1/5/0 (RLCN, RGCN, RCSN triplets)."""
+    try: arc = rom.narc('a/1/5/0')
+    except Exception: return False
+    if len(arc) < 12: return False
+    for s in range(4):
+        pal_d, chr_d, scr_d = arc[s*3], arc[s*3 + 1], arc[s*3 + 2]
+        if b'TTLP' not in pal_d or b'RAHC' not in chr_d or b'NRCS' not in scr_d: return False
+        tp = pal_d.find(b'TTLP') + 24
+        cols = [(0, 0, 0, 0) if i < 2 else tuple((v >> sh & 31)*255//31 for sh in (0, 5, 10)) + (255,) for i, v in enumerate(struct.unpack_from('<16H', pal_d, tp))]
+        tc = chr_d.find(b'RAHC'); nc = struct.unpack_from('<I', chr_d, tc + 24)[0]; tiles = chr_d[tc + 32:tc + 32 + nc]
+        ts = scr_d.find(b'NRCS'); sw, sh = struct.unpack_from('<HH', scr_d, ts + 8); entries = struct.unpack_from('<%dH' % (struct.unpack_from('<I', scr_d, ts + 16)[0] // 2), scr_d, ts + 20)
+        im = Image.new('RGBA', (sw, sh))
+        for k, e in enumerate(entries):
+            tx, ty = (k % (sw // 8)) * 8, (k // (sw // 8)) * 8; tid = e & 0x3FF; hf = (e >> 10) & 1; vf = (e >> 11) & 1
+            for p in range(64):
+                px = 7 - p % 8 if hf else p % 8; py = 7 - p // 8 if vf else p // 8
+                im.putpixel((tx + px, ty + py), cols[tiles[tid*32 + p//2] >> (4*(p & 1)) & 15])
+        im = im.crop((0, 0, 256, 192)); box = im.getbbox()
+        if box: im.crop((max(0, box[0] - 2), max(0, box[1] - 2), min(256, box[2] + 2), min(192, box[3] + 2))).save(OUT / 'ui' / ('season%d.png' % s))
+    return True
+assert seasons_ui(), 'could not read ROM season splash banners (a/1/5/0)'
 def small(g, palette, w, h):
     g = lz(g); p = g.find(b'RAHC') + 8; tiles = g[p + struct.unpack_from('<I', g, p + 20)[0]:]; im = Image.new('RGBA', (w, h))
     for k in range(w*h): im.putpixel((k//64 % (w//8)*8 + k % 8, k//(w*8)*8 + k % 64//8), palette[tiles[k//2] >> 4*(k & 1) & 15])
@@ -221,5 +245,6 @@ for key, group in ((0, 0), (TEACHER, 6)):      # the throws seen from behind: th
     f = rom.narc('a/0/7/2')[group*8:group*8 + 8]; strip = []; steps = []
     for im, t in render([b'', b'', f[1], b'', *f[2:6], f[6], *[b'']*9, f[7], b''], 'front', act=1)[0]: strip.append(im); steps += [len(strip) - 1, t]
     w, h = strip[0].size; sheet = Image.new('RGBA', (w*len(strip), h)); [sheet.paste(im, (k*w, 0)) for k, im in enumerate(strip)]; sheet.save(OUT / 'mons' / ('t%d.png' % key)); data['faces'][key] = dict(size=[w, h], box=strip[0].getbbox(), frames=len(strip), steps=steps)
+data['seasons'] = {**clearing.season_materials(OUT), **{k: v for k, v in game.get('seasons', {}).items() if '_yama' in k or '_hana01' in k}}
 (OUT / 'battle' / 'battle.json').write_text(json.dumps(data, ensure_ascii=False), 'utf8')
 print(len(data['pictures']), 'Pokemon with pictures;', ', '.join('%s %d-%d' % (name[a], b, c) for a, b, c in grass), '; ball', im.size)

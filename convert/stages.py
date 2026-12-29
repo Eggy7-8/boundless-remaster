@@ -214,8 +214,8 @@ def _make_street(out, mats):
     b.quad('t210_C12_tile06_b_3o', [(-far, 0.16, -12.5), (far, 0.16, -12.5), (far, 0.16, -14.8), (-far, 0.16, -14.8)],
            [(-far / tile, 0), (far / tile, 0), (far / tile, -1.15), (-far / tile, -1.15)], (.52, .54, .58))
     gtile = 4.0
-    b.quad('t214_grass01ax_3o', [(-far, 0.16, -14.8), (far, 0.16, -14.8), (far, 0.16, -far), (-far, 0.16, -far)],
-           [(-far / gtile, -14.8 / gtile), (far / gtile, -14.8 / gtile), (far / gtile, -far / gtile), (-far / gtile, -far / gtile)], (.36, .60, .33))
+    b.quad('clearing_ground', [(-far, 0.16, -14.8), (far, 0.16, -14.8), (far, 0.16, -far), (-far, 0.16, -far)],
+           [(-far / gtile, -14.8 / gtile), (far / gtile, -14.8 / gtile), (far / gtile, -far / gtile), (-far / gtile, -far / gtile)], .62)
 
     fence = _cutout_from(out, 't210_C12_saku01_3c')
     b.add_mat('stage_street_fence', fence, 'cutout', wrap='wrap', sides=3)
@@ -264,8 +264,8 @@ def _make_ranch(out, mats):
     b.add_sky()
     far = 90
     tile = 4.0
-    b.quad('t214_grass01ax_3o', [(-far, 0, 12), (far, 0, 12), (far, 0, -far), (-far, 0, -far)],
-           [(-far / tile, 12 / tile), (far / tile, 12 / tile), (far / tile, -far / tile), (-far / tile, -far / tile)], (.38, .62, .34))
+    b.quad('clearing_ground', [(-far, 0, 12), (far, 0, 12), (far, 0, -far), (-far, 0, -far)],
+           [(-far / tile, 12 / tile), (far / tile, 12 / tile), (far / tile, -far / tile), (-far / tile, -far / tile)], .64)
 
     b.add_mat('stage_ranch_post', _cutout_from(out, 't214_54saku2_3g', (0, 0, 14, 16)), 'cutout', wrap='clamp', sides=3)
     b.add_mat('stage_ranch_rail', _cutout_from(out, 't214_54saku2_3g', (30, 4, 62, 12)), 'cutout', wrap='wrap', sides=3)
@@ -341,8 +341,8 @@ def _make_gym(out, mats):
     b = _Builder(out, mats, seed=29)
     b.add_sky()
     w, back, tile = 13.5, -17.0, 4.0
-    grass = lambda x0, x1, z0, z1: b.quad('t214_grass01ax_3o', [(x0, 0, z0), (x1, 0, z0), (x1, 0, z1), (x0, 0, z1)],
-        [(x0 / tile, z0 / tile), (x1 / tile, z0 / tile), (x1 / tile, z1 / tile), (x0 / tile, z1 / tile)], (.36, .60, .33))
+    grass = lambda x0, x1, z0, z1: b.quad('clearing_ground', [(x0, 0, z0), (x1, 0, z0), (x1, 0, z1), (x0, 0, z1)],
+        [(x0 / tile, z0 / tile), (x1 / tile, z0 / tile), (x1 / tile, z1 / tile), (x0 / tile, z1 / tile)], .62)
     grass(-90, 90, back, -90); grass(-90, -w, 14, back); grass(w, 90, 14, back)
     b.quad('t258_out65_zimen1_3o', [(-w, 0, 14), (w, 0, 14), (w, 0, back), (-w, 0, back)],
            [(-w / tile, 14 / tile), (w / tile, 14 / tile), (w / tile, back / tile), (-w / tile, back / tile)], .66)
@@ -696,6 +696,11 @@ def _make_harbour(out, mats, bank):
     for cx, cz, cyaw in ((-8.2, -31.0, -18), (9.5, -33.0, 165)):
         bank.emit_land(b, 621, 218, 's218', only_tex={'c13_crane1', 'c13_crane2'}, bounds=crane_bounds,
                        origin=(16.0, 0.2, -11.5), at=(cx, -1.6, cz), yaw=cyaw, scale=1.45, tint=(.50, .50, .52))
+    # Distant seasonal hills & harbour shoreline trees framing cranes/seawall so winter/autumn read cleanly in 16:9 and 21:9
+    for i, hx in enumerate((-32, -16, 17, 34)):
+        b.stand('t210_C12_yama003_3c' if i % 2 == 0 else 't210_C12_yama004_3c', hx, -64, (.44, .50, .58), .19, flip=(i % 2 == 1), y=-1.0)
+    for x, z, light in ((-9.8, -22.5, .58), (-13.2, -25.0, .52), (9.8, -23.0, .56), (13.4, -25.5, .50)):
+        b.stand('clearing_tree_' + str(b.luck.randint(1, 4)), x, z, light, TREE, y=-1.2)
 
     b.finish('harbour')
 
@@ -803,9 +808,11 @@ def _make_water(out, mats, bank):
     # Distant pixel-art island hills far along the left/right sea horizon (keeps center horizon open sea + sky!)
     for i, hx in enumerate((-52, -36, -20, 22, 38, 54)):
         b.stand('t210_C12_yama003_3c' if i % 2 == 0 else 't210_C12_yama004_3c', hx, -58, (.44, .50, .58), .14, flip=(i % 3 == 0), y=-0.4)
-    # Quiet coastal trees along the sandy flanks
+    # Quiet coastal trees and seasonal beach tufts along the sandy flanks
     for x, z, light in ((-15.5, -14.0, .66), (-18.5, -19.5, .58), (17.5, -18.5, .62), (20.5, -24.0, .54)):
         b.stand('clearing_tree_' + str(b.luck.randint(1, 4)), x, z, light, TREE, y=0.06)
+    for x, z in ((-13.8, -11.5), (-16.2, -16.8), (15.5, -16.2), (18.2, -21.0)):
+        b.stand('clearing_tuft_' + str(b.luck.randint(1, 2)), x, z, .68, .032, y=0.06)
 
     # Real ROM coastal sea rocks (o17 54 searock1.1 faces front: keep yaw within +/-8 deg)
     sea_rocks = [

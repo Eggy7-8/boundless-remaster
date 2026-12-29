@@ -7,6 +7,7 @@
 #include "Serialization/JsonSerializer.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogBattle, Log, All);
+int SeasonNow();
 using FList = TArray<TSharedPtr<FJsonValue>>;
 
 namespace
@@ -55,8 +56,8 @@ bool FDex::Load(const FString& Path)
 	for (const auto& V : D->GetArrayField(TEXT("chart"))) Chart.Add(Row(V->AsArray()));
 	for (const auto& P : D->GetObjectField(TEXT("wild"))->Values)
 	{
-		FGrass& W = Wild.Add(FCString::Atoi(*FString(P.Key))); W.Rate = P.Value->AsObject()->GetIntegerField(TEXT("rate"));
-		for (const auto& V : P.Value->AsObject()->GetArrayField(TEXT("slots"))) { int G[3]; Ints(V->AsArray(), G, 3); W.Slots.Add({ G[0], G[1], G[2] }); }
+		FGrass& W = Wild.Add(FCString::Atoi(*FString(P.Key)));
+		for (const auto& B : P.Value->AsArray()) { auto& Pool = W.Seasons.AddDefaulted_GetRef(); Pool.Rate = B->AsObject()->GetIntegerField(TEXT("rate")); for (const auto& V : B->AsObject()->GetArrayField(TEXT("slots"))) { int G[3]; Ints(V->AsArray(), G, 3); Pool.Slots.Add({ G[0], G[1], G[2] }); } }
 	}
 	Types = Words(D->GetArrayField(TEXT("types"))); Abilities = Words(D->GetArrayField(TEXT("abilities"))); Items = Words(D->GetArrayField(TEXT("items"))); Starters = Row(D->GetArrayField(TEXT("starters")));
 	for (const auto& V : D->GetArrayField(TEXT("goods"))) { const auto& G = V->AsArray(); const auto N = [&](int i) { return (int)G[i]->AsNumber(); }; Goods.Add({ N(0), N(1), N(2), N(3), N(4), N(5), N(6) }); }
@@ -75,6 +76,8 @@ bool FDex::Load(const FString& Path)
 	};
 	for (const auto& P : D->GetObjectField(TEXT("pictures"))->Values) for (const auto& V : P.Value->AsArray()) Read(V->AsObject(), Pictures.FindOrAdd(FCString::Atoi(*FString(P.Key))).AddDefaulted_GetRef());
 	for (const auto& P : D->GetObjectField(TEXT("faces"))->Values) Read(P.Value->AsObject(), Faces.FindOrAdd(FCString::Atoi(*FString(P.Key))).AddDefaulted_GetRef());
+	const TSharedPtr<FJsonObject>* SeasonObj = nullptr;
+	if (D->TryGetObjectField(TEXT("seasons"), SeasonObj)) for (const auto& P : (*SeasonObj)->Values) { TArray<FString>& List = SeasonMats.Add(FString(P.Key)); for (const auto& V : P.Value->AsArray()) List.Add(V->AsString()); }
 	return true;
 }
 
@@ -103,7 +106,12 @@ FSaid FDex::Use(int Item, FMon& M, TArray<int>* Lessons) const
 		if (!Lessons || M.Level >= 100) return {};
 		M.Exp = Growth[Kinds[M.Index].Growth][M.Level + 1]; return Grow(M, *Lessons);
 	}
-	const FGood& G = Goods[Item]; if ((G.Pocket != 1 && G.Pocket != 3) || (G.bRevive && !G.Heal) || (M.Now <= 0) != (G.bRevive != 0)) return {};
+	return Recovery(Goods[Item], M);
+}
+
+FSaid FDex::Recovery(const FGood& G, FMon& M) const
+{
+	if ((G.Pocket != 1 && G.Pocket != 3) || (G.bRevive && !G.Heal) || (M.Now <= 0) != (G.bRevive != 0)) return {};
 	const int Full = Most(M), Was = M.Now, By = G.Heal == 255 ? Full : G.Heal == 254 ? Full / 2 : G.Heal == 253 ? Full / 4 : G.Heal; const int Bits[] = { 0, 0x10, 1, 8, 4, 2 }; // of the statuses, as the items number them
 	const bool bCured = G.bRevive || (G.Cure & Bits[(int)M.Status]); if (By) M.Now = FMath::Min(Full, Was + FMath::Max(1, By)); if (bCured) { M.Status = EStatus::Well; M.Sleep = M.SleepFirst = 0; }
 	if (G.bRevive) return { Name(M) + TEXT(" recovered\nfrom fainting!") };
@@ -138,9 +146,11 @@ FMon FDex::Make(int Index, int Level, FRandomStream& Luck) const
 	Heal(M); return M;
 }
 
+const FDex::FGrass::FPool& FDex::FGrass::Pool() const { return Seasons[Seasons.Num() == 4 ? SeasonNow() : 0]; }
+
 FMon FDex::Meet(FRandomStream& Luck, int Zone) const
 {
-	const TArray<FMeet>& Grass = Wild[Wild.Contains(Zone) ? Zone : 437].Slots;
+	const TArray<FMeet>& Grass = Wild[Wild.Contains(Zone) ? Zone : 437].Pool().Slots;
 	const int Odds[] = { 20, 20, 10, 10, 10, 10, 5, 5, 4, 4, 1, 1 }; int Roll = Luck.RandHelper(100), i = 0; while (Roll >= Odds[i]) Roll -= Odds[i++];
 	FMon M = Make(Grass[i].Index, Luck.RandRange(Grass[i].Low, Grass[i].High), Luck);
 	const int (&H)[3] = Kinds[M.Index].Held; Roll = Luck.RandHelper(100); M.Item = H[0] && H[0] == H[1] ? H[0] : Roll < 50 ? H[0] : Roll < 55 ? H[1] : 0; return M;
@@ -299,37 +309,64 @@ int FBattle::Worth(int Move)
 		Move = LastMove; // the copied move uses Copycat's place in the turn
 	}
 	const FMove Used = Shaped(1, Move);
-	if (AI & 1 && Used.Effect != Fx::SuckerPunch && Used.Effect != Fx::Counter && Used.Effect != Fx::MirrorCoat && Used.Effect != Fx::MetalBurst && (Fails(1, Used) || !Fixed(1, Used))) R -= 10;
+	TGuardValue<int> Moving(Mover, 1);
+	TGuardValue<bool> Piercing(bPierces, Pierces(1, Used));
+	TGuardValue<int> Acting(Vol[1].Acts, Vol[1].Acts + 1);
+	constexpr int Ineffective = -1;
+	if (Used.AtFoe() && Blocks(1, Used, true)) return Ineffective;
+	if ((Used.AtFoe() || Used.Target == 11) && Used.Flags & BOUNCES && Guards(0, { TEXT("Magic Bounce") })) return Ineffective;
+	if (Used.Effect != Fx::SuckerPunch && Fails(1, Used)) return Ineffective;
+	if ((Used.Category || Used.Effect == Fx::Paralyze) && !HitType(1, Used)) return Ineffective;
 	if (Used.Category > 0)
 	{
 		const auto Guess = [&](const FMove& M)
 		{
 			if (!M.Category || !Made(M)) return 0;
+			TGuardValue<bool> PiercingGuess(bPierces, Pierces(1, M));
+			if (M.AtFoe() && Blocks(1, M, true)) return 0;
 			const int E = HitType(1, M), Set = M.Effect == Fx::OneHit ? 0 : Fixed(1, M), P = Power(1, M); return !E ? 0 : Set >= 0 ? Set : Blow(1, M, Scale(P, Might(1, M, P)), false, 8, E);
 		};
 		const int Mine = Guess(Used); int Best = 0; for (const FSlot& S : Wild.Moves) if (S.PP > 0) Best = FMath::Max(Best, Guess(Shaped(1, S.Move)));
-		if (AI & 1 && !HitType(1, Used)) R -= 10;
+		if (AI & 1 && Used.Effect != Fx::SuckerPunch && Used.Effect != Fx::Counter && Used.Effect != Fx::MirrorCoat && Used.Effect != Fx::MetalBurst && !Fixed(1, Used)) R -= 10;
 		if (AI & 2) R += Mine >= T.Now ? (Used.Priority > 0 ? 6 : 4) : Mine < Best ? -1 : 0;
 		if (AI & 16 && !Turns) R++;
 		return R;
 	}
-	if (AI & 1)
+	if (Used.Quality == 1)
 	{
-		if ((Used.Condition == CONFUSION && !CanConfuse(0)) || (Used.Quality == 1 && Used.Condition <= 5 && T.Status != EStatus::Well)) R -= 10;
-		if (Used.Quality == 3 && Used.OnSelf() && Full(1)) R -= 10;
-		if (Used.Quality == 2 && Used.Changes.Num() && !Used.Changes.ContainsByPredicate([&](const FMove::FChange& C) { return C.Stat > EVASION || Stage[Used.OnSelf()][C.Stat] * FMath::Sign(C.Stages) < 6; })) R -= 10;
-		switch (Used.Effect)
-		{
-		case Fx::FocusEnergy: if (Vol[1].bFocused || !Wild.Moves.ContainsByPredicate([&](const FSlot& S) { return S.PP > 0 && Dex.Moves[S.Move].Category > 0 && Made(Dex.Moves[S.Move]); })) R -= 10; break;
-		case Fx::LeechSeed: if (Vol[0].bSeeded || KindsType(0, 11)) R -= 10; break;
-		case Fx::Yawn: if (!CanYawn(0)) R -= 10; break;
-		case Fx::Foresight: if (Vol[0].bSeen || (!KindsType(0, 7) && Stage[0][EVASION] <= 0)) R -= 10; break;
-		case Fx::Spite: if (!Spited(0)) R -= 10; break;
-		case Fx::HealBell: if (Wild.Status == EStatus::Well && !Others.ContainsByPredicate([](const FMon& M) { return M.Status != EStatus::Well; })) R -= 10; break;
-		case Fx::MudSport: case Fx::WaterSport: if ((Vol[0].Sports | Vol[1].Sports) & SportBit(Used.Effect)) R -= 10; break;
-		}
+		if (Used.Condition == CONFUSION && !CanConfuse(0)) return Ineffective;
+		if (Used.Condition > int(EStatus::Well) && Used.Condition <= int(EStatus::Poisoned) && !CanAfflict(0, EStatus(Used.Condition), 1)) return Ineffective;
 	}
-	if (Used.Effect == Fx::Splash || Used.Effect == Fx::HelpingHand) R -= 15;
+	if (Used.Quality == 3 && Used.OnSelf() && Full(1)) return Ineffective;
+	if (Used.Effect == Fx::Splash || Used.Effect == Fx::HelpingHand) return Ineffective;
+	if (Used.Quality == 2 && Used.Changes.Num())
+	{
+		const int Target = Used.OnSelf() ? 1 : 0, Sign = Guards(Target, { TEXT("Contrary") }) ? -1 : 1;
+		if (!Used.Changes.ContainsByPredicate([&](const FMove::FChange& C)
+		{
+			const int Direction = FMath::Sign(C.Stages) * Sign;
+			if (!Direction) return false;
+			if (C.Stat <= EVASION) return Stage[Target][C.Stat] * Direction < 6;
+			for (int Stat = ATTACK; Stat <= SPEED; ++Stat) if (Stage[Target][Stat] * Direction < 6) return true;
+			return false;
+		})) return Ineffective;
+	}
+	switch (Used.Effect)
+	{
+	case Fx::FocusEnergy:
+		if (Vol[1].bFocused) return Ineffective;
+		if (AI & 1 && !Wild.Moves.ContainsByPredicate([&](const FSlot& S) { return S.PP > 0 && Dex.Moves[S.Move].Category > 0 && Made(Dex.Moves[S.Move]); })) R -= 10;
+		break;
+	case Fx::LeechSeed: if (Vol[0].bSeeded || KindsType(0, 11)) return Ineffective; break;
+	case Fx::Yawn: if (!CanYawn(0)) return Ineffective; break;
+	case Fx::Foresight:
+		if (Vol[0].bSeen) return Ineffective;
+		if (AI & 1 && !KindsType(0, 7) && Stage[0][EVASION] <= 0) R -= 10;
+		break;
+	case Fx::Spite: if (!Spited(0)) return Ineffective; break;
+	case Fx::HealBell: if (Wild.Status == EStatus::Well && !Others.ContainsByPredicate([](const FMon& M) { return M.Status != EStatus::Well; })) return Ineffective; break;
+	case Fx::MudSport: case Fx::WaterSport: if ((Vol[0].Sports | Vol[1].Sports) & SportBit(Used.Effect)) return Ineffective; break;
+	}
 	if (AI & 16) for (int Of : { 2, 4 }) if (T.Now * Of <= Dex.Most(T) && Below(2)) R++;
 	return R;
 }
@@ -407,7 +444,7 @@ void FBattle::Use(int Who, int Slot)
 	if (B.bLoves) { Both(TEXT("loves"), Who, Dex.Name(Mon(!Who))); if (Below(2)) return Both(TEXT("love_stops"), Who); }
 	if (M.Status == EStatus::Paralyzed && Below(4) == 0) return Both(TEXT("numb"), Who);
 	if (Slot >= 0 && !Locked) { int& PP = M.Moves[Slot].PP; if (PP == 0) return Say(Dex.Said[TEXT("empty")]); PP = FMath::Max(0, PP - (Has(!Who, TEXT("Pressure")) && Dex.Moves[Number].AtFoe() ? 2 : 1)); }
-	B.Rage = Rage; B.bReady = bReady; if (Number == B.Last) B.Streak = Streak; B.Last = Number; Execute(Who, Number);
+	B.Rage = Rage; B.bReady = bReady; if (Number == B.Last) B.Streak = Streak; B.Last = Number; Execute(Who, Number); Eat(Who);
 }
 
 bool FBattle::Copyable(int Number) const
@@ -422,7 +459,7 @@ void FBattle::Execute(int Who, int Number, bool bBounced)
 {
 	const int Foe = !Who, Previous = LastMove; LastMove = Number;
 	FMon& M = Mon(Who); FVolatile& B = Vol[Who]; const FMove V = Shaped(Who, Number); const ECombatWeather W = Weather();
-	TGuardValue<int> Moving(Mover, Who); TGuardValue<bool> Piercing(bPierces, Any(Who, { TEXT("Mold Breaker"), TEXT("Teravolt"), TEXT("Turboblaze") }) || (!V.Category && Has(Who, TEXT("Mycelium Might"))) || Number == No::SunsteelStrike || Number == No::MoongeistBeam || Number == No::PhotonGeyser);
+	TGuardValue<int> Moving(Mover, Who); TGuardValue<bool> Piercing(bPierces, Pierces(Who, V));
 	if (!bBounced) Say(Dex.Used[Number][Side(Who)], { Dex.Name(M) });
 	if (!Made(V)) return Say({ TEXT("(This move is not made yet.)") });
 	const auto Fail = [&] { Say(Dex.Said[TEXT("failed")]); };
@@ -468,7 +505,8 @@ void FBattle::Execute(int Who, int Number, bool bBounced)
 		if (FSlot* S = Spited(Foe))
 		{
 			const int By = FMath::Min(4, S->PP); S->PP -= By;
-			return Say(Dex.Both[TEXT("spite")][Side(Foe)], { Dex.Name(Mon(Foe)), Dex.Moves[S->Move].Name, FString::FromInt(By) });
+			Say(Dex.Both[TEXT("spite")][Side(Foe)], { Dex.Name(Mon(Foe)), Dex.Moves[S->Move].Name, FString::FromInt(By) });
+			return Eat(Foe);
 		}
 		return Fail();
 	case Fx::HealBell:
@@ -591,7 +629,7 @@ bool FBattle::Confuse(int Who, const FMove& V, bool bDirect, const TCHAR* Words)
 		return false;
 	}
 	Vol[Who].Confused = Luck.RandRange(V.MinTurns, V.MaxTurns); Both(Words, Who);
-	if (Holds(Who, PERSIM) || Holds(Who, LUM)) { Both(TEXT("snapped_berry"), Who, Dex.Items[Mon(Who).Item]); Vol[Who].Confused = 0; Spend(Who); }
+	Eat(Who);
 	return true;
 }
 
@@ -617,17 +655,24 @@ void FBattle::Unbind(int Who, bool bSay)
 	B.Bound = B.Binder = 0;
 }
 
-bool FBattle::Afflict(int Who, int Condition, int From, bool bBadly)
+bool FBattle::CanAfflict(int Who, EStatus S, int From)
 {
-	FMon& M = Mon(Who); const EStatus S = (EStatus)Condition;
+	const FMon& M = Mon(Who);
 	if (M.Status != EStatus::Well || M.Now <= 0 || S == EStatus::Well) return false;
 	if (S == EStatus::Burned ? KindsType(Who, 9) : S == EStatus::Frozen ? KindsType(Who, 14) : S == EStatus::Paralyzed ? KindsType(Who, 12) : S == EStatus::Poisoned && (KindsType(Who, 3) || KindsType(Who, 8)) && !(From == !Who && Has(From, TEXT("Corrosion")))) return false;
-	if (StopsStatus(Who, S) || (From == !Who && Sides[Who].Time[Safeguard] && !Has(From, TEXT("Infiltrator")))) return false;
+	return !StopsStatus(Who, S) && !(From == !Who && Sides[Who].Time[Safeguard] && !Has(From, TEXT("Infiltrator")));
+}
+
+bool FBattle::Afflict(int Who, int Condition, int From, bool bBadly)
+{
+	FMon& M = Mon(Who); const EStatus S = EStatus(Condition);
+	if (!CanAfflict(Who, S, From)) return false;
 	const TCHAR* Names[] = { TEXT(""), TEXT("paralyzed"), TEXT("asleep"), TEXT("frozen"), TEXT("burned"), TEXT("poisoned") }; Ill(Who, S);
 	if (S == EStatus::Asleep) M.Sleep = M.SleepFirst = Luck.RandRange(2, 4);
 	if (S == EStatus::Poisoned && bBadly) { Toxic.Add(Key(Who)); Vol[Who].Toxic = 1; }
 	Both(S == EStatus::Poisoned && bBadly ? TEXT("badly") : Names[Condition], Who);
 	if (From == !Who && Has(Who, TEXT("Synchronize")) && S != EStatus::Asleep && S != EStatus::Frozen) Proves(Who, [&] { return Afflict(From, Condition, -1, bBadly); });
+	Eat(Who);
 	return true;
 }
 
@@ -653,8 +698,27 @@ void FBattle::Change(int Who, int Stat, int By, bool bByOther, bool bSay)
 
 void FBattle::Eat(int Who)
 {
-	FMon& M = Mon(Who); if (Dex.Items[Item(Who)] != TEXT("Oran Berry") || M.Now * 2 > Dex.Most(M) || (!Down(!Who) && Any(!Who, { TEXT("Unnerve"), TEXT("As One") }))) return;
-	Both(TEXT("berry"), Who, Dex.Items[M.Item]); Spend(Who); Restore(Who, (Has(Who, TEXT("Ripen")) ? 20 : 10) + (Has(Who, TEXT("Cheek Pouch")) ? Dex.Most(M) / 3 : 0));
+	FMon& M = Mon(Who); const int Held = Item(Who);
+	if (M.Now <= 0 || !Dex.Goods.IsValidIndex(Held) || Dex.Goods[Held].Pocket != 3 || (!Down(!Who) && Any(!Who, { TEXT("Unnerve"), TEXT("As One") }))) return;
+	FDex::FGood G = Dex.Goods[Held];
+	if (M.Now * 2 > Dex.Most(M)) G.Heal = 0;
+	if (G.PP && !M.Moves.ContainsByPredicate([](const FSlot& Slot) { return Slot.PP == 0; })) G.PP = 0;
+	const bool bClearConfusion = Vol[Who].Confused && (G.Cure & 32);
+	if (!G.Heal && !G.PP && !G.Cure) return;
+	FMon Result = M;
+	const FSaid Did = Dex.Recovery(G, Result);
+	if (Did.IsEmpty() && !bClearConfusion) return;
+
+	const int HpRestored = Result.Now - M.Now;
+	const bool bRecovered = Result.Status != M.Status;
+	if (bClearConfusion || HpRestored) Both(bClearConfusion ? TEXT("snapped_berry") : TEXT("berry"), Who, Dex.Items[Held]);
+	else Say({ FString::Printf(TEXT("%s used its %s."), *Dex.Name(M), *Dex.Items[Held]) });
+	Spend(Who);
+	if (bClearConfusion) Vol[Who].Confused = 0;
+	if (bRecovered) { Ill(Who, Result.Status); Both(TEXT("normal"), Who); }
+	if (G.PP && Did.Num() && !bRecovered && !HpRestored) { M.Moves = MoveTemp(Result.Moves); Say(Did); }
+	const int Heal = HpRestored * (Has(Who, TEXT("Ripen")) ? 2 : 1) + (Has(Who, TEXT("Cheek Pouch")) ? Dex.Most(M) / 3 : 0);
+	if (Heal && !Full(Who)) Restore(Who, Heal);
 }
 
 bool FBattle::Fallen()

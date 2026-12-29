@@ -6,7 +6,23 @@ from PIL import Image
 hexes = lambda s: [tuple(bytes.fromhex(h)) for h in s.split()]
 TIERS = [hexes(s) for s in ('105a52 08734a 088463 0c8a62', '08734a 188c52 219c63 21ad73', '188c52 219c52 29a552 29b55a', '219c52 29b55a 29c652 31ce52', '29b55a 31ce52 52de63 6ce870')]     # dark line, shade, face, light
 WARM = [hexes(s) for s in ('21525a 087363 08846b 10946b', '106363 188463 18945a 29a552', '18945a 29a552 31bd4a 31ce4a', '29a552 31bd4a 31ce4a 52de4a', '31bd4a 31ce4a 52de4a 73e75a')]
-BARK = hexes('524229 735a21 846b21 967c30'); BLADES = hexes('086308 107310 298c21 4abd31 7bce52')
+BARK = hexes('524229 735a21 846b21 967c30')
+SEASON_PALETTES = [
+    # 0 Spring (original clearing)
+    (TIERS, WARM, hexes('086308 107310 298c21 4abd31 7bce52')),
+    # 1 Summer (rich cool teal-emerald from BW2 set 215)
+    ([hexes(s) for s in ('084a4a 086352 0c765a 108463', '085a4a 107652 188c5a 219c63', '106b4a 18844a 219c52 29ad5a', '187c4a 21944a 29ad52 31bd5a', '218c4a 29a552 39bd5a 52cf63')],
+     [hexes(s) for s in ('104a52 08635a 087663 108463', '105a5a 18765a 188452 219452', '187652 218c4a 29a54a 31b54a', '218c4a 29a54a 31b54a 42c64a', '29a54a 31b54a 42c64a 5ad652')],
+     hexes('085210 106318 217c29 319c39 52bd52')),
+    # 2 Autumn (warm ochre/amber/burnt-orange from BW2 set 216)
+    ([hexes(s) for s in ('4a2910 6b3910 844a18 945a21', '5a3110 7c4a18 965a18 a86b21', '6b3910 8c5a18 ad6b21 bd7c29', '7c4210 9c6b21 bd7c21 ce8c31', '8c5218 ad7c29 ce9431 de9c42')],
+     [hexes(s) for s in ('5a2110 7c2910 9c3918 b54a18', '6b2910 943910 ad4a18 c65a21', '7c3110 ad4a18 c65a21 d66b29', '8c3910 BD5218 d66b29 e07c31', '9c4210 ce6321 e07c31 eb8c39')],
+     hexes('4a3910 634a18 8c6b21 ad8431 c69c42')),
+    # 3 Winter (cool slate-teal pine with calm matte frost/snow highlights, no bright white)
+    ([hexes(s) for s in ('183942 214a52 295a63 396b73', '214a52 295a63 396b73 4a7c84', '295a63 396b73 4a7c84 638c94', '39636b 4a737c 6b8c94 849ea6', '4a6b73 6b848c 8ca0a8 a6b6be')],
+     [hexes(s) for s in ('1c3642 254654 2e5666 3e6878', '244452 2e5464 3e6676 527886', '2e5262 3e6676 527a88 6b8e9a', '3e5c6c 527282 738e9a 8ea4ae', '526b78 738794 92a2ac aab6be')],
+     hexes('293939 394a4a 526363 6b7c7c 849696')),
+]
 
 def leaf(px, x0, y0, w, h, turn, ink, lit, inside=lambda x, y: True):
     """A rounded leaf hanging from (x0, y0), turned outwards; lit on its upper left, with a dark line round its end."""
@@ -63,7 +79,7 @@ def bush(seed, wide, high, tones, w=96, h=48):
     for at, part in ((-.27, .8), (.29, .72), (0, 1)): crown(px, w/2 + at*wide, h - high*part - 1, high*part + 4, wide*.52*(.8 + part*.25), tones, luck, 2)
     return picture(px, w, h)
 
-def tuft(seed, w=48, h=26):
+def tuft(seed, palette=SEASON_PALETTES[0][2], w=48, h=26):
     """Broad leaves from one root, as Black 2's tall grass has."""
     luck = random.Random(seed); px = {}; blades = [(-1.15, .66), (1.15, .66), (-.72, .85), (.74, .82), (-.3, .97), (.34, .94), (0, .8)]
     for lean, size in blades:
@@ -72,12 +88,13 @@ def tuft(seed, w=48, h=26):
             t = s/(long*2); bend = lean*(.6 + .5*t); x = w/2 + math.sin(bend)*t*long + lean*3; y = h - 1 - math.cos(bend)*t*long; half = 4.2*math.sin(math.pi*min(1, .28 + t*.74))
             for d in range(-round(half + .4), round(half + .4) + 1):
                 tone = 0 if abs(d) >= half else (4 if t > .55 else 3) if d < 0 else 2 if t > .3 else 1
-                px[round(x + d), round(y)] = BLADES[tone]
+                px[round(x + d), round(y)] = palette[tone]
     return picture(px, w, h)
 
-def draw():
-    return {'tree-1': tree(1, 112, 122, TIERS, 4), 'tree-2': tree(2, 104, 138, TIERS, 5), 'tree-3': tree(3, 122, 122, WARM, 4), 'tree-4': tree(4, 122, 132, TIERS, 4),
-            'bush-1': bush(1, 88, 40, TIERS[1:4]), 'bush-2': bush(2, 78, 44, TIERS[:3]), 'tuft-1': tuft(1), 'tuft-2': tuft(5)}
+def draw(season=0):
+    tiers, warm, blades = SEASON_PALETTES[season]
+    return {'tree-1': tree(1, 112, 122, tiers, 4), 'tree-2': tree(2, 104, 138, tiers, 5), 'tree-3': tree(3, 122, 122, warm, 4), 'tree-4': tree(4, 122, 132, tiers, 4),
+            'bush-1': bush(1, 88, 40, tiers[1:4]), 'bush-2': bush(2, 78, 44, tiers[:3]), 'tuft-1': tuft(1, blades), 'tuft-2': tuft(5, blades)}
 
 if __name__ == '__main__':      # a look at them, three times as big
     import sys

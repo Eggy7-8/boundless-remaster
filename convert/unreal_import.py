@@ -148,7 +148,7 @@ B = u.BlendMode; base = dict(opaque=master('M_Opaque', B.BLEND_OPAQUE), cutout=m
 def field_material(name):
     if re.search(r'_(ike01|kawa01[ab]|c13_kawa0[13]|mizu_sita2|sea_mizu1)_', name, re.I): return 'water'
     if re.search(r'_kusa_ec[123]s?_', name, re.I): return 'grass'
-    if re.search(r'_(ki03ax|C12_ki01|54ki02ax)_', name, re.I): return 'crown'
+    if re.search(r'_(ki03ax|C12_ki01|54ki02a[xy])_', name, re.I): return 'crown'
 
 def wind_collection():
     path = TO + '/MPC_FieldWind'

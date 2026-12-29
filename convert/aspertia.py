@@ -25,7 +25,7 @@ UNIT = 16                                        # DS units to a tile; a tile is
 rom = Rom(sys.argv[1]); N = {k: rom.narc(v) for k, v in dict(zones='a/0/1/2', land='a/0/0/8', matrix='a/0/0/9', sets='a/0/1/4', people='a/1/2/6',
     story='a/0/0/3', scripts='a/0/5/6', actors='a/0/4/7', sprites='a/0/4/8', out_props='a/2/2/5', in_props='a/2/2/6', out_tex='a/1/7/4', in_tex='a/1/7/5').items()}
 areas = rom.file('a/0/1/3')
-materials = {}; done = {}; lamps = {}; sprites = {}
+materials = {}; season_mats = {}; done = {}; lamps = {}; sprites = {}
 
 def height_tables():
     """The game's own ground slopes and heights, found in its code by how they start."""
@@ -67,6 +67,13 @@ def grass_tiles(tris):
                     if abs((b[0] - a[0])*(c[2] - a[2]) - (b[2] - a[2])*(c[0] - a[0])) > 1e-8:
                         yield poly[0], poly[i], poly[i + 1]
 
+def tex_bank(tex_id, seasonal=False):
+    T = Textures(N['sets'][tex_id]); T.tag = 't%d' % tex_id
+    if seasonal: T.seasons = [T] + [Textures(N['sets'][tex_id + s]) for s in range(1, 4)]
+    return T
+
+def has_tex(bank, name): return name in bank.tex or any(name in b.tex for b in getattr(bank, 'seasons', ()))
+
 def save_model(name, data, outdoor, *banks):
     """One .glb, with its textures; returns its name."""
     if name in done: return name
@@ -74,15 +81,24 @@ def save_model(name, data, outdoor, *banks):
     for mat, bill, tris in m.parts:
         M = m.materials[mat]
         if not M['alpha'] and M['mode'] != 3 and M['tex'] is None: continue
-        bank = next((b for b in (own, *banks) if M['tex'] in b.tex), None)
+        bank = next((b for b in (own, *banks) if has_tex(b, M['tex'])), None)
         if M['tex'] and not bank: print('  no texture', M['tex'], 'for', name); continue
         key = re.sub(r'\W', '_', '%s_%s' % (getattr(bank, 'tag', name), M['tex'])) if M['tex'] else '%s_flat%d' % (name, mat)
-        kind = 'opaque'
+        kind = 'opaque'; ims = None
         if M['tex']:
-            im = bank.image(M['tex'], M['pal'] if M['pal'] in bank.pal else next(iter(bank.pal), None)); a = set(im.getchannel('A').get_flattened_data())
-            kind = 'cutout' if 0 in a else 'opaque'
-            if len(a - {0, 255}) > 0: kind = 'glass'
-            if a == {0}: continue                       # another season's flowers or snow
+            if getattr(bank, 'seasons', None):
+                ims = [b.image(M['tex'], M['pal'] if M['pal'] in b.pal else next(iter(b.pal), None)).convert('RGBA') if M['tex'] in b.tex else Image.new('RGBA', (8, 8), (0, 0, 0, 0)) for b in bank.seasons]
+                alphas = [set(x.getchannel('A').get_flattened_data()) for x in ims]
+                if all(a == {0} for a in alphas): continue
+                kind = 'cutout' if any(0 in a for a in alphas) else 'opaque'
+                if any(len(a - {0, 255}) > 0 for a in alphas): kind = 'glass'
+                ims = [Image.new('RGBA', (8, 8), (0, 0, 0, 0)) if a == {0} else x for x, a in zip(ims, alphas)]
+                im = ims[0]
+            else:
+                im = bank.image(M['tex'], M['pal'] if M['pal'] in bank.pal else next(iter(bank.pal), None)); a = set(im.getchannel('A').get_flattened_data())
+                kind = 'cutout' if 0 in a else 'opaque'
+                if len(a - {0, 255}) > 0: kind = 'glass'
+                if a == {0}: continue                       # another season's flowers or snow
         else: im = Image.new('RGBA', (8, 8), M['diffuse'] + (255,))
         if M['alpha'] < 31: kind = 'glass'
         if M['tex'] and 'light_hikari' in M['tex']:       # painted glow of lamps: the new game has real light, in the same places
@@ -93,9 +109,22 @@ def save_model(name, data, outdoor, *banks):
         if M['tex'] and 'kage' in M['tex']: continue       # painted shadows
         if M['tex'] and M['tex'].endswith('_air'): continue      # a painted haze before the mountains: grey stripes under the new sky
         wrap = M['wrap']; key += '_%d%s' % (wrap, kind[0])
-        im.save(OUT / 'textures' / (key + '.png'))
-        materials[key] = dict(kind=kind, sides=M['cull'], alpha=M['alpha']/31 if M['alpha'] else 1, wrap=[('clamp', 'mirror' if wrap >> 2 + i & 1 else 'wrap')[wrap >> i & 1] for i in (0, 1)],
-                              glow=float(outdoor and not M['lights']), billboard=bill, size=im.size)
+        wraps = [('clamp', 'mirror' if wrap >> 2 + i & 1 else 'wrap')[wrap >> i & 1] for i in (0, 1)]
+        if ims:
+            by_bytes = {}; slots = []
+            for s, sim in enumerate(ims):
+                raw = sim.tobytes()
+                if raw not in by_bytes:
+                    sk = key if not by_bytes else '%s_s%d' % (key, s)
+                    by_bytes[raw] = (sk, sim)
+                    sim.save(OUT / 'textures' / (sk + '.png'))
+                    materials[sk] = dict(kind=kind, sides=M['cull'], alpha=M['alpha']/31 if M['alpha'] else 1, wrap=wraps, glow=float(outdoor and not M['lights']), billboard=bill, size=sim.size)
+                slots.append(by_bytes[raw][0])
+            if len(set(slots)) > 1: season_mats[key] = slots
+        else:
+            im.save(OUT / 'textures' / (key + '.png'))
+            materials[key] = dict(kind=kind, sides=M['cull'], alpha=M['alpha']/31 if M['alpha'] else 1, wrap=wraps,
+                                  glow=float(outdoor and not M['lights']), billboard=bill, size=im.size)
         if outdoor and re.fullmatch(r'kusa_ec[123]s?', M['tex'] or '', re.I): tris = grass_tiles(tris)
         (far if name.startswith('map') and '_yama' in (M['tex'] or '') else parts).setdefault(key, []).extend(tris)
     if far: glb(OUT / 'meshes' / (name + '_far.glb'), sorted(far.items()), UNIT); done[name + '_far'] = 1      # mountains: a model of their own, to go on past their piece
@@ -121,8 +150,9 @@ PC = 214      # the tile the game's own code answers with script 10090, the PC (
 GROUND = {4: '"', 61: '~', 63: '~'}; LEDGES = {114: '>', 115: '<', 117: 'v'}
 def piece(file, zone, ox, oz, seen=None):
     """A 32x32-tile map piece whose first tile is at (ox, oz): its models and its tiles (# blocked, P the PC, . free, " tall grass, ~ water, > < v ledges to jump down; height)."""
-    props, tex, outdoor = area(zone); T = Textures(N['sets'][tex]); T.tag = 't%d' % tex; B = Bundle(props, outdoor)
-    other = area(seen or zone)[1]; S = Textures(N['sets'][other]); S.tag = 't%d' % other      # where two zones meet, a piece also uses the other one's
+    props, tex, outdoor = area(zone); seasonal = lambda z: areas[header(z)[1]*10 + 9] == 1
+    T = tex_bank(tex, outdoor and seasonal(zone)); B = Bundle(props, outdoor)
+    seen_z = seen or zone; other = area(seen_z)[1]; S = tex_bank(other, area(seen_z)[2] and seasonal(seen_z))      # where two zones meet, a piece also uses the other one's
     model, ground, *_, placed = sections(N['land'][file]); cx, cz = ox + 16, oz + 16
     models = [dict(mesh=save_model('map%d' % file, model, outdoor, T, S, B.tex), at=[cx, 0, cz], yaw=0)]
     if models[0]['mesh'] + '_far' in done: models.append(dict(models[0], mesh=models[0]['mesh'] + '_far'))
@@ -262,7 +292,7 @@ if __name__ == '__main__':
     mom = pages(text(rom.narc('a/0/0/2')[385])[0]); assert 'Virbank' in ' '.join(mom)
     story = dict(calls={1: ['Mom: ' + mom[0], *mom[1:]]}, tms=tms, commands=COMMANDS['commands'], shared=shared, scripts={f: base64.b64encode(N['scripts'][f]).decode() for f in files}, texts={t: [pages(v) for v in text(N['story'][t])] for t in texts},
                  names={k: [''.join(chr(c) for c in v if c < 0xF000) for v in text(rom.narc('a/0/0/2')[bank])] for k, bank in dict(species=90, items=64, natures=27, classes=383, moves=403).items()})
-    (OUT / 'materials.json').write_text(json.dumps(materials, indent=1)); (OUT / 'game' / 'story.json').write_text(json.dumps(story, ensure_ascii=False), 'utf8'); (OUT / 'game' / 'scenes.json').write_text(json.dumps(dict(hero=HERO, tunes=sorted(tunes), foes=sorted(foes), font=font(rom.narc('a/0/2/3')[0]), sprites=sprites, scenes=scenes), ensure_ascii=False), 'utf8')
+    (OUT / 'materials.json').write_text(json.dumps(materials, indent=1)); (OUT / 'game' / 'story.json').write_text(json.dumps(story, ensure_ascii=False), 'utf8'); (OUT / 'game' / 'scenes.json').write_text(json.dumps(dict(hero=HERO, tunes=sorted(tunes), foes=sorted(foes), font=font(rom.narc('a/0/2/3')[0]), sprites=sprites, seasons=season_mats, scenes=scenes), ensure_ascii=False), 'utf8')
     write_shops(rom, OUT / 'game')
     for z, s in scenes.items(): print(z, s['w'], 'x', s['h'], len(s['models']), 'models', len(s['people']), 'people', len(s['signs']), 'signs', len(s['doors']), 'doors')
     print(len(done), 'meshes', len(materials), 'materials', len(sprites), 'sprites')

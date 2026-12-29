@@ -180,11 +180,12 @@ void FRunner::Step()
 	case 0xE0: Var(A[0]) = 23; return;                       // Black 2
 	case 0xE1: Var(A[0]) = 0; return;                        // a boy
 	case 0xCC: Var(A[0]) = P.Text; return;
-	// shortcut: fixed hours, where the game shifts them with the season; when the seasons are made. 0 morning, 1 day, 2 evening, 3 night
-	case 0xCD: { const int Hour = FDateTime::Now().GetHour(); Var(A[0]) = Hour < 4 ? 3 : Hour < 10 ? 0 : Hour < 17 ? 1 : Hour < 20 ? 2 : 3; return; }
+	// Black 2's hours of day per season (arm9 @ 0x8bf89): 0 morning, 1 day, 2 evening, 3 night
+	case 0xCD: { static const int Morn[] = { 5, 4, 6, 7 }, DayH[] = { 10, 9, 10, 11 }, Eve[] = { 17, 19, 17, 17 }, Dark[] = { 20, 21, 20, 19 }; const int Seas = SeasonNow(), Hour = int(HourNow()) % 24; Var(A[0]) = Hour < Morn[Seas] ? 3 : Hour < DayH[Seas] ? 0 : Hour < Eve[Seas] ? 1 : Hour < Dark[Seas] ? 2 : 3; return; }
 	case 0xCF: Var(A[0]) = (int(FDateTime::Now().GetDayOfWeek()) + 1) % 7; return; // Sunday is 0
 	case 0xD1: { const FDateTime Now = FDateTime::Now(); Var(A[0]) = Now.GetHour(); Var(A[1]) = Now.GetMinute(); return; }
 	case 0xD0: { const FDateTime Now = FDateTime::Now(); Var(A[0]) = Now.GetMonth(); Var(A[1]) = Now.GetDay(); return; }
+	case 0xD2: Var(A[0]) = SeasonNow(); return;
 	// talking and choosing
 	case 0x34: case 0x35: case 0x38: case 0x43: return Message(OWN_TEXT, A[0]);
 	case 0x3C: case 0x3D: case 0x48: return Message(A[0], A[1]);

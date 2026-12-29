@@ -33,7 +33,7 @@ void FBattle::Arrive(int Who)
 	}
 	if (S.bRocks && !Down(Who) && !Has(Who, TEXT("Magic Guard"))) { Both(TEXT("stoned"), Who); Hurt(Who, FMath::Max(1, Dex.Most(M) * Dex.Against(Rock, Types(Who), false) / 128)); if (!Down(Who)) Eat(Who); }
 	if (S.bWeb && Grounded(Who) && !Down(Who)) { Both(TEXT("webbed"), Who); Change(Who, SPEED, -1, true, true); }
-	if (!Down(Who)) Wakes(Who);
+	if (!Down(Who)) { Wakes(Who); Eat(Who); }
 }
 
 void FBattle::Wakes(int Who)
@@ -117,20 +117,27 @@ int FBattle::Urgency(int Who, int Number) // ten for each step of priority
 	return P * 10 - (Has(Who, TEXT("Stall")) || (bStatus && Has(Who, TEXT("Mycelium Might"))));
 }
 
-bool FBattle::Blocks(int Who, const FMove& V) // whether the foe's Ability, type or thing keeps the move from it
+bool FBattle::Pierces(int Who, const FMove& V)
+{
+	const int Number = V.Number;
+	return Any(Who, { TEXT("Mold Breaker"), TEXT("Teravolt"), TEXT("Turboblaze") }) || (!V.Category && Has(Who, TEXT("Mycelium Might"))) || Number == No::SunsteelStrike || Number == No::MoongeistBeam || Number == No::PhotonGeyser;
+}
+
+bool FBattle::Blocks(int Who, const FMove& V, bool bPreview) // whether the foe's Ability, type or thing keeps the move from it
 {
 	const int Foe = !Who, N = V.Number; if (N == No::Struggle) return false;
-	const auto No = [&](bool bTells) { if (bTells) Tell(Foe); Both(TEXT("unaffected"), Foe); return true; };
+	const auto No = [&](bool bTells) { if (!bPreview) { if (bTells) Tell(Foe); Both(TEXT("unaffected"), Foe); } return true; };
 	if (!V.Category && KindsType(Foe, Dark) && Has(Who, TEXT("Prankster"))) return No(false);
-	if (Urgency(Who, N) >= 10 && Guards(Foe, { TEXT("Dazzling"), TEXT("Queenly Majesty"), TEXT("Armor Tail") })) { Tell(Foe); Both(TEXT("cannot_use"), Who, V.Name); return true; }
+	if (Urgency(Who, N) >= 10 && Guards(Foe, { TEXT("Dazzling"), TEXT("Queenly Majesty"), TEXT("Armor Tail") })) { if (!bPreview) { Tell(Foe); Both(TEXT("cannot_use"), Who, V.Name); } return true; }
 	if (OneOf(N, Powders) && (KindsType(Foe, Grass) || HoldsNamed(Foe, TEXT("Safety Goggles")))) return No(false);
 	if (V.Category == 0 && Guards(Foe, { TEXT("Good as Gold") })) return No(true);
 	if ((V.Flags & SOUND && Guards(Foe, { TEXT("Soundproof") })) || (OneOf(N, ::Balls) && Guards(Foe, { TEXT("Bulletproof") })) || (OneOf(N, Powders) && Guards(Foe, { TEXT("Overcoat") }))) return No(true);
-	if (OneOf(N, Winds) && Guards(Foe, { TEXT("Wind Rider") })) { Tell(Foe); Change(Foe, ATTACK, 1, false, true); return true; }
+	if (OneOf(N, Winds) && Guards(Foe, { TEXT("Wind Rider") })) { if (!bPreview) { Tell(Foe); Change(Foe, ATTACK, 1, false, true); } return true; }
 	const struct { const TCHAR* Name; int Type, Stat, By; } Drinks[] = { { TEXT("Volt Absorb"), Electric }, { TEXT("Thunder Fist"), Electric }, { TEXT("Water Absorb"), Water }, { TEXT("Dry Skin"), Water }, { TEXT("Earth Eater"), Ground }, { TEXT("Motor Drive"), Electric, SPEED, 1 }, { TEXT("Lightningrod"), Electric, SPATTACK, 1 },
 		{ TEXT("Storm Drain"), Water, SPATTACK, 1 }, { TEXT("Storm Commander"), Water, SPATTACK, 1 }, { TEXT("Sap Sipper"), Grass, ATTACK, 1 }, { TEXT("Well-Baked Body"), Fire, DEFENSE, 2 }, { TEXT("Boiler"), Water, SPEED, 6 }, { TEXT("Flash Fire"), Fire, -1 }, { TEXT("Molten Core"), Fire, -1 }, { TEXT("Molten Core"), Ground, -1 } };
 	for (const auto& D : Drinks) if (V.Type == D.Type && Guards(Foe, { D.Name }))
 	{
+		if (bPreview) return true;
 		if (D.Stat < 0 ? Vol[Foe].bFlashFire : D.Stat ? Stage[Foe][D.Stat] > 5 : Full(Foe)) return No(true);
 		Tell(Foe); if (D.Stat > 0) Change(Foe, D.Stat, D.By, false, true); else if (D.Stat) { Vol[Foe].bFlashFire = true; Both(TEXT("fire_up"), Foe); } else { Restore(Foe, Part(Foe, 4)); Both(TEXT("restored"), Foe); }
 		return true;

@@ -103,7 +103,7 @@ void ARemasterGame::Clearing() // the battle's own stage; the zone's waits, hidd
 	if (!bSky) for (auto* M : TInlineComponentArray<UStaticMeshComponent*>(Stage)) M->DestroyComponent(); // hide the field room's void quad
 	const TCHAR* Mesh = STAGE_MESHES[(int)Kind];
 	UStaticMeshComponent* Woods = NewObject<UStaticMeshComponent>(Stage); Woods->SetMobility(EComponentMobility::Movable); Woods->SetupAttachment(Stage->GetRootComponent()); Woods->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Woods->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), Mesh, Mesh))); Woods->SetRelativeLocation(ARENA); Woods->bCastShadowAsTwoSided = true; Woods->SetCastShadow(bSky); Woods->RegisterComponent();
+	Woods->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), Mesh, Mesh))); Woods->SetRelativeLocation(ARENA); Woods->bCastShadowAsTwoSided = true; Woods->SetCastShadow(bSky); Woods->RegisterComponent(); ApplySeason(Woods, Dex.SeasonMats);
 	if (bSky)
 	{
 		Sun->SetRelativeRotation(FRotator(-40, -36, 0));
@@ -493,6 +493,16 @@ void ARemasterHUD::DrawPlace(const ARemasterGame& G, int S) // where the player 
 	const float T = G.Banner, In = 1 - FMath::Cube(1 - FMath::Clamp(T / 0.45f, 0.f, 1.f)) - FMath::Square(FMath::Clamp((T - 2.95f) / 0.45f, 0.f, 1.f)); const int Long = Wide(G.Known) * 2 + 62; const float X = -(1 - In) * (Long + 20) * S, Y = 18 * S;
 	Slant(X - 20 * S, Y + 4 * S, (Long + 26) * S, 30, S, 10, FLinearColor(Colour(TEXT("1590A8")))); Slant(X - 20 * S, Y, (Long + 20) * S, 30, S, 10, FLinearColor(0.008f, 0.009f, 0.012f));
 	Write(G.Known, X + 20 * S, Y + 1 * S, 2 * S, int(FMath::Max(0.f, T - 0.15f) * 60), 1, true);
+}
+
+void ARemasterHUD::DrawSeason(const ARemasterGame& G, int S) // short banner on entering the first outdoor zone in a new season
+{
+	const float T = G.SeasonBanner, A = FMath::Clamp(T / 0.28f, 0.f, 1.f) * (1 - FMath::Clamp((T - 1.45f) / 0.55f, 0.f, 1.f)); if (A <= 0) return;
+	const FString Key = FString::Printf(TEXT("season%d"), FMath::Clamp(G.SeenSeason, 0, 3)); UTexture2D* Tex = Art(*Key); if (!Tex) return;
+	const float W = Canvas->SizeX, H = Canvas->SizeY, Band = 46 * S;
+	DrawRect(FLinearColor(0, 0, 0, 0.58f * A), 0, H * 0.44f - Band / 2, W, Band);
+	const int Scale = FMath::Max(1, FMath::RoundToInt(H / 192.f)); const float Tw = Tex->GetSizeX() * Scale, Th = Tex->GetSizeY() * Scale;
+	DrawTexture(Tex, FMath::RoundToFloat((W - Tw) / 2), FMath::RoundToFloat(H * 0.44f - Th / 2), Tw, Th, 0, 0, 1, 1, FLinearColor(1, 1, 1, A));
 }
 
 void ARemasterHUD::DrawClosing(float Part) // black strips from both sides, in steps

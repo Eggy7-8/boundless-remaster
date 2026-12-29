@@ -12,7 +12,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRemasterEvolve, Log, All);
-float HourNow(); const TCHAR* StandFor(int Zone, bool bFieldOutside = true);
+const TCHAR* StandFor(int Zone, bool bFieldOutside = true);
 
 // ---- the rules ----
 
@@ -82,7 +82,7 @@ bool FDex::CheckEvolving() const
 	M = Own(495, 17); for (int& V : M.IV) V = 20; M.Exp = Growth[Kinds[495].Growth][17]; M.Ability = Kinds[495].Abilities[2]; M.Moves = { { 33, 3 } }; M.Item = 17; const int Full = Most(M); M.Now = Full - 7; M.Friend = 99; Befriend(M, 5, 4, 3); M.Item = SOOTHE_BELL; Befriend(M, 5, 4, 3); const FMon Was = M; TArray<int> Lessons; Evolve(M, *Ripe(M, {}, false), Lessons);
 	Is(TEXT("friendship"), M.Friend == 110); Is(TEXT("evolved"), M.Index == 496 && M.Now == Most(M) - 7 && Most(M) > Full && M.Ability == Kinds[496].Abilities[2] && M.Exp == Was.Exp && M.Level == 17 && M.Moves.Num() == 1 && M.Item == SOOTHE_BELL);
 	M = Own(498, 17); M.Ability = Kinds[498].Abilities[0]; Lessons.Reset(); Evolve(M, *Ripe(M, {}, false), Lessons); int Taught = 0; for (const auto& L : Kinds[499].Learns) Taught += !L.Value || L.Value == 17; Is(TEXT("fainted stays so, and Pignite's lessons"), M.Now == 0 && M.Ability && Taught > 0 && Lessons.Num() == Taught);
-	int Shown = 0; for (const auto& P : Wild) for (const FMeet& S : P.Value.Slots) for (const auto& E : Kinds[S.Index].Evolves) { Shown++; Is(TEXT("a picture of what the wild ones become"), Pictures.Contains(E.To)); } Is(TEXT("wild ones evolve"), Shown > 30);
+	int Shown = 0; for (const auto& P : Wild) for (const auto& Pool : P.Value.Seasons) for (const FMeet& S : Pool.Slots) for (const auto& E : Kinds[S.Index].Evolves) { Shown++; Is(TEXT("a picture of what the wild ones become"), Pictures.Contains(E.To)); } Is(TEXT("wild ones evolve"), Shown > 30);
 	UE_LOG(LogRemasterEvolve, Display, TEXT("evolving check: %d wrong"), Bad); return !Bad;
 }
 
@@ -90,7 +90,7 @@ bool FDex::CheckEvolving() const
 
 static bool Night() // Black 2's hours of each season; a season is a month long
 {
-	const int Dawn[] = { 5, 4, 6, 7 }, Dark[] = { 20, 21, 20, 19 }, Season = (FDateTime::Now().GetMonth() - 1) % 4; const float At = HourNow(); return At < Dawn[Season] || At >= Dark[Season];
+	const int Dawn[] = { 5, 4, 6, 7 }, Dark[] = { 20, 21, 20, 19 }; const float At = HourNow(); return At < Dawn[SeasonNow()] || At >= Dark[SeasonNow()];
 }
 
 enum class EStep : uint8 { Closing, Words, Change, Shown, Lessons, Stopped, Leaving };

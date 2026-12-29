@@ -16,6 +16,63 @@ int FBattle::CheckField(const FDex& D, const FMon& Plain)
 		TArray<FMon> P; FBattle B; FTest(const FDex& D, const FMon& Mine, const FMon& Its, int Seed = 7, ECombatWeather W = ECombatWeather::Clear) : P{ Mine, Mine }, B(D, P, Its, Seed, W) { B.Begin(); }
 		int Hp(int Who) { return B.Mon(Who).Now; }
 	};
+	{
+		FMon Target = One(TEXT("Volt Absorb")); Target.Now -= 30;
+		FTest T(D, Target, One(TEXT("")));
+		T.B.Trainer = 180;
+		const int Electric = Move(TEXT("Thunderbolt")), PlainHit = Move(TEXT("Tackle")), Burn = Move(TEXT("Will-O-Wisp"));
+		T.B.Wild.Moves = { { Electric, 1 }, { PlainHit, 1 } };
+		const int BeforeHp = T.Hp(0), BeforeShows = T.B.Shows.Num();
+		Is(TEXT("trainer avoids an absorbing ability"), T.B.Picks(), 1);
+		Is(TEXT("AI preview produces no healing"), T.Hp(0), BeforeHp);
+		Is(TEXT("AI preview produces no messages"), T.B.Shows.Num(), BeforeShows);
+		T.B.Vol[1].Ability = Gift(TEXT("Mold Breaker"));
+		Is(TEXT("ability bypass keeps the move eligible"), T.B.Worth(Electric) >= 0, true);
+		T.B.Vol[0].Types[0] = T.B.Vol[0].Types[1] = D.Types.IndexOfByKey(TEXT("Ground"));
+		Is(TEXT("trainer avoids type immunity even with bypass"), T.B.Picks(), 1);
+		T.B.Vol[0].Types[0] = T.B.Vol[0].Types[1] = D.Types.IndexOfByKey(TEXT("Fire"));
+		T.B.Wild.Moves[0].Move = Burn;
+		Is(TEXT("trainer avoids a status the target cannot receive"), T.B.Picks(), 1);
+		T.B.Wild.Moves[1].PP = 0;
+		Is(TEXT("trainer can spend PP when all moves are blocked"), T.B.Picks(), 0);
+		T.B.Wild.Moves[0].Move = Move(TEXT("Yawn"));
+		Is(TEXT("delayed status remains eligible"), T.B.Worth(T.B.Wild.Moves[0].Move) >= 0, true);
+		T.B.Vol[0].Drowsy = 1;
+		Is(TEXT("trainer avoids reapplying delayed status"), T.B.Worth(T.B.Wild.Moves[0].Move) < 0, true);
+	}
+	{
+		const auto Berry = [&](const TCHAR* Name) { return D.Items.IndexOfByKey(Name); };
+		const int Hp = Berry(TEXT("Oran Berry")), Cure = Berry(TEXT("Pecha Berry")), PP = Berry(TEXT("Leppa Berry")), Clear = Berry(TEXT("Persim Berry"));
+		Is(TEXT("recovery items are present"), Hp > 0 && Cure > 0 && PP > 0 && Clear > 0, true);
+		FTest T(D, One(TEXT("")), One(TEXT("")));
+		FMon& M = T.B.Mon(0);
+		M.Item = Hp; M.Now = 120; T.B.Eat(0);
+		Is(TEXT("held HP recovery waits for low HP"), M.Item, Hp);
+		M.Now = 100; T.B.Eat(0);
+		Is(TEXT("held HP recovery amount"), M.Now, 110);
+		Is(TEXT("held HP item spent once"), M.Item, 0);
+		M.Item = Cure; T.B.Ill(0, EStatus::Poisoned); T.B.Toxic.Add(T.B.Key(0)); T.B.Vol[0].Toxic = 2;
+		T.B.Eat(0);
+		Is(TEXT("held status recovery clears the toxic counter"), M.Status == EStatus::Well && !T.B.Toxic.Contains(T.B.Key(0)) && T.B.Vol[0].Toxic == 0, true);
+		M.Item = PP; M.Moves[1].PP = 1; T.B.Eat(0);
+		Is(TEXT("held PP recovery waits for depletion"), M.Item, PP);
+		M.Moves[1].PP = 0; T.B.Eat(0);
+		Is(TEXT("held PP restored"), M.Moves[1].PP, 10);
+		Is(TEXT("held PP item spent once"), M.Item, 0);
+
+		T.B.Wild.Ability = Gift(TEXT("Unnerve")); M.Item = Clear; T.B.Vol[0].Confused = 3;
+		T.B.Eat(0);
+		Is(TEXT("item suppression keeps the held item and confusion"), M.Item == Clear && T.B.Vol[0].Confused == 3, true);
+		T.B.Wild.Ability = 0; T.B.Eat(0);
+		Is(TEXT("held confusion recovery"), M.Item == 0 && T.B.Vol[0].Confused == 0, true);
+
+		FMon Bag = One(TEXT("")); Bag.Now = 190;
+		Is(TEXT("Bag HP recovery uses the same amount"), !D.Use(Hp, Bag).IsEmpty() && Bag.Now == 200, true);
+		Bag.Status = EStatus::Poisoned;
+		Is(TEXT("Bag status recovery"), !D.Use(Cure, Bag).IsEmpty() && Bag.Status == EStatus::Well, true);
+		Bag.Moves[1].PP = 30;
+		Is(TEXT("Bag PP recovery caps at the move maximum"), !D.Use(PP, Bag).IsEmpty() && Bag.Moves[1].PP == 35, true);
+	}
 	const auto Hits = [&](FBattle& B, int Who, int N, bool bCritical)
 	{
 		TGuardValue<int> Moving(B.Mover, Who); TGuardValue<bool> Piercing(B.bPierces, B.Has(Who, TEXT("Mold Breaker"))); const FMove V = B.Shaped(Who, N); const int P = B.Power(Who, V), E = B.HitType(Who, V);

@@ -71,6 +71,8 @@ void ARemasterGame::BeginPlay()
 		const auto& V = Pair.Value->AsArray();
 		Font.Add((TCHAR)FCString::Atoi(*FString(Pair.Key)), { (int)V[0]->AsNumber(), (int)V[1]->AsNumber(), (int)V[2]->AsNumber() });
 	}
+	const TSharedPtr<FJsonObject>* SeasonObj = nullptr;
+	if (Data->TryGetObjectField(TEXT("seasons"), SeasonObj)) for (const auto& P : (*SeasonObj)->Values) { TArray<FString>& List = SeasonMats.Add(FString(P.Key)); for (const auto& V : P.Value->AsArray()) List.Add(V->AsString()); }
 	if (!Dex.Load(FPaths::ProjectContentDir() / TEXT("../extracted/battle/battle.json")))
 	{
 		Data.Reset(); UE_LOG(LogRemaster, Error, TEXT("extracted/battle is missing or broken: run convert/battle.py"));
@@ -117,6 +119,16 @@ void ARemasterGame::Begun() { Story.Began = FDateTime::Now().GetTicks(); Load(42
 
 // ---- the scene ----
 
+void ARemasterGame::ApplySeason(UStaticMeshComponent* C, const TMap<FString, TArray<FString>>& Map) const
+{
+	const int S = SeasonNow(); if (S == 0 || !C || !C->GetStaticMesh()) return;
+	const TArray<FStaticMaterial>& Slots = C->GetStaticMesh()->GetStaticMaterials();
+	for (int i = 0; i < Slots.Num(); i++)
+		if (const TArray<FString>* Variants = Map.Find(Slots[i].MaterialSlotName.ToString()); Variants && Variants->IsValidIndex(S) && (*Variants)[S] != (*Variants)[0])
+			if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Boundless/materials/MI_%s.MI_%s"), *(*Variants)[S], *(*Variants)[S])))
+				C->SetMaterial(i, Mat);
+}
+
 void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a stage of their own
 {
 	Stage = GetWorld()->SpawnActor<AActor>(); Stage->SetRootComponent(NewObject<USceneComponent>(Stage, TEXT("Root"))); Stage->GetRootComponent()->SetRelativeLocation(Base); Stage->GetRootComponent()->RegisterComponent();
@@ -128,7 +140,7 @@ void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a 
 		UStaticMeshComponent* C = Add<UStaticMeshComponent>(Stage); C->SetStaticMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetRelativeLocation(FVector(P[0]->AsNumber(), P[2]->AsNumber(), P[1]->AsNumber()) * TILE);
 		if (M->HasField(TEXT("mirror"))) C->SetRelativeScale3D(FVector(-1, 1, 1));
-		C->SetRelativeRotation(FRotator(0, -M->GetNumberField(TEXT("yaw")), 0)); C->bCastShadowAsTwoSided = true; C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid; C->RegisterComponent();
+		C->SetRelativeRotation(FRotator(0, -M->GetNumberField(TEXT("yaw")), 0)); C->bCastShadowAsTwoSided = true; C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid; C->RegisterComponent(); ApplySeason(C, SeasonMats);
 		const TArray<TSharedPtr<FJsonValue>>* Glows; if (M->TryGetArrayField(TEXT("lamps"), Glows)) for (const auto& G : *Glows)
 		{
 			const auto& At = G->AsArray(); Lamp(C, FVector(At[0]->AsNumber(), At[2]->AsNumber(), At[1]->AsNumber()));
@@ -219,6 +231,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	}
 	CameraHeight = Height(At); Eyes = FVector2D(At) + 0.5; Slope = Steep(); Light();
 	if (const FString Name = Dex.Places.FindRef(Zone); bOutside && Name != Known) { Known = Name; Banner = 0; }
+	if (bOutside && SeenSeason != SeasonNow()) { SeenSeason = SeasonNow(); SeasonBanner = 0; }
 	UE_LOG(LogRemaster, Display, TEXT("zone %d: %d people, at %d,%d, %s"), Zone, People.Num(), At.X, At.Y, *Room.ToString());
 }
 
@@ -365,24 +378,32 @@ void ARemasterGame::Lamp(USceneComponent* On, FVector At) // At: in tiles
 }
 
 struct FHour { float At; FLinearColor Sun; float Power; FLinearColor Sky; float SkyPower; };
-static const FHour Hours[] = {
-	{ 0, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 5, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f },
-	{ 6.5f, { 1, 0.70f, 0.55f }, 1.7f, { 0.80f, 0.78f, 1 }, 1.7f }, { 9, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f }, { 16.5f, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f },
-	{ 18.5f, { 1, 0.50f, 0.24f }, 2.6f, { 0.72f, 0.62f, 1 }, 1.4f }, { 20, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 24, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f } };
+static const FHour* HoursFor(int Season)
+{
+	static const FHour Curve[4][8] = {
+		{ { 0, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 5, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 6.5f, { 1, 0.70f, 0.55f }, 1.7f, { 0.80f, 0.78f, 1 }, 1.7f }, { 9, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f }, { 16.5f, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f }, { 18.5f, { 1, 0.50f, 0.24f }, 2.6f, { 0.72f, 0.62f, 1 }, 1.4f }, { 20, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 24, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f } }, // spring
+		{ { 0, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 4, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 5.5f, { 1, 0.70f, 0.55f }, 1.7f, { 0.80f, 0.78f, 1 }, 1.7f }, { 8, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f }, { 18.5f, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f }, { 20, { 1, 0.50f, 0.24f }, 2.6f, { 0.72f, 0.62f, 1 }, 1.4f }, { 21, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 24, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f } }, // summer
+		{ { 0, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 6, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 7.5f, { 1, 0.70f, 0.55f }, 1.7f, { 0.80f, 0.78f, 1 }, 1.7f }, { 9.5f, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f }, { 16.5f, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f }, { 18.5f, { 1, 0.50f, 0.24f }, 2.6f, { 0.72f, 0.62f, 1 }, 1.4f }, { 20, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 24, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f } }, // autumn
+		{ { 0, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 7, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 8.5f, { 1, 0.70f, 0.55f }, 1.7f, { 0.80f, 0.78f, 1 }, 1.7f }, { 10.5f, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f }, { 16.0f, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f }, { 17.8f, { 1, 0.50f, 0.24f }, 2.6f, { 0.72f, 0.62f, 1 }, 1.4f }, { 19, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 24, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f } }, // winter
+	};
+	return Curve[Season];
+}
 
+int SeasonNow() { static int Set = -1; static const bool bSet = FParse::Value(FCommandLine::Get(), TEXT("-Season="), Set); return bSet ? FMath::Clamp(Set, 0, 3) : (FDateTime::Now().GetMonth() - 1) % 4; }
 float HourNow() { static float Set = -1; static const bool bSet = FParse::Value(FCommandLine::Get(), TEXT("-Hour="), Set); const FDateTime Now = FDateTime::Now(); return bSet ? Set : Now.GetHour() + Now.GetMinute() / 60.f; } // -Hour: for tests
 
 void ARemasterGame::Daylight()
 {
 	if (Fight && !Above) return;
-	const AActor* On = Day && !Field ? Day : ToRawPtr(Stage); auto* Sun = On->FindComponentByClass<UDirectionalLightComponent>(); auto* Sky = On->FindComponentByClass<USkyLightComponent>(); const float At = LitFor = HourNow(); int i = 0; while (Hours[i + 1].At < At) i++;
+	const AActor* On = Day && !Field ? Day : ToRawPtr(Stage); auto* Sun = On->FindComponentByClass<UDirectionalLightComponent>(); auto* Sky = On->FindComponentByClass<USkyLightComponent>(); const int Season = SeasonNow(); const FHour* Hours = HoursFor(Season); const float At = LitFor = HourNow(); int i = 0; while (Hours[i + 1].At < At) i++;
 	const FHour &A = Hours[i], &B = Hours[i + 1]; const float Part = (At - A.At) / (B.At - A.At), Power = FMath::Lerp(A.Power, B.Power, Part), Dark = 1 - FMath::SmoothStep(0.75f, 2.4f, Power);
 	Sun->SetLightColor(FMath::Lerp(A.Sun, B.Sun, Part)); Sky->SetLightColor(FMath::Lerp(A.Sky, B.Sky, Part)); WeatherLight(On, Power * (1 + 0.35f * Dark) * SunScale, FMath::Lerp(A.SkyPower, B.SkyPower, Part) * (1 + 0.8f * Dark) * SkyScale); // a night one can still find the way in
 	TArray<UMaterialInstanceDynamic*> Painted = Heavens; if (Above) Painted.Add(Above);
 	const float Rain = WeatherMix[(int)EWeather::Rain], Fog = WeatherMix[(int)EWeather::Fog], Snow = WeatherMix[(int)EWeather::Snow];
 	const float Overcast = FMath::Clamp(Rain + Fog + Snow, 0.f, 1.f);
 	const TCHAR* WeatherSky = Fog >= Rain && Fog >= Snow ? TEXT("fog") : Snow >= Rain ? TEXT("snow") : TEXT("rain");
-	const TCHAR* Which = At < 5.7f || At >= 19.3f ? TEXT("night") : At < 7.5f || At >= 17.5f ? TEXT("dusk") : TEXT("sky");
+	static const float SkyOff[4][4] = { { 5.7f, 7.5f, 17.5f, 19.3f }, { 4.7f, 6.7f, 19.2f, 20.5f }, { 6.7f, 8.5f, 17.5f, 19.3f }, { 7.7f, 9.5f, 16.9f, 18.4f } };
+	const TCHAR* Which = At < SkyOff[Season][0] || At >= SkyOff[Season][3] ? TEXT("night") : At < SkyOff[Season][1] || At >= SkyOff[Season][2] ? TEXT("dusk") : TEXT("sky");
 	UTexture* ClearTex = LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("/Game/Boundless/textures/T_clearing_%s.T_clearing_%s"), Which, Which));
 	UTexture* OverTex = LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("/Game/Boundless/textures/T_clearing_%s_%s.T_clearing_%s_%s"), WeatherSky, Which, WeatherSky, Which));
 	for (auto* Air : Painted) { Air->SetTextureParameterValue(TEXT("Tex"), ClearTex); Air->SetTextureParameterValue(TEXT("Overcast"), OverTex); Air->SetScalarParameterValue(TEXT("OvercastMix"), Overcast); }
@@ -576,7 +597,7 @@ bool ARemasterGame::Leap(FIntPoint T) // down a ledge
 
 bool ARemasterGame::Rustle() // a step in tall grass
 {
-	const FDex::FGrass* W = Dex.Wild.Find(Zone); if (!W || Ground(Hero.At) != '"' || Luck.RandHelper(100) >= W->Rate || !Story.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; })) return false;
+	const FDex::FGrass* W = Dex.Wild.Find(Zone); if (!W || Ground(Hero.At) != '"' || Luck.RandHelper(100) >= W->Pool().Rate || !Story.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; })) return false;
 	if (Story.RepelSteps)
 	{
 		FMon Wild = Dex.Meet(Luck, Zone);
@@ -670,7 +691,7 @@ void ARemasterGame::Tick(float Seconds)
 	const bool bChoosing = Choosing(), bReading = Pages.Num() && !Fight && !bChoosing, bOpen = bMenu || bAsked; const uint32 Was = Spot() + Page * 7919 + Pages.Num();
 	ON_SCOPE_EXIT { Ring(bChoosing, bReading, bOpen, Was); };
 	MenuOpen = FMath::Clamp(MenuOpen + (bMenu || (bTitle && bAsked) ? Seconds : -Seconds) * 8, 0.f, 1.f);
-	if (!Fight) { Drift(Seconds); if (Banner >= 0 && (Banner += Seconds) > 3.4f) Banner = -1; }
+	if (!Fight) { Drift(Seconds); if (Banner >= 0 && (Banner += Seconds) > 3.4f) Banner = -1; if (SeasonBanner >= 0 && (SeasonBanner += Seconds) > 2.0f) SeasonBanner = -1; }
 	if (Going >= 0) { Fade += Seconds * 5; if (Fade >= 1.2f) { const int To = Going; Going = -1; Load(To, Arrive, ArriveFacing); Fade = 1; } Look(Seconds); return; }
 	if (Turning == 1 && Versus >= 0 && Versus < 2.2f) { Versus += Seconds; Look(Seconds); return; }
 	if (Turning) { Fade += Seconds * (Turning == 1 && Versus < 0 ? 1.8f : 4); if (Fade >= 1.1f) { Turning > 2 ? Resume() : Turning > 1 ? NewGame() : Turning > 0 ? Open() : Close(); Turning = 0; Fade = 1; } Look(Seconds); return; }
@@ -879,6 +900,7 @@ void ARemasterHUD::DrawHUD()
 	if (G->Turning == 1 && G->Versus < 0) DrawClosing(G->Fade); else if (G->Fade > 0) DrawRect(FLinearColor(0, 0, 0, FMath::Min(1.f, G->Fade)), 0, 0, W, H);
 	if (G->Fight || G->bTitle) return;
 	DrawSparks(*G, S); if (G->Banner >= 0 && G->OnShow == EScreen::None && !G->bMenu) DrawPlace(*G, S);
+	if (G->SeasonBanner >= 0 && G->OnShow == EScreen::None && !G->bMenu) DrawSeason(*G, S);
 	if (G->OnShow != EScreen::None) DrawScreen(*G);
 	const bool bHigh = !G->Staging && G->OnShow == EScreen::None && Project(G->Feet()).Y > H * 0.6f; // the talk goes to the top when it would cover the player
 	for (const auto& B : G->Bubbles())

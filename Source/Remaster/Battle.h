@@ -35,8 +35,9 @@ struct FDex
 	TArray<FMon> Team(int Trainer) const; bool Shown(int Trainer) const; // Shown: all of its Pokemon have pictures
 	struct FGood { int Pocket, Price, Heal, PP, bAll, Cure, bRevive; }; TArray<FGood> Goods; TArray<FString> ItemSaid, MoveSaid, AbilitySaid, Natures; TMap<int, FString> Places; // Heal: 255 all, 254 half, 253 a quarter; PP: 127 all, bAll: of every move
 	TArray<FKind> Kinds; TArray<FMove> Moves; TArray<TArray<int>> Growth, Chart; TArray<FString> Types, Abilities, Items;
-	struct FMeet { int Index, Low, High; }; struct FGrass { int Rate = 0; TArray<FMeet> Slots; }; TMap<int, FGrass> Wild; TArray<int> Starters; struct FPicture { FIntPoint Size; FIntRect Box; int Frames = 1, Long = 1; TArray<TPair<int, int>> Steps; int At(float Time) const { int Tick = int(Time) % Long, Step = 0; while (Tick >= Steps[Step].Value) Tick -= Steps[Step++].Value; return Steps[Step].Key; } }; TMap<int, TArray<FPicture>> Pictures, Faces; // Faces: of trainers, by their Look; the front, the back; Box: what is drawn of it; Steps: frame, 60ths of a second
+	struct FMeet { int Index, Low, High; }; struct FGrass { struct FPool { int Rate = 0; TArray<FMeet> Slots; }; TArray<FPool> Seasons; const FPool& Pool() const; }; TMap<int, FGrass> Wild; TArray<int> Starters; struct FPicture { FIntPoint Size; FIntRect Box; int Frames = 1, Long = 1; TArray<TPair<int, int>> Steps; int At(float Time) const { int Tick = int(Time) % Long, Step = 0; while (Tick >= Steps[Step].Value) Tick -= Steps[Step++].Value; return Steps[Step].Key; } }; TMap<int, TArray<FPicture>> Pictures, Faces; // Faces: of trainers, by their Look; the front, the back; Box: what is drawn of it; Steps: frame, 60ths of a second
 	TMap<FString, FSaid> Said; TMap<FString, TArray<FSaid>> Both; TMap<FString, TArray<TArray<FSaid>>> Stats; TArray<TArray<FSaid>> Used; // Both, Stats, Used: the player's, the wild one's, a trainer's
+	TMap<FString, TArray<FString>> SeasonMats;
 
 	FString Player = TEXT("Nate"); bool Load(const FString& Path);
 	FMon Make(int Index, int Level, FRandomStream& Luck) const;
@@ -44,6 +45,7 @@ struct FDex
 	int Stat(const FMon& M, int Which) const;
 	int Most(const FMon& M) const { return Stat(M, HP); }
 	void Heal(FMon& M) const;
+	FSaid Recovery(const FGood& G, FMon& M) const;
 	FSaid Use(int Item, FMon& M, TArray<int>* Lessons = nullptr) const; // returns no pages if the item had no effect
 	static bool KeepsMove(int Move);
 	FSaid Learn(FMon& M, int Move, int Forget = INDEX_NONE) const;
@@ -128,7 +130,7 @@ private:
 	// Abilities, in BattleAbility.cpp
 	void Tell(int Who) { Say(Dex.Said[TEXT("ability")], { Dex.Name(Mon(Who)), Dex.Abilities[Ability(Who)] }); }
 	void Arrive(int Who); void Wakes(int Who); void Takes(int Who, int NewAbility); static bool Fast(const FString& Name); // what waits for one that comes in; its Ability at work; another Ability; one that can't be changed
-	FMove Shaped(int Who, int Number); int Urgency(int Who, int Number); bool Blocks(int Who, const FMove& V); int Boost(int Who, const FMove& V);
+	FMove Shaped(int Who, int Number); int Urgency(int Who, int Number); bool Pierces(int Who, const FMove& V); bool Blocks(int Who, const FMove& V, bool bPreview = false); int Boost(int Who, const FMove& V);
 	bool StopsStatus(int Who, EStatus S); void Struck(int Who, const FMove& V, int Before, bool bCritical); void Touched(int Who); void Felled(int Who); bool Trapped(int Who); bool Loves(int Who, bool bCan = false);
 	template<class T> bool Proves(int Who, T Do) { const int At = Shows.Num(); if (!Do()) return false; Tell(Who); FShow S = Shows.Pop(); Shows.Insert(MoveTemp(S), At); return true; } // names the Ability first, but only if it did something
 
@@ -144,7 +146,7 @@ private:
 	bool Copyable(int Number) const; bool CanConfuse(int Who); bool Confuse(int Who, const FMove& V, bool bDirect, const TCHAR* Words = TEXT("confused"));
 	bool CanYawn(int Who); FSlot* Spited(int Who); void Bind(int Who, int Number); void Unbind(int Who, bool bSay);
 	void Use(int Who, int Slot); void Execute(int Who, int Number, bool bBounced = false); void Strike(int Who, const FMove& V, int Number); void Crash(int Who);
-	bool Afflict(int Who, int Condition, int From = -1, bool bBadly = false); void Change(int Who, int Stat, int By, bool bByOther, bool bSay); // From: who causes it, -1 nobody
+	bool CanAfflict(int Who, EStatus S, int From); bool Afflict(int Who, int Condition, int From = -1, bool bBadly = false); void Change(int Who, int Stat, int By, bool bByOther, bool bSay); // From: who causes it, -1 nobody
 	static int CheckField(const FDex& D, const FMon& Plain);
 	void Eat(int Who); bool Fallen(); bool Over(); void Finish(); void After(); void Reward(); void Gain(int Member, int Exp); void Enter(int To); // Fallen: who fell, told once; Finish: the end of the turn, and what comes next
 	void Settle();

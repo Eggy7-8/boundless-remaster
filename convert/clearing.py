@@ -39,9 +39,34 @@ def sky(hour, palette=None):
             if im.getpixel((x, y)) in air: im.putpixel((x, y), luck.choice([(255, 255, 255), (178, 196, 240), (112, 132, 190)]))
     return im
 
+def _tint(im, mult):
+    im = im.convert('RGBA')
+    im.putdata([(min(255, round(r * mult[0])), min(255, round(g * mult[1])), min(255, round(b * mult[2])), a) for r, g, b, a in im.get_flattened_data()])
+    return im
+
+def ground_tex(out, season):
+    """Matte battleground grass/frost/snow per season, calibrated so neutral (.62) vertex tint keeps snow glare-free."""
+    suffix = '' if season == 0 else '_s%d' % season
+    p = out / 'textures' / ('t214_grass01ax_3o%s.png' % suffix)
+    im = Image.open(p if p.exists() else out / 'textures' / 't214_grass01ax_3o.png').convert('RGBA')
+    if season == 0: return _tint(im, (.36 / .62, .60 / .62, .33 / .62))
+    if season == 1: return _tint(im, (.36 / .62, .58 / .62, .38 / .62))
+    if season == 2: return _tint(im, (.52 / .62, .45 / .62, .25 / .62))
+    # Winter: calm matte frost-dusted snow keeping grass pixel contrast, capped well below glare
+    px = list(im.get_flattened_data())
+    lums = [(r * 0.3 + g * 0.6 + b * 0.1) / 255.0 for r, g, b, _ in px]
+    lo, hi = min(lums), max(max(lums), min(lums) + 1e-4)
+    im.putdata([(124 + round(56 * (l - lo) / (hi - lo)) - 4, 124 + round(56 * (l - lo) / (hi - lo)), 124 + round(56 * (l - lo) / (hi - lo)) + 8, px[i][3]) for i, l in enumerate(lums)])
+    return im
+
+def season_materials(out):
+    """Mapping from base material name -> [s0, s1, s2, s3] for outdoor battle stages."""
+    foliage = [*('clearing_tree_%d' % i for i in (1, 2, 3, 4)), *('clearing_%s_%d' % (k, i) for k in ('bush', 'tuft') for i in (1, 2))]
+    return {k: [k, '%s_s1' % k, '%s_s2' % k, '%s_s3' % k] for k in ['clearing_ground', *foliage]}
+
 def make(out):
     parts = {}; mats = json.loads((out / 'materials.json').read_text('utf8')); luck = random.Random(3); size = {}; own = lambda n: Image.open(out / 'textures' / (n + '.png'))
-    art = dict(draw(), sky=Image.open(SKY), ground=own('t214_grass01ax_3o')); art['rock-1'], art['rock-2'] = own('o53_rock01_3c'), own('o53_searock1_1_3c')
+    art = dict(draw(0), sky=Image.open(SKY), ground=ground_tex(out, 0)); art['rock-1'], art['rock-2'] = own('o53_rock01_3c'), own('o53_searock1_1_3c')
     def use(name, kind, glow=0, wrap='clamp'):
         im = art[name].convert('RGBA'); key = 'clearing_' + name.replace('-', '_'); im.save(out / 'textures' / (key + '.png')); size[name] = im.size
         mats[key] = dict(kind=kind, sides=3, alpha=1, wrap=[wrap, wrap], glow=glow, billboard=False, size=im.size); parts[name] = (key, [])
@@ -52,12 +77,16 @@ def make(out):
         quad(name, [(x - w/2, 0, z), (x + w/2, 0, z), (x + w/2, h, z), (x - w/2, h, z)], [(a, 1), (b, 1), (b, 0), (a, 0)], light)
     use('ground', 'opaque', wrap='wrap'); use('sky', 'opaque', 1, 'wrap')
     for n in [*('tree-%d' % i for i in (1, 2, 3, 4)), *('%s-%d' % (k, i) for k in ('bush', 'tuft', 'rock') for i in (1, 2))]: use(n, 'cutout')
+    for s in (1, 2, 3):
+        gk = 'clearing_ground_s%d' % s; ground_tex(out, s).save(out / 'textures' / (gk + '.png')); mats[gk] = dict(mats['clearing_ground'])
+        for n, im in draw(s).items():
+            sk = 'clearing_%s_s%d' % (n.replace('-', '_'), s); im.convert('RGBA').save(out / 'textures' / (sk + '.png')); mats[sk] = dict(mats['clearing_' + n.replace('-', '_')])
     for h in HOURS: sky(h).save(out / 'textures' / ('clearing_%s.png' % h)); mats['clearing_' + h] = mats['clearing_sky']      # the game puts them in the sky's place
     for w, pal in OVERCAST.items():
         for h, p in pal.items():
             key = 'clearing_%s_%s' % (w, h); sky(h, p).save(out / 'textures' / (key + '.png')); mats[key] = mats['clearing_sky']
     pick = lambda kind, n: '%s-%d' % (kind, luck.randint(1, n))
-    far = 90; tile = 4; quad('ground', [(-far, 0, 12), (far, 0, 12), (far, 0, -far), (-far, 0, -far)], [(-far/tile, 12/tile), (far/tile, 12/tile), (far/tile, -far/tile), (-far/tile, -far/tile)], (.36, .60, .33))
+    far = 90; tile = 4; quad('ground', [(-far, 0, 12), (far, 0, 12), (far, 0, -far), (-far, 0, -far)], [(-far/tile, 12/tile), (far/tile, 12/tile), (far/tile, -far/tile), (-far/tile, -far/tile)], .62)
     wide, high = 160, 50; quad('sky', [(-wide, -4, -100), (wide, -4, -100), (wide, high - 4, -100), (-wide, high - 4, -100)], [(0, 1), (2*wide/(high*3.2), 1), (2*wide/(high*3.2), 0), (0, 0)], .72)
     for z, step, light in ((-36, 3.2, .34), (-29, 3.8, .46), (-23, 4.6, .66), (-18, 6, .95)):      # row behind row, the farthest in the dark
         x = -34 + luck.random()*step
