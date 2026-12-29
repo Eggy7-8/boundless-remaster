@@ -82,7 +82,7 @@ def patch():
 T = {b: [pages(v) for v in text(banks[b])] for b in (16, 18, 19)}
 said = {k: T[19][i] for k, i in dict(appeared=1, go=11, back=26, hits=32, lost=57, grew=60, shake0=61, shake1=62, shake2=63, shake3=64, caught=65, dex=66,
     what=69, failed=71, away=72, stuck=73, exp=42, strong=78, weak=79, critical=81, empty=82,
-    challenged=7, sent=14, next=20, defeated=44, lostto=46, out=54, panic=55, paid=56, won=58, blocked=67, norun=76, noescape=74, selfhit=80, nothing=102, bell=111, water_sport=114, mud_sport=115).items()}
+    challenged=7, sent=14, next=20, defeated=44, lostto=46, out=54, panic=55, paid=56, won=58, picked_up=59, blocked=67, norun=76, noescape=74, selfhit=80, nothing=102, bell=111, water_sport=114, mud_sport=115).items()}
 both = {k: T[18][i:i + 3] for k, i in dict(fainted=0, unaffected=210, avoided=213, poisoned=234, burned=255, burn=261, paralyzed=273, numb=276, frozen=288, ice=291, thawed=294,
     asleep=306, sleeping=309, woke=312, flinched=363, recoil=378, learned=688, drained=899, berry=908, restored=387, kept2=204, kept6=207,
     confused=345, confusion=348, snapped=351, already_confused=354, no_confusion=357, identified=369, bind_hurt=372, bind_free=375,
@@ -109,7 +109,7 @@ both.update({k: T[18][i:i + 3] for k, i in dict(guarded=517, guards=523, broke=5
     wide_saves=797, quick_saves=800, count=860, unhealed=881, heal_over=884, heal_bars=890, foresaw=1074, doom=1077, took_attack=1080, chop_bars=1162,
     lost_focus=366, rages=532, flew=529, dived=535, burrowed=538, vanished=541, sprang=544, anchors=454, root_holds=742, stores=745, unleashes=748, fled=767, went_back=770, dragged=845, charged=1022, wish_came=697, moonlight=694, sketched=691).items()})
 # items, Berries, terrains and rooms, and what the last moves say
-both.update({k: T[18][i:i + 3] for k, i in dict(weakened=219, not_stolen=493, exchanged=682, obtained=685, found=733, ate_its=776, flung=779, twisted=857, took=460, harvested=475, pumped=1001, hurries=1025, keen=1028, status_back=1010, burnt=1108, gravity_down=1083, gravity_bars=1086, electric_safe=1186, misty_safe=1189, psychic_safe=1192, belch_bars=1198,
+both.update({k: T[18][i:i + 3] for k, i in dict(weakened=219, new_look=222, not_stolen=493, exchanged=682, obtained=685, found=733, ate_its=776, flung=779, twisted=857, took=460, harvested=475, pumped=1001, hurries=1025, keen=1028, status_back=1010, burnt=1108, gravity_down=1083, gravity_bars=1086, electric_safe=1186, misty_safe=1189, psychic_safe=1192, belch_bars=1198,
     uproar=703, uproar_woke=706, uproar_keeps=709, uproar_awake=712, uproars=715, calmed=718, stocked=721, unstocked=724, turned_trick=773, power_split=1096, guard_split=1099, hurled=1140, unhurled=1143, straight_down=1128, sky_free=1125, flames=1105, stole_stages=1165, twice_bars=1174, all_out=1183, salted=1201, salt_hurt=1204, syrup=1207).items()})
 both.update({'berry%d_%d' % (n, s): T[18][i + 3*s:i + 3*s + 3] for n, i in ((1, 935), (2, 956)) for s in range(1, 8)})
 said.update({k: T[19][i] for k, i in dict(untwisted=116, gravity=117, no_gravity=118, turned_into=121, coins=122, wonder=178, no_wonder=179, magic=180, no_magic=181, land1=226, no_land1=227, land2=228, no_land2=229, land3=230, no_land3=231, land4=232, no_land4=233, ions=255).items()})

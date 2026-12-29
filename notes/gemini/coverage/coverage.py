@@ -55,23 +55,7 @@ RIGHT_GROUPS = {
 }
 
 PARTLY_MOVES: dict[int, tuple[str, str]] = {
-    383: ("copycat", "Copies only moves this battle can carry out"),
-    722: ("ignore_abilities", "Ignores Abilities, missing the higher of Attack and Sp. Atk"),
-    464: ("user_species_gate", "Inflicts sleep, missing Gen 7+ Darkrai-only user restriction"),
-    111: ("curl", "Raises Defense +1, missing 2x power flag for Rollout and Ice Ball"),
-    659: ("weather_heal", "Heals 50% max HP, missing 2/3 healing in Sandstorm"),
-    355: ("roost", "Heals 50% max HP, missing temporary removal of Flying type until end of turn"),
-    256: ("spend_stock", "Heals 25% max HP unconditionally, missing Stockpile count gate and 25/50/100% scaling"),
-    791: ("side_heal", "Heals user 25% max HP, missing ally heal in doubles and Heal Block gate"),
-    41: ("per_hit_secondary", "Hits twice, but 20% poison rolls once after loop instead of per hit"),
-    742: ("per_hit_secondary", "Hits twice, but 30% flinch rolls once after loop instead of per hit"),
-    799: ("multi_hit_stage", "Hits 2-5 times, missing Def -1 and Spe +1 after last hit (stats=[] in ROM)"),
-    860: ("multi_hit_per_hit_acc", "Hits 10x on one accuracy roll instead of per-hit accuracy checks"),
     547: ("relic_song", "Deals damage + 10% sleep, missing Meloetta Aria/Pirouette form change"),
-    621: ("hyperspace_fury", "Deals damage + Def -1, missing Hoopa-Unbound gate and Protect/Substitute bypass"),
-    783: ("aura_wheel", "Deals damage + Spe +1, missing Morpeko Hangry Mode Dark-type switch"),
-    801: ("shell_side_arm", "Deals special damage + 20% poison, missing physical/contact switch when higher damage"),
-    807: ("turn_stat_rise_punish", "Burns 100% unconditionally instead of only if target raised a stat this turn"),
 }
 
 RIGHT_ABILITIES = (
@@ -123,14 +107,14 @@ GATE = gate_lists()
 def engine_passes_use(i: int, m: dict) -> bool:
     """Mirror of FBattle::Made() in Source/Remaster/Battle.cpp."""
     quality, condition, effect = m["quality"], m["condition"], m["effect"]
-    if (m["flags"] & 2 and effect not in GATE["Charged"]) or i == 912:
+    if (m["flags"] & 2 and effect not in GATE["Charged"]):
         return False
     if i == 165:
         return True
     if m["category"] > 0:
         extra = condition <= 5 or (quality == 4 and condition in (6, 8) and m["chance"] > 0) or i == 827 or effect == 36
         return effect in GATE["Hits"] or (quality in (0, 4, 6, 7, 8) and m["power"] >= 2 and extra)
-    if effect in GATE["Own"] or i == 816:
+    if effect in GATE["Own"] or i in (816, 668):
         return True
     if condition == 6:
         return quality in (1, 5)
@@ -144,7 +128,7 @@ punishment recharge reflect_type refresh rest role_play safeguard screen seed se
 sticky_web suppress swap_stage tailwind target_hp toxic_spikes trap tri trump_card weather weight_bp yawn acrobatics assurance body_press brine clear_smog explode facade fainted_count_scale fell_stinger first_strike_double
 first_turn_priority foul_play friendship fury hex high_hp ignore_abilities ignore_stages mind_blown_recoil payback poltergeist rampage revelation_dance revenge spare special_defense_override spin status_cure_hit
 stored_power sucker_punch thunderclap synchronoise target_burn_cure_hit trap_hit venoshock weather_ball super_effective_mod bad_poison blizzard captivate charge drain_status electric_status first_turn forced_crit growth
-hazard_hit heal_pulse lighten minimize mortal_spin multi_hit_escalate omni_boost_hit powder_status status_double stomp guard guard_contact_effect disable encore substitute lock_on destiny_bond perish torment taunt wish magic_coat imprison grudge snatch embargo heal_block delayed feint break_protect bypass_protect throat_chop air_double surf quake sky_uppercut storm magnitude airborne burrow shadow_force phaze drag pivot stat_drop_pivot baton_pass escape pursuit sacrifice_heal bide focus_punch rage terrain room gravity knock_off steal eat_berry swap_item fling natural_gift recycle belch bestow incinerate held_type held_item_type grassy_glide terrain_clear terrain_boost mimic metronome mirror_move transform sketch assist me_first thaw thaw_status_hit tidy_up triple_kick weather_heal""".split()
+hazard_hit heal_pulse lighten minimize mortal_spin multi_hit_escalate omni_boost_hit powder_status status_double stomp guard guard_contact_effect disable encore substitute lock_on destiny_bond perish torment taunt wish magic_coat imprison grudge snatch embargo heal_block delayed feint break_protect bypass_protect throat_chop air_double surf quake sky_uppercut storm magnitude airborne burrow shadow_force phaze drag pivot stat_drop_pivot baton_pass escape pursuit sacrifice_heal bide focus_punch rage coins conversion conversion2 roll present beat_up uproar stockpile spend_stock environment miracle_eye acupressure psycho_shift power_trick last_resort chatter average telekinesis smack_down splash_damage round echo sky_drop retaliate pledge fusion prev_fail_double spectral_thief electric_turn_override self_stat_drop_double eerie_spell tera_blast tera_starstorm glaive_rush salt_cure break_screen hydro_steam hits_taken_scale cant_use_twice syrup_bomb fickle_beam target_hp_scale strength_sap thousand_arrows curl copycat ignore_abilities user_species_gate roost side_heal per_hit_secondary multi_hit_stage multi_hit_per_hit_acc hyperspace_fury aura_wheel shell_side_arm turn_stat_rise_punish terrain room gravity knock_off steal eat_berry swap_item fling natural_gift recycle belch bestow incinerate held_type held_item_type grassy_glide terrain_clear terrain_boost mimic metronome mirror_move transform sketch assist me_first thaw thaw_status_hit tidy_up triple_kick weather_heal""".split()
 MADE_MOVES = {280, 706}  # Brick Break and Psychic Fangs, not Raging Bull, whose type is its form's
 
 

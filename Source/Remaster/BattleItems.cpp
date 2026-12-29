@@ -35,9 +35,10 @@ void FBattle::Gets(int Who, int What, bool bBack) // bBack: what it had used
 
 void FBattle::Return() // what was only taken comes back; what a wild one had may be kept
 {
+	if (Wild.Index == 702) Wild.Index = 648; // Meloetta's other look
 	for (int i = 0; i < Owns.Num(); i++)
 	{
-		FMon& M = Party[i]; if (!Trainer && M.Item) continue;
+		FMon& M = Party[i]; if (M.Index == 702) M.Index = 648; if (!Trainer && M.Item) continue;
 		if (End == EEnd::Caught && Owns[i] && Wild.Item == Owns[i]) Wild.Item = 0; // it had taken it
 		M.Item = Owns[i];
 	}

@@ -79,7 +79,7 @@ void FBattle::Takes(int Who, int NewAbility)
 
 bool FBattle::Trapped(int Who)
 {
-	const int Foe = !Who; if (KindsType(Who, Ghost) || Holds(Who, SHED_SHELL)) return false;
+	const int Foe = !Who; if (Vol[Who].bLifted) return true; if (KindsType(Who, Ghost) || Holds(Who, SHED_SHELL)) return false;
 	const FVolatile& B = Vol[Who]; if (B.Bound || B.bHeld || B.bStays || B.bRooted) return true;
 	return !Down(Foe) && ((Has(Foe, TEXT("Shadow Tag")) && !Has(Who, TEXT("Shadow Tag"))) || (Any(Foe, { TEXT("Arena Trap"), TEXT("Quicksand") }) && Grounded(Who)) || (Has(Foe, TEXT("Magnet Pull")) && KindsType(Who, Steel)));
 }
@@ -96,6 +96,12 @@ FMove FBattle::Shaped(int Who, int Number) // the move as this one uses it now
 	if (V.Effect == Fx::NaturalGift && Mon(Who).Item && Dex.Goods[Mon(Who).Item].Gift) V.Type = Dex.Goods[Mon(Who).Item].Sort;
 	if (Number == No::RevelationDance) V.Type = Types(Who)[0];
 	if (V.Effect == Fx::Curse && !KindsType(Who, Ghost)) V.Target = 7;
+	const auto Now = [&](int W, int S) { return FDex::Staged(Base(W, S), Stage[W][S]); };
+	if (V.Effect == Fx::Present) { const int R = Below(100); V.Power = R < 40 ? 40 : R < 70 ? 80 : R < 80 ? 120 : 0; } // 0: it heals
+	if (Number == No::PhotonGeyser && Now(Who, ATTACK) > Now(Who, SPATTACK)) V.Category = 1;
+	if (Number == No::ShellSideArm && int64(Now(Who, ATTACK)) * Now(!Who, SPDEFENSE) > int64(Now(Who, SPATTACK)) * Now(!Who, DEFENSE)) { V.Category = 1; V.Flags |= CONTACT; }
+	if (Number == No::AuraWheel && Mon(Who).Index == 1466) V.Type = Dark; // Hangry Mode
+	if (Number == No::RagingBull && Kind(Who).Name == TEXT("Tauros")) V.Type = Kind(Who).Types[1];
 	if (Has(Who, TEXT("Normalize")) && !OneOf(Number, KeepType)) V.Type = Normal;
 	else if (V.Type == Normal && V.Category && !OneOf(Number, KeepType))
 	{
@@ -103,6 +109,7 @@ FMove FBattle::Shaped(int Who, int Number) // the move as this one uses it now
 		for (const auto& S : Skins) if (Has(Who, S.Name)) { V.Type = S.Type; V.bTurned = true; }
 	}
 	if (V.Flags & SOUND && Has(Who, TEXT("Liquid Voice"))) V.Type = Water;
+	if (bIons && V.Type == Normal) V.Type = Electric;
 	if (Has(Who, TEXT("Long Reach"))) V.Flags &= ~CONTACT;
 	if (!V.Category) return V;
 	const bool bRaises = V.Quality == 7 && V.Changes.Num() && !V.Changes.ContainsByPredicate([](const FMove::FChange& C) { return C.Stages < 0; });
@@ -179,7 +186,7 @@ int FBattle::Boost(int Who, const FMove& V)
 bool FBattle::StopsStatus(int Who, EStatus S)
 {
 	const bool bSun = Weather() == ECombatWeather::Sun;
-	if (LandKeeps(Who, S) || Has(Who, TEXT("Comatose")) || Guards(Who, { TEXT("Purifying Salt") }) || (bSun && Guards(Who, { TEXT("Leaf Guard") })) || (KindsType(Who, Grass) && Guards(Who, { TEXT("Flower Veil") }))) return true;
+	if (LandKeeps(Who, S) || (S == EStatus::Asleep && (Vol[0].Roar || Vol[1].Roar)) || Has(Who, TEXT("Comatose")) || Guards(Who, { TEXT("Purifying Salt") }) || (bSun && Guards(Who, { TEXT("Leaf Guard") })) || (KindsType(Who, Grass) && Guards(Who, { TEXT("Flower Veil") }))) return true;
 	switch (S)
 	{
 	case EStatus::Paralyzed: return Guards(Who, { TEXT("Limber") });

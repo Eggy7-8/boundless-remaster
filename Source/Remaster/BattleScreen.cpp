@@ -161,6 +161,7 @@ void ARemasterGame::Settle() // the money of a battle that is over; still to be 
 {
 	const auto Tell = [&](const TCHAR* What, int Sum) { FSaid P = Dex.Said[What]; for (FString& S : P) { S.ReplaceInline(TEXT("{w0}"), *Story.Name); S.ReplaceInline(TEXT("{w1}"), *FString::FromInt(Sum)); } Fight->Shows.Add({ EShow::Say, 0, 0, 0, P }); };
 	if (Fight->End == FBattle::EEnd::Won && Foe) { const FTrainer& T = Dex.Trainers[Foe]; const int Sum = T.Money * 4 * T.Team.Last()[1]; Story.Money += Sum; Tell(TEXT("won"), Sum); }
+	if (Fight->End == FBattle::EEnd::Won && Fight->Coins) { Story.Money += Fight->Coins; Tell(TEXT("picked_up"), Fight->Coins); }
 	if (Fight->End != FBattle::EEnd::Lost || Lent.Num()) return;
 	const int By[] = { 8, 16, 24, 36, 48, 64, 80, 100, 120 }; int Level = 1; for (const FMon& M : Story.Party) Level = FMath::Max(Level, M.Level);
 	const int Sum = FMath::Min(Story.Money, Level * By[FMath::Min(8, Story.Badges.Num())]); Story.Money -= Sum; Tell(Foe ? TEXT("paid") : TEXT("panic"), Sum); Tell(TEXT("lost"), 0);
@@ -175,6 +176,7 @@ void ARemasterGame::Wake() // after a lost battle, where they were healed last
 void ARemasterGame::Open()
 {
 	Dex.Player = Story.Name; const int Seed = Luck.RandHelper(1 << 30); const ECombatWeather Outside = WantedWeather == EWeather::Rain ? ECombatWeather::Rain : WantedWeather == EWeather::Snow ? ECombatWeather::Hail : ECombatWeather::Clear; Fight = Foe ? MakeUnique<FBattle>(Dex, Team(), Foe, Seed, Outside) : MakeUnique<FBattle>(Dex, Team(), bMet ? Met : Dex.Meet(Luck, Zone), Seed, Outside); bMet = false; WeatherOnStage.Reset();
+	const EBattleStage Where = StageFor(Zone, bOutside); Fight->Place = Where == EBattleStage::Cave ? FBattle::InCave : Where == EBattleStage::Water ? FBattle::OnWater : Where == EBattleStage::Clearing || Where == EBattleStage::Ranch ? FBattle::InGrass : FBattle::InTown;
 	Fight->bDemo = bDemo; Fight->bSet = Options.bSet; bToName = false; Thrower = bDemo ? 1000 : 0; bDemo = false;
 	Levels.Reset(); for (const FMon& M : Story.Party) Levels.Add(M.Level);
 	Clearing(); // shortcut: also in caves, rooms and on beaches; when the story gets to one

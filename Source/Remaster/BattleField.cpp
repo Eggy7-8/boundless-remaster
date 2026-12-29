@@ -266,11 +266,16 @@ int FBattle::Might(int Who, const FMove& V, int Power) // what the move's power 
 	case Fx::Quake: case Fx::Magnitude: Twice(Away(Foe) == EAway::Ground); break;
 	case Fx::Surf: Twice(Away(Foe) == EAway::Water); break;
 	case Fx::Pursuit: Twice(bHunts); break;
+	case Fx::Retaliate: Twice(Sides[Who].Grief == 1); break;
 	case Fx::WakeUpSlap: Twice(Sleeps(Foe)); break;
 	case Fx::SmellingSalt: Twice(S == EStatus::Paralyzed); break;
 	}
 	switch (V.Number)
 	{
+	case No::FusionFlare: Twice(Prior == No::FusionBolt); break;
+	case No::FusionBolt: Twice(Prior == No::FusionFlare); break;
+	case No::StompingTantrum: case No::TemperFlare: Twice(Vol[Who].bFlopped); break;
+	case No::LashOut: Twice(Vol[Who].bSank); break;
 	case No::Whirlpool: Twice(Away(Foe) == EAway::Water); break;
 	case No::BarbBarrage: Twice(S == EStatus::Poisoned); break;
 	case No::InfernalParade: Twice(S != EStatus::Well || Sleeps(Foe)); break;
@@ -322,6 +327,7 @@ int FBattle::Final(int Who, const FMove& V, bool bCritical, int Effect)
 	if (V.Flags & 256 && Guards(Foe, { TEXT("Punk Rock"), TEXT("Stun Shock") })) F.Mul(2048);
 	if (bTouch && Guards(Foe, { TEXT("Fluffy"), TEXT("Aura Guard") })) F.Mul(2048);
 	if (V.Type == Fire && Guards(Foe, { TEXT("Fluffy") })) F.Mul(8192);
+	if (Vol[Foe].bExposed) F.Mul(8192);
 	if (Softens(Foe, V, Effect)) F.Mul(Has(Foe, TEXT("Ripen")) ? 1024 : 2048);
 	return F.By;
 }
@@ -329,10 +335,10 @@ int FBattle::Final(int Who, const FMove& V, bool bCritical, int Effect)
 int FBattle::Aim(int Who, const FMove& V) // of 100; 101 never misses
 {
 	const int Foe = !Who; const ECombatWeather W = Weather(); const bool bStorm = V.Effect == Fx::Thunder || V.Effect == Fx::Hurricane, bBlind = V.Effect == Fx::ChipAway || Any(Who, { TEXT("Unaware"), TEXT("Mind's Eye") });
-	if (V.Accuracy > 100 || Has(Who, TEXT("No Guard")) || Has(Foe, TEXT("No Guard")) || (V.Effect == Fx::Stomp && Vol[Foe].bSmall) || (bStorm && W == ECombatWeather::Rain) || (V.Effect == Fx::Blizzard && W == ECombatWeather::Hail) || (V.Number == 92 && KindsType(Who, Poison)) || Vol[Who].Sure || bHunts) return 101;
+	if (V.Accuracy > 100 || Has(Who, TEXT("No Guard")) || Has(Foe, TEXT("No Guard")) || (V.Effect == Fx::Stomp && Vol[Foe].bSmall) || (bStorm && W == ECombatWeather::Rain) || (V.Effect == Fx::Blizzard && W == ECombatWeather::Hail) || (V.Number == 92 && KindsType(Who, Poison)) || Vol[Who].Sure || bHunts || Vol[Foe].bExposed || (Vol[Foe].Floats && V.Effect != Fx::OneHit)) return 101;
 	if (V.Effect == Fx::OneHit) return V.Accuracy + Mon(Who).Level - Mon(Foe).Level;
 	int At = bStorm && W == ECombatWeather::Sun ? 50 : V.Accuracy; if (!V.Category && At > 50 && Guards(Foe, { TEXT("Wonder Skin") })) At = 50;
-	int Dodge = bBlind ? 0 : Stage[Foe][EVASION]; if (Vol[Foe].bSeen) Dodge = FMath::Min(0, Dodge);
+	int Dodge = bBlind ? 0 : Stage[Foe][EVASION]; if (Vol[Foe].bSeen || Vol[Foe].bMiracle) Dodge = FMath::Min(0, Dodge);
 	FFactor F; if (Has(Who, TEXT("Compoundeyes"))) F.Mul(5325); if (Has(Who, TEXT("Victory Star"))) F.Mul(4506); if (V.Category == 1 && Has(Who, TEXT("Hustle"))) F.Mul(3277);
 	if ((W == ECombatWeather::Sand && Guards(Foe, { TEXT("Sand Veil") })) || (W == ECombatWeather::Hail && Guards(Foe, { TEXT("Snow Cloak") }))) F.Mul(3277);
 	if (Vol[Foe].Confused && Guards(Foe, { TEXT("Tangled Feet") })) F.Mul(2048); if (Rooms[Heavy]) F.Mul(6840); if (Vol[Who].bKeen) F.Mul(4915);
@@ -343,7 +349,9 @@ int FBattle::HitType(int Who, const FMove& V) // how well it works, 16 is plain,
 {
 	const int Foe = !Who; const bool bArrows = V.Number == No::ThousandArrows; if (V.Type == Ground && !bArrows && !Grounded(Foe)) return 0;
 	int E = Dex.Against(V.Type, Types(Foe), Vol[Foe].bSeen || Any(Who, { TEXT("Scrappy"), TEXT("Mind's Eye") }));
-	if (V.Type == Ground && KindsType(Foe, Flying)) { const int (&T)[2] = Types(Foe); const auto By = [&](int Def) { return Def == Flying ? 4 : Dex.Chart[Ground][Def]; }; E = bArrows && !Grounded(Foe) ? 16 : By(T[0]) * (T[0] == T[1] ? 4 : By(T[1])); } // on the ground
+	if (V.Number == No::ThousandArrows && KindsType(Foe, Flying) && !Grounded(Foe)) E = 16;
+	else if (const int Bare = V.Type == Ground ? Flying : V.Type == Psychic && Vol[Foe].bMiracle ? Dark : -1; Bare >= 0 && KindsType(Foe, Bare)) { const int (&T)[2] = Types(Foe); const auto By = [&](int Def) { return Def == Bare ? 4 : Dex.Chart[V.Type][Def]; }; E = By(T[0]) * (T[0] == T[1] ? 4 : By(T[1])); } // on the ground, or seen by a Miracle Eye
+	if (V.Effect == Fx::SkyDrop && KindsType(Foe, Flying)) return 0;
 	if (V.Number == No::FreezeDry && KindsType(Foe, Water)) E *= 4; // Ice on Water doubles where it would halve
 	return V.Category && E <= 16 && Guards(Foe, { TEXT("Wonder Guard") }) ? 0 : E;
 }
@@ -424,5 +432,6 @@ void FBattle::After()
 	}
 	if (Land != ELand::None && !--LandTurns) SetLand(ELand::None, 0);
 	const TCHAR* const Over[] = { TEXT("untwisted"), TEXT("no_wonder"), TEXT("no_magic"), TEXT("no_gravity") }; for (int R = 0; R < RoomCount; R++) if (Rooms[R] && !--Rooms[R]) Say(Dex.Said[Over[R]]);
+	if (!bEchoed) Echoes = 0; bEchoed = false;
 	bFlinched[0] = bFlinched[1] = false; Turns++;
 }

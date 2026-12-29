@@ -83,7 +83,7 @@ public:
 	void Fight(int Slot); // its place among the moves; -1: none is left to use
 	void Throw(int Ball); bool UseItem(int Item, int Member, int& Left); void Switch(int To); void Run(); // To: -1 keeps the one that is out, when bOffers
 	FMon& Mon(int Who) { return Who ? Wild : Party[Active]; }
-	bool Goes() const { return !bMustSwitch && !bOffers && End == EEnd::No && (Vol[0].Locked || Vol[0].bRest); } // it goes on with its move, or rests, without being asked
+	bool Goes() const { return !bMustSwitch && !bOffers && End == EEnd::No && (Vol[0].Locked || Vol[0].bRest || Vol[0].bLifted); } // it goes on with its move, or rests, without being asked
 	bool Usable() { return Slots(0).ContainsByPredicate([this](const FSlot* S) { return S->PP > 0 && !Barred(0, S->Move).Num(); }); }
 	FSlots Slots(int Who) { FSlots R; TArray<FSlot>& Own = Vol[Who].Shape ? Vol[Who].Moves : Mon(Who).Moves; for (int i = 0; i < Own.Num(); i++) R.Add(i == Vol[Who].MimicAt ? &Vol[Who].Mimic : &Own[i]); return R; } // its moves as they are now
 	FSlot* Known(int Who, int Number) { FSlot** S = Slots(Who).FindByPredicate([&](const FSlot* X) { return X->Move == Number; }); return S ? *S : nullptr; }
@@ -91,13 +91,15 @@ public:
 	bool bSet = false; // the option: a trainer's next one comes without an offer to change
 	bool bDemo = false; // Bianca's lesson: the other one is never knocked out, and their Ball holds
 	TArray<FShow> Shows; int Active = 0; bool bMustSwitch = false, bOffers = false; EEnd End = EEnd::No; FMon Wild; int Trainer = 0; TArray<FMon> Others; // bOffers: before the trainer's next one comes; Wild: also the trainer's that is out; Others: the trainer's still to come
+	enum EPlace { InTown, OnPlain, InCave, InGrass, OnWater, InPuddle, OnSnow, OnIce }; int Place = InGrass, Coins = 0; // for Nature Power and its like; from Pay Day
 private:
 	friend struct FDex;
 	const FDex& Dex; TArray<FMon>& Party; FRandomStream Luck; int Tries = 0, Turns = 0; TSet<int> Fought;
 	enum ESide { Reflect, LightScreen, AuroraVeil, Mist, Safeguard, Tailwind, LuckyChant, SideCount };
-	struct FSideField { int Time[SideCount] = {}, WishIn = 0, WishBy = 0, HitIn = 0, HitMove = 0, HitKey = 0, Gift = 0; FString Wisher; FMon Seer; int Spikes = 0, PoisonSpikes = 0; bool bRocks = false, bWeb = false; } Sides[2]; // Wish: the HP that come, and from whom; Hit: Future Sight, on this side, and who foresaw it; Gift: the move that heals the next one
+	struct FSideField { int Time[SideCount] = {}, WishIn = 0, WishBy = 0, HitIn = 0, HitMove = 0, HitKey = 0, Gift = 0, Grief = 0; FString Wisher; FMon Seer; int Spikes = 0, PoisonSpikes = 0; bool bRocks = false, bWeb = false; } Sides[2]; // Wish: the HP that come, and from whom; Hit: Future Sight, on this side, and who foresaw it; Gift: the move that heals the next one; Grief: 1 in the turn after one has fallen
 	enum class ELand : uint8 { None, Electric, Grassy, Misty, Psychic } Land = ELand::None; enum ERoom { Twisted, Wondrous, Magical, Heavy, RoomCount }; int LandTurns = 0, Rooms[RoomCount] = {}; // Heavy: Gravity
-	TArray<int> Brought, Owns; TMap<int, int> Spent; TSet<int> Ate; int Thrown = 0; // the party's items at first, and those that are not used up; by Key: the last one used, who ate a Berry; Thrown: by Fling, or given to nature
+	TArray<int> Brought, Owns; TMap<int, int> Spent; TSet<int> Ate; int Thrown = 0, Echoes = 0, Latest = 0, Prior = 0; bool bEchoed = false, bIons = false; TMap<int, int> Beaten; // Echoes: turns in a row with Echoed Voice; Latest: this turn's last move, Prior: the one before; bIons: Normal moves are electric; Beaten, by Key: hits taken
+	// the party's items at first, and those that are not used up; by Key: the last one used, who ate a Berry; Thrown: by Fling, or given to nature
 	ECombatWeather Sky = ECombatWeather::Clear; int SkyTurns = 0; // 0: until another comes
 	TSet<int> Toxic, Once; // by Key: who is badly poisoned; whose Ability has done what it does once a battle
 	int Mover = -1; bool bPierces = false, bFaintSeen[2] = {}; int Pending[2] = {}; bool bLast = true; // bLast: nobody moves after the one that does now
@@ -109,7 +111,8 @@ private:
 		int Confused = 0, Bound = 0, Binder = 0, BindPart = 16, Drowsy = 0, Last = 0, Sports = 0, Toxic = 0;
 		int Ability = -1, Types[2] = { -1, -1 }, Locked = 0, Rage = 0, Slow = 0, Took = 0, TookBy = 0, Streak = 0, Acts = 0, Rise = 0;
 		int Guard = 0, Row = 0, Doll = 0, Disabled = 0, DisabledFor = 0, Encored = 0, EncoredFor = 0, Taunted = 0, Unhealed = 0, Embargoed = 0, Choked = 0, Perish = 0, Sure = 0, Biding = 0, Stored = 0; // Guard: the move that shields it this turn, Row: how often in a row; Doll: its substitute's HP; the others: turns left
-		bool bTormented = false, bSeals = false, bBond = false, bGrudge = false, bRages = false, bKeen = false, bFelled = false; int Floats = 0; // bKeen: its next move is aimed better; bFelled: stays on the ground; Floats: Telekinesis
+		bool bTormented = false, bSeals = false, bBond = false, bGrudge = false, bRages = false, bKeen = false, bFelled = false; int Floats = 0, Stock = 0, Stocked[2] = {}, Roar = 0, Syrup = 0, Under[2] = {}; TArray<int> Did; bool bCurled = false, bPerched = false, bMiracle = false, bFlopped = false, bRose = false, bSank = false, bExposed = false, bSalted = false, bLifted = false; // Stocked: what Stockpile raised; Roar: turns of Uproar; bPerched: Roost, Under: its types before; Did: its moves so far; bFlopped: its last move did nothing; bRose, bSank: a stat this turn; bLifted: by Sky Drop
+		// bKeen: its next move is aimed better; bFelled: stays on the ground; Floats: Telekinesis
 		int Shape = 0, Stats[6] = {}, MimicAt = -1; FSlot Mimic; TArray<FSlot> Moves; // Shape: whom it has turned into, Moves: with these; Stats: where not its own; Mimic: in the place of one move
 		// Ability, Types: if they were changed; Locked: the move it goes on with; Took: HP lost to the last hit of this turn, TookBy: its category
 		bool bFocused = false, bSeeded = false, bSeen = false, bFlashFire = false, bFresh = true, bMoved = false, bHit = false, bRest = false, bReady = false, bShifted = false, bLoafs = false; // bFresh: came in this turn; bMoved: has had its move this turn; bRest: must recharge; bReady: its power is gathered
@@ -144,6 +147,7 @@ private:
 	enum class EAway { Here, Air, Ground, Water, Gone }; EAway Away(int Who); bool Reaches(int Who, const FMove& V); // where it hides during its move; whether this one's move finds the foe there
 	TArray<int> Reserve(int Who); void Leave(int Who); void Trade(int Who, int To, bool bPass, bool bDragged = false); void Pivots(int Who, bool bPass = false); void Hunted(int Who); bool Drags(int Who, bool bPreview = false); void Resume(); // who could come; goes back; another comes; leaves by its own move; Pursuit on the way; Who is driven out; the rest of the turn
 	int Called(int Who, const FMove& V); bool Becomes(int Who, bool bPreview = false); // the move that this one calls, 0: none; turns into the foe
+	void Follows(int Who, const FMove& V, bool bReached); void Unstock(int Who); TArray<int> Guises(int Who, const FMove& V); void Lifts(int Who, const FMove& V); void Frees(int Who); const int (&Around())[3]; void Lands(int Who); // after a hit; types it could turn into; Sky Drop's two halves; what the place gives: move, type, what else; Lands: on the ground, to stay
 	void Comes(int Who); void Expire(int Who); // at the end of a turn
 	// what they hold, in BattleItems.cpp
 	bool Stuck(int Who); bool CanTake(int Who); void Lose(int Who, bool bForGood = false); void Spend(int Who); void Gets(int Who, int What, bool bBack = false); void Return(); void Ends(EEnd How) { End = How; Return(); } // Return: the party has its own things again
