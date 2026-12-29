@@ -1,4 +1,12 @@
-# Where it stands (28 Dec 2026)
+# Where it stands (29 Dec 2026)
+
+## 29 December 2026, after midnight: Virbank and the second badge
+
+- The story goes on to the Toxic Badge and to the ship for Castelia (`notes/helpers/virbank/README.md` has a table to replay each scene and the script commands left out). Item balls and trees to cut are visible now, in all zones.
+- Battle places: woods, street, ranch, Gym, cave, harbour, club, room, water. `-Arena=0` to `8` in a test opens one of them anywhere. The sky turns grey in rain, fog and snow.
+- The cave is drawn by `convert/cave_art.py` (dripstone, crystals, a misty hall behind); the ROM's own cave ground is only a blurred gradient, its colours were kept.
+- The first battle after an import can start before its pictures are ready (names and Pokemon missing in a test): run it again.
+- Helpers at work: Castelia to the third badge, Pokedex and Trainer Card (saves 8), options, Town Map and nicknames (saves 9), seasons, battle weather and abilities.
 
 ## 28 December 2026, late night: the user's list after playing
 

@@ -5,6 +5,7 @@ from PIL import Image
 from nitro import Model, Textures, U16, glb
 import clearing
 from clearing_art import draw as draw_clearing
+from cave_art import draw as draw_cave
 
 SPOTS = clearing.SPOTS
 PIXEL = clearing.PIXEL
@@ -382,13 +383,13 @@ def _stand_cave():
             a = math.atan2(v, u)
             r = math.hypot(u, v) + sum(h * math.sin(k * a + s) for k, s, h in lumps)
             if r < .60:
-                c = (132, 120, 108)
+                c = (142, 124, 106)
             elif r < .78:
-                c = (114, 104, 94)
+                c = (122, 104, 89)
             elif r < .88:
-                c = (82, 76, 72)
+                c = (86, 71, 62)
             elif r < .94:
-                c = (48, 46, 48)
+                c = (48, 38, 37)
             else:
                 continue
             if luck.random() < .10:
@@ -592,56 +593,48 @@ class _RomBank:
                                skip_tex=(r'kage', r'_air$', r'light_hikari'), **kw)
 
 
-def _make_cave(out, mats, bank):
-    b = _Builder(out, mats, seed=53)
-    floor_k = bank.ensure_tex('s332', 332, 'd0yuka_001', wrap='wrap', kind_override='opaque')
-    trim_k = bank.ensure_tex('s332', 332, 'd0yuka_002', wrap='wrap', kind_override='opaque')
-    cliff_k = bank.ensure_tex('s332', 332, 'd0gake_001', wrap='wrap', kind_override='opaque')
-    cliff2_k = bank.ensure_tex('s332', 332, 'd0gake_002', wrap='wrap', kind_override='opaque')
-    wall_k = bank.ensure_tex('s332', 332, 'd0iwa_01', wrap='wrap', kind_override='opaque')
-
-    far, tile = 80, 4.0
-    b.quad(floor_k, [(-far, 0, 14), (far, 0, 14), (far, 0, -far), (-far, 0, -far)],
-           [(-far / tile, 14 / tile), (far / tile, 14 / tile), (far / tile, -far / tile), (-far / tile, -far / tile)], (.54, .50, .46))
-    # Subtle darker outer rocky gravel strips on far left/right sides (away from menu corner and fighters)
-    for x0, x1 in ((-far, -11.5), (12.5, far)):
-        b.quad(trim_k, [(x0, 0.02, 12), (x1, 0.02, 12), (x1, 0.02, -30), (x0, 0.02, -30)],
-               [(x0 / tile, 12 / tile), (x1 / tile, 12 / tile), (x1 / tile, -30 / tile), (x0 / tile, -30 / tile)], (.46, .44, .42))
-
-    # Tiered rocky cavern back walls and upper vault (calm darker tones behind fighters; no void/sky visible)
-    b.quad(wall_k, [(-95, -2, -52), (95, -2, -52), (95, 44, -52), (-95, 44, -52)],
-           [(0, 0), (48, 0), (48, 12), (0, 12)], (.16, .16, .18))
-    b.quad(wall_k, [(-95, 10.5, 14), (95, 10.5, 14), (95, 10.5, -54), (-95, 10.5, -54)],
-           [(0, 0), (48, 0), (48, 17), (0, 17)], (.14, .14, .16))
-    # Left/right cavern rock walls framing wide 3440x1440 view cleanly
-    b.quad(wall_k, [(-24, 0, 14), (-24, 0, -52), (-24, 12, -52), (-24, 12, 14)], [(0, 0), (16, 0), (16, 3), (0, 3)], (.24, .23, .24))
-    b.quad(wall_k, [(24, 0, -52), (24, 0, 14), (24, 12, 14), (24, 12, -52)], [(0, 0), (16, 0), (16, 3), (0, 3)], (.22, .21, .22))
-
-    # Stepped ROM cave cliff ridges behind the arena (proper square pixel tiling, calm & dark)
-    def cliff_band(key, z, h, y0, light):
-        tw, th = 4.0, 2.0
-        b.quad(key, [(-85, y0, z), (85, y0, z), (85, y0 + h, z), (-85, y0 + h, z)],
-               [(-85 / tw, h / th), (85 / tw, h / th), (85 / tw, 0), (-85 / tw, 0)], light)
-
-    cliff_band(cliff2_k, -38, 7.2, 0.0, (.22, .21, .21))
-    cliff_band(cliff_k, -26, 4.2, 0.0, (.34, .32, .32))
-    # Foreground rocky ledges along sides of cavern (-50..-5.5 and +6.8..+50)
-    b.quad(cliff_k, [(-55, 0, -17.5), (-5.5, 0, -17.5), (-5.5, 2.8, -17.5), (-55, 2.8, -17.5)], [(0, 1.4), (12, 1.4), (12, 0), (0, 0)], (.44, .41, .39))
-    b.quad(cliff_k, [(6.8, 0, -17.5), (55, 0, -17.5), (55, 2.8, -17.5), (6.8, 2.8, -17.5)], [(0, 1.4), (12, 1.4), (12, 0), (0, 0)], (.42, .39, .37))
-
-    # Real ROM boulders from bundle i50 (prop 39 faces front: keep yaw within +/-8 deg so it never turns edge-on)
-    rocks = [
-        (39, -11.8, -0.04, -15.5, 6, 1.45, (.46, .43, .41)),
-        (39, -8.8, -0.04, -14.2, -6, 0.95, (.48, .45, .42)),
-        (39, -14.8, -0.04, -9.0, 8, 1.55, (.44, .42, .40)),
-        (39, -13.2, -0.04, -4.5, -5, 0.85, (.46, .43, .40)),
-        (39, 10.2, -0.04, -15.8, -6, 1.50, (.44, .42, .40)),
-        (39, 7.6, -0.04, -15.0, 5, 0.90, (.46, .43, .41)),
-        (39, 14.5, -0.04, -10.5, -8, 1.55, (.42, .40, .38)),
-    ]
-    for pid, rx, ry, rz, yaw, sc, tint in rocks:
-        bank.emit_prop(b, pid, 50, False, 332, 's332', rx, ry, rz, yaw, sc, tint)
-
+def _make_cave(out, mats):
+    """A cavern of dripstone around the arena, open at the back into a misty hall with light falling in; art from cave_art.py."""
+    b = _Builder(out, mats, seed=53); luck = b.luck
+    for n, im in draw_cave().items():
+        tiled = n in ('deep', 'ground', 'wall', 'side')
+        b.add_mat('cave_' + n.replace('-', '_'), im, 'opaque' if tiled else 'cutout', 0 if n == 'ground' else 1, 'wrap' if tiled else 'clamp')
+    # the ground, brighter in the middle, into the mist at the back
+    def light(x, z):
+        k = max(.30, 1 - math.hypot(x / 26, (z + 6) / 30) ** 1.5 * .75); mist = min(1, max(0, (-z - 14) / 30))
+        return tuple(round(255 * k * ((1 - mist) * w + mist * c)) for w, c in zip((.95, .90, .84), (.50, .62, .78)))
+    xs = range(-60, 61, 6); zs = range(14, -47, -6); T = 6.4
+    for x0, x1 in zip(xs, xs[1:]):
+        for z0, z1 in zip(zs, zs[1:]):
+            v = [((x, 0, z), (x / T, z / T), light(x, z), None) for x, z in ((x0, z0), (x1, z0), (x1, z1), (x0, z1))]
+            b.parts['cave_ground'][1].extend(([v[0], v[1], v[2]], [v[0], v[2], v[3]]))
+    # the hall behind
+    wide, px = 110, .095; w, h = 640 * px, 300 * px; low = -h * .19
+    b.quad('cave_deep', [(-wide, low, -46), (wide, low, -46), (wide, low + h, -46), (-wide, low + h, -46)], [(.52 - wide / w, 1), (.52 + wide / w, 1), (.52 + wide / w, 0), (.52 - wide / w, 0)], .8)
+    for i in range(17): b.stand('cave_mound_%d' % (i % 2), -20 + i * 2.5 + luck.uniform(-.6, .6), -44.5 + luck.random() * 2, .9, luck.uniform(.05, .085))      # no straight line where the ground ends
+    # walls at both sides, from the opening round to the camera, and the rock above the opening
+    def wall(key, path, y0, y1, px, tints):
+        w, h = (s * px for s in _tex_size(out, key)); u = 0
+        for (xa, za), (xb, zb), la, lb in zip(path, path[1:], tints, tints[1:]):
+            u2 = u + math.hypot(xb - xa, zb - za) / w; ca, cb = ((round(255 * k),) * 3 for k in (la, lb))
+            v = [((xa, y0, za), (u, 1 - y0 / h), ca, None), ((xb, y0, zb), (u2, 1 - y0 / h), cb, None), ((xb, y1, zb), (u2, 1 - y1 / h), cb, None), ((xa, y1, za), (u, 1 - y1 / h), ca, None)]
+            b.parts[key][1].extend(([v[0], v[1], v[2]], [v[0], v[2], v[3]])); u = u2
+    for s in (-1, 1):
+        wall('cave_wall', [(s * 13, -36), (s * 19, -31), (s * 27, -27), (s * 60, -24)], 0, 30, .085, (1, .95, .8, .6))
+        wall('cave_side', [(s * 21, -20), (s * 25, -13), (s * 27, -4), (s * 27, 14)], 0, 26, .075, (.95, .85, .7, .5))
+        for i, (x, z, px) in enumerate(((13, -35.5, .10), (15.5, -34, .085), (10.6, -36.5, .07), (19, -30, .10), (23.5, -27.5, .09), (29, -25, .11), (36, -24, .11))): b.stand('cave_far_%d' % ((i + (s > 0)) % 4), s * x, z, 1., px)
+        for i, (x, z, px) in enumerate(((21, -19.5, .075), (17.4, -18.6, .055), (23.6, -14, .075), (12.6, -17.5, .042), (26, -8, .075))): b.stand('cave_near_%d' % ((i * 3 + (s > 0)) % 4), s * x, z, .95, px)
+        for x, z, n, px in ((10.2, -16.6, 0, .05), (14.8, -16.2, 1, .06), (19, -15, 0, .07), (8.4, -15.4, 2, .045), (16.5, -11.5, 2, .06), (22, -9, 0, .07)): b.stand('cave_rock_%d' % n, s * x + luck.uniform(-.6, .6), z, 1., px)
+        for x, z, n, px in ((11.6, -15.9, 0, .042), (17.9, -14.2, 1, .06), (7.4, -26, 2, .06), (25, -20.5, 0, .08)): b.stand('cave_glass_%d' % n, s * x, z, 1., px)
+    wall('cave_wall', [(-60, -33), (60, -33)], 11.5, 34, .085, (.72, .72))
+    for row, (z, y, px, step, kind, dim) in enumerate(((-32.8, 11.6, .06, 3.4, 'hang', .85), (-24, 12, .06, 5.2, 'hang', .6), (-15, 11, .05, 7.5, 'drip', .75))):
+        x = -46 + luck.random() * step
+        while x < 46:
+            n = 'cave_%s_%d' % (kind, luck.randrange(4)); w, h = (s * px for s in _tex_size(out, n)); b.stand(n, x, z + luck.uniform(-.4, .4), dim, px, y=y - h + 0.0); x += step * luck.uniform(.6, 1.4)
+        if row: wall('cave_side', [(-60, z - .5), (60, z - .5)], y - .1, y + 22, .075, (.45, .45))
+    for _ in range(16):                             # small stones about the arena, none under the two
+        x, z = luck.uniform(-15, 15), luck.uniform(-15, 3)
+        if all(math.hypot(x - q[0], z - q[1]) > q[2] + .8 for q in SPOTS): b.stand('cave_rock_%d' % luck.choice((1, 2, 2)), x, z, 1., luck.uniform(.009, .015))
     b.finish('cave')
 
 
@@ -847,7 +840,7 @@ def make(out, rom=None):
     _make_street(out, mats)
     _make_ranch(out, mats)
     _make_gym(out, mats)
-    _make_cave(out, mats, bank)
+    _make_cave(out, mats)
     _make_harbour(out, mats, bank)
     _make_club(out, mats, bank)
     _make_room(out, mats, bank)

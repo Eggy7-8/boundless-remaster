@@ -112,12 +112,12 @@ void ARemasterGame::Clearing() // the battle's own stage; the zone's waits, hidd
 	}
 	Above = nullptr;
 	Sun->SetRelativeRotation(FRotator(-50, -36, 0));
-	Sun->SetIntensity(Kind == EBattleStage::Club ? 1.5f : Kind == EBattleStage::Cave ? 4.f : 2.1f);
+	Sun->SetIntensity(Kind == EBattleStage::Club ? 1.5f : Kind == EBattleStage::Cave ? 2.6f : 2.1f);
 	Sun->SetLightColor(Kind == EBattleStage::Club ? FLinearColor(0.84f, 0.78f, 1.f) : Kind == EBattleStage::Cave ? FLinearColor(0.88f, 0.90f, 1.f) : FLinearColor(1.f, 0.96f, 0.90f));
 	if (auto* Overhead = Stage->FindComponentByClass<UPointLightComponent>())
 	{
 		Overhead->SetRelativeLocation(ARENA + FVector(0, -300, 680)); Overhead->SetAttenuationRadius(4800);
-		Overhead->SetIntensity(Kind == EBattleStage::Club ? 7500 : Kind == EBattleStage::Cave ? 32000 : 14000);
+		Overhead->SetIntensity(Kind == EBattleStage::Club ? 7500 : Kind == EBattleStage::Cave ? 15000 : 14000);
 		Overhead->SetLightColor(Kind == EBattleStage::Club ? FLinearColor(0.76f, 0.66f, 1.f) : Kind == EBattleStage::Cave ? FLinearColor(0.78f, 0.85f, 1.f) : FLinearColor(1.f, 0.94f, 0.85f));
 	}
 	auto* Fill = NewObject<UPointLightComponent>(Stage); Fill->SetMobility(EComponentMobility::Movable); Fill->SetupAttachment(Stage->GetRootComponent());
@@ -125,6 +125,11 @@ void ARemasterGame::Clearing() // the battle's own stage; the zone's waits, hidd
 	Fill->SetIntensity(Kind == EBattleStage::Club ? 4800 : 7000); Fill->SetCastShadows(false);
 	Fill->SetLightColor(Kind == EBattleStage::Club ? FLinearColor(0.88f, 0.84f, 1.f) : Kind == EBattleStage::Cave ? FLinearColor(0.86f, 0.90f, 1.f) : FLinearColor(1.f, 0.96f, 0.92f));
 	Fill->RegisterComponent();
+	if (Kind == EBattleStage::Cave) for (const float Side : { -1.f, 1.f }) // the glow of the crystals
+	{
+		auto* Gem = NewObject<UPointLightComponent>(Stage); Gem->SetMobility(EComponentMobility::Movable); Gem->SetupAttachment(Stage->GetRootComponent()); Gem->SetRelativeLocation(ARENA + FVector(Side * 1160, -1500, 90)); Gem->SetIntensityUnits(ELightUnits::Unitless);
+		Gem->SetAttenuationRadius(900); Gem->SetIntensity(2600); Gem->SetLightColor(FLinearColor(0.2f, 0.85f, 0.9f)); Gem->SetCastShadows(false); Gem->RegisterComponent();
+	}
 }
 
 void ARemasterGame::Seek() // out of the menu; and again when the question of a player without a Pokemon is answered
