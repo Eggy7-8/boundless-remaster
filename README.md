@@ -13,7 +13,7 @@ An HD-2D remaster of Pokemon Boundless Black 2 in Unreal Engine 5.9. Private hob
 | Battle rules | 15% | `█████░░░░░░░░░░░░░░░` 24% | 341 of 758, 12 of 326 moves and abilities |
 | Pokemon | 10% | `██░░░░░░░░░░░░░░░░░░` 9% | 122 of 1372 with their moving pictures |
 | Menus and systems | 15% | `████████░░░░░░░░░░░░` 42% | 11 of 26 systems |
-| Look and scenes | 10% | `████████████████░░░░` 78% | 14 of 18 scenes and effects |
+| Look and scenes | 10% | `█████████████████░░░` 83% | 15 of 18 scenes and effects |
 
 Now playable: from a new game in Aspertia City to the first badge and Route 20.
 
@@ -78,9 +78,9 @@ Now playable: from a new game in Aspertia City to the first badge and Route 20.
 - [x] move animations
 - [x] professor's opening
 - [x] starter choice
+- [x] battle stages by place
 - [ ] Bianca's lesson
 - [ ] weather
-- [ ] battle stages by place
 - [ ] water
 
 </details>

@@ -32,6 +32,17 @@ const FDex::FPicture& PictureOf(const FDex& Dex, int Index, int Who)
 FLinearColor Colour(const TCHAR* Hex) { return FLinearColor(FColor::FromHex(Hex)); }
 float Any(float Low, float High) { return FMath::FRand() * (High - Low) + Low; } // for the looks only: the rules have their own luck
 FQuat Upright(float Tilt = 0) { return FRotationMatrix::MakeFromXZ(FVector(FMath::Cos(Tilt), 0, FMath::Sin(Tilt)), FVector(0, 1, 0)).ToQuat(); }
+enum class EBattleStage { Clearing, Street, Ranch, Gym };
+EBattleStage StageFor(int Zone)
+{
+	static const TPair<int, EBattleStage> Table[] = {
+		{ 427, EBattleStage::Street }, { 439, EBattleStage::Street },
+		{ 444, EBattleStage::Ranch }, { 445, EBattleStage::Ranch },
+		{ 436, EBattleStage::Gym }, { 489, EBattleStage::Gym },
+	};
+	for (const auto& Entry : Table) if (Entry.Key == Zone) return Entry.Value;
+	return EBattleStage::Clearing;
+}
 }
 
 FVector ARemasterGame::Spot(int Who, float Up) const { return ARENA + SPOTS[Who] + FVector(0, 0, Up); }
@@ -46,12 +57,15 @@ UStaticMeshComponent* ARemasterGame::Figure(const FString& Name)
 void ARemasterGame::Clearing() // the battle's own stage; the zone's waits, hidden
 {
 	FieldLook = Camera->PostProcessSettings; Field = Stage; Field->SetActorHiddenInGame(true); if (Day) Day->SetActorHiddenInGame(true); Stage = GetWorld()->SpawnActor<AActor>(); Stage->SetRootComponent(NewObject<USceneComponent>(Stage, TEXT("Root"))); Stage->GetRootComponent()->RegisterComponent();
+	const EBattleStage Kind = StageFor(Zone);
 	{ TGuardValue<bool> Outdoors(bOutside, true); Light(); }
 	Stage->FindComponentByClass<UExponentialHeightFogComponent>()->SetVisibility(false); // so low, the camera looks through too much of it
-	auto* Sun = Stage->FindComponentByClass<UDirectionalLightComponent>(); Sun->SetRelativeRotation(FRotator(-40, -36, 0));
+	auto* Sun = Stage->FindComponentByClass<UDirectionalLightComponent>();
 	FPostProcessSettings& P = Camera->PostProcessSettings; P.bOverride_ColorSaturation = true; P.ColorSaturation = FVector4(1, 1, 1, 0.9f);
+	const TCHAR* Mesh = Kind == EBattleStage::Street ? TEXT("street") : Kind == EBattleStage::Ranch ? TEXT("ranch") : Kind == EBattleStage::Gym ? TEXT("gym") : TEXT("clearing");
 	UStaticMeshComponent* Woods = NewObject<UStaticMeshComponent>(Stage); Woods->SetMobility(EComponentMobility::Movable); Woods->SetupAttachment(Stage->GetRootComponent()); Woods->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Woods->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Boundless/meshes/clearing.clearing"))); Woods->SetRelativeLocation(ARENA); Woods->bCastShadowAsTwoSided = true; Woods->RegisterComponent();
+	Woods->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), Mesh, Mesh))); Woods->SetRelativeLocation(ARENA); Woods->bCastShadowAsTwoSided = true; Woods->RegisterComponent();
+	Sun->SetRelativeRotation(FRotator(-40, -36, 0));
 	Above = Woods->CreateDynamicMaterialInstance(Woods->GetMaterialIndex(TEXT("clearing_sky"))); SunScale = 3.6f / 2.6f; SkyScale = 1.5f / 1.6f; Daylight();
 }
 
@@ -88,7 +102,8 @@ void ARemasterGame::Open()
 {
 	Dex.Player = Story.Name; const int Seed = Luck.RandHelper(1 << 30); Fight = Foe ? MakeUnique<FBattle>(Dex, Team(), Foe, Seed) : MakeUnique<FBattle>(Dex, Team(), bMet ? Met : Dex.Meet(Luck, Zone), Seed); bMet = false;
 	Clearing(); // shortcut: also in caves, rooms and on beaches; when the story gets to one
-	for (int Who = 0; Who < 2; Who++) { FFighter& F = Fighters[Who]; F = FFighter(); F.Earth = Figure(TEXT("stand")); F.Earth->SetRelativeLocationAndRotation(Spot(Who, 2) - FVector(0, 20, 0), FRotator::ZeroRotator); F.Earth->SetRelativeScale3D(Who ? FVector(3.1f, 3.1f, 1) : FVector(3.5f, 3.5f, 1)); F.Earth->SetCastShadow(false); F.Earth->SetVisibility(true); }
+	const EBattleStage Kind = StageFor(Zone); const TCHAR* Stand = Kind == EBattleStage::Street ? TEXT("stand_street") : Kind == EBattleStage::Gym ? TEXT("stand_gym") : TEXT("stand");
+	for (int Who = 0; Who < 2; Who++) { FFighter& F = Fighters[Who]; F = FFighter(); F.Earth = Figure(Stand); F.Earth->SetRelativeLocationAndRotation(Spot(Who, 2) - FVector(0, 20, 0), FRotator::ZeroRotator); F.Earth->SetRelativeScale3D(Who ? FVector(3.1f, 3.1f, 1) : FVector(3.5f, 3.5f, 1)); F.Earth->SetCastShadow(false); F.Earth->SetVisibility(true); }
 	Face = nullptr; if (Foe && Dex.Faces.Contains(Dex.Trainers[Foe].Look)) { const int Look = Dex.Trainers[Foe].Look; Face = Figure(FString::Printf(TEXT("t%d"), Look)); Face->CreateDynamicMaterialInstance(0)->SetScalarParameterValue(TEXT("Frames"), Dex.Faces[Look][0].Frames); FaceAt = FaceTo = 1; FaceTime = 0; }
 	Me = nullptr; if (Dex.Faces.Contains(0)) { Me = Figure(TEXT("t0")); Me->CreateDynamicMaterialInstance(0)->SetScalarParameterValue(TEXT("Frames"), Dex.Faces[0][0].Frames); } MeAt = MeTo = 0; MeTime = -1;
 	Sparks.Reset(); MoveShow = MoveHit = {}; Jolt = ShotLeft = 0; bCut = true; Parade = Face ? 0 : -1;

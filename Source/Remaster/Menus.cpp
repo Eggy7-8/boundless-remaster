@@ -240,7 +240,7 @@ TArray<FCell> ARemasterGame::MenuRows() const // Type: the row's icon, which als
 	{
 		if (Story.Party.Num()) Add(TEXT("Pokémon"), DO_PARTY);
 		Add(TEXT("Bag"), DO_BAG); Add(TEXT("Save"), DO_SAVE);
-		if (Zone == 427) Add(TEXT("Wild battle"), DO_FIGHT); // shortcut: from the menu, in the city only, until a route with tall grass is built
+		if (int Tested; Zone == 427 || FParse::Value(FCommandLine::Get(), TEXT("-Foe="), Tested)) Add(TEXT("Wild battle"), DO_FIGHT); // shortcut: from the menu, in the city only, until a route with tall grass is built
 	}
 	Add(Named(TEXT("{btn:A} confirms, {btn:B} runs")), DO_BUTTONS); Add(TEXT("Quit to desktop"), DO_QUIT); return R;
 }
