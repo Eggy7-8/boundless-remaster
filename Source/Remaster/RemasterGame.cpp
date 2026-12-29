@@ -330,11 +330,11 @@ void ARemasterGame::Lamp(USceneComponent* On, FVector At) // At: in tiles
 	L->SetIntensityUnits(ELightUnits::Unitless); L->SetAttenuationRadius(5.5f * TILE); L->SetLightColor(FLinearColor(1, 0.66f, 0.32f)); L->SetCastShadows(false); L->RegisterComponent(); Lamps.Add(L);
 }
 
-struct FHour { float At; FLinearColor Sun; float Power; FLinearColor Sky; float SkyPower, Above; }; // Above: how far the battle's painted sky shines by itself
+struct FHour { float At; FLinearColor Sun; float Power; FLinearColor Sky; float SkyPower; };
 static const FHour Hours[] = {
-	{ 0, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f, 0.06f }, { 5, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f, 0.06f },
-	{ 6.5f, { 1, 0.70f, 0.55f }, 1.7f, { 0.80f, 0.78f, 1 }, 1.7f, 0.4f }, { 9, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f, 1 }, { 16.5f, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f, 1 },
-	{ 18.5f, { 1, 0.50f, 0.24f }, 2.6f, { 0.72f, 0.62f, 1 }, 1.4f, 0.3f }, { 20, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f, 0.06f }, { 24, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f, 0.06f } };
+	{ 0, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 5, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f },
+	{ 6.5f, { 1, 0.70f, 0.55f }, 1.7f, { 0.80f, 0.78f, 1 }, 1.7f }, { 9, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f }, { 16.5f, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f },
+	{ 18.5f, { 1, 0.50f, 0.24f }, 2.6f, { 0.72f, 0.62f, 1 }, 1.4f }, { 20, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 24, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f } };
 
 static float HourNow() { static float Set = -1; static const bool bSet = FParse::Value(FCommandLine::Get(), TEXT("-Hour="), Set); const FDateTime Now = FDateTime::Now(); return bSet ? Set : Now.GetHour() + Now.GetMinute() / 60.f; } // -Hour: for tests
 
@@ -343,7 +343,7 @@ void ARemasterGame::Daylight()
 	auto* Sun = Stage->FindComponentByClass<UDirectionalLightComponent>(); auto* Sky = Stage->FindComponentByClass<USkyLightComponent>(); const float At = LitFor = HourNow(); int i = 0; while (Hours[i + 1].At < At) i++;
 	const FHour &A = Hours[i], &B = Hours[i + 1]; const float Part = (At - A.At) / (B.At - A.At), Power = FMath::Lerp(A.Power, B.Power, Part), Dark = 1 - FMath::SmoothStep(0.75f, 2.4f, Power);
 	Sun->SetLightColor(FMath::Lerp(A.Sun, B.Sun, Part)); Sun->SetIntensity(Power * SunScale); Sky->SetLightColor(FMath::Lerp(A.Sky, B.Sky, Part)); Sky->SetIntensity(FMath::Lerp(A.SkyPower, B.SkyPower, Part) * SkyScale);
-	if (Above) Above->SetScalarParameterValue(TEXT("Glow"), FMath::Lerp(A.Above, B.Above, Part));
+	if (Above) { const TCHAR* Which = At < 5.7f || At >= 19.3f ? TEXT("night") : At < 7.5f || At >= 17.5f ? TEXT("dusk") : TEXT("sky"); Above->SetTextureParameterValue(TEXT("Tex"), LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("/Game/Boundless/textures/T_clearing_%s.T_clearing_%s"), Which, Which))); }
 	for (UPointLightComponent* L : Lamps) { L->SetIntensity(2600 * Dark); L->SetVisibility(Dark > 0.02f); }
 }
 

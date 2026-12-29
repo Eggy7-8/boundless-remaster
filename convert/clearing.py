@@ -9,6 +9,19 @@ HERE = Path(__file__).parent.parent; SKY = HERE / 'notes' / 'gemini' / 'clearing
 SPOTS = [(-1.65, 0, 1.75), (1.2, -7.6, 1.55)]      # where the two stand (as in BattleScreen.cpp) and how far their earth reaches; metres, x right, z to the camera
 TREE = .042; PIXEL = .05                                         # of a Pokemon's picture
 
+# Gemini's sky has 13 colours: eight of the air from top to bottom, then the clouds' from their shade to their rim
+DAY = '1f9be8 2fa5ec 43b1f0 58bdf3 6fcaf6 88d7f9 a2e4fb bceffd 8cc7ef b0dbf7 d4eefc eef9ff ffffff'
+HOURS = dict(dusk='4a3f86 6a4a92 8d5698 b06596 d07a8a e89478 f7b06c ffca78 6d4a86 9a5f98 cf7f96 f3a487 ffd9a0', night='070b22 0a102c 0e1637 121d43 17254f 1d2e5c 243868 2b4274 141b3c 1c2750 27366a 3a4e8a 8ea6dc')
+
+def sky(hour):
+    rgb = lambda t: [tuple(bytes.fromhex(c)) for c in t.split()]; luck = random.Random(5)
+    im = Image.open(SKY).convert('RGB'); swap = dict(zip(rgb(DAY), rgb(HOURS[hour]))); air = set(rgb(HOURS[hour])[:8]); im.putdata([swap[c] for c in im.getdata()])
+    if hour == 'night':
+        for _ in range(260):
+            x, y = luck.randrange(im.width), int(luck.random()**1.4*130)
+            if im.getpixel((x, y)) in air: im.putpixel((x, y), luck.choice([(255, 255, 255), (178, 196, 240), (112, 132, 190)]))
+    return im
+
 def make(out):
     parts = {}; mats = json.loads((out / 'materials.json').read_text('utf8')); luck = random.Random(3); size = {}; own = lambda n: Image.open(out / 'textures' / (n + '.png'))
     art = dict(draw(), sky=Image.open(SKY), ground=own('t214_grass01ax_3o')); art['rock-1'], art['rock-2'] = own('o53_rock01_3c'), own('o53_searock1_1_3c')
@@ -22,6 +35,7 @@ def make(out):
         quad(name, [(x - w/2, 0, z), (x + w/2, 0, z), (x + w/2, h, z), (x - w/2, h, z)], [(a, 1), (b, 1), (b, 0), (a, 0)], light)
     use('ground', 'opaque', wrap='wrap'); use('sky', 'opaque', 1, 'wrap')
     for n in [*('tree-%d' % i for i in (1, 2, 3, 4)), *('%s-%d' % (k, i) for k in ('bush', 'tuft', 'rock') for i in (1, 2))]: use(n, 'cutout')
+    for h in HOURS: sky(h).save(out / 'textures' / ('clearing_%s.png' % h)); mats['clearing_' + h] = mats['clearing_sky']      # the game puts them in the sky's place
     pick = lambda kind, n: '%s-%d' % (kind, luck.randint(1, n))
     far = 90; tile = 4; quad('ground', [(-far, 0, 12), (far, 0, 12), (far, 0, -far), (-far, 0, -far)], [(-far/tile, 12/tile), (far/tile, 12/tile), (far/tile, -far/tile), (-far/tile, -far/tile)], (.36, .60, .33))
     wide, high = 160, 50; quad('sky', [(-wide, -4, -100), (wide, -4, -100), (wide, high - 4, -100), (-wide, high - 4, -100)], [(0, 1), (2*wide/(high*3.2), 1), (2*wide/(high*3.2), 0), (0, 0)], .72)
