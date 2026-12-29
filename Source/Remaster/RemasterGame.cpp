@@ -68,6 +68,13 @@ void ARemasterGame::BeginPlay()
 		const auto& V = Pair.Value->AsArray();
 		Font.Add((TCHAR)FCString::Atoi(*FString(Pair.Key)), { (int)V[0]->AsNumber(), (int)V[1]->AsNumber(), (int)V[2]->AsNumber() });
 	}
+	if (!Dex.Load(FPaths::ProjectContentDir() / TEXT("../extracted/battle/battle.json")))
+	{
+		Data.Reset(); UE_LOG(LogRemaster, Error, TEXT("extracted/battle is missing or broken: run convert/battle.py"));
+		return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+	}
+	if (FParse::Param(FCommandLine::Get(), TEXT("BattleCheck"))) { Data.Reset(); Dex.Check(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
+	int Seed = FMath::Rand(); FParse::Value(FCommandLine::Get(), TEXT("-Seed="), Seed); Luck.Initialize(Seed);
 	GAreScreenMessagesEnabled = false;
 	GConfig->GetBool(TEXT("Remaster"), TEXT("PlayStationLayout"), bPlayStationLayout, GGameUserSettingsIni);
 
@@ -80,10 +87,10 @@ void ARemasterGame::BeginPlay()
 	AtOnce(9600); // the ROM's own list of what a new game starts with
 	int Start[3] = { 428, 13, 5 }; FString At; // the player's room
 	const bool bNew = !FCString::Strifind(FCommandLine::Get(), TEXT("-At="));
-	FString Set; if (FParse::Value(FCommandLine::Get(), TEXT("-Set="), Set, false)) // for tests: 40A1:3 a variable, F745:1 a flag
+	FString Set; if (FParse::Value(FCommandLine::Get(), TEXT("-Set="), Set, false)) // for tests: 40A1:3 a variable, F745:1 a flag, P501:5 a Pokemon and its level, I4:5 five of item 4
 	{
 		TArray<FString> All; Set.ParseIntoArray(All, TEXT(","));
-		for (const FString& One : All) { FString K, V; if (!One.Split(TEXT(":"), &K, &V)) continue; if (K[0] != 'F') Story.Vars.Add(FParse::HexNumber(*K), FCString::Atoi(*V)); else if (V == TEXT("1")) Story.Flags.Add(FCString::Atoi(*K.Mid(1))); else Story.Flags.Remove(FCString::Atoi(*K.Mid(1))); }
+		for (const FString& One : All) { FString K, V; if (!One.Split(TEXT(":"), &K, &V)) continue; if (K[0] == 'P') Story.Party.Add(Dex.Make(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V), Luck)); else if (K[0] == 'I') Story.Bag.Add(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V)); else if (K[0] != 'F') Story.Vars.Add(FParse::HexNumber(*K), FCString::Atoi(*V)); else if (V == TEXT("1")) Story.Flags.Add(FCString::Atoi(*K.Mid(1))); else Story.Flags.Remove(FCString::Atoi(*K.Mid(1))); }
 	}
 	if (FParse::Value(FCommandLine::Get(), TEXT("-At="), At, false)) { TArray<FString> P; At.ParseIntoArray(P, TEXT(",")); for (int i = 0; i < P.Num() && i < 3; i++) Start[i] = FCString::Atoi(*P[i]); }
 	Load(Start[0], { Start[1], Start[2] }, SOUTH); Fade = 1; if (bNew) Begin(17); // Mom comes home
@@ -358,7 +365,12 @@ FString ARemasterGame::Named(const FString& Text) const
 		.Replace(TEXT("{btn:START}"), bXbox ? TEXT("Menu") : TEXT("Options")).Replace(TEXT("{btn:SELECT}"), bXbox ? TEXT("View") : TEXT("Create"));
 }
 
-TArray<FString> ARemasterGame::MenuRows() const { return { TEXT("Continue"), Named(TEXT("Buttons: {btn:A} confirms, {btn:B} runs")), TEXT("Quit to desktop") }; }
+TArray<FString> ARemasterGame::MenuRows() const
+{
+	TArray<FString> R = { TEXT("Continue"), Named(TEXT("Buttons: {btn:A} confirms, {btn:B} runs")), TEXT("Quit to desktop") };
+	if (Zone == 427) R.Insert(TEXT("Wild battle"), 1); // shortcut: from the menu, in the city only, until a route with tall grass is built
+	return R;
+}
 
 void ARemasterGame::Say(const TArray<FString>& What) { if (What.Num()) { Pages = What; Page = 0; Shown = Opened = 0; } }
 
@@ -418,6 +430,7 @@ void ARemasterGame::Live(FFigure& F, float Seconds, bool bFree)
 
 void ARemasterGame::Look(float Seconds)
 {
+	if (Fight) return Aim();
 	FVector At = Place(Hero); const FVector2D Goal = bAway ? Watched : FVector2D(At) / TILE;
 	if (bAway && WatchFor > 0) { Eyes = FMath::Lerp(Eyes, Goal, FMath::Min(1.f, Seconds / WatchFor)); WatchFor -= Seconds; } else Eyes = bAway || !Runner.On() ? Goal : FMath::Vector2DInterpTo(Eyes, Goal, Seconds, 8);
 	At.X = Eyes.X * TILE; At.Y = Eyes.Y * TILE; CameraHeight = FMath::FInterpTo(CameraHeight, At.Z / TILE, Seconds, 8); At.Z = CameraHeight * TILE + 90;
@@ -448,22 +461,25 @@ void ARemasterGame::Tick(float Seconds)
 	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds);
 	MenuOpen = FMath::Clamp(MenuOpen + (bMenu ? Seconds : -Seconds) * 8, 0.f, 1.f);
 	if (Going >= 0) { Fade += Seconds * 5; if (Fade >= 1.2f) { const int To = Going; Going = -1; Load(To, Arrive, ArriveFacing); Fade = 1; } Look(Seconds); return; }
+	if (Turning) { Fade += Seconds * 4; if (Fade >= 1.1f) { Turning > 0 ? Open() : Close(); Turning = 0; Fade = 1; } Look(Seconds); return; }
 	Fade = FMath::FInterpConstantTo(Fade, FadeTo, Seconds, 3);
+	if (Fight) { Play(Seconds); return Look(Seconds); }
 	if (bMenu)
 	{
 		const int Last = MenuRows().Num();
 		if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up"))) Row = (Row + Last - 1) % Last;
 		if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down"))) Row = (Row + 1) % Last;
 		if (Cancel() || Pressed(TEXT("Gamepad_Special_Right"), TEXT("Escape")) || (Confirm() && Row == 0)) bMenu = false;
-		else if (Confirm() && Row == 1) { bPlayStationLayout = !bPlayStationLayout; GConfig->SetBool(TEXT("Remaster"), TEXT("PlayStationLayout"), bPlayStationLayout, GGameUserSettingsIni); GConfig->Flush(false, GGameUserSettingsIni); }
-		else if (Confirm()) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+		else if (Confirm() && Row == Last - 2) { bPlayStationLayout = !bPlayStationLayout; GConfig->SetBool(TEXT("Remaster"), TEXT("PlayStationLayout"), bPlayStationLayout, GGameUserSettingsIni); GConfig->Flush(false, GGameUserSettingsIni); }
+		else if (Confirm() && Row == Last - 1) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
+		else if (Confirm()) { bMenu = false; Seek(); }
 	}
 	else if (Rows.Num() && (!Pages.Num() || Shown >= Letters(Pages[Page])))
 	{
 		if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up"))) Row = (Row + Rows.Num() - 1) % Rows.Num();
 		if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down"))) Row = (Row + 1) % Rows.Num();
 		const bool bNo = Cancel() && OnCancel >= 0;
-		if (Confirm() || bNo) { Chosen = bNo ? OnCancel : Values[Row]; Rows.Reset(); Pages.Reset(); bHold = false; MenuOpen = 0; }
+		if (Confirm() || bNo) { Chosen = bNo ? OnCancel : Values[Row]; Rows.Reset(); Pages.Reset(); bHold = false; MenuOpen = 0; if (bLending) Seek(); }
 	}
 	else if (Pages.Num())
 	{
@@ -485,7 +501,7 @@ void ARemasterGame::Tick(float Seconds)
 	Look(Seconds);
 }
 
-// ---- tests: U/D/L/R<tiles>, r<way><tiles> running, A B M buttons, G through a whole scene, C<row> or CB answers the next question, W<seconds>, F frame rate, S:<name> picture, Q quit ----
+// ---- tests: U/D/L/R<tiles>, r<way><tiles> running, A B M buttons, G through a whole scene, C<row> or CB answers the next question, W<seconds>, T waits for a battle's next choice (or its end), X fights it to the end with the first move, F frame rate, S:<name> picture, Q quit ----
 
 void ARemasterGame::Press(FName Key, bool bDown)
 {
@@ -511,6 +527,13 @@ void ARemasterGame::RunScript(float Seconds)
 		if (Rows.Num() && (!Pages.Num() || Shown >= Letters(Pages[Page]))) { if (T[1] != 'B') Row = FMath::Clamp(FCString::Atoi(*T.Mid(1)), 0, Rows.Num() - 1); T = T[1] == 'B' ? TEXT("B") : TEXT("A"); }
 		else { if (!Runner.On()) return; Script.Insert(T, 0); if (!Pages.Num() || Rows.Num() || (bHold && Page == Pages.Num() - 1)) { Shown = 9999; return; } Shown = 9999; T = TEXT("A"); }
 	}
+	if (T == TEXT("T") || T == TEXT("X"))
+	{
+		const bool bAsks = Fight && Board != EBoard::None && !Pages.Num(); if (!Fight && !Turning) return;
+		if (T == TEXT("X") || !bAsks) Script.Insert(T, 0);
+		if (T == TEXT("X") && bAsks) { ScriptKey = bPlayStationLayout ? TEXT("Gamepad_FaceButton_Bottom") : TEXT("Gamepad_FaceButton_Right"); Press(ScriptKey, true); ScriptWait = 0.03f; }
+		return;
+	}
 	if (T == TEXT("G")) // goes on through a scene, answering with the first row, until the player can walk
 	{
 		if (!Runner.On() && !Pages.Num() && Going < 0) return;
@@ -522,9 +545,9 @@ void ARemasterGame::RunScript(float Seconds)
 		const FName Keys[] = { TEXT("Gamepad_DPad_Up"), TEXT("Gamepad_DPad_Down"), TEXT("Gamepad_DPad_Left"), TEXT("Gamepad_DPad_Right") };
 		ScriptKey = Keys[Way]; ScriptGoal = Hero.At + STEP[Way] * N; ScriptSteps = 60; if (bRun) Press(Runs, true); Press(ScriptKey, true); ScriptWait = 0;
 	}
-	else if (T == TEXT("A") || T == TEXT("B") || T == TEXT("M") || T == TEXT("U") || T == TEXT("D"))
+	else if (T == TEXT("A") || T == TEXT("B") || T == TEXT("M") || T == TEXT("U") || T == TEXT("D") || T == TEXT("L") || T == TEXT("R"))
 	{
-		ScriptKey = T == TEXT("M") ? FName(TEXT("Gamepad_Special_Right")) : T == TEXT("U") ? FName(TEXT("Gamepad_DPad_Up")) : T == TEXT("D") ? FName(TEXT("Gamepad_DPad_Down"))
+		ScriptKey = T == TEXT("M") ? FName(TEXT("Gamepad_Special_Right")) : T == TEXT("U") ? FName(TEXT("Gamepad_DPad_Up")) : T == TEXT("D") ? FName(TEXT("Gamepad_DPad_Down")) : T == TEXT("L") ? FName(TEXT("Gamepad_DPad_Left")) : T == TEXT("R") ? FName(TEXT("Gamepad_DPad_Right"))
 			: (T == TEXT("A")) == bPlayStationLayout ? FName(TEXT("Gamepad_FaceButton_Bottom")) : FName(TEXT("Gamepad_FaceButton_Right"));
 		Press(ScriptKey, true); ScriptWait = 0.05f;
 	}
@@ -549,16 +572,50 @@ UTexture2D* ARemasterHUD::Art(const TCHAR* Name)
 	TObjectPtr<UTexture2D>& T = Arts.FindOrAdd(Name); if (!T) T = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Boundless/ui/T_%s.T_%s"), Name, Name)); return T;
 }
 
-void ARemasterHUD::Box(float X, float Y, float W, float H, float Corner, float Alpha)
+void ARemasterHUD::Shape(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Ink)
 {
-	const float Xs[] = { X, X + Corner, X + W - Corner, X + W }, Ys[] = { Y, Y + Corner, Y + H - Corner, Y + H }, Uv[] = { 0, 0.375f, 0.625f, 1 };
-	for (int j = 0; j < 3; j++) for (int i = 0; i < 3; i++)
-		DrawTexture(Art(TEXT("box")), Xs[i], Ys[j], Xs[i + 1] - Xs[i], Ys[j + 1] - Ys[j], Uv[i], Uv[j], Uv[i + 1] - Uv[i], Uv[j + 1] - Uv[j], FLinearColor(1, 1, 1, Alpha));
+	const int Top = FMath::Max(Cuts.X, Cuts.Y), Low = FMath::Max(Cuts.Z, Cuts.W);
+	const auto Line = [&](int From, int Lines) { const int Under = H - 1 - From, L = FMath::Max3(0, Cuts.X - From, Cuts.W - Under), R = FMath::Max3(0, Cuts.Y - From, Cuts.Z - Under); DrawRect(Ink, X + L * S, Y + From * S, (W - L - R) * S, Lines * S); };
+	for (int y = 0; y < Top; y++) Line(y, 1);
+	Line(Top, H - Top - Low); for (int y = H - Low; y < H; y++) Line(y, 1);
 }
 
-void ARemasterHUD::Write(const FString& Text, float X, float Y, int Scale, int Count, float Alpha)
+void ARemasterHUD::Panel(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Fill, FLinearColor Edge)
 {
-	const ARemasterGame* G = GetWorld()->GetAuthGameMode<ARemasterGame>(); UTexture2D* Ink = Art(TEXT("font")); if (!Ink) return;
+	Shape(X + S, Y + 2 * S, W, H, S, Cuts, FLinearColor(0, 0, 0, 0.35f * Fill.A)); Shape(X, Y, W, H, S, Cuts, FLinearColor(Edge.R * 0.12f, Edge.G * 0.12f, Edge.B * 0.12f, Fill.A));
+	Shape(X + S, Y + S, W - 2, H - 2, S, Cuts, Edge); Shape(X + 2 * S, Y + 2 * S, W - 4, H - 4, S, Cuts, Fill);
+}
+
+void ARemasterHUD::Box(float X, float Y, float W, float H, int S, float Alpha)
+{
+	Panel(X, Y, W / S, H / S, S, FIntVector4(2, 6, 2, 6), FLinearColor(0.97f, 0.97f, 0.98f, Alpha), FLinearColor(0.42f, 0.42f, 0.46f, Alpha));
+}
+
+void ARemasterHUD::Bar(float X, float Y, float W, float H, int S, float Part, FLinearColor Ink)
+{
+	DrawRect(FLinearColor(0.02f, 0.022f, 0.03f), X, Y, W, H); DrawRect(Ink, X + S, Y + S, FMath::RoundToFloat((W - 2 * S) * FMath::Clamp(Part, 0.f, 1.f)), H - 2 * S);
+}
+
+void ARemasterHUD::List(float X, float Y, int W, int S, const FString& Title, const TArray<FCell>& Cells, int Row, float Alpha) // a dark panel with a title and rows
+{
+	const auto Grey = [&](float V) { return FLinearColor(V, V * 1.05f, V * 1.25f, Alpha); };
+	Panel(X, Y, W, 28 + Cells.Num() * 21, S, FIntVector4(3, 8, 3, 8), Grey(0.022f), Grey(0.09f)); Write(Title, X + 10 * S, Y + 5 * S, S, 99, Alpha, true); DrawRect(Grey(0.5f), X + 8 * S, Y + 21 * S, (W - 16) * S, S);
+	for (int i = 0; i < Cells.Num(); i++)
+	{
+		const FCell& C = Cells[i]; const float Top = Y + (24 + i * 21) * S, A = C.bOff ? Alpha * 0.45f : Alpha; Shape(X + 7 * S, Top, W - 14, 19, S, FIntVector4(1, 3, 1, 3), i == Row ? Grey(0.11f) : Grey(0.009f));
+		if (i == Row) for (int k = 0; k < 5; k++) DrawRect(FLinearColor(0.12f, 0.75f, 0.25f, Alpha), X + (5 + k) * S, Top + (5 + k) * S, S, (9 - 2 * k) * S);
+		Write(C.Text, X + 14 * S, Top + 2 * S, S, 99, A, true); Write(C.Note, X + (W - 12 - Wide(C.Note)) * S, Top + 2 * S, S, 99, A, true);
+	}
+}
+
+int ARemasterHUD::Wide(const FString& Text) const
+{
+	const ARemasterGame* G = GetWorld()->GetAuthGameMode<ARemasterGame>(); int W = 0; for (const TCHAR L : Text) { const auto* Glyph = G->Font.Find(L); W += Glyph ? Glyph->Step : 6; } return W;
+}
+
+void ARemasterHUD::Write(const FString& Text, float X, float Y, int Scale, int Count, float Alpha, bool bLight)
+{
+	const ARemasterGame* G = GetWorld()->GetAuthGameMode<ARemasterGame>(); UTexture2D* Ink = Art(bLight ? TEXT("light") : TEXT("font")); if (!Ink) return;
 	const float U = 1.f / Ink->GetSizeX(), V = 1.f / Ink->GetSizeY(); float At = X;
 	for (int i = 0; i < Text.Len() && i < Count; i++)
 	{
@@ -573,29 +630,30 @@ void ARemasterHUD::DrawHUD()
 {
 	Super::DrawHUD(); const ARemasterGame* G = GetWorld()->GetAuthGameMode<ARemasterGame>(); if (!G) return;
 	const float W = Canvas->SizeX, H = Canvas->SizeY; const int S = FMath::Max(1, FMath::RoundToInt(H / 288)); const auto Ease = [](float T) { return 1 - FMath::Square(1 - T); };
+	if (G->Fight) DrawFight(*G, S);
 	if (G->Fade > 0) DrawRect(FLinearColor(0, 0, 0, FMath::Min(1.f, G->Fade)), 0, 0, W, H);
+	if (G->Fight) return;
 	const bool bHigh = Project(G->Feet()).Y > H * 0.6f; // the talk goes to the top when it would cover the player
 	for (const auto& B : G->Bubbles())
 	{
 		const FVector P = Project(B.Key); const float Side = 22 * S; if (P.Z <= 0) continue;
-		Box(P.X - Side / 2, P.Y - Side, Side, Side, 8 * S, 1); Write(FString::Chr(B.Value), P.X - 3 * S, P.Y - Side + 4 * S, S, 1, 1);
+		Box(P.X - Side / 2, P.Y - Side, Side, Side, S, 1); Write(FString::Chr(B.Value), P.X - 3 * S, P.Y - Side + 4 * S, S, 1, 1);
 	}
 	if (G->Pages.Num())
 	{
 		const float A = Ease(G->Opened), Bw = 280 * S, Bh = 52 * S, X = FMath::RoundToFloat((W - Bw) / 2), Y = FMath::RoundToFloat(bHigh ? 10 * S - (1 - A) * 14 * S : H - Bh - 10 * S + (1 - A) * 14 * S);
-		const FString Text = G->Named(G->Pages[G->Page]); Box(X, Y, Bw, Bh, 11 * S, A); Write(Text, X + 16 * S, Y + 10 * S, S, (int)G->Shown, A);
+		const FString Text = G->Named(G->Pages[G->Page]); Box(X, Y, Bw, Bh, S, A); Write(Text, X + 16 * S, Y + 10 * S, S, (int)G->Shown, A);
 		if (G->Shown >= Text.Len() && !G->Rows.Num()) Write(TEXT("\u25BC"), X + Bw - 22 * S, Y + Bh - 20 * S + FMath::RoundToFloat(FMath::Sin(GetWorld()->GetTimeSeconds() * 7)) * S, S, 1, A);
 	}
 	if (G->Rows.Num() && (!G->Pages.Num() || G->Shown >= G->Letters(G->Pages[G->Page])))
 	{
-		int Wide = 0; for (const FString& R : G->Rows) { int Long = 0; for (const TCHAR L : R) { const auto* Glyph = G->Font.Find(L); Long += Glyph ? Glyph->Step : 6; } Wide = FMath::Max(Wide, Long); }
-		const float Bw = (Wide + 44) * S, Bh = (18 + G->Rows.Num() * 18) * S, X = FMath::RoundToFloat((W + 280 * S) / 2 - Bw), Y = FMath::RoundToFloat(bHigh ? 66 * S : H - 66 * S - Bh); Box(X, Y, Bw, Bh, 11 * S, 1);
+		int Most = 0; for (const FString& R : G->Rows) Most = FMath::Max(Most, Wide(R));
+		const float Bw = (Most + 44) * S, Bh = (18 + G->Rows.Num() * 18) * S, X = FMath::RoundToFloat((W + 280 * S) / 2 - Bw), Y = FMath::RoundToFloat(bHigh ? 66 * S : H - 66 * S - Bh); Box(X, Y, Bw, Bh, S, 1);
 		for (int i = 0; i < G->Rows.Num(); i++) { if (i == G->Row) Write(TEXT("\u2192"), X + 12 * S, Y + (10 + i * 18) * S, S, 1, 1); Write(G->Rows[i], X + 26 * S, Y + (10 + i * 18) * S, S, 999, 1); }
 	}
 	if (G->bMenu || (G->MenuOpen > 0 && !G->Rows.Num()))
 	{
-		const TArray<FString> Rows = G->MenuRows(); const float A = Ease(G->MenuOpen), Bw = 200 * S, Bh = (22 + Rows.Num() * 20) * S, X = FMath::RoundToFloat(W - Bw - 10 * S + (1 - A) * 20 * S), Y = 10 * S;
-		Box(X, Y, Bw, Bh, 11 * S, A);
-		for (int i = 0; i < Rows.Num(); i++) { if (i == G->Row) Write(TEXT("\u2192"), X + 12 * S, Y + (12 + i * 20) * S, S, 1, A); Write(Rows[i], X + 26 * S, Y + (12 + i * 20) * S, S, 999, A); }
+		TArray<FCell> Cells; for (const FString& R : G->MenuRows()) Cells.Add({ R });
+		const float A = Ease(G->MenuOpen); List(FMath::RoundToFloat(W - 220 * S + (1 - A) * 20 * S), 10 * S, 210, S, TEXT("Menu"), Cells, G->Row, A);
 	}
 }

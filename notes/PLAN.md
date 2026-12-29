@@ -13,8 +13,8 @@ so nearly everything is plain text in git. What comes from the ROM is in `extrac
 | People, signs, doors | `a/1/2/6`, zone list `a/0/1/2` | same | done, with the story deciding who is there |
 | People's pictures | `a/0/4/8`, list `a/0/4/7` | sprite strips | done, any character by number |
 | Text and its font | story `a/0/0/3`, system `a/0/0/2`, font `a/0/2/3` | done, button names become "the button you use" | done |
-| Pokemon, moves, trainers, learnsets, encounters | `a/0/1/6`, `a/0/2/1`, `a/0/9/1`+`a/0/9/2`, `a/0/1/8`, `a/1/2/7` | `convert/data.py` -> JSON tables, checked against the ROM | done, not used by the game yet |
-| Pokemon pictures | `a/0/0/4` | animated in parts in the game: first still, then the animation format | later |
+| Pokemon, moves, trainers, learnsets, encounters | `a/0/1/6`, `a/0/2/1`, `a/0/9/1`+`a/0/9/2`, `a/0/1/8`, `a/1/2/7` | `convert/data.py` -> JSON tables, checked against the ROM | done, used by the wild battle |
+| Pokemon pictures | `a/0/0/4` | `convert/animation.py`, and Boundless's own `B2ST` strips -> strips of frames | done for 15 Pokemon |
 | Music and sounds | `swan_sound_data.sdat` | sequences and samples -> audio files | later |
 
 Against Black 2, Boundless changed or added 1,120 map pieces, 1,443 Pokemon records and 377 story text files, so always read the Boundless ROM.
@@ -33,5 +33,5 @@ Against Black 2, Boundless changed or added 1,120 map pieces, 1,443 Pokemon reco
 
 ## Order
 
-1. Aspertia City: done. 2. Script interpreter and the rest of Aspertia's story start: done, for the user to look at. 3. Pokemon data and one wild battle.
+1. Aspertia City: done. 2. Script interpreter and the rest of Aspertia's story start: done, for the user to look at. 3. Pokemon data and one wild battle: done. Then the title screen.
 4. Menus and saving. 5. Route 19 to Floccesy, then town by town.

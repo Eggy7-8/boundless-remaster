@@ -1,0 +1,1852 @@
+{
+ "game": "Black 2",
+ "scope": "Nonempty battle pockets plus Wonder Launcher. Empty bag array means launcher only. Missing launcherCost means not sold there. Availability is distinct from possession.",
+ "sources": {
+  "evidence": "CONFIRMED",
+  "numbers": "https://github.com/fuddlesworth/pokebw2/blob/main/generated/items.txt",
+  "membership": "https://github.com/fuddlesworth/pokebw2/blob/main/tools/data/battle_bag_data.py",
+  "menu": "https://github.com/fuddlesworth/pokebw2/blob/main/src/battle/select/select_bag_item.c",
+  "launcher": "https://github.com/fuddlesworth/pokebw2/blob/main/src/system/player/player_shooter_item.c",
+  "effectsAndConstants": "https://github.com/fuddlesworth/pokebw2/blob/main/src/battle/server/server_flow_sub.c",
+  "dusk": "https://github.com/fuddlesworth/pokebw2/blob/main/src/battle/battle_tables.c",
+  "forest": "https://bulbapedia.bulbagarden.net/wiki/Dream_Ball",
+  "embargo": "https://bulbapedia.bulbagarden.net/wiki/Embargo_(move)",
+  "critical": "https://bulbapedia.bulbagarden.net/wiki/Dire_Hit",
+  "Heal_Ball": "https://bulbapedia.bulbagarden.net/wiki/Heal_Ball",
+  "Luxury_Ball": "https://bulbapedia.bulbagarden.net/wiki/Luxury_Ball",
+  "Safari_Ball": "https://bulbapedia.bulbagarden.net/wiki/Safari_Ball"
+ },
+ "rules": {
+  "evidence": "CONFIRMED",
+  "q12Denominator": 4096,
+  "entreeForest": "all balls guaranteed, bypass multiplier",
+  "common": "Require stock and allowed mode. Embargo blocks Bag use on affected target. HP and PP cap at maxima. Poison cure includes toxic. Friendship arrays are raw record fields only.",
+  "focus": "Bag handler sets flag 9, then adds raw crit value minus one. Ordinary Dire Hit documented as +2 overall. Do not add +2 on top of the flag.",
+  "fail": "Effect gates include cases with no effect, not necessarily menu rejection."
+ },
+ "items": [
+  {
+   "number": 1,
+   "name": "Master Ball",
+   "bag": [
+    "balls"
+   ],
+   "effect": "capture",
+   "params": {
+    "guaranteed": true
+   },
+   "fail": [
+    "not_catchable_wild",
+    "multiple_wild_targets",
+    "storage_full"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/master_ball/data.json",
+   "failEvidence": {
+    "multiple_wild_targets": "GUESS",
+    "storage_full": "GUESS"
+   }
+  },
+  {
+   "number": 2,
+   "name": "Ultra Ball",
+   "bag": [
+    "balls"
+   ],
+   "effect": "capture",
+   "params": {
+    "q12": 8192
+   },
+   "fail": [
+    "not_catchable_wild",
+    "multiple_wild_targets",
+    "storage_full"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/ultra_ball/data.json",
+   "failEvidence": {
+    "multiple_wild_targets": "GUESS",
+    "storage_full": "GUESS"
+   }
+  },
+  {
+   "number": 3,
+   "name": "Great Ball",
+   "bag": [
+    "balls"
+   ],
+   "effect": "capture",
+   "params": {
+    "q12": 6144
+   },
+   "fail": [
+    "not_catchable_wild",
+    "multiple_wild_targets",
+    "storage_full"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/great_ball/data.json",
+   "failEvidence": {
+    "multiple_wild_targets": "GUESS",
+    "storage_full": "GUESS"
+   }
+  },
+  {
+   "number": 4,
+   "name": "Poké Ball",
+   "bag": [
+    "balls"
+   ],
+   "effect": "capture",
+   "params": {
+    "q12": 4096
+   },
+   "fail": [
+    "not_catchable_wild",
+    "multiple_wild_targets",
+    "storage_full"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/poke_ball/data.json",
+   "failEvidence": {
+    "multiple_wild_targets": "GUESS",
+    "storage_full": "GUESS"
+   }
+  },
+  {
+   "number": 5,
+   "name": "Safari Ball",
+   "bag": [
+    "balls"
+   ],
+   "effect": "capture",
+   "params": {
+    "q12": 4096,
+    "normalAvailability": "unavailable in ordinary play"
+   },
+   "fail": [
+    "not_catchable_wild",
+    "multiple_wild_targets",
+    "storage_full"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/safari_ball/data.json",
+   "failEvidence": {
+    "multiple_wild_targets": "GUESS",
+    "storage_full": "GUESS"
+   }
+  },
+  {
+   "number": 6,
+   "name": "Net Ball",
+   "bag": [
+    "balls"
+   ],
+   "effect": "capture",
+   "params": {
+    "q12": 12288,
+    "when": "Water OR Bug",
+    "elseQ12": 4096
+   },
+   "fail": [
+    "not_catchable_wild",
+    "multiple_wild_targets",
+    "storage_full"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/net_ball/data.json",
+   "failEvidence": {
+    "multiple_wild_targets": "GUESS",
+    "storage_full": "GUESS"
+   }
+  },
+  {
+   "number": 7,
+   "name": "Dive Ball",
+   "bag": [
+    "balls"
+   ],
+   "effect": "capture",
+   "params": {
+    "q12": 14336,
+    "when": "fishing flag OR terrain == 6",
+    "elseQ12": 4096
+   },
+   "fail": [
+    "not_catchable_wild",
+    "multiple_wild_targets",
+    "storage_full"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/dive_ball/data.json",
+   "failEvidence": {
+    "multiple_wild_targets": "GUESS",
+    "storage_full": "GUESS"
+   }
+  },
+  {
+   "number": 8,
+   "name": "Nest Ball",
+   "bag": [
+    "balls"
+   ],
+   "effect": "capture",
+   "params": {
+    "q12": "floor(4096*min(40,41-level)/10)",
+    "when": "level < 30",
+    "elseQ12": 4096
+   },
+   "fail": [
+    "not_catchable_wild",
+    "multiple_wild_targets",
+    "storage_full"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/nest_ball/data.json",
+   "failEvidence": {
+    "multiple_wild_targets": "GUESS",
+    "storage_full": "GUESS"
+   }
+  },
+  {
+   "number": 9,
+   "name": "Repeat Ball",
+   "bag": [
+    "balls"
+   ],
+   "effect": "capture",
+   "params": {
+    "q12": 12288,
+    "when": "target already caught",
+    "elseQ12": 4096
+   },
+   "fail": [
+    "not_catchable_wild",
+    "multiple_wild_targets",
+    "storage_full"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/repeat_ball/data.json",
+   "failEvidence": {
+    "multiple_wild_targets": "GUESS",
+    "storage_full": "GUESS"
+   }
+  },
+  {
+   "number": 10,
+   "name": "Timer Ball",
+   "bag": [
+    "balls"
+   ],
+   "effect": "capture",
+   "params": {
+    "q12": "min(16384,4096+1229*completedTurns)"
+   },
+   "fail": [
+    "not_catchable_wild",
+    "multiple_wild_targets",
+    "storage_full"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/timer_ball/data.json",
+   "failEvidence": {
+    "multiple_wild_targets": "GUESS",
+    "storage_full": "GUESS"
+   }
+  },
+  {
+   "number": 11,
+   "name": "Luxury Ball",
+   "bag": [
+    "balls"
+   ],
+   "effect": "capture",
+   "params": {
+    "q12": 4096,
+    "friendshipBonusOnGain": 1
+   },
+   "fail": [
+    "not_catchable_wild",
+    "multiple_wild_targets",
+    "storage_full"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/luxury_ball/data.json",
+   "failEvidence": {
+    "multiple_wild_targets": "GUESS",
+    "storage_full": "GUESS"
+   }
+  },
+  {
+   "number": 12,
+   "name": "Premier Ball",
+   "bag": [
+    "balls"
+   ],
+   "effect": "capture",
+   "params": {
+    "q12": 4096
+   },
+   "fail": [
+    "not_catchable_wild",
+    "multiple_wild_targets",
+    "storage_full"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/premier_ball/data.json",
+   "failEvidence": {
+    "multiple_wild_targets": "GUESS",
+    "storage_full": "GUESS"
+   }
+  },
+  {
+   "number": 13,
+   "name": "Dusk Ball",
+   "bag": [
+    "balls"
+   ],
+   "effect": "capture",
+   "params": {
+    "q12": 14336,
+    "when": "background in [4,5] OR (background in [0,1,2,3,6,7,8,10] AND period in [night,midnight])",
+    "elseQ12": 4096
+   },
+   "fail": [
+    "not_catchable_wild",
+    "multiple_wild_targets",
+    "storage_full"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/dusk_ball/data.json",
+   "failEvidence": {
+    "multiple_wild_targets": "GUESS",
+    "storage_full": "GUESS"
+   }
+  },
+  {
+   "number": 14,
+   "name": "Heal Ball",
+   "bag": [
+    "balls"
+   ],
+   "effect": "capture",
+   "params": {
+    "q12": 4096,
+    "onCapture": [
+     "full_hp",
+     "full_pp",
+     "clear_status"
+    ]
+   },
+   "fail": [
+    "not_catchable_wild",
+    "multiple_wild_targets",
+    "storage_full"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/heal_ball/data.json",
+   "failEvidence": {
+    "multiple_wild_targets": "GUESS",
+    "storage_full": "GUESS"
+   }
+  },
+  {
+   "number": 15,
+   "name": "Quick Ball",
+   "bag": [
+    "balls"
+   ],
+   "effect": "capture",
+   "params": {
+    "q12": 20480,
+    "when": "turnCount == 0",
+    "elseQ12": 4096
+   },
+   "fail": [
+    "not_catchable_wild",
+    "multiple_wild_targets",
+    "storage_full"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/quick_ball/data.json",
+   "failEvidence": {
+    "multiple_wild_targets": "GUESS",
+    "storage_full": "GUESS"
+   }
+  },
+  {
+   "number": 16,
+   "name": "Cherish Ball",
+   "bag": [
+    "balls"
+   ],
+   "effect": "capture",
+   "params": {
+    "q12": 4096
+   },
+   "fail": [
+    "not_catchable_wild",
+    "multiple_wild_targets",
+    "storage_full"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/cherish_ball/data.json",
+   "failEvidence": {
+    "multiple_wild_targets": "GUESS",
+    "storage_full": "GUESS"
+   }
+  },
+  {
+   "number": 17,
+   "name": "Potion",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "launcherCost": 2,
+   "effect": "heal",
+   "params": {
+    "hp": 20
+   },
+   "fail": [
+    "fainted",
+    "full_hp"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/potion/data.json"
+  },
+  {
+   "number": 18,
+   "name": "Antidote",
+   "bag": [
+    "status_restore"
+   ],
+   "launcherCost": 4,
+   "effect": "cure",
+   "params": {
+    "cures": [
+     "poison"
+    ]
+   },
+   "fail": [
+    "fainted",
+    "no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/antidote/data.json"
+  },
+  {
+   "number": 19,
+   "name": "Burn Heal",
+   "bag": [
+    "status_restore"
+   ],
+   "launcherCost": 4,
+   "effect": "cure",
+   "params": {
+    "cures": [
+     "burn"
+    ]
+   },
+   "fail": [
+    "fainted",
+    "no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/burn_heal/data.json"
+  },
+  {
+   "number": 20,
+   "name": "Ice Heal",
+   "bag": [
+    "status_restore"
+   ],
+   "launcherCost": 4,
+   "effect": "cure",
+   "params": {
+    "cures": [
+     "freeze"
+    ]
+   },
+   "fail": [
+    "fainted",
+    "no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/ice_heal/data.json"
+  },
+  {
+   "number": 21,
+   "name": "Awakening",
+   "bag": [
+    "status_restore"
+   ],
+   "launcherCost": 4,
+   "effect": "cure",
+   "params": {
+    "cures": [
+     "sleep"
+    ]
+   },
+   "fail": [
+    "fainted",
+    "no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/awakening/data.json"
+  },
+  {
+   "number": 22,
+   "name": "Parlyz Heal",
+   "bag": [
+    "status_restore"
+   ],
+   "launcherCost": 4,
+   "effect": "cure",
+   "params": {
+    "cures": [
+     "paralysis"
+    ]
+   },
+   "fail": [
+    "fainted",
+    "no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/parlyz_heal/data.json"
+  },
+  {
+   "number": 23,
+   "name": "Full Restore",
+   "bag": [
+    "hp_pp_restore",
+    "status_restore"
+   ],
+   "launcherCost": 13,
+   "effect": "restore",
+   "params": {
+    "hp": "maxHP",
+    "cures": [
+     "sleep",
+     "poison",
+     "burn",
+     "freeze",
+     "paralysis",
+     "confusion"
+    ]
+   },
+   "fail": [
+    "fainted",
+    "full_hp_and_no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/full_restore/data.json"
+  },
+  {
+   "number": 24,
+   "name": "Max Potion",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "launcherCost": 10,
+   "effect": "heal",
+   "params": {
+    "hp": "maxHP"
+   },
+   "fail": [
+    "fainted",
+    "full_hp"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/max_potion/data.json"
+  },
+  {
+   "number": 25,
+   "name": "Hyper Potion",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "launcherCost": 8,
+   "effect": "heal",
+   "params": {
+    "hp": 200
+   },
+   "fail": [
+    "fainted",
+    "full_hp"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/hyper_potion/data.json"
+  },
+  {
+   "number": 26,
+   "name": "Super Potion",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "launcherCost": 4,
+   "effect": "heal",
+   "params": {
+    "hp": 50
+   },
+   "fail": [
+    "fainted",
+    "full_hp"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/super_potion/data.json"
+  },
+  {
+   "number": 27,
+   "name": "Full Heal",
+   "bag": [
+    "status_restore"
+   ],
+   "launcherCost": 6,
+   "effect": "cure",
+   "params": {
+    "cures": [
+     "sleep",
+     "poison",
+     "burn",
+     "freeze",
+     "paralysis",
+     "confusion"
+    ]
+   },
+   "fail": [
+    "fainted",
+    "no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/full_heal/data.json"
+  },
+  {
+   "number": 28,
+   "name": "Revive",
+   "bag": [
+    "status_restore"
+   ],
+   "launcherCost": 11,
+   "effect": "revive",
+   "params": {
+    "hp": "max(1,floor(maxHP/2))"
+   },
+   "fail": [
+    "not_fainted"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/revive/data.json"
+  },
+  {
+   "number": 29,
+   "name": "Max Revive",
+   "bag": [
+    "status_restore"
+   ],
+   "launcherCost": 14,
+   "effect": "revive",
+   "params": {
+    "hp": "maxHP"
+   },
+   "fail": [
+    "not_fainted"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/max_revive/data.json"
+  },
+  {
+   "number": 30,
+   "name": "Fresh Water",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "effect": "heal",
+   "params": {
+    "hp": 50
+   },
+   "fail": [
+    "fainted",
+    "full_hp"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/fresh_water/data.json"
+  },
+  {
+   "number": 31,
+   "name": "Soda Pop",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "effect": "heal",
+   "params": {
+    "hp": 60
+   },
+   "fail": [
+    "fainted",
+    "full_hp"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/soda_pop/data.json"
+  },
+  {
+   "number": 32,
+   "name": "Lemonade",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "effect": "heal",
+   "params": {
+    "hp": 80
+   },
+   "fail": [
+    "fainted",
+    "full_hp"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/lemonade/data.json"
+  },
+  {
+   "number": 33,
+   "name": "Moomoo Milk",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "effect": "heal",
+   "params": {
+    "hp": 100
+   },
+   "fail": [
+    "fainted",
+    "full_hp"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/moomoo_milk/data.json"
+  },
+  {
+   "number": 34,
+   "name": "EnergyPowder",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "effect": "heal",
+   "params": {
+    "hp": 50,
+    "friendshipRaw": [-5,-5,-10]
+   },
+   "fail": [
+    "fainted",
+    "full_hp"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/energy_powder/data.json"
+  },
+  {
+   "number": 35,
+   "name": "Energy Root",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "effect": "heal",
+   "params": {
+    "hp": 200,
+    "friendshipRaw": [-10,-10,-15]
+   },
+   "fail": [
+    "fainted",
+    "full_hp"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/energy_root/data.json"
+  },
+  {
+   "number": 36,
+   "name": "Heal Powder",
+   "bag": [
+    "status_restore"
+   ],
+   "effect": "cure",
+   "params": {
+    "cures": [
+     "sleep",
+     "poison",
+     "burn",
+     "freeze",
+     "paralysis",
+     "confusion"
+    ],
+    "friendshipRaw": [-5,-5,-10]
+   },
+   "fail": [
+    "fainted",
+    "no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/heal_powder/data.json"
+  },
+  {
+   "number": 37,
+   "name": "Revival Herb",
+   "bag": [
+    "status_restore"
+   ],
+   "effect": "revive",
+   "params": {
+    "hp": "maxHP",
+    "friendshipRaw": [-15,-15,-20]
+   },
+   "fail": [
+    "not_fainted"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/revival_herb/data.json"
+  },
+  {
+   "number": 38,
+   "name": "Ether",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "launcherCost": 12,
+   "effect": "pp",
+   "params": {
+    "amount": 10,
+    "moves": "one_original"
+   },
+   "fail": [
+    "no_missing_pp_in_selection"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/ether/data.json"
+  },
+  {
+   "number": 39,
+   "name": "Max Ether",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "effect": "pp",
+   "params": {
+    "amount": "all_missing",
+    "moves": "one_original"
+   },
+   "fail": [
+    "no_missing_pp_in_selection"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/max_ether/data.json"
+  },
+  {
+   "number": 40,
+   "name": "Elixir",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "effect": "pp",
+   "params": {
+    "amount": 10,
+    "moves": "all_original"
+   },
+   "fail": [
+    "no_missing_pp_in_selection"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/elixir/data.json"
+  },
+  {
+   "number": 41,
+   "name": "Max Elixir",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "effect": "pp",
+   "params": {
+    "amount": "all_missing",
+    "moves": "all_original"
+   },
+   "fail": [
+    "no_missing_pp_in_selection"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/max_elixir/data.json"
+  },
+  {
+   "number": 42,
+   "name": "Lava Cookie",
+   "bag": [
+    "status_restore"
+   ],
+   "effect": "cure",
+   "params": {
+    "cures": [
+     "sleep",
+     "poison",
+     "burn",
+     "freeze",
+     "paralysis",
+     "confusion"
+    ]
+   },
+   "fail": [
+    "fainted",
+    "no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/lava_cookie/data.json"
+  },
+  {
+   "number": 43,
+   "name": "Berry Juice",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "effect": "heal",
+   "params": {
+    "hp": 20
+   },
+   "fail": [
+    "fainted",
+    "full_hp"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/berry_juice/data.json"
+  },
+  {
+   "number": 54,
+   "name": "Old Gateau",
+   "bag": [
+    "status_restore"
+   ],
+   "effect": "cure",
+   "params": {
+    "cures": [
+     "sleep",
+     "poison",
+     "burn",
+     "freeze",
+     "paralysis",
+     "confusion"
+    ]
+   },
+   "fail": [
+    "fainted",
+    "no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/old_gateau/data.json"
+  },
+  {
+   "number": 55,
+   "name": "Guard Spec.",
+   "bag": [
+    "battle_items"
+   ],
+   "launcherCost": 3,
+   "effect": "mist",
+   "params": {
+    "turns": 5,
+    "side": "user",
+    "friendshipRaw": [1,1,0]
+   },
+   "fail": [
+    "mist_already_active"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/guard_spec/data.json"
+  },
+  {
+   "number": 56,
+   "name": "Dire Hit",
+   "bag": [
+    "battle_items"
+   ],
+   "launcherCost": 3,
+   "effect": "focus",
+   "params": {
+    "setConditionFlag": 9,
+    "additionalCritStages": 0,
+    "friendshipRaw": [1,1,0]
+   },
+   "fail": [
+    "flag_already_set_and_no_additional_stage_possible"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/dire_hit/data.json"
+  },
+  {
+   "number": 57,
+   "name": "X Attack",
+   "bag": [
+    "battle_items"
+   ],
+   "launcherCost": 3,
+   "effect": "boost",
+   "params": {
+    "stat": "attack",
+    "delta": 1,
+    "friendshipRaw": [1,1,0]
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_attack/data.json"
+  },
+  {
+   "number": 58,
+   "name": "X Defend",
+   "bag": [
+    "battle_items"
+   ],
+   "launcherCost": 3,
+   "effect": "boost",
+   "params": {
+    "stat": "defense",
+    "delta": 1,
+    "friendshipRaw": [1,1,0]
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_defend/data.json"
+  },
+  {
+   "number": 59,
+   "name": "X Speed",
+   "bag": [
+    "battle_items"
+   ],
+   "launcherCost": 3,
+   "effect": "boost",
+   "params": {
+    "stat": "speed",
+    "delta": 1,
+    "friendshipRaw": [1,1,0]
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_speed/data.json"
+  },
+  {
+   "number": 60,
+   "name": "X Accuracy",
+   "bag": [
+    "battle_items"
+   ],
+   "launcherCost": 3,
+   "effect": "boost",
+   "params": {
+    "stat": "accuracy",
+    "delta": 1,
+    "friendshipRaw": [1,1,0]
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_accuracy/data.json"
+  },
+  {
+   "number": 61,
+   "name": "X Special",
+   "bag": [
+    "battle_items"
+   ],
+   "launcherCost": 3,
+   "effect": "boost",
+   "params": {
+    "stat": "sp_attack",
+    "delta": 1,
+    "friendshipRaw": [1,1,0]
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_special/data.json"
+  },
+  {
+   "number": 62,
+   "name": "X Sp. Def",
+   "bag": [
+    "battle_items"
+   ],
+   "launcherCost": 3,
+   "effect": "boost",
+   "params": {
+    "stat": "sp_defense",
+    "delta": 1,
+    "friendshipRaw": [1,1,0]
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_sp_def/data.json"
+  },
+  {
+   "number": 63,
+   "name": "Poké Doll",
+   "bag": [
+    "battle_items"
+   ],
+   "effect": "escape",
+   "params": {
+    "guaranteed": true
+   },
+   "fail": [
+    "trainer",
+    "escape_forbidden_by_encounter"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/poke_doll/data.json"
+  },
+  {
+   "number": 64,
+   "name": "Fluffy Tail",
+   "bag": [
+    "battle_items"
+   ],
+   "effect": "escape",
+   "params": {
+    "guaranteed": true
+   },
+   "fail": [
+    "trainer",
+    "escape_forbidden_by_encounter"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/fluffy_tail/data.json"
+  },
+  {
+   "number": 134,
+   "name": "Sweet Heart",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "effect": "heal",
+   "params": {
+    "hp": 20,
+    "friendshipRaw": [1,1,1]
+   },
+   "fail": [
+    "fainted",
+    "full_hp"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/sweet_heart/data.json"
+  },
+  {
+   "number": 149,
+   "name": "Cheri Berry",
+   "bag": [
+    "status_restore"
+   ],
+   "effect": "cure",
+   "params": {
+    "cures": [
+     "paralysis"
+    ]
+   },
+   "fail": [
+    "fainted",
+    "no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/cheri_berry/data.json"
+  },
+  {
+   "number": 150,
+   "name": "Chesto Berry",
+   "bag": [
+    "status_restore"
+   ],
+   "effect": "cure",
+   "params": {
+    "cures": [
+     "sleep"
+    ]
+   },
+   "fail": [
+    "fainted",
+    "no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/chesto_berry/data.json"
+  },
+  {
+   "number": 151,
+   "name": "Pecha Berry",
+   "bag": [
+    "status_restore"
+   ],
+   "effect": "cure",
+   "params": {
+    "cures": [
+     "poison"
+    ]
+   },
+   "fail": [
+    "fainted",
+    "no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/pecha_berry/data.json"
+  },
+  {
+   "number": 152,
+   "name": "Rawst Berry",
+   "bag": [
+    "status_restore"
+   ],
+   "effect": "cure",
+   "params": {
+    "cures": [
+     "burn"
+    ]
+   },
+   "fail": [
+    "fainted",
+    "no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/rawst_berry/data.json"
+  },
+  {
+   "number": 153,
+   "name": "Aspear Berry",
+   "bag": [
+    "status_restore"
+   ],
+   "effect": "cure",
+   "params": {
+    "cures": [
+     "freeze"
+    ]
+   },
+   "fail": [
+    "fainted",
+    "no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/aspear_berry/data.json"
+  },
+  {
+   "number": 154,
+   "name": "Leppa Berry",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "effect": "pp",
+   "params": {
+    "amount": 10,
+    "moves": "one_original"
+   },
+   "fail": [
+    "no_missing_pp_in_selection"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/leppa_berry/data.json"
+  },
+  {
+   "number": 155,
+   "name": "Oran Berry",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "effect": "heal",
+   "params": {
+    "hp": 10
+   },
+   "fail": [
+    "fainted",
+    "full_hp"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/oran_berry/data.json"
+  },
+  {
+   "number": 156,
+   "name": "Persim Berry",
+   "bag": [
+    "status_restore"
+   ],
+   "effect": "cure",
+   "params": {
+    "cures": [
+     "confusion"
+    ]
+   },
+   "fail": [
+    "fainted",
+    "no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/persim_berry/data.json"
+  },
+  {
+   "number": 157,
+   "name": "Lum Berry",
+   "bag": [
+    "status_restore"
+   ],
+   "effect": "cure",
+   "params": {
+    "cures": [
+     "sleep",
+     "poison",
+     "burn",
+     "freeze",
+     "paralysis",
+     "confusion"
+    ]
+   },
+   "fail": [
+    "fainted",
+    "no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/lum_berry/data.json"
+  },
+  {
+   "number": 158,
+   "name": "Sitrus Berry",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "effect": "heal",
+   "params": {
+    "hp": "max(1,floor(maxHP/4))"
+   },
+   "fail": [
+    "fainted",
+    "full_hp"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/sitrus_berry/data.json"
+  },
+  {
+   "number": 504,
+   "name": "RageCandyBar",
+   "bag": [
+    "hp_pp_restore"
+   ],
+   "effect": "heal",
+   "params": {
+    "hp": 20
+   },
+   "fail": [
+    "fainted",
+    "full_hp"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/rage_candy_bar/data.json"
+  },
+  {
+   "number": 576,
+   "name": "Dream Ball",
+   "bag": [
+    "balls"
+   ],
+   "effect": "capture",
+   "params": {
+    "q12": 4096,
+    "normalAvailability": "Entree Forest only"
+   },
+   "fail": [
+    "not_catchable_wild",
+    "multiple_wild_targets",
+    "storage_full"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/dream_ball/data.json",
+   "failEvidence": {
+    "multiple_wild_targets": "GUESS",
+    "storage_full": "GUESS"
+   }
+  },
+  {
+   "number": 577,
+   "name": "Poké Toy",
+   "bag": [
+    "battle_items"
+   ],
+   "effect": "escape",
+   "params": {
+    "guaranteed": true
+   },
+   "fail": [
+    "trainer",
+    "escape_forbidden_by_encounter"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/poke_toy/data.json"
+  },
+  {
+   "number": 591,
+   "name": "Casteliacone",
+   "bag": [
+    "status_restore"
+   ],
+   "effect": "cure",
+   "params": {
+    "cures": [
+     "sleep",
+     "poison",
+     "burn",
+     "freeze",
+     "paralysis",
+     "confusion"
+    ]
+   },
+   "fail": [
+    "fainted",
+    "no_matching_status"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/casteliacone/data.json"
+  },
+  {
+   "number": 592,
+   "name": "Dire Hit 2",
+   "bag": [],
+   "launcherCost": 5,
+   "effect": "focus",
+   "params": {
+    "setConditionFlag": 9,
+    "additionalCritStages": 1
+   },
+   "fail": [
+    "flag_already_set_and_no_additional_stage_possible"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/dire_hit_2/data.json"
+  },
+  {
+   "number": 593,
+   "name": "X Speed 2",
+   "bag": [],
+   "launcherCost": 5,
+   "effect": "boost",
+   "params": {
+    "stat": "speed",
+    "delta": 2
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_speed_2/data.json"
+  },
+  {
+   "number": 594,
+   "name": "X Special 2",
+   "bag": [],
+   "launcherCost": 5,
+   "effect": "boost",
+   "params": {
+    "stat": "sp_attack",
+    "delta": 2
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_special_2/data.json"
+  },
+  {
+   "number": 595,
+   "name": "X Sp. Def 2",
+   "bag": [],
+   "launcherCost": 5,
+   "effect": "boost",
+   "params": {
+    "stat": "sp_defense",
+    "delta": 2
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_sp_def_2/data.json"
+  },
+  {
+   "number": 596,
+   "name": "X Defend 2",
+   "bag": [],
+   "launcherCost": 5,
+   "effect": "boost",
+   "params": {
+    "stat": "defense",
+    "delta": 2
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_defend_2/data.json"
+  },
+  {
+   "number": 597,
+   "name": "X Attack 2",
+   "bag": [],
+   "launcherCost": 5,
+   "effect": "boost",
+   "params": {
+    "stat": "attack",
+    "delta": 2
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_attack_2/data.json"
+  },
+  {
+   "number": 598,
+   "name": "X Accuracy 2",
+   "bag": [],
+   "launcherCost": 5,
+   "effect": "boost",
+   "params": {
+    "stat": "accuracy",
+    "delta": 2
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_accuracy_2/data.json"
+  },
+  {
+   "number": 599,
+   "name": "X Speed 3",
+   "bag": [],
+   "launcherCost": 7,
+   "effect": "boost",
+   "params": {
+    "stat": "speed",
+    "delta": 3
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_speed_3/data.json"
+  },
+  {
+   "number": 600,
+   "name": "X Special 3",
+   "bag": [],
+   "launcherCost": 7,
+   "effect": "boost",
+   "params": {
+    "stat": "sp_attack",
+    "delta": 3
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_special_3/data.json"
+  },
+  {
+   "number": 601,
+   "name": "X Sp. Def 3",
+   "bag": [],
+   "launcherCost": 7,
+   "effect": "boost",
+   "params": {
+    "stat": "sp_defense",
+    "delta": 3
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_sp_def_3/data.json"
+  },
+  {
+   "number": 602,
+   "name": "X Defend 3",
+   "bag": [],
+   "launcherCost": 7,
+   "effect": "boost",
+   "params": {
+    "stat": "defense",
+    "delta": 3
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_defend_3/data.json"
+  },
+  {
+   "number": 603,
+   "name": "X Attack 3",
+   "bag": [],
+   "launcherCost": 7,
+   "effect": "boost",
+   "params": {
+    "stat": "attack",
+    "delta": 3
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_attack_3/data.json"
+  },
+  {
+   "number": 604,
+   "name": "X Accuracy 3",
+   "bag": [],
+   "launcherCost": 7,
+   "effect": "boost",
+   "params": {
+    "stat": "accuracy",
+    "delta": 3
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_accuracy_3/data.json"
+  },
+  {
+   "number": 605,
+   "name": "X Speed 6",
+   "bag": [],
+   "launcherCost": 12,
+   "effect": "boost",
+   "params": {
+    "stat": "speed",
+    "delta": 6
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_speed_6/data.json"
+  },
+  {
+   "number": 606,
+   "name": "X Special 6",
+   "bag": [],
+   "launcherCost": 12,
+   "effect": "boost",
+   "params": {
+    "stat": "sp_attack",
+    "delta": 6
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_special_6/data.json"
+  },
+  {
+   "number": 607,
+   "name": "X Sp. Def 6",
+   "bag": [],
+   "launcherCost": 12,
+   "effect": "boost",
+   "params": {
+    "stat": "sp_defense",
+    "delta": 6
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_sp_def_6/data.json"
+  },
+  {
+   "number": 608,
+   "name": "X Defend 6",
+   "bag": [],
+   "launcherCost": 12,
+   "effect": "boost",
+   "params": {
+    "stat": "defense",
+    "delta": 6
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_defend_6/data.json"
+  },
+  {
+   "number": 609,
+   "name": "X Attack 6",
+   "bag": [],
+   "launcherCost": 12,
+   "effect": "boost",
+   "params": {
+    "stat": "attack",
+    "delta": 6
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_attack_6/data.json"
+  },
+  {
+   "number": 610,
+   "name": "X Accuracy 6",
+   "bag": [],
+   "launcherCost": 12,
+   "effect": "boost",
+   "params": {
+    "stat": "accuracy",
+    "delta": 6
+   },
+   "fail": [
+    "not_active",
+    "fainted",
+    "invalid_stage_change"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/x_accuracy_6/data.json"
+  },
+  {
+   "number": 611,
+   "name": "Ability Urge",
+   "bag": [],
+   "launcherCost": 3,
+   "effect": "ability_urge",
+   "params": {
+    "action": "trigger_ability"
+   },
+   "fail": [
+    "Imposter",
+    "no_activatable_ability"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/ability_urge/data.json"
+  },
+  {
+   "number": 612,
+   "name": "Item Drop",
+   "bag": [],
+   "launcherCost": 5,
+   "effect": "item_drop",
+   "params": {
+    "action": "remove_held"
+   },
+   "fail": [
+    "empty",
+    "unremovable"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/item_drop/data.json"
+  },
+  {
+   "number": 613,
+   "name": "Item Urge",
+   "bag": [],
+   "launcherCost": 1,
+   "effect": "item_urge",
+   "params": {
+    "action": "use_held"
+   },
+   "fail": [
+    "reactive_item",
+    "cannot_activate"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/item_urge/data.json"
+  },
+  {
+   "number": 614,
+   "name": "Reset Urge",
+   "bag": [],
+   "launcherCost": 9,
+   "effect": "reset_urge",
+   "params": {
+    "action": "reset_stages"
+   },
+   "fail": [],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/reset_urge/data.json"
+  },
+  {
+   "number": 615,
+   "name": "Dire Hit 3",
+   "bag": [],
+   "launcherCost": 7,
+   "effect": "focus",
+   "params": {
+    "setConditionFlag": 9,
+    "additionalCritStages": 2
+   },
+   "fail": [
+    "flag_already_set_and_no_additional_stage_possible"
+   ],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/res/items/dire_hit_3/data.json"
+  }
+ ],
+ "unconfirmed": [
+  "GUESS exact UI refusal versus wasted action for full storage, multiple wild targets and forced encounters. Launcher edge cases and friendship side effects are not exhaustively traced.",
+  "GUESS Boundless pockets, new items and changed ball bonuses"
+ ],
+ "check": {
+  "count": 93,
+  "min": 1,
+  "max": 638,
+  "unique": true,
+  "python": "import json\nd=json.load(open('battle-items.json',encoding='utf-8'))\nids=[x['number'] for x in d['items']]\nassert len(ids)==len(set(ids))==d['check']['count']\nassert all(type(n) is int and 1<=n<=638 for n in ids)\nassert sum(bool(x['bag']) for x in d['items'])==69\nassert sum('launcherCost' in x for x in d['items'])==46\nassert all(x['effect'] and x['source'] and (x['bag'] or x.get('launcherCost')) for x in d['items'])"
+ }
+}

@@ -64,7 +64,7 @@ def around():
     for n, k in (('UV', u.MaterialExpressionTextureCoordinate), ('T', u.MaterialExpressionTime)): mel.connect_material_expressions(mel.create_material_expression(m, k, -600, 0), '', c, n)
     mel.connect_material_property(c, '', u.MaterialProperty.MP_EMISSIVE_COLOR); mel.recompile_material(m)
 
-around(); T = textures('textures'); S = textures('sprites'); textures('ui')
+around(); T = textures('textures'); S = textures('sprites'); textures('ui'); W = textures('mons')
 B = u.BlendMode; base = dict(opaque=master('M_Opaque', B.BLEND_OPAQUE), cutout=master('M_Cutout', B.BLEND_MASKED), glass=master('M_Glass', B.BLEND_TRANSLUCENT)); figure = master('M_Sprite', B.BLEND_MASKED, True)
 def instance(name, parent, tex, sides=3, **values):
     path = f'{TO}/materials/{name}'; i = u.load_asset(path) if lib.does_asset_exist(path) else tools.create_asset(name, TO + '/materials', u.MaterialInstanceConstant, u.MaterialInstanceConstantFactoryNew())
@@ -75,6 +75,7 @@ def instance(name, parent, tex, sides=3, **values):
 I = {k: instance('MI_' + k, base[m['kind']], T[k], m['sides'], Glow=m['glow'], **({'Alpha': m['alpha']} if m['kind'] == 'glass' else {})) for k, m in mats.items()}
 frames = {k: v['frames'] for k, v in json.load(open(SRC + '/game/scenes.json', encoding='utf8'))['sprites'].items()}
 for k, x in S.items(): instance('MI_sprite_' + k, figure, x, Frames=frames[k])
+for k, x in W.items(): instance('MI_mon_' + k, figure, x)
 
 pipe = u.InterchangeGenericAssetsPipeline(); pipe.material_pipeline.set_editor_property('import_materials', False); pipe.material_pipeline.texture_pipeline.set_editor_property('import_textures', False)
 pipe.mesh_pipeline.set_editor_property('collision', False); pipe.mesh_pipeline.set_editor_property('build_nanite', False)

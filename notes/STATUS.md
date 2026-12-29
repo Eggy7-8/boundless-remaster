@@ -15,11 +15,19 @@ Aspertia City (zone 427) and its rooms: walking, collisions, doors, stairs, peop
   Running Shoes, Town Map. `convert/aspertia.py` writes the scripts, texts and triggers (`extracted/game/story.json`, `scenes.json`);
   `convert/commands.json` lists each command's name and operands. A command the game does not do yet is skipped by its size and logged once
   as "left out". Unknown ones (1000 and 1011, from Boundless's own plugins) stop that script: seen only in the Center's and the city's setup.
-- **Stand-ins in the story**: every battle counts as won and says so; the shop says it is not made; no nicknames; the party, bag and money are
+- **Wild battle**: "Wild battle" in the menu, in the city. `convert/battle.py` takes the grass of Route 19, moves, types, growth, messages and the
+  animated pictures from the ROM; `Battle.cpp` has the rules and no pictures, `BattleScreen.cpp` the show. With no Pokemon yet, one is lent.
+  Fight, switch, Poke Balls, run, exp and levels work. 5,000 random battles run through with no rule broken (`-BattleCheck`). At 3440x1440: 114 fps.
+- **Its look** follows Gamma Emerald (the user's pictures, `pictures/gamma-emerald/`, not in git) with Black 2's font, colours and Pokemon; all
+  panels, dirt patches and the sky are drawn by our own code. The menu and text boxes have the same look.
+- **Not in battles yet**: moves that numbers alone don't describe say "(This move is not made yet.)", most abilities, held items, a fifth move
+  (not learned), evolving, trainers, female pictures, move animations, sounds. A lost battle heals on the spot. Whether Boundless changed
+  the damage or catch formulas is not known.
+- **Stand-ins in the story**: every trainer battle counts as won and says so; the shop says it is not made; no nicknames; the party, bag and money are
   only remembered, not shown. **No saving: closing the game starts the story over.**
 - **Movement codes**: from 73 on, the ROM's are two higher than in the decompilation's `movements.h`. Flag 2406 is up while someone walks along.
 - **Inferred, not proven**: that a new game starts with script 17 of zone 428 and the player at 13,5.
-- **Pokemon, moves, trainers, encounters**: `convert/data.py` writes them to `extracted/data/`; the game does not use them yet.
+- **Pokemon, moves, trainers, encounters**: `convert/data.py` writes them to `extracted/data/`; the battle uses its own cut of them.
 
 ## ChatGPT's files (`notes/chatgpt/`), checked against the ROM on 28 Dec
 

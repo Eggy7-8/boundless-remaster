@@ -11,7 +11,9 @@ Double-click `Play.bat` in the project folder. Turn the PS5 controller on first 
 | Menu, with "Quit to desktop" | Options | Escape |
 | Choose an answer | D-pad or left stick, then cross | arrows, then Z |
 
-It starts a new game each time: there is no saving yet. Battles count as won for now.
+It starts a new game each time: there is no saving yet. Trainer battles count as won for now.
+
+Wild battle: Options, then "Wild battle", while in the city.
 
 "Buttons" in the menu swaps cross and circle, and the names in the text follow.
 
@@ -23,6 +25,7 @@ Paths: engine `C:\Users\blake\Epic Games\UE_5.9`, this project `C:\Users\blake\D
 1. ROM to files (2 seconds, writes `extracted/`):
    `python -X utf8 convert\aspertia.py "C:\Users\blake\Documents\Boundless Deluxe\roms\Boundless Black 2 v1.1.0.nds"`
    Pokemon, moves, trainers and encounters, into `extracted/data/`: the same with `convert\data.py`.
+   The wild battle, into `extracted/battle/` and `extracted/mons/`: the same with `convert\battle.py`, always after `aspertia.py`.
 2. Compile the C++ (about 30 seconds): `...\UE_5.9\Engine\Build\BatchFiles\Build.bat BoundlessRemasterEditor Win64 Development "-Project=<project>\BoundlessRemaster.uproject"`
 3. Files to Unreal assets (writes `Content/Boundless/`), after step 1 changed models, textures or sprites:
    `...\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe "<project>\BoundlessRemaster.uproject" -run=pythonscript "-script=<project>/convert/unreal_import.py" -unattended -nosplash -AllowCommandletRendering`
@@ -30,6 +33,8 @@ Paths: engine `C:\Users\blake\Epic Games\UE_5.9`, this project `C:\Users\blake\D
 4. Test without a window: `convert\test.ps1 "rD5 S:street F Q" -Size 3440x1440`. The words press the controller's buttons:
    U D L R + tiles walk, r before it runs, A confirm, B cancel, M menu, W2 waits, G goes through a whole scene,
    C1 or CB answers the next question with the second row or back (after A or a trigger, put W1 before G), S:name saves `pictures\name.png`, F logs the frame rate, Q quits.
+   Bare U D L R move a cursor. In a battle, T waits for the next choice or the end, and X fights to the end with the first move.
+   `-More '-Seed=5','-Set=P498:8,I4:9'` makes the luck repeat and gives a level 8 Tepig and nine Poke Balls. `-More '-BattleCheck'` tests the rules alone.
    `-Pad` also takes the real controller; F then logs which devices are there, the last one used and its left stick.
    `-At 'zone,x,z'` (with the quotes) starts elsewhere without Mom's scene (427 the city, 435 the Center), and `-More '-Set=40A1:3,F742:0'` at another point
    of the story: variable 40A1 is 3 and flag 742 down. 40A1 counts the opening: 1 Hugh along, 3 met Bianca, 4 has a starter, 6 after the Center.

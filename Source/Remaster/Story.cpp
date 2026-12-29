@@ -190,7 +190,7 @@ void FRunner::Step()
 	case 0x4D: case 0x4E: case 0x4F: Words.Add(A[0], Name(TEXT("items"), A[1])); return;
 	case 0x50: case 0x51: Words.Add(A[0], Name(TEXT("moves"), A[1])); return;
 	case 0x52: Words.Add(A[0], TEXT("Bag")); return;
-	case 0x53: case 0x54: Words.Add(A[0], S.Party.IsValidIndex(A[1]) ? Name(TEXT("species"), S.Party[A[1]].Key) : TEXT("Pok\u00E9mon")); return;
+	case 0x53: case 0x54: Words.Add(A[0], S.Party.IsValidIndex(A[1]) ? Game.Dex.Name(S.Party[A[1]]) : TEXT("Pok\u00E9mon")); return;
 	case 0x57: case 0x58: Words.Add(A[0], Name(TEXT("species"), A[1])); return;
 	case 0x5C: Words.Add(A[0], FString::FromInt(A[1])); return;
 	case 0x61: case 0x62: Words.Add(A[0], Name(TEXT("classes"), A[1])); return;
@@ -234,7 +234,8 @@ void FRunner::Step()
 	case 0xD5: Var(A[0]) = S.Badges.Contains(A[1]); return;
 	case 0xD6: S.Badges.Add(A[0]); return;
 	case 0x103: Var(A[0]) = S.Party.Num(); return;
-	case 0x10C: if (S.Party.Num() < 6) S.Party.Add({ A[1], A[3] }); Var(A[0]) = 1; UE_LOG(LogStory, Display, TEXT("%s joins, level %d"), *Name(TEXT("species"), A[1]), A[3]); return;
+	case 0x104: for (FMon& M : S.Party) Game.Dex.Heal(M); return;
+	case 0x10C: if (S.Party.Num() < 6) S.Party.Add(Game.Dex.Make(A[1], A[3], Game.Luck)); Var(A[0]) = 1; UE_LOG(LogStory, Display, TEXT("%s joins, level %d"), *Name(TEXT("species"), A[1]), A[3]); return;
 	case 0x105: case 0x10D: case 0x110: Var(A[0]) = 0; return;    // shortcut: no nickname, always the first Pokemon and the first nature; when Pokemon are real
 	case 0x184: S.Difficulty = A[0] > 2 ? 1 : A[0]; return;
 	case 0x2AF: Var(A[0]) = S.Difficulty; return;

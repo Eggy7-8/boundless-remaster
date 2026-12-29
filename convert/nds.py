@@ -1,5 +1,5 @@
 """Read-only access to files in a Nintendo DS ROM."""
-import mmap, struct
+import mmap, re, struct
 class Rom:
     def __init__(s, path):
         s.f = open(path, 'rb'); s.d = mmap.mmap(s.f.fileno(), 0, access=mmap.ACCESS_READ)
@@ -56,3 +56,32 @@ def overlays(rom):
     for p in range(at, at + size, 32):
         fid, flags = struct.unpack_from('<II', rom.d, p + 24); a, b = struct.unpack_from('<II', rom.d, rom.fat + fid*8)
         yield blz(rom.d[a:b]) if flags >> 24 & 1 else rom.d[a:b]
+
+BUTTON = re.compile(r'\b(A|B|X|Y|L|R|START|SELECT)(?=\s+[Bb]utton\b)|(?<=[Pp]ress )(L|R|START|SELECT)\b')
+def pages(v):
+    """A message's pages; names and numbers as {w0}, buttons as {btn:B}, for the game to fill in."""
+    out = ''; i = 0
+    while i < len(v):
+        if v[i] == 0xF000:
+            code, n = v[i+1], v[i+2]
+            if code in (0xBE00, 0xBE01): out += '\f'
+            elif 0x100 <= code < 0x300 and n: out += '{w%d}' % v[i+3]
+            i += 3 + n; continue
+        out += '\n' if v[i] == 0xFFFE else chr(v[i]); i += 1
+    return [BUTTON.sub(lambda m: '{btn:%s}' % m[0], p.strip()) for p in out.split('\f') if p.strip()]
+
+def lz(d):
+    """Nintendo's forward compression (kind 0x11), used for pictures; anything else is given back as it is."""
+    if d[0] != 0x11: return d
+    size = int.from_bytes(d[1:4], 'little'); out = bytearray(); p = 4
+    while len(out) < size:
+        flags = d[p]; p += 1
+        for bit in range(7, -1, -1):
+            if len(out) >= size: break
+            if not flags >> bit & 1: out.append(d[p]); p += 1; continue
+            kind = d[p] >> 4
+            if kind == 0: v = int.from_bytes(d[p:p+3], 'big'); p += 3; count = (v >> 12 & 0xFF) + 0x11
+            elif kind == 1: v = int.from_bytes(d[p:p+4], 'big'); p += 4; count = (v >> 12 & 0xFFFF) + 0x111
+            else: v = int.from_bytes(d[p:p+2], 'big'); p += 2; count = kind + 1
+            for _ in range(count): out.append(out[-(v & 0xFFF) - 1])
+    return bytes(out)

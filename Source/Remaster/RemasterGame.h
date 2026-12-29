@@ -25,6 +25,15 @@ struct FFigure
 	TArray<int> Ways; bool bWalks = false; FIntPoint Start = FIntPoint::ZeroValue, Area = FIntPoint::ZeroValue; float Wait = 1; // turns or walks by itself
 	UStaticMeshComponent* Quad = nullptr; UMaterialInstanceDynamic* Look = nullptr;
 };
+// A Pokemon in battle, as it is shown: the rules are already further
+struct FFighter
+{
+	FMon Mon; float Hp = 0, Exp = 0, ExpTo = 0; // what the bars show
+	float Size = 0, SizeTo = 0, Sunk = 0, SunkTo = 0, Act = 0, Hurt = 0; int Type = 0, Category = 0; // Act, Hurt: what is left of a move, of a blow
+	UStaticMeshComponent* Quad = nullptr; UStaticMeshComponent* Earth = nullptr; UMaterialInstanceDynamic* Look = nullptr; float Time = 0; // Earth: the patch it stands on
+};
+enum class EBoard : uint8 { None, Commands, Moves, Balls, Party };
+struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
 struct FDoor { int To, Door, Way, X, Z, W, H; };
 struct FSign { FIntPoint At; int Script; };
 struct FTrigger { int Script, Value, Var, X, Z, W, H; };
@@ -52,7 +61,21 @@ public:
 	struct FGlyph { int Index = 0, Left = 0, Step = 6; };
 	TMap<TCHAR, FGlyph> Font; FIntPoint Cell = FIntPoint(12, 15);
 
+	// a wild battle: BattleScreen.cpp
+	FDex Dex; TUniquePtr<FBattle> Fight; FFighter Fighters[2]; EBoard Board = EBoard::None;
+	TArray<FCell> Cells() const; // what can be chosen, two in a row
+	const TArray<FMon>& Mine() const { return Lent.Num() ? Lent : Story.Party; }
+	FVector Spot(int Who, float Up) const; 
+	struct FLine { FString Text; int Whose = -1; }; TArray<FLine> Log; // what was said, the last one at the end; Whose: whose move it is
+
 private:
+	FRandomStream Luck; TArray<FMon> Lent; TMap<int, int> LentBag; bool bLending = false; int Turning = 0, Showing = 0, Picked[5] = {}; // Lent: for a player without a Pokemon; Turning: 1 into a battle, -1 out of it
+	float Beat = 0, Rest = 0, Clock = 0, BallTime = -1; int BallShakes = 0; bool bBallHolds = false; UStaticMeshComponent* Ball = nullptr; UStaticMeshComponent* Clouds = nullptr;
+	void Seek(); void Open(); void Close(); void Play(float Seconds); void Show(const FShow& S); void Choose(); void Stand(float Seconds); void Aim();
+	TArray<FMon>& Team() { return Lent.Num() ? Lent : Story.Party; }
+	void Clear(bool bClear);
+	UStaticMeshComponent* Figure(const FString& Name);
+
 	UPROPERTY() TObjectPtr<UStaticMesh> Plane;
 	UPROPERTY() TObjectPtr<AActor> Stage;
 	UPROPERTY() TObjectPtr<AActor> Eye;
@@ -113,8 +136,16 @@ class ARemasterHUD : public AHUD
 public:
 	virtual void DrawHUD() override;
 private:
-	void Box(float X, float Y, float W, float H, float Corner, float Alpha);
-	void Write(const FString& Text, float X, float Y, int Scale, int Count, float Alpha);
+	// drawn in pixels as big as the letters'; Cuts: how much of the corners is cut off, from the upper left one clockwise
+	void Shape(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Ink);
+	void Panel(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Fill, FLinearColor Edge);
+	void Box(float X, float Y, float W, float H, int S, float Alpha);
+	void List(float X, float Y, int W, int S, const FString& Title, const TArray<FCell>& Cells, int Row, float Alpha);
+	void Bar(float X, float Y, float W, float H, int S, float Part, FLinearColor Ink);
+	void Plate(const ARemasterGame& G, int Who, int S);
+	void DrawFight(const ARemasterGame& G, int S);
+	int Wide(const FString& Text) const;
+	void Write(const FString& Text, float X, float Y, int Scale, int Count, float Alpha, bool bLight = false);
 	UTexture2D* Art(const TCHAR* Name);
 	UPROPERTY() TMap<FName, TObjectPtr<UTexture2D>> Arts;
 };

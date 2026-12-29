@@ -1,0 +1,379 @@
+{
+ "game": "Black 2",
+ "evidence": "CONFIRMED",
+ "sources": {
+  "methodIds": "https://github.com/fuddlesworth/pokebw2/blob/main/include/constants/pokemon.h",
+  "modesAndSlots": "https://github.com/fuddlesworth/pokebw2/blob/main/include/pml/pml_evolution.h",
+  "rules": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c",
+  "record": "https://github.com/fuddlesworth/pokebw2/blob/main/tools/data/species_data.py",
+  "zoneIds": "https://github.com/fuddlesworth/pokebw2/blob/main/generated/zones.txt",
+  "seasonOrder": "https://github.com/fuddlesworth/pokebw2/blob/main/include/system/zone/zone_season.h",
+  "hours": "https://github.com/fuddlesworth/pokebw2/blob/main/src/system/game/game_rtc.c",
+  "party": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_pokemon_party.c",
+  "after": "https://github.com/fuddlesworth/pokebw2/blob/main/src/demo/evolution/evolution_demo.c"
+ },
+ "record": {
+  "archive": "a/0/1/9",
+  "index": "species",
+  "slots": 7,
+  "bytesPerSlot": 6,
+  "littleEndianU16": [
+   "method",
+   "p",
+   "targetSpecies"
+  ],
+  "selection": "Scan in stored order. Stop at first nonzero target. Method 0 is padding, not a break."
+ },
+ "gates": {
+  "rejectEgg": true,
+  "noEvolveHoldEffect": "Block except for Kadabra or mode 3. Method 7 additionally checks partner. Method 22 compares party species directly without a separate HP or egg check.",
+  "sex": {
+   "male": 0,
+   "female": 1
+  },
+  "dayHourIntervalsStartInclusiveEndExclusive": {
+   "spring": [5,20],
+   "summer": [4,21],
+   "autumn": [6,20],
+   "winter": [7,19]
+  },
+  "night": "Complement of day using cached RTC and supplied season. Evening counts as day."
+ },
+ "modes": [
+  {
+   "id": 0,
+   "event": "level_up",
+   "input": "current zone ID",
+   "when": "After wild/trainer victory, flee or capture, compare party levels before and after. Check increased slots once in slot order using final state. Party item level-up also runs a level check.",
+   "source": [
+    "https://github.com/fuddlesworth/pokebw2/blob/main/src/battle/battle_event_battle_return.c",
+    "https://github.com/fuddlesworth/pokebw2/blob/main/src/app/party_list/party_list_item.c"
+   ]
+  },
+  {
+   "id": 1,
+   "event": "trade",
+   "input": "other traded Pokémon for method 7",
+   "when": "Trade save processing checks the received Pokémon before choosing the evolution step.",
+   "source": [
+    "https://github.com/fuddlesworth/pokebw2/blob/main/src/communication/pokemon_trade/pokemon_trade_save.c"
+   ]
+  },
+  {
+   "id": 2,
+   "event": "unused_item_mode",
+   "input": "used item ID",
+   "when": "Same predicates as mode 3 but no Everstone bypass. No normal caller verified.",
+   "source": [
+    "https://github.com/fuddlesworth/pokebw2/blob/main/include/pml/pml_evolution.h",
+    "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c"
+   ]
+  },
+  {
+   "id": 3,
+   "event": "item",
+   "input": "used item ID",
+   "when": "Party menu checks evolution item against selected recipient at use.",
+   "source": [
+    "https://github.com/fuddlesworth/pokebw2/blob/main/src/app/party_list/party_list_system.c"
+   ]
+  }
+ ],
+ "after": {
+  "evidence": "CONFIRMED",
+  "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/demo/evolution/evolution_demo.c",
+  "when": "after successful evolution",
+  "attempt_bonus": {
+   "triggerMethod": 14,
+   "requires": [
+    "party_count < capacity",
+    "ordinary Poke Ball count >= 1"
+   ],
+   "consume": 1,
+   "create": "Shedinja",
+   "ifMissing": "keep primary evolution only"
+  },
+  "marker15": "Only sets method output if reached. Does not create the bonus or return a target."
+ },
+ "methods": [
+  {
+   "number": 0,
+   "effect": "none",
+   "param": "ignored",
+   "checkModes": [],
+   "condition": "never",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/include/constants/pokemon.h"
+  },
+  {
+   "number": 1,
+   "effect": "friendship",
+   "param": "ignored",
+   "checkModes": [0],
+   "condition": "friendship>=220",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L69"
+  },
+  {
+   "number": 2,
+   "effect": "friendship_day",
+   "param": "ignored",
+   "checkModes": [0],
+   "condition": "friendship>=220 AND day",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L74"
+  },
+  {
+   "number": 3,
+   "effect": "friendship_night",
+   "param": "ignored",
+   "checkModes": [0],
+   "condition": "friendship>=220 AND night",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L79"
+  },
+  {
+   "number": 4,
+   "effect": "level",
+   "param": "min_level",
+   "checkModes": [0],
+   "condition": "level>=p",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L84"
+  },
+  {
+   "number": 5,
+   "effect": "trade",
+   "param": "ignored",
+   "checkModes": [1],
+   "condition": "always",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L89"
+  },
+  {
+   "number": 6,
+   "effect": "trade_held",
+   "param": "held_item_id",
+   "checkModes": [1],
+   "condition": "held==p",
+   "onSuccess": "remove_held_item",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L90"
+  },
+  {
+   "number": 7,
+   "effect": "trade_pair",
+   "param": "ignored",
+   "checkModes": [1],
+   "condition": "unordered_pair_is_Karrablast_Shelmet AND partner_not_holding_no_evolve_effect",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L91"
+  },
+  {
+   "number": 8,
+   "effect": "item",
+   "param": "used_item_id",
+   "checkModes": [2,3],
+   "condition": "used==p",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L92"
+  },
+  {
+   "number": 9,
+   "effect": "attack_gt",
+   "param": "min_level",
+   "checkModes": [0],
+   "condition": "level>=p AND attack>defense",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L94"
+  },
+  {
+   "number": 10,
+   "effect": "attack_eq",
+   "param": "min_level",
+   "checkModes": [0],
+   "condition": "level>=p AND attack==defense",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L100"
+  },
+  {
+   "number": 11,
+   "effect": "attack_lt",
+   "param": "min_level",
+   "checkModes": [0],
+   "condition": "level>=p AND attack<defense",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L106"
+  },
+  {
+   "number": 12,
+   "effect": "pid_low",
+   "param": "min_level",
+   "checkModes": [0],
+   "condition": "level>=p AND ((pid>>16)%10)<5",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L112"
+  },
+  {
+   "number": 13,
+   "effect": "pid_high",
+   "param": "min_level",
+   "checkModes": [0],
+   "condition": "level>=p AND ((pid>>16)%10)>=5",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L117"
+  },
+  {
+   "number": 14,
+   "effect": "primary_with_bonus",
+   "param": "min_level",
+   "checkModes": [0],
+   "condition": "level>=p",
+   "onSuccess": "attempt_bonus",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L122"
+  },
+  {
+   "number": 15,
+   "effect": "bonus_marker",
+   "param": "ignored",
+   "checkModes": [0],
+   "condition": "write_method_only_no_target",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L127"
+  },
+  {
+   "number": 16,
+   "effect": "beauty",
+   "param": "min_beauty",
+   "checkModes": [0],
+   "condition": "beauty>=p",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L130"
+  },
+  {
+   "number": 17,
+   "effect": "item_male",
+   "param": "used_item_id",
+   "checkModes": [2,3],
+   "condition": "used==p AND sex==0",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L135"
+  },
+  {
+   "number": 18,
+   "effect": "item_female",
+   "param": "used_item_id",
+   "checkModes": [2,3],
+   "condition": "used==p AND sex==1",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L136"
+  },
+  {
+   "number": 19,
+   "effect": "held_day",
+   "param": "held_item_id",
+   "checkModes": [0],
+   "condition": "held==p AND day",
+   "onSuccess": "remove_held_item",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L138"
+  },
+  {
+   "number": 20,
+   "effect": "held_night",
+   "param": "held_item_id",
+   "checkModes": [0],
+   "condition": "held==p AND night",
+   "onSuccess": "remove_held_item",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L143"
+  },
+  {
+   "number": 21,
+   "effect": "knows_move",
+   "param": "move_id",
+   "checkModes": [0],
+   "condition": "p_in_current_four_move_slots",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L148"
+  },
+  {
+   "number": 22,
+   "effect": "party_species",
+   "param": "species_id",
+   "checkModes": [0],
+   "condition": "party_present AND any_party_slot_species==p",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L153"
+  },
+  {
+   "number": 23,
+   "effect": "male",
+   "param": "min_level",
+   "checkModes": [0],
+   "condition": "level>=p AND sex==0",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L158"
+  },
+  {
+   "number": 24,
+   "effect": "female",
+   "param": "min_level",
+   "checkModes": [0],
+   "condition": "level>=p AND sex==1",
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L163"
+  },
+  {
+   "number": 25,
+   "effect": "magnetic",
+   "param": "ignored",
+   "checkModes": [0],
+   "condition": "zone_in_list",
+   "zones": [195,196,197],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L168"
+  },
+  {
+   "number": 26,
+   "effect": "moss",
+   "param": "ignored",
+   "checkModes": [0],
+   "condition": "zone_in_list",
+   "zones": [155],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L176"
+  },
+  {
+   "number": 27,
+   "effect": "ice",
+   "param": "ignored",
+   "checkModes": [0],
+   "condition": "zone_in_list",
+   "zones": [203],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L184"
+  },
+  {
+   "number": 28,
+   "effect": "magnetic_unused",
+   "param": "ignored",
+   "checkModes": [0],
+   "condition": "zone_in_list",
+   "zones": [195,196,197],
+   "evidence": "CONFIRMED",
+   "source": "https://github.com/fuddlesworth/pokebw2/blob/main/src/pml/pml_evolution_check.c#L192"
+  }
+ ],
+ "unconfirmed": [
+  "GUESS purpose of unused 28 beyond its duplicate zone test, live uses of mode 2, field-trade handling of missing partner for method 7, and Boundless changes."
+ ],
+ "check": {
+  "count": 29,
+  "min": 0,
+  "max": 28,
+  "unique": true,
+  "python": "import json\nd=json.load(open('evolutions.json',encoding='utf-8'))\nids=[x['number'] for x in d['methods']]\nassert len(ids)==len(set(ids))==d['check']['count']\nassert all(type(n) is int and 0<=n<=28 for n in ids)\nassert sorted(ids)==list(range(29))\nassert all(set(x['checkModes']) <= {0,1,2,3} for x in d['methods'])\nassert d['methods'][25]['zones']==d['methods'][28]['zones']"
+ }
+}

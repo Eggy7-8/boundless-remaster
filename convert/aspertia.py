@@ -7,7 +7,7 @@ materials.json (how each texture is drawn), game/scenes.json and game/story.json
 import base64, json, re, shutil, struct, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-from nds import Rom, narc, overlays, text
+from nds import Rom, narc, overlays, pages, text
 from nitro import Model, Textures, U16, U32, block, glb
 from PIL import Image, ImageDraw
 
@@ -96,19 +96,6 @@ def piece(file, zone, ox, oz):
         n = slope(sh >> 2); tiles.append((kind >> 16 & 1, round(-(offset(off) + n[0]*x - n[2]*z)/n[1]/UNIT, 4)))
     return models, w, h, tiles
 
-BUTTON = re.compile(r'\b(A|B|X|Y|L|R|START|SELECT)(?=\s+[Bb]utton\b)|(?<=[Pp]ress )(L|R|START|SELECT)\b')
-def pages(v):
-    """A message's pages; names and numbers as {w0}, buttons as {btn:B}, for the game to fill in."""
-    out = ''; i = 0
-    while i < len(v):
-        if v[i] == 0xF000:
-            code, n = v[i+1], v[i+2]
-            if code in (0xBE00, 0xBE01): out += '\f'
-            elif 0x100 <= code < 0x300 and n: out += '{w%d}' % v[i+3]
-            i += 3 + n; continue
-        out += '\n' if v[i] == 0xFFFE else chr(v[i]); i += 1
-    return [BUTTON.sub(lambda m: '{btn:%s}' % m[0], p.strip()) for p in out.split('\f') if p.strip()]
-
 COMMANDS = json.loads((Path(__file__).parent / 'commands.json').read_text('utf8'))
 SIZE = dict(B=1, H=2, I=4, A=2, V=2)
 def follow(d):
@@ -152,23 +139,18 @@ def font(d):
     """The game's own dialogue letters -> ui/font.png, 16 to a row, and each character's place and width."""
     at = lambda k: d.find(k) + 8
     g = at(b'PLGC'); cw, ch, size, _, _, bpp = struct.unpack_from('<BBHBBB', d, g); g += 8; n = (U32(d, at(b'PLGC') - 4) - 16)//size
-    sheet = Image.new('RGBA', (16*cw, (n + 15)//16*ch)); ink = [(0, 0, 0, 0), (82, 74, 82, 255), (173, 173, 181, 255), (255, 255, 255, 255)]
+    sheet, light = (Image.new('RGBA', (16*cw, (n + 15)//16*ch)) for _ in 'ab')       # dark letters, and light ones for dark panels
+    ink = [(0, 0, 0, 0), (82, 74, 82, 255), (173, 173, 181, 255), (255, 255, 255, 255)]; bright = [(0, 0, 0, 0), (250, 250, 252, 255), (52, 54, 66, 255), (0, 0, 0, 0)]
     for i in range(n):
         bits = int.from_bytes(d[g + i*size + 3:g + (i + 1)*size], 'big')   # after its left gap, width and step
-        for p in range(cw*ch): sheet.putpixel((i % 16*cw + p % cw, i//16*ch + p//cw), ink[bits >> ((size - 3)*8 - (p + 1)*bpp) & 3])
-    sheet.save(OUT / 'ui' / 'font.png'); chars = {}; p = 0
+        for p in range(cw*ch): at2 = (i % 16*cw + p % cw, i//16*ch + p//cw); v = bits >> ((size - 3)*8 - (p + 1)*bpp) & 3; sheet.putpixel(at2, ink[v]); light.putpixel(at2, bright[v])
+    sheet.save(OUT / 'ui' / 'font.png'); light.save(OUT / 'ui' / 'light.png'); chars = {}; p = 0
     while (p := d.find(b'PAMC', p)) >= 0:
         a, b, kind = struct.unpack_from('<HHI', d, p + 8); q = p + 20; p += 4
         if kind == 0: chars.update({c: U16(d, q) + c - a for c in range(a, b + 1)})
         elif kind == 1: chars.update({c: U16(d, q + (c - a)*2) for c in range(a, b + 1)})
         else: chars.update({U16(d, q + 2 + i*4): U16(d, q + 4 + i*4) for i in range(U16(d, q))})
     return dict(cell=[cw, ch], chars={str(c): [i, d[g + i*size], d[g + i*size + 2]] for c, i in chars.items() if i < n})
-
-def box():
-    """The dialogue box, like the game's (white, grey double edge), drawn sharp: corners of 48, stretched between."""
-    big = Image.new('RGBA', (512, 512)); d = ImageDraw.Draw(big)
-    for edge, r, c in ((0, 150, (90, 90, 99, 255)), (16, 134, (165, 165, 173, 255)), (32, 118, (250, 250, 252, 255))): d.rounded_rectangle((edge, edge, 511 - edge, 511 - edge), r, c)
-    big.resize((128, 128), Image.LANCZOS).save(OUT / 'ui' / 'box.png')
 
 WAYS = {2: '0123', 3: '0123', 4: '01', 5: '23', 6: '02', 7: '03', 8: '12', 9: '13', 10: '012', 11: '013', 12: '023', 13: '123', 45: '01', 46: '23'}   # movement code -> where they turn at random (up down left right); 3 to 5 also walk
 
@@ -205,7 +187,7 @@ def scene(zone, more=()):
 
 if __name__ == '__main__':
     for d in ('meshes', 'textures', 'sprites', 'ui', 'game'): shutil.rmtree(OUT / d, ignore_errors=True); (OUT / d).mkdir(parents=True)
-    scenes = {str(CITY): scene(CITY, SEE), **{str(z): scene(z) for z in ROOMS}}; sprite(HERO); box()
+    scenes = {str(CITY): scene(CITY, SEE), **{str(z): scene(z) for z in ROOMS}}; sprite(HERO)
     # what the game shows must hold together, or the conversion is wrong
     for z, s in scenes.items():
         for q in s['people'] + s['doors']: assert 0 <= q['x'] < s['w'] and 0 <= q['z'] < s['h'], (z, q)

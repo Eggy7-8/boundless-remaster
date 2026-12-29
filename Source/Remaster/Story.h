@@ -1,6 +1,7 @@
 // Runs the ROM's own story scripts, command by command, from extracted/game/story.json.
 #pragma once
 #include "CoreMinimal.h"
+#include "Battle.h"
 
 class ARemasterGame; class FJsonObject;
 
@@ -8,7 +9,7 @@ class ARemasterGame; class FJsonObject;
 struct FStory
 {
 	TSet<int> Flags, Beaten, Badges; TMap<int, int> Vars, Bag; int Money = 0, Difficulty = 1;
-	TArray<TPair<int, int>> Party; // species, level
+	TArray<FMon> Party;
 	struct { bool bOn = false, bMoves = true; int Sprite = 0, Script = 0; } Friend; // who walks behind the player
 };
 

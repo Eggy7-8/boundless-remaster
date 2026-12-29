@@ -9,4 +9,4 @@ if ($At) { $a += "-At=$At" }
 $quoted = ($a + $More | ForEach-Object { if ($_ -match ' ') { if ($_ -match '^(-\w+=)(.*)$') { $Matches[1] + '"' + $Matches[2] + '"' } else { '"' + $_ + '"' } } else { $_ } }) -join ' '
 $p = Start-Process "$env:USERPROFILE\Epic Games\UE_5.9\Engine\Binaries\Win64\UnrealEditor.exe" $quoted -PassThru -WindowStyle Hidden
 if (-not $p.WaitForExit(100000)) { $p.Kill(); 'stopped: took over 100 seconds' }
-Select-String -Path $log -Pattern 'LogRemaster|LogStory|LogGameInput|LogInput|Fatal|Assertion|Ensure' | ForEach-Object { $_.Line -replace '^\[[^\]]*\]\[[ \d]*\]', '' }
+Select-String -Path $log -Pattern 'LogRemaster|LogStory|LogBattle|LogGameInput|LogInput|Fatal|Assertion|Ensure' | ForEach-Object { $_.Line -replace '^\[[^\]]*\]\[[ \d]*\]', '' }
