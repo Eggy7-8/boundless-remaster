@@ -87,8 +87,9 @@ void ARemasterGame::BeginPlay()
 	if (FParse::Param(FCommandLine::Get(), TEXT("ShopCheck"))) { Data.Reset(); CheckShop(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("BoxCheck"))) { const FObj Scenes = Data; Data.Reset(); CheckBoxes(Scenes, Dex); CheckNames(Scenes, Dex); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("DexCheck"))) { const FObj Scenes = Data; Data.Reset(); CheckDex(Scenes); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
+	if (FParse::Param(FCommandLine::Get(), TEXT("WaterCheck"))) { CheckWater(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	Speaker = NewObject<USpeaker>(this);
-	if (FParse::Param(FCommandLine::Get(), TEXT("BattleCheck"))) { Data.Reset(); Dex.Check(); CheckMoveShows(); CheckWeather(); Speaker->Check(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
+	if (FParse::Param(FCommandLine::Get(), TEXT("BattleCheck"))) { CheckWater(); Data.Reset(); Dex.Check(); CheckMoveShows(); CheckWeather(); Speaker->Check(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	bRecords = FParse::Param(FCommandLine::Get(), TEXT("Record")); Speaker->Begin(this);
 	int Seed = FMath::Rand(); FParse::Value(FCommandLine::Get(), TEXT("-Seed="), Seed); Luck.Initialize(Seed);
 	GAreScreenMessagesEnabled = false;
@@ -104,7 +105,7 @@ void ARemasterGame::BeginPlay()
 	Story.Id = GetTypeHash(FGuid::NewGuid()) & 0xFFFF; Story.Began = FDateTime::Now().GetTicks();
 	int Start[3] = { 427, 0, 0 }; FString At;
 	const bool bNew = !FCString::Strifind(FCommandLine::Get(), TEXT("-At="));
-	FString Set; if (FParse::Value(FCommandLine::Get(), TEXT("-Set="), Set, false)) // for tests: 40A1:3 a variable, F745:1 a flag, P501:5 a Pokemon and its level, I4:5 five of item 4, B0:1 the first badge
+	FString Set; if (FParse::Value(FCommandLine::Get(), TEXT("-Set="), Set, false)) // for tests: 40A1:3 a variable, F745:1 a flag, P501:5 a Pokemon and its level, I4:5 five of item 4, M57:0 Surf in the first place of the Pokemon named just before, B0:1 the first badge
 	{
 		Grant(Set, false);
 	}
@@ -178,7 +179,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	ON_SCOPE_EXIT { if (FParse::Param(FCommandLine::Get(), TEXT("ProfileField"))) UE_LOG(LogRemaster, Display, TEXT("zone timing %d: geometry through %.2f ms, total %.2f ms"), NewZone, (Built - Started) * 1000, (FPlatformTime::Seconds() - Started) * 1000); };
 	const FObj S = Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(NewZone));
 	if (Stage) Stage->Destroy();
-	Lamps.Reset(); Beyond.Reset(); bOutside = S->GetBoolField(TEXT("outside")); if (!bOutside || Visit) bRiding = false; Base = bOutside ? FVector(S->GetIntegerField(TEXT("x0")), S->GetIntegerField(TEXT("z0")), 0) * TILE : FVector::ZeroVector; Build(S); Built = FPlatformTime::Seconds();
+	Lamps.Reset(); Beyond.Reset(); bOutside = S->GetBoolField(TEXT("outside")); if (!bOutside || Visit) bRiding = false; if (!bOutside || Visit || Blend <= 0) bSurfing = false; bFishing = false; WildKind = 0; FieldMove = {}; Fish = {}; SurfMount = EffectQuad = BobberQuad = nullptr; SurfTime = SurfRippleLeft = 0; Base = bOutside ? FVector(S->GetIntegerField(TEXT("x0")), S->GetIntegerField(TEXT("z0")), 0) * TILE : FVector::ZeroVector; Build(S); Built = FPlatformTime::Seconds();
 	if (!bOutside && Day) { Day->Destroy(); Day = nullptr; }
 	if (!Blend) Sparks.Reset();
 	ReadWeather(S);
@@ -190,6 +191,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	if (!Visit)
 	{
 		for (int i = 0; i < 100; i++) Story.Flags.Remove(i); // these are a zone's own, as in the game
+		Story.Flags.Remove(2404);
 		for (int i = 0x4000; i < 0x4020; i++) Story.Vars.Remove(i);
 	}
 	for (const auto& R : S->GetArrayField(TEXT("height"))) { auto& Line = Heights.AddDefaulted_GetRef(); for (const auto& V : R->AsArray()) Line.Add(V->AsNumber()); }
@@ -212,6 +214,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	}
 	const FBox Box = Stage->GetComponentsBoundingBox(true); Room = FBox2D(FVector2D(Box.Min), FVector2D(Box.Max));
 	Hero = FFigure(); Hero.At = Hero.From = At; Hero.Facing = Facing; Hero.Id = 255; Dress(Hero, FieldSprite());
+	if (bSurfing) { SurfMount = NewObject<UStaticMeshComponent>(Stage); SurfMount->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Boundless/meshes/hero_ride.hero_ride"))); SurfMount->SetCollisionEnabled(ECollisionEnabled::NoCollision); SurfMount->SetMobility(EComponentMobility::Movable); SurfMount->RegisterComponent(); }
 	const auto Scripts = [&](const TCHAR* Key) { for (const auto& V : S->GetArrayField(Key)) AtOnce((int)V->AsNumber()); };
 	if (Visit && Visit->bVisit)
 	{
@@ -261,6 +264,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	CameraHeight = Height(At); Eyes = FVector2D(At) + 0.5; Slope = Steep(); Light();
 	if (const FString Name = Dex.Places.FindRef(Zone); bOutside && Name != Known) { Known = Name; Banner = 0; }
 	if (bOutside && SeenSeason != SeasonNow()) { SeenSeason = SeasonNow(); SeasonBanner = 0; }
+	SpawnWaterTests();
 	UE_LOG(LogRemaster, Display, TEXT("zone %d: %d people, at %d,%d, %s"), Zone, People.Num(), At.X, At.Y, *Room.ToString());
 }
 
@@ -286,7 +290,7 @@ void ARemasterGame::Appear(int Id)
 
 void ARemasterGame::Appear(int Id, int Sprite, FIntPoint At, int Facing)
 {
-	if (!Data->GetObjectField(TEXT("sprites"))->HasField(FString::FromInt(Sprite))) { UE_LOG(LogRemaster, Error, TEXT("no pictures of person %d"), Sprite); return; }
+	if ((Sprite < 8195 || Sprite > 8197) && !Data->GetObjectField(TEXT("sprites"))->HasField(FString::FromInt(Sprite))) { UE_LOG(LogRemaster, Error, TEXT("no pictures of person %d"), Sprite); return; }
 	Vanish(Id); FFigure& F = People.AddDefaulted_GetRef(); F.Id = Id; F.Nudge = 1 + Id % 60; F.Start = F.At = F.From = At; F.Facing = F.Home = Facing;
 	if (Id == 254) F.Script = Story.Friend.Script;
 	Dress(F, Sprite);
@@ -295,7 +299,7 @@ void ARemasterGame::Appear(int Id, int Sprite, FIntPoint At, int Facing)
 void ARemasterGame::Vanish(int Id)
 {
 	const int i = People.IndexOfByPredicate([&](const FFigure& F) { return F.Id == Id; }); if (i == INDEX_NONE) return;
-	People[i].Quad->DestroyComponent(); People.RemoveAt(i);
+	People[i].Quad->DestroyComponent(); if (People[i].Reflect) People[i].Reflect->DestroyComponent(); People.RemoveAt(i);
 }
 
 void ARemasterGame::Route(FFigure& F, FIntPoint To, int Frames, bool bAcrossFirst)
@@ -469,6 +473,13 @@ void ARemasterGame::Light()
 
 void ARemasterGame::Dress(FFigure& F, int Sprite)
 {
+	if (Sprite >= 8195 && Sprite <= 8197)
+	{
+		F.Sprite = Sprite; F.Frames = 1; F.Size = FVector2D(1, 1);
+		F.Quad = Add<UStaticMeshComponent>(Stage); F.Quad->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Boundless/meshes/boulder.boulder")));
+		F.Quad->SetCollisionEnabled(ECollisionEnabled::NoCollision); F.Quad->bCastShadowAsTwoSided = true;
+		F.Quad->SetRelativeScale3D(FVector(0.55f)); F.Quad->RegisterComponent(); Pose(F, false); return;
+	}
 	const FObj O = Data->GetObjectField(TEXT("sprites"))->GetObjectField(FString::FromInt(Sprite)); const auto& Size = O->GetArrayField(TEXT("size"));
 	F.Sprite = Sprite; F.Frames = O->GetIntegerField(TEXT("frames")); F.Size = FVector2D(Size[0]->AsNumber(), Size[1]->AsNumber()) / 16;
 	F.Quad = Add<UStaticMeshComponent>(Stage); F.Quad->SetStaticMesh(Plane); F.Quad->SetCollisionEnabled(ECollisionEnabled::NoCollision); F.Quad->bCastShadowAsTwoSided = true;
@@ -481,8 +492,16 @@ void ARemasterGame::Dress(FFigure& F, int Sprite)
 
 void ARemasterGame::Pose(FFigure& F, bool bRunning)
 {
+	if (!F.Look) { if (F.Quad) F.Quad->SetRelativeLocation(Place(F)); return; }
 	const bool bStep = F.Moving > 0.5f && !F.bStill, bOther = F.Steps & 1; bool bFlip = false; int Frame;
-	if (F.Frames < 7) Frame = 0; // a ball on the ground, a tree to cut: one picture
+	if (F.Hop > 0 && F.Frames == 16) Frame = 12 + F.Facing;
+	else if (bFishing && &F == &Hero && F.Frames == 12 && F.Size.X > 3)
+	{
+		const int Cast = Fish.Phase == EFishPhase::Cast ? FMath::Clamp(int((0.45f - Fish.Timer) / 0.15f), 0, 2) : Fish.Phase == EFishPhase::Bite ? 3 : 2;
+		Frame = (F.Facing == EAST ? WEST : F.Facing) * 4 + Cast; bFlip = F.Facing == EAST;
+	}
+	else if (F.Frames == 4) { Frame = F.Facing == EAST ? WEST : F.Facing; bFlip = F.Facing == EAST; }
+	else if (F.Frames < 7) Frame = 0; // a ball on the ground, a tree to cut: one picture
 	else if (F.Frames >= 12) Frame = F.Facing * 3 + (bStep ? 1 + bOther : 0) + (bRunning && F.Frames >= 24 ? 12 : 0);
 	else // seven pictures: right is left turned round, and the other foot is the same one turned round
 	{
@@ -490,7 +509,8 @@ void ARemasterGame::Pose(FFigure& F, bool bRunning)
 		bFlip = F.Facing == EAST || (F.Facing < WEST && bStep && bOther);
 	}
 	F.Look->SetScalarParameterValue(TEXT("Frame"), Frame); F.Look->SetScalarParameterValue(TEXT("Flip"), bFlip);
-	F.Quad->SetRelativeLocation(Place(F) + FVector(0, F.Nudge, F.Quad->GetRelativeScale3D().Y * TILE * (0.5f - 1 / (16 * F.Size.Y))));
+	const float RideUp = &F == &Hero && bSurfing ? 26.f + (F.Hop > 0 ? 0.f : FMath::Sin(SurfTime * 4.f) * 4.5f) : 0.f;
+	F.Quad->SetRelativeLocation(Place(F) + FVector(0, F.Nudge, RideUp + F.Quad->GetRelativeScale3D().Y * TILE * (0.5f - 1 / (16 * F.Size.Y))));
 }
 
 float ARemasterGame::Height(FIntPoint T) const { return Heights[FMath::Clamp(T.Y, 0, Depth - 1)][FMath::Clamp(T.X, 0, Width - 1)]; } // past the edge, as at the edge
@@ -583,6 +603,7 @@ void ARemasterGame::Say(const TArray<FString>& What) { if (What.Num()) { Pages =
 
 void ARemasterGame::Talk()
 {
+	if (TalkFieldMove()) return;
 	const FIntPoint T = Hero.At + STEP[Hero.Facing], Behind = T + STEP[Hero.Facing];
 	if (Ground(T) == 'P') { Begin(10090); return; } // the PC: a tile, not a person or a sign
 	for (const FFigure& F : People) if (F.At == T && F.Script) { Begin(F.Script, F.Id); return; }
@@ -610,30 +631,40 @@ bool ARemasterGame::Enter(FIntPoint T)
 
 bool ARemasterGame::Cross(FIntPoint T) // over the edge into the next zone, without stopping
 {
-	const FBeside* B = Beside.FindByPredicate([&](const FBeside& Q) { return T.X >= Q.X && T.X < Q.X + 32 && T.Y >= Q.Z && T.Y < Q.Z + 32; }); if (!B || Open(Ground(T))) return false;
+	const FBeside* B = Beside.FindByPredicate([&](const FBeside& Q) { return T.X >= Q.X && T.X < Q.X + 32 && T.Y >= Q.Z && T.Y < Q.Z + 32; }); if (!B || Open(Ground(T)) || Ground(T) == '~') return false;
 	const FObj There = Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(B->To)); const TArray<FString> Walls = Strings(There, TEXT("blocked"));
-	const FIntPoint To = T + Origin - FIntPoint(There->GetIntegerField(TEXT("x0")), There->GetIntegerField(TEXT("z0"))), Step = T - Hero.At; if (!Walls.IsValidIndex(To.Y) || !Walls[To.Y].IsValidIndex(To.X) || !Open(Walls[To.Y][To.X])) return false;
+	const FIntPoint To = T + Origin - FIntPoint(There->GetIntegerField(TEXT("x0")), There->GetIntegerField(TEXT("z0"))), Step = T - Hero.At;
+	if (!Walls.IsValidIndex(To.Y) || !Walls[To.Y].IsValidIndex(To.X)) return false;
+	const TCHAR Dst = Walls[To.Y][To.X]; if (bSurfing ? Dst != '~' : !Open(Dst)) return false;
 	const float Left = Hero.Moving, High = CameraHeight, Leans = Slope; const double Began = FPlatformTime::Seconds(); const int Steps = Hero.Steps; { TGuardValue<float> Soft(Blend, 2.5f); Load(B->To, To, Hero.Facing); }
-	Hero.From = To - Step; Hero.Steps = Steps; Hero.Speed = Pace(); Hero.Moving = FMath::Max(1 + Left, 0.01f); CameraHeight = High; Slope = Leans;
+	Hero.From = To - Step; Hero.Steps = Steps; Hero.Speed = bSurfing ? 8.f : Pace(); Hero.Moving = FMath::Max(1 + Left, 0.01f); CameraHeight = High; Slope = Leans;
 	UE_LOG(LogRemaster, Display, TEXT("walked into zone %d in %.0f ms"), Zone, (FPlatformTime::Seconds() - Began) * 1000); return true;
 }
 
 bool ARemasterGame::Leap(FIntPoint T) // down a ledge
 {
-	const TCHAR Down[] = { 0, 'v', '<', '>' }; const FIntPoint To = T + STEP[Hero.Facing]; if (Ground(T) != Down[Hero.Facing] || !Free(To)) return false;
+	const TCHAR Down[] = { 0, 'v', '<', '>' }; const FIntPoint To = T + STEP[Hero.Facing]; if (bSurfing || Ground(T) != Down[Hero.Facing] || !Free(To)) return false;
 	Hero.From = Hero.At; Hero.At = To; Hero.Speed = 30.f / 16; Hero.Moving = 1; Hero.Hop = Hero.HopFor = 16 / 30.f; Follow(T); return true;
 }
 
-bool ARemasterGame::Rustle() // a step in tall grass
+bool ARemasterGame::Rustle() // a step in tall grass or on water
 {
-	const FDex::FGrass* W = Dex.Wild.Find(Zone); if (!W || Ground(Hero.At) != '"' || Luck.RandHelper(100) >= W->Pool().Rate || !Story.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; })) return false;
+	if (!Story.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; })) return false;
+	const TCHAR On = Ground(Hero.At);
+	if (bSurfing && On == '~')
+	{
+		const FDex::FGrass* W = Dex.SurfWild.Find(Zone); if (!W || Luck.RandHelper(100) >= W->Pool().Rate) return false;
+		if (Story.RepelSteps) { FMon Wild = Dex.Meet(Luck, Zone, 1); if (!RepelAllows(Wild)) return false; Met = MoveTemp(Wild); bMet = true; }
+		WildKind = 1; Seek(); return true;
+	}
+	const FDex::FGrass* W = Dex.Wild.Find(Zone); if (!W || On != '"' || Luck.RandHelper(100) >= W->Pool().Rate) return false;
 	if (Story.RepelSteps)
 	{
 		FMon Wild = Dex.Meet(Luck, Zone);
 		if (!RepelAllows(Wild)) return false;
 		Met = MoveTemp(Wild); bMet = true;
 	}
-	Seek(); return true;
+	WildKind = 0; Seek(); return true;
 }
 
 void ARemasterGame::Walk(float Seconds)
@@ -650,7 +681,11 @@ void ARemasterGame::Walk(float Seconds)
 	if (Way != Hero.Facing && Held == 0) { Hero.Facing = Way; Held = KINDA_SMALL_NUMBER; Hero.Moving = 0; return Pose(Hero, false); }
 	Hero.Facing = Way; if (Held < TURN && Hero.Moving == 0) { Held += Seconds; return Pose(Hero, false); }
 	const FIntPoint To = Hero.At + STEP[Way];
-	if (Free(To)) { Hero.From = Hero.At; Hero.At = To; Hero.Speed = Pace(); Hero.Moving = FMath::Max(1 + Hero.Moving, 0.01f); Follow(Hero.From); }
+	const bool bOccupied = People.ContainsByPredicate([&](const FFigure& F) { return F.At == To && F.Id != 254; });
+	if (bSurfing && !bOccupied && Ground(To) == '~') { Hero.From = Hero.At; Hero.At = To; Hero.Speed = 8.f; Hero.Moving = FMath::Max(1 + Hero.Moving, 0.01f); Follow(Hero.From); }
+	else if (bSurfing && Free(To)) { DismountSurf(To); }
+	else if (!bSurfing && Free(To)) { Hero.From = Hero.At; Hero.At = To; Hero.Speed = Pace(); Hero.Moving = FMath::Max(1 + Hero.Moving, 0.01f); Follow(Hero.From); }
+	else if (!bSurfing && TryPushBoulder(To, Way)) {}
 	else if (Cross(To) || Leap(To)) {}
 	else { Hero.Moving = 0; if (!Enter(To) && !Enter(Hero.At) && (Bumped -= Seconds) <= 0) { Speaker->Play(SE_BUMP); Bumped = 0.5f; } }
 	Pose(Hero, Hero.Moving > 0 && Hero.Speed > WALK);
@@ -700,6 +735,7 @@ void ARemasterGame::Look(float Seconds)
 	const FVector Lens = At - Turn.Vector() * Away; Camera->SetWorldLocationAndRotation(Base + Lens + FVector(FMath::Sin(Jolt * 40), 0, FMath::Sin(Jolt * 55)) * 14 * Jolt * Jolt, Turn);
 	const auto Straighten = [&](FFigure& F) // the higher end is nearer to the camera: moved so much inwards that it stays above the feet
 	{
+		if (!F.Look) return;
 		if (const float High = F.Size.Y / FMath::Cos(FMath::DegreesToRadians(Slope)); FMath::Abs(High - F.Quad->GetRelativeScale3D().Y) > 0.001f) { F.Quad->SetRelativeScale3D(FVector(F.Size.X, High, 1)); F.Quad->SetRelativeLocation(Place(F) + FVector(0, F.Nudge, High * TILE * (0.5f - 1 / (16 * F.Size.Y)))); }
 		const FVector From = Place(F) - Lens; const float Tall = F.Quad->GetRelativeScale3D().Y * TILE;
 		F.Look->SetScalarParameterValue(TEXT("Lean"), -From.X * Tall * FMath::Sin(FMath::DegreesToRadians(Slope)) / (From | Turn.Vector()));
@@ -766,13 +802,16 @@ void ARemasterGame::Tick(float Seconds)
 		if (!F || !F->Busy()) { Spotter = -1; if (F) { Hero.Facing = F->Facing ^ 1; Pose(Hero, false); Begin(F->Script, F->Id); } }
 	}
 	else if (Hero.Moving <= 0 && (Waits() || Seen())) {}
+	else if (FieldMove.Move != EFieldMove::None) TickFieldMove(Seconds);
+	else if (Fish.Phase != EFishPhase::None) TickFishing(Seconds);
 	else if (Pressed(TEXT("Gamepad_Special_Right"), TEXT("Escape")) && Hero.Moving <= 0) { bMenu = true; Row = 0; }
 	else if (bRepelExpired) { bRepelExpired = false; Say({ TEXT("The Repel wore off.") }); }
 	else if (Hero.Moving <= 0 && RegisteredShortcut()) {}
 	else if (Confirm() && Hero.Moving <= 0) Talk();
 	else Walk(Seconds);
 	if (Runner.On()) { Act(Hero, Seconds); for (FFigure& F : People) Act(F, Seconds); Runner.Run(Seconds); }
-	else for (FFigure& F : People) Live(F, Seconds, !bMenu && !Pages.Num() && OnShow == EScreen::None && Spotter < 0);
+	else for (FFigure& F : People) Live(F, Seconds, !bMenu && !Pages.Num() && OnShow == EScreen::None && Spotter < 0 && FieldMove.Move == EFieldMove::None && Fish.Phase == EFishPhase::None);
+	UpdateSurfVisuals(Seconds); UpdateWaterEffects(Seconds);
 	Look(Seconds);
 }
 
@@ -787,7 +826,7 @@ void ARemasterGame::Press(FName Key, bool bDown)
 void ARemasterGame::Grant(const FString& Set, bool bFirst) // bFirst: a Pokemon goes to the front of the party
 {
 	TArray<FString> All; Set.ParseIntoArray(All, TEXT(","));
-	for (const FString& One : All) { FString K, V; if (!One.Split(TEXT(":"), &K, &V)) continue; if (K[0] == 'P') { Story.Party.Insert(Dex.Make(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V), Luck), bFirst ? 0 : Story.Party.Num()); Story.Own(Story.Party[bFirst ? 0 : Story.Party.Num() - 1].Index); } else if (K[0] == 'B') Story.Badges.Add(FCString::Atoi(*K.Mid(1))); else if (K[0] == 'I') Story.Bag.Add(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V)); else if (K[0] != 'F') Story.Vars.Add(FParse::HexNumber(*K), FCString::Atoi(*V)); else if (V == TEXT("1")) Story.Flags.Add(FCString::Atoi(*K.Mid(1))); else Story.Flags.Remove(FCString::Atoi(*K.Mid(1))); }
+	for (const FString& One : All) { FString K, V; if (!One.Split(TEXT(":"), &K, &V)) continue; if (K[0] == 'P') { Story.Party.Insert(Dex.Make(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V), Luck), bFirst ? 0 : Story.Party.Num()); Story.Own(Story.Party[bFirst ? 0 : Story.Party.Num() - 1].Index); } else if (K[0] == 'M') { FMon& M = Story.Party[bFirst ? 0 : Story.Party.Num() - 1]; const int Move = FCString::Atoi(*K.Mid(1)); M.Moves[FCString::Atoi(*V) % M.Moves.Num()] = { Move, Dex.Moves[Move].PP }; } else if (K[0] == 'B') Story.Badges.Add(FCString::Atoi(*K.Mid(1))); else if (K[0] == 'I') Story.Bag.Add(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V)); else if (K[0] != 'F') Story.Vars.Add(FParse::HexNumber(*K), FCString::Atoi(*V)); else if (V == TEXT("1")) Story.Flags.Add(FCString::Atoi(*K.Mid(1))); else Story.Flags.Remove(FCString::Atoi(*K.Mid(1))); }
 }
 
 bool ARemasterGame::Guide(const FString& Where, int& Way, int& Far) const // the test player's next stretch towards "x,z", "z<zone>", "p<person>" or "s<sign's script>"; Far 0: there, but for turning that way; false: no way there

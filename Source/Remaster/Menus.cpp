@@ -325,6 +325,7 @@ void ARemasterGame::Answered()
 	const EAsk Was = Asked; Asked = EAsk::No;
 	if (Was == EAsk::Box) return AnswerBoxes();
 	if (Was == EAsk::KeyItem) return AnswerKeyItem();
+	if (Was == EAsk::FieldMove) return AnswerFieldMove();
 	if (Was == EAsk::Shop || Was == EAsk::Trade) return AnswerShop(Was);
 	if (Was == EAsk::Quit) { if (Chosen == 0) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); else { bMenu = true; Row = MenuAt; } }
 	else if (Was == EAsk::Save || Was == EAsk::Over)

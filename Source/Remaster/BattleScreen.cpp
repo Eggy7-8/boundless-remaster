@@ -38,10 +38,11 @@ enum class EBattleStage { Clearing, Street, Ranch, Gym, Cave, Harbour, Club, Roo
 const TCHAR* const STAGE_MESHES[] = { TEXT("clearing"), TEXT("street"), TEXT("ranch"), TEXT("gym"), TEXT("cave"), TEXT("harbour"), TEXT("club"), TEXT("room"), TEXT("water") };
 const TCHAR* const STAGE_STANDS[] = { TEXT("stand"), TEXT("stand_street"), TEXT("stand"), TEXT("stand_gym"), TEXT("stand_cave"), TEXT("stand_street"), TEXT("stand_club"), TEXT("stand_room"), TEXT("stand_water") };
 bool StageOutside(EBattleStage K) { return K != EBattleStage::Cave && K != EBattleStage::Club && K != EBattleStage::Room; }
-EBattleStage StageFor(int Zone, bool bFieldOutside = true)
+EBattleStage StageFor(int Zone, bool bFieldOutside = true, bool bOnWater = false)
 {
 	static const int Wanted = [] { int N = -1; FParse::Value(FCommandLine::Get(), TEXT("-Arena="), N); return N; }(); // for tests: a place by its number above
 	if (Wanted >= 0 && Wanted < UE_ARRAY_COUNT(STAGE_MESHES)) return (EBattleStage)Wanted;
+	if (bOnWater) return EBattleStage::Water;
 	static const TPair<int, EBattleStage> Table[] = {
 		{ 427, EBattleStage::Street }, { 439, EBattleStage::Street },
 		{ 444, EBattleStage::Ranch }, { 445, EBattleStage::Ranch },
@@ -107,7 +108,7 @@ void ARemasterGame::Clearing() // the battle's own stage; the zone's waits, hidd
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(BuildBattleStage);
 	FieldLook = Camera->PostProcessSettings; Field = Stage; Field->SetActorHiddenInGame(true); if (Day) Day->SetActorHiddenInGame(true); Stage = GetWorld()->SpawnActor<AActor>(); Stage->SetRootComponent(NewObject<USceneComponent>(Stage, TEXT("Root"))); Stage->GetRootComponent()->RegisterComponent();
-	const EBattleStage Kind = StageFor(Zone, bOutside); const bool bSky = StageOutside(Kind);
+	const EBattleStage Kind = StageFor(Zone, bOutside, bSurfing || WildKind > 0); const bool bSky = StageOutside(Kind);
 	{ TGuardValue<bool> Outdoors(bOutside, bSky); Light(); }
 	auto* Sun = Stage->FindComponentByClass<UDirectionalLightComponent>();
 	FPostProcessSettings& P = Camera->PostProcessSettings; P.bOverride_ColorSaturation = true; P.ColorSaturation = FVector4(1, 1, 1, Kind == EBattleStage::Club ? 0.95f : 0.9f);
@@ -175,12 +176,12 @@ void ARemasterGame::Wake() // after a lost battle, where they were healed last
 
 void ARemasterGame::Open()
 {
-	Dex.Player = Story.Name; const int Seed = Luck.RandHelper(1 << 30); const ECombatWeather Outside = WantedWeather == EWeather::Rain ? ECombatWeather::Rain : WantedWeather == EWeather::Snow ? ECombatWeather::Hail : ECombatWeather::Clear; Fight = Foe ? MakeUnique<FBattle>(Dex, Team(), Foe, Seed, Outside) : MakeUnique<FBattle>(Dex, Team(), bMet ? Met : Dex.Meet(Luck, Zone), Seed, Outside); bMet = false; WeatherOnStage.Reset();
-	const EBattleStage Where = StageFor(Zone, bOutside); Fight->Place = Where == EBattleStage::Cave ? FBattle::InCave : Where == EBattleStage::Water ? FBattle::OnWater : Where == EBattleStage::Clearing || Where == EBattleStage::Ranch ? FBattle::InGrass : FBattle::InTown;
+	Dex.Player = Story.Name; const int Seed = Luck.RandHelper(1 << 30); const ECombatWeather Outside = WantedWeather == EWeather::Rain ? ECombatWeather::Rain : WantedWeather == EWeather::Snow ? ECombatWeather::Hail : ECombatWeather::Clear; Fight = Foe ? MakeUnique<FBattle>(Dex, Team(), Foe, Seed, Outside) : MakeUnique<FBattle>(Dex, Team(), bMet ? Met : Dex.Meet(Luck, Zone, WildKind), Seed, Outside); bMet = false; WeatherOnStage.Reset();
+	const EBattleStage Where = StageFor(Zone, bOutside, bSurfing || WildKind > 0); Fight->Place = Where == EBattleStage::Cave ? FBattle::InCave : Where == EBattleStage::Water ? FBattle::OnWater : Where == EBattleStage::Clearing || Where == EBattleStage::Ranch ? FBattle::InGrass : FBattle::InTown;
 	Fight->bDemo = bDemo; Fight->bSet = Options.bSet; bToName = false; Thrower = bDemo ? 1000 : 0; bDemo = false;
 	Levels.Reset(); for (const FMon& M : Story.Party) Levels.Add(M.Level);
 	Clearing(); // shortcut: also in caves, rooms and on beaches; when the story gets to one
-	const TCHAR* Stand = StandFor(Zone, !Field || bOutside);
+	const TCHAR* Stand = bSurfing || WildKind > 0 ? TEXT("stand_water") : StandFor(Zone, !Field || bOutside);
 	for (int Who = 0; Who < 2; Who++) { FFighter& F = Fighters[Who]; F = FFighter(); F.Earth = Figure(Stand); F.Earth->SetRelativeLocationAndRotation(Spot(Who, 2) - FVector(0, 20, 0), FRotator::ZeroRotator); F.Earth->SetRelativeScale3D(Who ? FVector(3.1f, 3.1f, 1) : FVector(3.5f, 3.5f, 1)); F.Earth->SetCastShadow(false); F.Earth->SetVisibility(true); }
 	Face = nullptr; if (Foe && Dex.Faces.Contains(Dex.Trainers[Foe].Look)) { const int Look = Dex.Trainers[Foe].Look; Face = Figure(FString::Printf(TEXT("t%d"), Look)); Face->CreateDynamicMaterialInstance(0)->SetScalarParameterValue(TEXT("Frames"), Dex.Faces[Look][0].Frames); FaceAt = FaceTo = 1; FaceTime = 0; }
 	Me = nullptr; if (Dex.Faces.Contains(Thrower)) { Me = Figure(FString::Printf(TEXT("t%d"), Thrower)); Me->CreateDynamicMaterialInstance(0)->SetScalarParameterValue(TEXT("Frames"), Dex.Faces[Thrower][0].Frames); } MeAt = MeTo = 0; MeTime = -1;
@@ -201,7 +202,7 @@ void ARemasterGame::Close()
 	for (FFighter& F : Fighters) { if (F.Quad) F.Quad->DestroyComponent(); F.Earth->DestroyComponent(); F = FFighter(); }
 	Speaker->Music(FieldMusic(), true);
 	Stage->Destroy(); Stage = Field; Field = nullptr; Stage->SetActorHiddenInGame(false); if (Day) Day->SetActorHiddenInGame(false); Above = nullptr; SunScale = SkyScale = 1; LitFor = -1; Camera->PostProcessSettings = FieldLook; Ball = Face = Me = nullptr; Sparks.Reset(); Parade = Versus = -1; Fight.Reset(); Foe = 0; Lent.Reset(); Pages.Reset(); Board = EBoard::None;
-	Hero.Quad->SetHiddenInGame(false); for (FFigure& F : People) F.Quad->SetHiddenInGame(false);
+	Hero.Quad->SetHiddenInGame(false); for (FFigure& F : People) F.Quad->SetHiddenInGame(false); WildKind = 0;
 }
 
 // ---- time ----

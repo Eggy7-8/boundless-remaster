@@ -7,7 +7,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent; OUT = ROOT / 'extracted' / 'sound'; sys.path.insert(0, str(ROOT / 'notes' / 'chatgpt' / 'sound'))
 import sound as S
 FORMS = {p['first_form'] + k: i for i, p in enumerate(json.loads((ROOT / 'extracted/data/pokemon.json').read_text('utf8'))) if p and p['name'] and p['first_form'] for k in range(p['form_count'] - 1)}      # shortcut: other forms cry as the first form does
-MUSIC = [1008, 1010, 1088, 1237, 1128, 1130, 1132, 1133, 1146, 1148, 1149, 1150]        # Professor Juniper's, evolving, two the opening's scripts ask for, wild, trainer, Gym Leader, rival, low HP, won against a wild one, against a trainer, against a Leader. 0 is the title's stream
+MUSIC = [1008, 1010, 1012, 1013, 1088, 1237, 1128, 1130, 1132, 1133, 1146, 1148, 1149, 1150]        # Professor Juniper's, evolving, Bicycle, Surf, two the opening's scripts ask for, wild, trainer, Gym Leader, rival, low HP, won against a wild one, against a trainer, against a Leader. 0 is the title's stream
 archive = None
 def start(rom): global archive; archive = S.Archive.from_rom(Path(rom))
 

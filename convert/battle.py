@@ -26,6 +26,9 @@ pokemon, moves, encounters, names = load('pokemon'), load('moves'), load('encoun
 sys.path.insert(0, str(OUT.parent / 'notes' / 'gemini' / 'pictures')); import pictures as P; read = P.Pictures(sys.argv[1])     # Gemini found the tables of Boundless's own
 def index(species, form): return pokemon[species]['first_form'] + form - 1 if form else species
 forms = {index(s, f): first for s, f, first, *_ in struct.iter_unpack('<7H', read.code[P._seg_off(P.ADDR_FORM_TABLE):][:14*P.FORM_COUNT])}
+for s, p in enumerate(pokemon):
+    if p and p['first_form'] and p['sprite_offset']:
+        for f in range(1, p['form_count']): forms.setdefault(index(s, f), (685 + p['sprite_offset'] + f - 1)*20)
 def files(i):
     """Where a Pokemon's 20 picture files begin. Boundless's own come after some odd files; its other forms are in a table of its code."""
     if i < 650: return i*20
@@ -140,12 +143,15 @@ both['hurt'] = next(T[18][i:i + 3] for i, m in enumerate(T[18]) if m and 'hurt' 
 stats = {k: [T[18][i + s*3:i + s*3 + 3] for s in range(7)] for k, i in dict(up1=27, up2=48, up3=69, down1=90, down2=111, down3=132, top=153, bottom=174).items()}
 used = [T[16][m*3:m*3 + 3] for m in range(len(moves))]
 
-zones = rom.narc('a/0/1/2')[0]; game = json.loads((OUT / 'game' / 'scenes.json').read_text('utf8')); mine = game['scenes']; wild = {}      # by zone: [spring..winter] or [all_year]
+zones = rom.narc('a/0/1/2')[0]; game = json.loads((OUT / 'game' / 'scenes.json').read_text('utf8')); mine = game['scenes']
+wild, surf, fishing = {}, {}, {}      # by zone: [spring..winter] or [all_year]
 for z in map(int, mine):
     number = struct.unpack_from('<H', zones, z*48 + 20)[0] & 0x1FFF; enc = number < len(encounters) and encounters[number]
     keys = ('spring', 'summer', 'autumn', 'winter') if enc and 'spring' in enc else ('all_year',)
-    blocks = [enc[k]['groups']['grass'] for k in keys] if enc else []
-    if blocks and blocks[0]['slots'][0]['species']: wild[z] = [dict(rate=g['rate'], slots=[[index(s['species'], s['form']), s['min_level'], s['max_level']] for s in g['slots']]) for g in blocks]
+    for dst, kind in ((wild, 'grass'), (surf, 'surf'), (fishing, 'fishing')):
+        blocks = [enc[k]['groups'][kind] for k in keys] if enc else []
+        if blocks and any(s['species'] for b in blocks for s in b['slots']):
+            dst[z] = [dict(rate=g['rate'], slots=[[index(s['species'], s['form']), s['min_level'], s['max_level']] for s in g['slots']]) for g in blocks]
 grass = wild[GRASS][0]['slots']
 KEEP = ('name', 'type', 'quality', 'category', 'power', 'accuracy', 'pp', 'priority', 'condition', 'chance', 'min_turns', 'max_turns', 'crit_stage', 'flinch', 'drain', 'heal', 'target', 'min_hits', 'max_hits', 'flags', 'effect')
 ORDER = ('hp', 'attack', 'defense', 'special_attack', 'special_defense', 'speed')     # as the moves' stat numbers go
@@ -158,7 +164,7 @@ data = dict(pokemon=[p and dict(name=name[i], friend=p['friendship'], evolves=[[
                         gender=p['gender_ratio'], abilities=p['abilities'], held=p['held_items'], learns=[[l['move'], l['level']] for l in p['learns']]) for i, p in enumerate(pokemon)],
             moves=[dict({k: m[k] for k in KEEP}, stats=[[s['stat'], s['stages'], s['chance']] for s in m['stat_changes'] if s['stat']]) for m in moves],
             growth=[list(struct.unpack('<101I', f)) for f in rom.narc('a/0/1/7')], chart=names['chart'], types=names['types'], abilities=names['abilities'], items=names['items'],
-            wild=wild, starters=STARTERS, said=said, both=both, stats=stats, used=used)
+            wild=wild, surf=surf, fishing=fishing, starters=STARTERS, said=said, both=both, stats=stats, used=used)
 assert data['pokemon'][25]['weight'] == 60 and data['pokemon'][143]['weight'] == 4600 and all(m['effect'] == 196 for m in (data['moves'][67], data['moves'][447]))
 # for the menus. An item: pocket (0 items, 1 medicine, 2 TMs, 3 berries, 4 key), price, HP (255 all, 254 half, 253 a quarter), PP (127 all), PP of every move, what it cures, wakes the fainted
 goods = [[struct.unpack_from('<H', r, 8)[0] >> 7 & 15, struct.unpack_from('<H', r)[0]*10, r[29], r[30], r[21] >> 1 & 1, r[16], r[17] & 1, r[2], r[5], r[6], r[7], struct.unpack_from('<H', r, 8)[0] & 31] for r in rom.narc('a/0/2/4')]
@@ -195,7 +201,7 @@ def grown(some):
     while new: new = {e[2] for i in new for e in data['pokemon'][i]['evolves']} - some; some = some | new
     return some
 shutil.rmtree(OUT / 'mons', ignore_errors=True); (OUT / 'mons').mkdir(); (OUT / 'battle').mkdir(exist_ok=True); data['pictures'] = {}
-for i in sorted(grown({g[0] for w in wild.values() for b in w for g in b['slots']} | set(STARTERS)) | set(DEMO) | {m[0] for t in FOES for m in trainers[t]['team']} | {225}):      # 225: Delibird, for the shop
+for i in sorted(grown({g[0] for tbl in (wild, surf, fishing) for w in tbl.values() for b in w for g in b['slots']} | set(STARTERS)) | set(DEMO) | {m[0] for t in FOES for m in trainers[t]['team']} | {225}):      # 225: Delibird, for the shop
     sides = []
     for back in (0, 1):
         try: shown = moving(i, back)

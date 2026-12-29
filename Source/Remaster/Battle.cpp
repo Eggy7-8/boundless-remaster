@@ -54,11 +54,16 @@ bool FDex::Load(const FString& Path)
 	for (const auto& P : D->GetObjectField(TEXT("speech"))->Values) for (const auto& Q : P.Value->AsObject()->Values) Speech.FindOrAdd(FCString::Atoi(*FString(P.Key))).Add(FCString::Atoi(*FString(Q.Key)), Words(Q.Value->AsArray()));
 	for (const auto& V : D->GetArrayField(TEXT("growth"))) Growth.Add(Row(V->AsArray()));
 	for (const auto& V : D->GetArrayField(TEXT("chart"))) Chart.Add(Row(V->AsArray()));
-	for (const auto& P : D->GetObjectField(TEXT("wild"))->Values)
+	const auto ReadPools = [&](const TCHAR* Key, TMap<int, FGrass>& Out)
 	{
-		FGrass& W = Wild.Add(FCString::Atoi(*FString(P.Key)));
-		for (const auto& B : P.Value->AsArray()) { auto& Pool = W.Seasons.AddDefaulted_GetRef(); Pool.Rate = B->AsObject()->GetIntegerField(TEXT("rate")); for (const auto& V : B->AsObject()->GetArrayField(TEXT("slots"))) { int G[3]; Ints(V->AsArray(), G, 3); Pool.Slots.Add({ G[0], G[1], G[2] }); } }
-	}
+		const TSharedPtr<FJsonObject>* Obj = nullptr; if (!D->TryGetObjectField(Key, Obj)) return;
+		for (const auto& P : (*Obj)->Values)
+		{
+			FGrass& W = Out.Add(FCString::Atoi(*FString(P.Key)));
+			for (const auto& B : P.Value->AsArray()) { auto& Pool = W.Seasons.AddDefaulted_GetRef(); Pool.Rate = B->AsObject()->GetIntegerField(TEXT("rate")); for (const auto& V : B->AsObject()->GetArrayField(TEXT("slots"))) { int G[3]; Ints(V->AsArray(), G, 3); Pool.Slots.Add({ G[0], G[1], G[2] }); } }
+		}
+	};
+	ReadPools(TEXT("wild"), Wild); ReadPools(TEXT("surf"), SurfWild); ReadPools(TEXT("fishing"), FishWild);
 	Types = Words(D->GetArrayField(TEXT("types"))); Abilities = Words(D->GetArrayField(TEXT("abilities"))); Items = Words(D->GetArrayField(TEXT("items"))); Starters = Row(D->GetArrayField(TEXT("starters")));
 	for (const auto& V : D->GetArrayField(TEXT("goods"))) { const auto& G = V->AsArray(); const auto N = [&](int i) { return (int)G[i]->AsNumber(); }; Goods.Add({ N(0), N(1), N(2), N(3), N(4), N(5), N(6), N(7), N(8), N(9), N(10), N(11) }); }
 	const auto Texts = [&](const TCHAR* Field, TArray<FString>& Out) { for (const auto& V : D->GetArrayField(Field)) Out.Add(V->AsString()); };
@@ -148,11 +153,15 @@ FMon FDex::Make(int Index, int Level, FRandomStream& Luck) const
 
 const FDex::FGrass::FPool& FDex::FGrass::Pool() const { return Seasons[Seasons.Num() == 4 ? SeasonNow() : 0]; }
 
-FMon FDex::Meet(FRandomStream& Luck, int Zone) const
+FMon FDex::Meet(FRandomStream& Luck, int Zone, int Kind) const
 {
-	const TArray<FMeet>& Grass = Wild[Wild.Contains(Zone) ? Zone : 437].Pool().Slots;
-	const int Odds[] = { 20, 20, 10, 10, 10, 10, 5, 5, 4, 4, 1, 1 }; int Roll = Luck.RandHelper(100), i = 0; while (Roll >= Odds[i]) Roll -= Odds[i++];
-	FMon M = Make(Grass[i].Index, Luck.RandRange(Grass[i].Low, Grass[i].High), Luck);
+	const TMap<int, FGrass>& Table = Kind == 1 ? SurfWild : Kind == 2 ? FishWild : Wild;
+	const TArray<FMeet>& Slots = Table[Table.Contains(Zone) ? Zone : 437].Pool().Slots;
+	static const int GrassOdds[] = { 20, 20, 10, 10, 10, 10, 5, 5, 4, 4, 1, 1 };
+	static const int SurfOdds[] = { 60, 30, 5, 4, 1 }, FishOdds[] = { 40, 40, 15, 4, 1 };
+	const int* Odds = Kind == 1 ? SurfOdds : Kind == 2 ? FishOdds : GrassOdds;
+	int Roll = Luck.RandHelper(100), i = 0; while (i + 1 < Slots.Num() && Roll >= Odds[i]) Roll -= Odds[i++];
+	FMon M = Make(Slots[i].Index, Luck.RandRange(Slots[i].Low, Slots[i].High), Luck);
 	const int (&H)[3] = Kinds[M.Index].Held; Roll = Luck.RandHelper(100); M.Item = H[0] && H[0] == H[1] ? H[0] : Roll < 50 ? H[0] : Roll < 55 ? H[1] : 0; return M;
 }
 

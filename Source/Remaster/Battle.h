@@ -36,13 +36,13 @@ struct FDex
 	TArray<FMon> Team(int Trainer) const; bool Shown(int Trainer) const; // Shown: all of its Pokemon have pictures
 	struct FGood { int Pocket, Price, Heal, PP, bAll, Cure, bRevive, Hold, Thrown, Weight, Gift, Sort; }; TArray<FGood> Goods; TArray<FString> ItemSaid, MoveSaid, AbilitySaid, Natures; TMap<int, FString> Places; // Heal: 255 all, 254 half, 253 a quarter; PP: 127 all, bAll: of every move; Hold: what it does when it is held; Thrown, Weight: Fling's effect and power; Gift, Sort: Natural Gift's power and type
 	TArray<FKind> Kinds; TArray<FMove> Moves; TArray<TArray<int>> Growth, Chart; TArray<FString> Types, Abilities, Items;
-	struct FMeet { int Index, Low, High; }; struct FGrass { struct FPool { int Rate = 0; TArray<FMeet> Slots; }; TArray<FPool> Seasons; const FPool& Pool() const; }; TMap<int, FGrass> Wild; TArray<int> Starters; struct FPicture { FIntPoint Size; FIntRect Box; int Frames = 1, Long = 1; TArray<TPair<int, int>> Steps; int At(float Time) const { int Tick = int(Time) % Long, Step = 0; while (Tick >= Steps[Step].Value) Tick -= Steps[Step++].Value; return Steps[Step].Key; } }; TMap<int, TArray<FPicture>> Pictures, Faces; // Faces: of trainers, by their Look; the front, the back; Box: what is drawn of it; Steps: frame, 60ths of a second
+	struct FMeet { int Index, Low, High; }; struct FGrass { struct FPool { int Rate = 0; TArray<FMeet> Slots; }; TArray<FPool> Seasons; const FPool& Pool() const; }; TMap<int, FGrass> Wild, SurfWild, FishWild; TArray<int> Starters; struct FPicture { FIntPoint Size; FIntRect Box; int Frames = 1, Long = 1; TArray<TPair<int, int>> Steps; int At(float Time) const { int Tick = int(Time) % Long, Step = 0; while (Tick >= Steps[Step].Value) Tick -= Steps[Step++].Value; return Steps[Step].Key; } }; TMap<int, TArray<FPicture>> Pictures, Faces; // Faces: of trainers, by their Look; the front, the back; Box: what is drawn of it; Steps: frame, 60ths of a second
 	TMap<FString, FSaid> Said; TMap<FString, TArray<FSaid>> Both; TMap<FString, TArray<TArray<FSaid>>> Stats; TArray<TArray<FSaid>> Used; // Both, Stats, Used: the player's, the wild one's, a trainer's
 	TMap<FString, TArray<FString>> SeasonMats;
 
 	FString Player = TEXT("Nate"); bool Load(const FString& Path);
 	FMon Make(int Index, int Level, FRandomStream& Luck) const;
-	FMon Meet(FRandomStream& Luck, int Zone = 437) const; // out of a zone's grass
+	FMon Meet(FRandomStream& Luck, int Zone = 437, int Kind = 0) const; // out of a zone's grass, surf or fishing table
 	int Stat(const FMon& M, int Which) const;
 	int Most(const FMon& M) const { return Stat(M, HP); }
 	void Heal(FMon& M) const;

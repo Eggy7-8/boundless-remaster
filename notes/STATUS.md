@@ -8,8 +8,11 @@
 - The first battle after an import can start before its pictures are ready (names and Pokemon missing in a test): run it again.
 - In since then: battle weather and Abilities, Pokedex and Trainer Card (saves 8), options, Town Map and nicknames (saves 9), TMs, key items, Bicycle and Repel (saves 10), the four seasons (`-Season=0` to `3`; December is winter), Trainers who choose moves that work, held Berries that heal. The next saved field needs version 11.
 - Converters, strictly: aspertia, data, battle, then title and opening (battle empties their folder), sound, shop, options, pokedex, card, boot; then `import.ps1`.
-- Helpers at work: Castelia to the third badge, Surf with fishing and Cut, the missing moves, safe saves with speed and controller.
-- Not checked: sound by ear, a real controller, a whole run from a new game to the second badge, an older real save with version 10.
+- By the morning also: 752 of 758 moves, terrains, rooms, all Berries; saves that repair themselves; zones that load ahead; Surf, fishing, Cut, Strength, Rock Smash, reflections (`Water.cpp`).
+- `convert/story.ps1` plays the story by itself from New game to the ship at Virbank: it went through whole on 29 December.
+- Not made: medals (Mr. Medal gives "0 Hint Medals"), Pokestar Studios.
+- Helpers at work: Castelia to the third badge, double battles, effects in battle.
+- Not checked: sound by ear, a real controller, an older real save with version 10.
 
 ## 28 December 2026, late night: the user's list after playing
 

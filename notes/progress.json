@@ -38,12 +38,12 @@
    "TMs",
    "key items and Bicycle",
    "nicknames",
-   "weather and seasons"
+   "weather and seasons",
+   "field moves and surfing",
+   "fishing"
   ],
   "todo": [
    "double battles",
-   "field moves and surfing",
-   "fishing",
    "day care and Eggs",
    "Boundless's own systems"
   ]
@@ -77,7 +77,7 @@
    880
   ],
   "pokemon": [
-   252,
+   300,
    1372
   ],
   "moves": [

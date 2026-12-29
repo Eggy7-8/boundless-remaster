@@ -17,13 +17,13 @@ CITY, CENTER = 427, 435
 ROOMS = [428, 429, 430, 431, 432, 433, 434, CENTER, 436, 489, 438,    # homes, Center, school, Gym, gate
          437, 439, 440, 441, 442, 443, 446, 444, 445, 614,          # Route 19, Floccesy Town, its rooms, Route 20, the ranch's gate, the ranch, Pledge Grove
          447, 448, 449, 450, 451, 452, 453, 454, 455, 502, 456, 457]     # Virbank City's gate, itself, its homes, the way to the studios, Center, Gym and stage, the Complex
-HERO = 231
+HERO, CYCLING, SURFING, FISHING, SMASH = 231, 232, 233, 239, 206
 SEE = [(1, 21), (2, 21), (3, 21), (3, 20)]      # pieces of the world only seen from the city
 BACKDROPS = (442, 443)                           # the lookout's painted night sky and clouds, for a scene of the DS: here they would stand in the land
 UNIT = 16                                        # DS units to a tile; a tile is a metre in the .glb files
 
 rom = Rom(sys.argv[1]); N = {k: rom.narc(v) for k, v in dict(zones='a/0/1/2', land='a/0/0/8', matrix='a/0/0/9', sets='a/0/1/4', people='a/1/2/6',
-    story='a/0/0/3', scripts='a/0/5/6', actors='a/0/4/7', sprites='a/0/4/8', out_props='a/2/2/5', in_props='a/2/2/6', out_tex='a/1/7/4', in_tex='a/1/7/5').items()}
+    story='a/0/0/3', scripts='a/0/5/6', actors='a/0/4/7', sprites='a/0/4/8', effects='a/0/7/4', out_props='a/2/2/5', in_props='a/2/2/6', out_tex='a/1/7/4', in_tex='a/1/7/5').items()}
 areas = rom.file('a/0/1/3')
 materials = {}; season_mats = {}; done = {}; lamps = {}; sprites = {}
 
@@ -148,7 +148,7 @@ class Bundle:
         return out
 
 PC = 214      # the tile the game's own code answers with script 10090, the PC (overlay 36's table of tiles)
-GROUND = {4: '"', 61: '~', 63: '~'}; LEDGES = {114: '>', 115: '<', 117: 'v'}
+GROUND = {4: '"', 61: '~', 63: '~', 65: '~', 68: '~'}; LEDGES = {114: '>', 115: '<', 117: 'v'}
 def piece(file, zone, ox, oz, seen=None):
     """A 32x32-tile map piece whose first tile is at (ox, oz): its models and its tiles (# blocked, P the PC, . free, " tall grass, ~ water, > < v ledges to jump down; height)."""
     props, tex, outdoor = area(zone); seasonal = lambda z: areas[header(z)[1]*10 + 9] == 1
@@ -163,7 +163,7 @@ def piece(file, zone, ox, oz, seen=None):
         if n in B.info: models += B.place(n, cx + x, y, cz - z, yaw, T)    # north is plus here, unlike everywhere else
         else: print('  prop', n, 'is not in bundle', B.tag)
     w, h = struct.unpack_from('<HH', ground); splits = 4 + w*h*8; tiles = []
-    what = lambda kind: 'P' if kind & 0xFFFF == PC else LEDGES.get(kind & 0xFFFF) or ('#' if kind >> 16 & 1 else GROUND.get(kind & 0xFFFF, '.'))
+    what = lambda kind: 'P' if kind & 0xFFFF == PC else LEDGES.get(kind & 0xFFFF) or ('~' if (kind & 0xFFFF) in (65, 68) else '#' if kind >> 16 & 1 else GROUND.get(kind & 0xFFFF, '.'))
     for i in range(w*h):
         sh, off, kind = struct.unpack_from('<HHI', ground, 4 + i*8); x = (i % w)*16 + 8 - w*8; z = (i//w)*16 + 8 - h*8
         if sh & 3 == 2: s0, s1, o0, o1 = struct.unpack_from('<4H', ground, splits + off*8); sh = s1 << 2; off = o1    # the half at the middle
@@ -277,7 +277,20 @@ def scene(zone, more=()):
 
 if __name__ == '__main__':
     for d in ('meshes', 'textures', 'sprites', 'ui', 'game'): shutil.rmtree(OUT / d, ignore_errors=True); (OUT / d).mkdir(parents=True)
-    scenes = {str(CITY): scene(CITY, SEE), **{str(z): scene(z) for z in ROOMS}}; sprite(HERO)
+    scenes = {str(CITY): scene(CITY, SEE), **{str(z): scene(z) for z in ROOMS}}
+    for s in (HERO, CYCLING, SURFING, FISHING, SMASH): sprite(s)
+    save_model('hero_ride', N['effects'][49], True); save_model('boulder', N['sprites'][0], True)
+    def effect_strip(code, fid, names, size):
+        T = Textures(N['effects'][fid]); sheet = Image.new('RGBA', (size*len(names), size))
+        for i, n in enumerate(names):
+            im = T.image(n, next(iter(T.pal))); sheet.paste(im, (i*size + (size - im.width)//2, size - im.height))
+        sheet.save(OUT / 'sprites' / ('%d.png' % code)); sprites[code] = dict(frames=len(names), size=[size, size])
+    effect_strip(9001, 45, ['ripple.1', 'ripple.2', 'ripple.3', 'ripple.4'], 32)
+    effect_strip(9002, 56, ['sibuki.1', 'sibuki.2'], 32)
+    effect_strip(9003, 84, ['fishing_lure.1', 'fishing_lure.2', 'fishing_lure.3'], 16)
+    effect_strip(9004, 82, ['slash', 'basi'], 32)
+    effect_strip(9005, 94, ['mv_kusa.1', 'mv_kusa.2', 'mv_kusa.3'], 32)
+    effect_strip(9006, 77, ['kemuri.1', 'kemuri.2', 'hahen1', 'hahen2'], 32)
     # what the game shows must hold together, or the conversion is wrong
     for z, s in scenes.items():
         for q in s['people'] + s['doors']: assert 0 <= q['x'] < s['w'] and 0 <= q['z'] < s['h'], (z, q)
@@ -293,7 +306,7 @@ if __name__ == '__main__':
     mom = pages(text(rom.narc('a/0/0/2')[385])[0]); assert 'Virbank' in ' '.join(mom)
     story = dict(calls={1: ['Mom: ' + mom[0], *mom[1:]]}, tms=tms, commands=COMMANDS['commands'], shared=shared, scripts={f: base64.b64encode(N['scripts'][f]).decode() for f in files}, texts={t: [pages(v) for v in text(N['story'][t])] for t in texts},
                  names={k: [''.join(chr(c) for c in v if c < 0xF000) for v in text(rom.narc('a/0/0/2')[bank])] for k, bank in dict(species=90, items=64, natures=27, classes=383, moves=403).items()})
-    (OUT / 'materials.json').write_text(json.dumps(materials, indent=1)); (OUT / 'game' / 'story.json').write_text(json.dumps(story, ensure_ascii=False), 'utf8'); (OUT / 'game' / 'scenes.json').write_text(json.dumps(dict(hero=HERO, tunes=sorted(tunes), foes=sorted(foes), font=font(rom.narc('a/0/2/3')[0]), sprites=sprites, seasons=season_mats, scenes=scenes), ensure_ascii=False), 'utf8')
+    (OUT / 'materials.json').write_text(json.dumps(materials, indent=1)); (OUT / 'game' / 'story.json').write_text(json.dumps(story, ensure_ascii=False), 'utf8'); (OUT / 'game' / 'scenes.json').write_text(json.dumps(dict(hero=HERO, cycling_sprite=CYCLING, cycling_music=1012, surfing_sprite=SURFING, surfing_music=1013, fishing_sprite=FISHING, smash_sprite=SMASH, tunes=sorted(tunes), foes=sorted(foes), font=font(rom.narc('a/0/2/3')[0]), sprites=sprites, seasons=season_mats, scenes=scenes), ensure_ascii=False), 'utf8')
     write_shops(rom, OUT / 'game')
     for z, s in scenes.items(): print(z, s['w'], 'x', s['h'], len(s['models']), 'models', len(s['people']), 'people', len(s['signs']), 'signs', len(s['doors']), 'doors')
     print(len(done), 'meshes', len(materials), 'materials', len(sprites), 'sprites')

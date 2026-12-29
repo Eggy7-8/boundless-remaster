@@ -303,6 +303,9 @@ void FRunner::Step()
 	case 0x95: S.Beaten.Add(A[0]); return;
 	case 0x96: S.Beaten.Remove(A[0]); return;
 	case 0x97: Var(A[1]) = S.Beaten.Contains(A[0]); return;
+	case 0xC5: { static const FIntPoint Dir[] = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } }; Game.MountSurf(0, Game.Hero.At + Dir[Game.Hero.Facing]); } return;
+	case 0xC7: Game.PlayCutFx(); return;
+	case 0x19C: Game.PlayCutIn(A[0]); return;
 	default: if (!Game.Skipped.Contains(Op)) { Game.Skipped.Add(Op); UE_LOG(LogStory, Display, TEXT("left out: %s"), *C->Name); }
 	}
 }

@@ -27,7 +27,7 @@ struct FFigure
 	bool Busy() const { return Moving > 0 || Pause > 0 || Queue.Num(); }
 	int Sight = 0; // of a trainer, in tiles
 	TArray<int> Ways; bool bWalks = false, bScenePerson = false; FIntPoint Start = FIntPoint::ZeroValue, Area = FIntPoint::ZeroValue; float Wait = 1; // turns or walks by itself
-	UStaticMeshComponent* Quad = nullptr; UMaterialInstanceDynamic* Look = nullptr;
+	UStaticMeshComponent* Quad = nullptr; UMaterialInstanceDynamic* Look = nullptr; UStaticMeshComponent* Reflect = nullptr;
 };
 // A Pokemon in battle, as it is shown: the rules are already further
 struct FFighter
@@ -42,7 +42,7 @@ struct FSpark { FVector At, Go; float Left, Life, Size, Fall; FLinearColor Ink; 
 enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer, Name }; // Offer: change before the trainer's next one comes? Name: does the caught one get a nickname?
 struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
 enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop, Boxes, Options, Map, Name, Dex, DexPage, Card };
-enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit, Shop, Trade, Box, KeyItem }; // what the question on the screen is about
+enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit, Shop, Trade, Box, KeyItem, FieldMove }; // what the question on the screen is about
 enum { DO_FIGHT = 21, DO_NEW = 23, DO_DEX = 25, DO_PARTY, DO_BAG, DO_RESUME, DO_CARD = DO_RESUME /* its icon; the one stands only on the title, the other only in the field */, DO_SAVE, DO_BUTTONS, DO_QUIT = 32 }; // the menu's rows, by their icon; DO_BUTTONS: the layout on the title, all options in the game
 struct FSavedPerson
 {
@@ -106,7 +106,8 @@ public:
 	// FieldItems.cpp
 	struct FMachineBits { uint32 Word[4] = {}; }; TArray<FMachineBits> MachineWords;
 	int Bicycle = 0, RidingSprite = 0, RidingTune = -1;
-	bool bRiding = false, bRepelExpired = false;
+	int SurfingSprite = 0, SurfingTune = -1, FishingSprite = 0, SmashSprite = 0, WildKind = 0;
+	bool bRiding = false, bSurfing = false, bFishing = false, bRepelExpired = false;
 	void ReadFieldItems(); void CheckFieldItems();
 	int MachineMove(int Item) const;
 	const TCHAR* MachineHint(const FMon& M) const;
@@ -189,6 +190,22 @@ private:
 	EWeather WantedWeather = EWeather::Clear; TOptional<ECombatWeather> WeatherOnStage; float WeatherMix[(int)EWeather::Count] = {}, WeatherTime = 0, WeatherLightWait = 0, RainWait = 0;
 	struct FPressGrass { FVector At = FVector::ZeroVector; float Left = 0; };
 	FPressGrass PressGrass[4]; int NextPress = 0; bool bGrassBent = false;
+	float Wetness = 0;
+	// Water.cpp: field moves, Surf, Fishing and still-water reflections
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> SurfMount;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> EffectQuad;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> BobberQuad;
+	enum class EFieldMove : uint8 { None, Cut, Strength, Smash, Surf };
+	enum class EFishPhase : uint8 { None, Cast, Wait, Bite, Done };
+	struct FFieldMoveState { EFieldMove Move = EFieldMove::None; int ActorId = -1, PartyIdx = 0; float Time = 0; FIntPoint Target = FIntPoint::ZeroValue; } FieldMove;
+	struct FFishingState { EFishPhase Phase = EFishPhase::None; int Rod = 0; float Timer = 0, Window = 0; FIntPoint Spot = FIntPoint::ZeroValue; bool bBite = false; } Fish;
+	float SurfTime = 0, SurfRippleLeft = 0;
+	bool TalkFieldMove(); void AnswerFieldMove(); void TickFieldMove(float Seconds);
+	bool TryPushBoulder(FIntPoint To, int Way);
+	void MountSurf(int PartyIdx, FIntPoint To); void DismountSurf(FIntPoint To);
+	bool UseRod(int Item); void TickFishing(float Seconds);
+	void UpdateSurfVisuals(float Seconds); void UpdateWaterEffects(float Seconds);
+	void PlayCutFx(); void PlayCutIn(int PartyIdx); void SpawnWaterTests(); void CheckWater();
 	TWeakObjectPtr<class UMaterialParameterCollection> Wind;
 	FRandomStream WeatherLuck{1729};
 	void Light(); void Lamp(USceneComponent* On, FVector At); void Daylight(); float SunScale = 1, SkyScale = 1, LitFor = -1; UMaterialInstanceDynamic* Above = nullptr; /* the battle's painted sky */ TArray<class UPointLightComponent*> Lamps; // Daylight: what the clock makes of the light; LitFor: the hour it was made for

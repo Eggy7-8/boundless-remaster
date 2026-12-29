@@ -66,12 +66,22 @@ void ARemasterGame::ReadFieldItems()
 	else UE_LOG(LogRemasterFieldItems, Warning, TEXT("machine compatibility unavailable: run convert/data.py"));
 
 	Bicycle = FMath::Max(0, Dex.Items.Find(FString(TEXT("Bicycle"))));
-	int Sprite = 0, Tune = -1;
-	if (Data->TryGetNumberField(TEXT("cycling_sprite"), Sprite) && Sprite > 0
-		&& Data->GetObjectField(TEXT("sprites"))->HasField(FString::FromInt(Sprite))
-		&& FPackageName::DoesPackageExist(FString::Printf(TEXT("/Game/Boundless/materials/MI_sprite_%d"), Sprite))) RidingSprite = Sprite;
-	if (Data->TryGetNumberField(TEXT("cycling_music"), Tune) && Tune >= 0
-		&& FPaths::FileExists(FPaths::ProjectDir() / FString::Printf(TEXT("extracted/sound/%d.wav"), Tune))) RidingTune = Tune;
+	const auto ReadSprite = [&](const TCHAR* Key, int& Out)
+	{
+		int V = 0;
+		if (Data->TryGetNumberField(Key, V) && V > 0
+			&& Data->GetObjectField(TEXT("sprites"))->HasField(FString::FromInt(V))
+			&& FPackageName::DoesPackageExist(FString::Printf(TEXT("/Game/Boundless/materials/MI_sprite_%d"), V))) Out = V;
+	};
+	const auto ReadTune = [&](const TCHAR* Key, int& Out)
+	{
+		int V = -1;
+		if (Data->TryGetNumberField(Key, V) && V >= 0
+			&& FPaths::FileExists(FPaths::ProjectDir() / FString::Printf(TEXT("extracted/sound/%d.wav"), V))) Out = V;
+	};
+	ReadSprite(TEXT("cycling_sprite"), RidingSprite); ReadTune(TEXT("cycling_music"), RidingTune);
+	ReadSprite(TEXT("surfing_sprite"), SurfingSprite); ReadTune(TEXT("surfing_music"), SurfingTune);
+	ReadSprite(TEXT("fishing_sprite"), FishingSprite); ReadSprite(TEXT("smash_sprite"), SmashSprite);
 }
 
 int ARemasterGame::MachineMove(int Item) const
@@ -143,24 +153,32 @@ bool ARemasterGame::RegisteredShortcut()
 	return true;
 }
 
-int ARemasterGame::FieldSprite() const { return bRiding && RidingSprite ? RidingSprite : Data->GetIntegerField(TEXT("hero")); }
-int ARemasterGame::FieldMusic() const { return bRiding && RidingTune >= 0 ? RidingTune : FieldTune; }
+int ARemasterGame::FieldSprite() const { return bFishing && FishingSprite ? FishingSprite : bSurfing && SurfingSprite ? SurfingSprite : bRiding && RidingSprite ? RidingSprite : Data->GetIntegerField(TEXT("hero")); }
+int ARemasterGame::FieldMusic() const { return bSurfing && SurfingTune >= 0 ? SurfingTune : bRiding && RidingTune >= 0 ? RidingTune : FieldTune; }
 
 void ARemasterGame::DressHero()
 {
 	const int Sprite = FieldSprite();
-	if (Hero.Sprite != Sprite) { Hero.Quad->DestroyComponent(); Dress(Hero, Sprite); }
+	if (Hero.Sprite != Sprite)
+	{
+		Hero.Quad->DestroyComponent();
+		if (Hero.Reflect) { Hero.Reflect->DestroyComponent(); Hero.Reflect = nullptr; }
+		Dress(Hero, Sprite);
+	}
 }
 
-bool ARemasterGame::IsFieldItem(int Item) const { return Item == ESCAPE_ROPE || RepelLength(Item) > 0; }
+bool ARemasterGame::IsFieldItem(int Item) const { return Item == ESCAPE_ROPE || (Item >= 445 && Item <= 447) || RepelLength(Item) > 0; }
 
 void ARemasterGame::UseFieldItem(int Item)
 {
 	if (Story.Bag.FindRef(Item) <= 0 || (Item == 442 && OpenMap())) return; // 442: the Town Map
+	if (Item >= 445 && Item <= 447) { UseRod(Item); return; }
 	if (Bicycle && Item == Bicycle)
 	{
 		if (!bOutside) return Say({ TEXT("You can't ride the Bicycle indoors.") });
+		if (bSurfing) return Say({ TEXT("You can't ride the Bicycle while surfing.") });
 		bRiding = !bRiding; DressHero();
+		if (bRiding) Speaker->Play(1375);
 		if (RidingTune >= 0) Speaker->Music(FieldMusic(), true);
 		UE_LOG(LogRemasterFieldItems, Display, TEXT("bicycle: %s"), bRiding ? TEXT("riding") : TEXT("dismounted"));
 	}

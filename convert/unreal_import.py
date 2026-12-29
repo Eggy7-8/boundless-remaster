@@ -47,6 +47,16 @@ def master(name, blend, sprite=False, field=None, sky=False):
             join(tex, 'RGB', mix, 'A'); join(over, 'RGB', mix, 'B'); join(scalar('OvercastMix', 0, -650, -140), '', mix, 'Alpha')
             src, src_out = mix, ''
         base = new(u.MaterialExpressionMultiply, -300, 0); join(src, src_out, base, 'A'); join(new(u.MaterialExpressionVertexColor, -600, 300), '', base, 'B'); out = ''
+    if not sprite and not sky and field != 'water' and blend != u.BlendMode.BLEND_TRANSLUCENT:
+        wet = new(u.MaterialExpressionCollectionParameter, -550, 480)
+        wet.set_editor_property('collection', wind); wet.set_editor_property('parameter_name', 'Wetness')
+        wet_tint = new(u.MaterialExpressionCustom, -180, -40)
+        wet_tint.set_editor_property('code', 'return lerp(Ink, Ink * 0.72, Wet * 0.65);')
+        wet_tint.set_editor_property('output_type', u.CustomMaterialOutputType.CMOT_FLOAT3)
+        ins = []
+        for n in ('Ink', 'Wet'): i = u.CustomInput(); i.set_editor_property('input_name', n); ins.append(i)
+        wet_tint.set_editor_property('inputs', ins); join(base, out, wet_tint, 'Ink'); join(wet, '', wet_tint, 'Wet')
+        base, out = wet_tint, ''
     if field:
         def custom(code, output, pins, x, y):
             c = new(u.MaterialExpressionCustom, x, y)
@@ -106,7 +116,16 @@ return float3(sway * 3.0 + bend, -42 * dip) * Layer;"""
         up = new(u.MaterialExpressionCustom, -600, 700); up.set_editor_property('code', 'return float3(Lean * (1 - UV.y), 0, 0);'); up.set_editor_property('output_type', u.CustomMaterialOutputType.CMOT_FLOAT3); ins = []
         for n in ('UV', 'Lean'): i = u.CustomInput(); i.set_editor_property('input_name', n); ins.append(i)
         up.set_editor_property('inputs', ins); join(new(u.MaterialExpressionTextureCoordinate, -900, 700), '', up, 'UV'); join(scalar('Lean', 0, -900, 800), '', up, 'Lean'); mel.connect_material_property(up, '', P.MP_WORLD_POSITION_OFFSET)
-    for n, v, p in (('Rough', 1, P.MP_ROUGHNESS), ('Shine', 0, P.MP_SPECULAR)): mel.connect_material_property(scalar(n, v, -300, 400), '', p)
+    if not sprite and not sky and field != 'water' and blend != u.BlendMode.BLEND_TRANSLUCENT:
+        wet_p = new(u.MaterialExpressionCollectionParameter, -550, 560)
+        wet_p.set_editor_property('collection', wind); wet_p.set_editor_property('parameter_name', 'Wetness')
+        for n, expr, p in (('Rough', 'lerp(Base, 0.24, Wet)', P.MP_ROUGHNESS), ('Shine', 'Base + Wet * 0.35', P.MP_SPECULAR)):
+            c = new(u.MaterialExpressionCustom, -150, 420); c.set_editor_property('code', expr); c.set_editor_property('output_type', u.CustomMaterialOutputType.CMOT_FLOAT1)
+            ins = []
+            for pn in ('Base', 'Wet'): i = u.CustomInput(); i.set_editor_property('input_name', pn); ins.append(i)
+            c.set_editor_property('inputs', ins); join(scalar(n, 1 if n == 'Rough' else 0, -350, 400), '', c, 'Base'); join(wet_p, '', c, 'Wet'); mel.connect_material_property(c, '', p)
+    else:
+        for n, v, p in (('Rough', 1, P.MP_ROUGHNESS), ('Shine', 0, P.MP_SPECULAR)): mel.connect_material_property(scalar(n, v, -300, 400), '', p)
     if blend == u.BlendMode.BLEND_MASKED: mel.connect_material_property(tex, 'A', P.MP_OPACITY_MASK)
     if blend == u.BlendMode.BLEND_TRANSLUCENT:
         a = new(u.MaterialExpressionMultiply, -100, 500); join(tex, 'A', a, 'A'); join(scalar('Alpha', 1, -300, 600), '', a, 'B'); mel.connect_material_property(a, '', P.MP_OPACITY)
@@ -140,29 +159,55 @@ return lerp(1, 0.35, smoothstep(0.50, 0.60, n));""")
     for n, k in (('UV', u.MaterialExpressionTextureCoordinate), ('T', u.MaterialExpressionTime)): mel.connect_material_expressions(mel.create_material_expression(m, k, -600, 0), '', c, n)
     mel.connect_material_property(c, '', u.MaterialProperty.MP_EMISSIVE_COLOR); mel.recompile_material(m)
 
-clouds(); around(); T = textures('textures'); S = textures('sprites')
-for k, x in textures('ui').items():
-    if k.startswith('boot_') or k == 'badges': x.set_editor_property('mip_gen_settings', u.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE); x.set_editor_property('filter', u.TextureFilter.TF_TRILINEAR)      # drawn smooth, at any size
-W = textures('mons')
-B = u.BlendMode; base = dict(opaque=master('M_Opaque', B.BLEND_OPAQUE), cutout=master('M_Cutout', B.BLEND_MASKED), glass=master('M_Glass', B.BLEND_TRANSLUCENT)); sky_mat = master('M_Sky', B.BLEND_OPAQUE, sky=True); figure = master('M_Sprite', B.BLEND_MASKED, True)
-def field_material(name):
-    if re.search(r'_(ike01|kawa01[ab]|c13_kawa0[13]|mizu_sita2|sea_mizu1)_', name, re.I): return 'water'
-    if re.search(r'_kusa_ec[123]s?_', name, re.I): return 'grass'
-    if re.search(r'_(ki03ax|C12_ki01|54ki02a[xy])_', name, re.I): return 'crown'
+def reflect_master():
+    """Water surface reflection of a sprite: mirrored Y, cool-tinted, rippling and translucent."""
+    path = f'{TO}/M_SpriteReflect'
+    if lib.does_asset_exist(path): lib.delete_asset(path)
+    m = tools.create_asset('M_SpriteReflect', TO, u.Material, u.MaterialFactoryNew()); P = u.MaterialProperty
+    m.set_editor_property('two_sided', True); m.set_editor_property('blend_mode', u.BlendMode.BLEND_TRANSLUCENT)
+    m.set_editor_property('translucency_lighting_mode', u.TranslucencyLightingMode.TLM_SURFACE)
+    new = lambda c, x, y: mel.create_material_expression(m, c, x, y); join = mel.connect_material_expressions
+    def scalar(n, v, x, y): s = new(u.MaterialExpressionScalarParameter, x, y); s.set_editor_property('parameter_name', n); s.set_editor_property('default_value', v); return s
+    tex = new(u.MaterialExpressionTextureSampleParameter2D, -550, 0); tex.set_editor_property('parameter_name', 'Tex')
+    tex.set_editor_property('sampler_type', u.MaterialSamplerType.SAMPLERTYPE_COLOR); tex.set_editor_property('texture', u.load_asset('/Engine/EngineResources/WhiteSquareTexture'))
+    c = new(u.MaterialExpressionCustom, -850, 0)
+    c.set_editor_property('code', 'float u = Flip > 0.5 ? 1 - UV.x : UV.x; u += sin(UV.y * 22 + T * 4.2) * 0.014; return float2((Frame + saturate(u)) / Frames, 1 - UV.y);')
+    c.set_editor_property('output_type', u.CustomMaterialOutputType.CMOT_FLOAT2)
+    ins = []
+    for n in ('UV', 'Frame', 'Frames', 'Flip', 'T'): i = u.CustomInput(); i.set_editor_property('input_name', n); ins.append(i)
+    c.set_editor_property('inputs', ins); join(new(u.MaterialExpressionTextureCoordinate, -1150, 0), '', c, 'UV'); join(new(u.MaterialExpressionTime, -1150, 420), '', c, 'T')
+    for i, (n, v) in enumerate((('Frame', 0), ('Frames', 1), ('Flip', 0))): join(scalar(n, v, -1150, 100 + i*100), '', c, n)
+    join(c, '', tex, 'UVs')
+    tint = new(u.MaterialExpressionMultiply, -250, 0); cool = new(u.MaterialExpressionConstant3Vector, -550, 220); cool.set_editor_property('constant', u.LinearColor(0.58, 0.78, 0.90))
+    join(tex, 'RGB', tint, 'A'); join(cool, '', tint, 'B'); mel.connect_material_property(tint, '', P.MP_BASE_COLOR)
+    eg = new(u.MaterialExpressionMultiply, -150, 120); join(tint, '', eg, 'A'); join(scalar('Glow', 0.45, -350, 160), '', eg, 'B'); mel.connect_material_property(eg, '', P.MP_EMISSIVE_COLOR)
+    op = new(u.MaterialExpressionMultiply, -250, 260); join(tex, 'A', op, 'A'); join(scalar('Alpha', 0.44, -550, 340), '', op, 'B'); mel.connect_material_property(op, '', P.MP_OPACITY)
+    for n, v, p in (('Rough', 1, P.MP_ROUGHNESS), ('Shine', 0, P.MP_SPECULAR)): mel.connect_material_property(scalar(n, v, -250, 440), '', p)
+    mel.recompile_material(m); return m
 
 def wind_collection():
     path = TO + '/MPC_FieldWind'
-    if lib.does_asset_exist(path): return u.load_asset(path)
-    m = tools.create_asset('MPC_FieldWind', TO, u.MaterialParameterCollection, u.MaterialParameterCollectionFactoryNew())
+    m = u.load_asset(path) if lib.does_asset_exist(path) else tools.create_asset('MPC_FieldWind', TO, u.MaterialParameterCollection, u.MaterialParameterCollectionFactoryNew())
     values = []
     for i in range(4):
         v = u.CollectionVectorParameter()
         v.set_editor_property('parameter_name', f'Foot{i}'); v.set_editor_property('default_value', u.LinearColor(0, 0, 0, 0))
         values.append(v)
     m.set_editor_property('vector_parameters', values)
+    wet = u.CollectionScalarParameter(); wet.set_editor_property('parameter_name', 'Wetness'); wet.set_editor_property('default_value', 0.0)
+    m.set_editor_property('scalar_parameters', [wet])
     return m
 
 wind = wind_collection()
+clouds(); around(); T = textures('textures'); S = textures('sprites')
+for k, x in textures('ui').items():
+    if k.startswith('boot_') or k == 'badges': x.set_editor_property('mip_gen_settings', u.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE); x.set_editor_property('filter', u.TextureFilter.TF_TRILINEAR)      # drawn smooth, at any size
+W = textures('mons')
+B = u.BlendMode; base = dict(opaque=master('M_Opaque', B.BLEND_OPAQUE), cutout=master('M_Cutout', B.BLEND_MASKED), glass=master('M_Glass', B.BLEND_TRANSLUCENT)); sky_mat = master('M_Sky', B.BLEND_OPAQUE, sky=True); figure = master('M_Sprite', B.BLEND_MASKED, True); reflect_master()
+def field_material(name):
+    if re.search(r'_(ike01|kawa01[ab]|c13_kawa0[13]|mizu_sita2|sea_mizu1)_', name, re.I): return 'water'
+    if re.search(r'_kusa_ec[123]s?_', name, re.I): return 'grass'
+    if re.search(r'_(ki03ax|C12_ki01|54ki02a[xy])_', name, re.I): return 'crown'
 field_mats = {}
 for kind, blend in (('opaque', B.BLEND_OPAQUE), ('cutout', B.BLEND_MASKED), ('glass', B.BLEND_TRANSLUCENT)):
     for field in {field_material(k) for k, m in mats.items() if m['kind'] == kind} - {None}:

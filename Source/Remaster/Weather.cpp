@@ -107,7 +107,9 @@ void ARemasterGame::Weather(float Seconds)
 
 	bool bBent = false;
 	for (FPressGrass& P : PressGrass) { P.Left = FMath::Max(0.f, P.Left - Seconds); bBent |= P.Left > 0; }
-	if (Wind.IsValid() && (bBent || bGrassBent))
+	const float OldWet = Wetness;
+	Wetness = bOutside && !FParse::Param(FCommandLine::Get(), TEXT("NoWaterFx")) ? FMath::Clamp(Wetness + Seconds * (WeatherMix[(int)EWeather::Rain] > 0.1f ? 0.45f * WeatherMix[(int)EWeather::Rain] : -0.06f), 0.f, 1.f) : 0.f;
+	if (Wind.IsValid() && (bBent || bGrassBent || !FMath::IsNearlyEqual(OldWet, Wetness)))
 	{
 		auto* W = GetWorld()->GetParameterCollectionInstance(Wind.Get());
 		static const FName Points[] = { TEXT("Foot0"), TEXT("Foot1"), TEXT("Foot2"), TEXT("Foot3") };
@@ -116,6 +118,7 @@ void ARemasterGame::Weather(float Seconds)
 			const FPressGrass& P = PressGrass[i];
 			W->SetVectorParameterValue(Points[i], FLinearColor(P.At.X, P.At.Y, P.At.Z, FMath::SmoothStep(0.f, 0.36f, P.Left)));
 		}
+		W->SetScalarParameterValue(TEXT("Wetness"), Wetness);
 	}
 	bGrassBent = bBent;
 
