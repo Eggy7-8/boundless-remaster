@@ -31,7 +31,7 @@ struct FFigure
 struct FFighter
 {
 	FMon Mon; float Hp = 0, Exp = 0, ExpTo = 0; // what the bars show
-	float Size = 0, SizeTo = 0, Sunk = 0, SunkTo = 0, Act = 0, Hurt = 0; int Type = 0, Category = 0, Effect = -1; float EffectTime = 0; // Effect: row of notes/gemini/effects/effects.json; Act, Hurt: what is left of a move, of a blow
+	float Size = 0, SizeTo = 0, Sunk = 0, SunkTo = 0, Act = 0, Hurt = 0; int Category = 0, Effect = -1; float EffectTime = 0; // Effect: row of notes/gemini/effects/effects.json; Act, Hurt: what is left of a move, of a blow
 	UStaticMeshComponent* Quad = nullptr; UStaticMeshComponent* Earth = nullptr; UMaterialInstanceDynamic* Look = nullptr; float Time = 0; // Earth: the patch it stands on
 	float Came = -1, Lunge = 0, LungeTo = 0, Stayed = 0; bool bDown = false; // Came: seconds since its Ball was thrown, -1 when it stands; Lunge: how far it has jumped at the other one
 };
@@ -115,7 +115,11 @@ public:
 private:
 	TArray<FSpark> Sparks; FVector Eyepoint; float LensDown = 6, LensYaw = 0, Jolt = 0, ShotLeft = 0, Parade = -1, Versus = -1; int ShotAt = 0; bool bCut = true; // the battle's camera: ShotAt whom it looks at for ShotLeft seconds; bCut: jumps instead of gliding. Parade: the trainer before the stripes; Versus: the band before it
 	UStaticMeshComponent* Me = nullptr; float MeAt = 0, MeTo = 0, MeTime = -1; // the player, throwing
-	void Burst(FVector At, FLinearColor Ink, bool bBig); void Puff(FVector At, float Wide); void Scatter(FVector At, FLinearColor Ink, int Count, float Pace, float Fall);
+	struct FMoveCue { int Number = INDEX_NONE, Who = 0; float At = 0, Long = 0; };
+	FMoveCue MoveShow;
+	FMoveCue MoveHit;
+	void StartMoveShow(const FShow& S); void HitMoveShow(const FShow& S); bool CheckMoveShows() const;
+	void Puff(FVector At, float Wide); void Scatter(FVector At, FLinearColor Ink, int Count, float Pace, float Fall);
 	FRandomStream Luck; TArray<FMon> Lent; TMap<int, int> LentBag; bool bLending = false; int Turning = 0, Showing = 0, Picked[6] = {}; // Lent: for a player without a Pokemon; Turning: 1 into a battle, -1 out of it
 	float Beat = 0, Rest = 0, Clock = 0, BallTime = -1; int BallShakes = 0; bool bBallHolds = false; UStaticMeshComponent* Ball = nullptr;
 	int Foe = 0, Spotter = -1; FMon Met; bool bMet = false; // Foe: the trainer to fight, or 0; Met: a Pokemon the story wants met; Spotter: the trainer who has seen the player and comes
@@ -215,6 +219,7 @@ private:
 	void DrawFight(const ARemasterGame& G, int S);
 	void DrawTitle(const ARemasterGame& G, int S);
 	void DrawSparks(const ARemasterGame& G, int S); void DrawParade(const ARemasterGame& G, int S); void DrawVersus(const ARemasterGame& G, int S); void DrawClosing(float Part); void DrawPlace(const ARemasterGame& G, int S);
+	void DrawMoveShow(const ARemasterGame& G);
 	void Trainer(const ARemasterGame& G, int Look, float X, float FeetY, int Big, float Time, int Rows = 999);
 	void DrawScreen(const ARemasterGame& G);
 	void DrawPause(const ARemasterGame& G, float Alpha);
