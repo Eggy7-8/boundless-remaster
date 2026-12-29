@@ -169,6 +169,8 @@ void ARemasterGame::DressHero()
 
 bool ARemasterGame::IsFieldItem(int Item) const { return Item == ESCAPE_ROPE || (Item >= 445 && Item <= 447) || RepelLength(Item) > 0; }
 
+void ARemasterGame::Dismount() { bRiding = false; DressHero(); if (RidingTune >= 0) Speaker->Music(FieldMusic(), true); }
+
 void ARemasterGame::UseFieldItem(int Item)
 {
 	if (Story.Bag.FindRef(Item) <= 0 || (Item == 442 && OpenMap())) return; // 442: the Town Map

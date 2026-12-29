@@ -11,7 +11,8 @@
 - By the morning also: 752 of 758 moves, terrains, rooms, all Berries; saves that repair themselves; zones that load ahead; Surf, fishing, Cut, Strength, Rock Smash, reflections (`Water.cpp`).
 - `convert/story.ps1` plays the story by itself from New game to the ship at Virbank: it went through whole on 29 December.
 - Not made: medals (Mr. Medal gives "0 Hint Medals"), Pokestar Studios.
-- Helpers at work: Castelia to the third badge, double battles, effects in battle.
+- Castelia to the Insect Badge is in (`Castelia.cpp`, `convert/castelia.py`, `notes/helpers/castelia/`): the city, sewers, Gym and the ship over; `convert/story.ps1` has 15 pieces. At night the deep streets get more light from the sky (`Daylight`), and Burgh's Gym less sun (`Light`).
+- Helpers at work: Nimbasa to the fourth badge, double battles, effects in battle.
 - Not checked: sound by ear, a real controller, an older real save with version 10.
 
 ## 28 December 2026, late night: the user's list after playing

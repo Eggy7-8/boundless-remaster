@@ -46,7 +46,7 @@ bool FRunner::Find(int Script, FPlace& Out) const
 bool FRunner::Start(int Script, int WithPerson)
 {
 	FPlace P; if (!Find(Script, P)) { UE_LOG(LogStory, Warning, TEXT("no script %d in zone %d"), Script, Game.Zone); return false; }
-	Places = { P }; Stack.Reset(); Local.Reset(); Words.Reset(); Person = WithPerson; Local.Add(0x8011, WithPerson); Next = 0; Wait = EWait::No; bOn = true;
+	Pair = 0; Places = { P }; Stack.Reset(); Local.Reset(); Words.Reset(); Person = WithPerson; Local.Add(0x8011, WithPerson); Next = 0; Wait = EWait::No; bOn = true;
 	if (!bNow) UE_LOG(LogStory, Display, TEXT("script %d in zone %d starts"), Script, Game.Zone);
 	return true;
 }
@@ -74,6 +74,7 @@ bool FRunner::Ready(float Seconds)
 	case EWait::Sound: return Game.SoundLeft <= 0;
 	case EWait::Battle: return !Game.Fight && !Game.Turning;
 	case EWait::Shop: return Game.OnShow != EScreen::Shop;
+	case EWait::Film: return !Game.Staging;
 	case EWait::Boxes: return Game.BoxMode < 0;
 	case EWait::Name: if (Game.OnShow == EScreen::Name) return false; Var(Answer) = !Game.Named().Nick.IsEmpty(); return true;
 	default: return true;
@@ -117,11 +118,14 @@ void FRunner::Message(int Text, int Number)
 	UE_LOG(LogStory, Display, TEXT("says: %s"), *What[0].Replace(TEXT("\n"), TEXT(" ")));
 }
 
-void FRunner::Move(int Zone, int ToX, int ToZ, int Facing)
+// Burgh's Gym: its floors, 10 tiles above one another, lie side by side as tiles (convert/castelia.py)
+static int Storey(int Zone, int High) { return Zone == 29 && High < 40 ? High / 10 * 40 : 0; }
+
+void FRunner::Move(int Zone, int ToX, int ToZ, int Facing, int High)
 {
 	const TSharedPtr<FJsonObject>* S;
 	if (!Game.Data->GetObjectField(TEXT("scenes"))->TryGetObjectField(FString::FromInt(Zone), S)) { UE_LOG(LogStory, Warning, TEXT("zone %d is not part of this yet"), Zone); return; }
-	Game.Arrive = { ToX - (*S)->GetIntegerField(TEXT("x0")), ToZ - (*S)->GetIntegerField(TEXT("z0")) }; Game.ArriveFacing = Facing; Game.Going = Zone; Wait = EWait::Zone;
+	Game.Arrive = { ToX + Storey(Zone, High) - (*S)->GetIntegerField(TEXT("x0")), ToZ - (*S)->GetIntegerField(TEXT("z0")) }; Game.ArriveFacing = Facing; Game.Going = Zone; Wait = EWait::Zone;
 }
 
 void FRunner::Step()
@@ -188,9 +192,10 @@ void FRunner::Step()
 	case 0xD2: Var(A[0]) = SeasonNow(); return;
 	// talking and choosing
 	case 0x34: case 0x35: case 0x38: case 0x43: return Message(OWN_TEXT, A[0]);
+	case 0x3A: case 0x4A: return Message(OWN_TEXT, A[0]);
 	case 0x3C: case 0x3D: case 0x48: return Message(A[0], A[1]);
 	case 0x49: return Message(A[0], A[2]);                   // other words in Black 2 than in White 2
-	case 0x36: case 0x39: case 0x3E: case 0x3F: case 0x44: if (Game.bHold) { Game.bHold = false; Game.Pages.Reset(); } return;
+	case 0x36: case 0x39: case 0x3B: case 0x3E: case 0x3F: case 0x44: if (Game.bHold) { Game.bHold = false; Game.Pages.Reset(); } return;
 	case 0x47: Game.Ask({ TEXT("Yes"), TEXT("No") }, { 0, 1 }, 0, 1); Answer = A[0]; Wait = EWait::Choice; return;
 	case 0xAD: case 0xAE: case 0xB2: Game.Offer.Reset(); Game.OfferHints.Reset(); Game.Values.Reset(); Game.Row = A[2]; Game.OnCancel = A[3] & 1 ? CANCELLED : -1; Answer = A[4]; return;
 	case 0xAF: { const TArray<FString> T = Pages(P.Text, A[0]); Game.Offer.Add(T.Num() ? T[0] : FString()); Game.OfferHints.Add(A[1] == 0xFFFF ? FString() : FString::Join(Pages(P.Text, A[1]), TEXT("\n"))); Game.Values.Add(A[2]); return; }
@@ -218,8 +223,12 @@ void FRunner::Step()
 	case 0x65: Wait = EWait::Walk; return;
 	case 0x67: if (const FFigure* F = Game.Who(A[0])) { Var(A[1]) = F->At.X + Zero.X; Var(A[2]) = F->At.Y + Zero.Y; } return;
 	case 0x68: Var(A[0]) = Game.Hero.At.X + Zero.X; Var(A[1]) = Game.Hero.At.Y + Zero.Y; return;
+	case 0x71: case 0x72: if (const FFigure* F = Game.Who(Op == 0x71 ? HERO : A[0])) if (const auto* B = Game.Bend(F->At)) { const int i = Op - 0x71; Var(A[i]) = B->Line; Var(A[i + 1]) = B->Front; Var(A[i + 2]) = B->Index; } return;
+	case 0x75: if (A[0] == 1 && Game.bRiding) Game.Dismount(); return;
+	case 0x78: Var(A[0]) = Game.bRiding; return;
+	case 0x134: Game.bRush = true; return;
 	case 0x6E: Var(A[0]) = Game.Hero.Facing; return;
-	case 0x6D: if (FFigure* F = Game.Who(A[0])) { F->At = F->From = F->Start = FIntPoint(A[1], A[3]) - Zero; F->Facing = F->Home = A[4] & 3; F->Moving = 0; Game.Pose(*F, false); } return;
+	case 0x6D: if (FFigure* F = Game.Who(A[0])) { F->At = F->From = F->Start = FIntPoint(A[1] + Storey(Game.Zone, A[2]), A[3]) - Zero; F->Facing = F->Home = A[4] & 3; F->Moving = 0; Game.Pose(*F, false); } return;
 	case 0x7B: if (FFigure* F = Game.Who(A[0])) { F->From = F->At; F->At = F->Start = FIntPoint(A[1], A[3]) - Zero; const float For = FMath::Abs(Game.Height(F->At) - Game.Height(F->From)) > 2 ? 0.95f : 16 / 30.f; F->Speed = 1 / For; F->Moving = 1; F->Hop = F->HopFor = For; } return;
 	case 0x1D9: Game.Placed.Add(A[0], { FIntPoint(A[2], A[4]) - Zero, A[1] & 3 }); return; // who, facing, x, height, z
 	case 0x69: Game.Appear(A[3], A[4], FIntPoint(A[0], A[1]) - Zero, A[2] & 3); return;
@@ -240,7 +249,7 @@ void FRunner::Step()
 	case 0x145: Wait = EWait::Camera; return;
 	case 0x140: Game.bAway = false; return;
 	case 0xC2: return Move(A[0], A[1], A[2], A[3] & 3);
-	case 0xC4: return Move(A[0], A[1], A[3], A[4] & 3);
+	case 0xC4: return Move(A[0], A[1], A[3], A[4] & 3, A[2]);
 	case 0x12F: return Pause(1);
 	// what the player has
 	case 0xB5: S.Bag.FindOrAdd(A[0]) += A[1]; Var(A[2]) = 1; return;
@@ -249,6 +258,10 @@ void FRunner::Step()
 	case 0xB8: Var(A[2]) = S.Bag.FindRef(A[0]) >= A[1]; return;
 	case 0xBA: Var(A[1]) = Game.Tale->GetObjectField(TEXT("tms"))->HasField(FString::FromInt(A[0])); return;
 	case 0xF9: S.Money += A[0]; return;
+	case 0xFA: S.Money = FMath::Max(0, S.Money - A[0]); return;
+	case 0xFB: Var(A[0]) = S.Money >= A[1]; return;
+	case 0xFE: Var(A[0]) = S.Party.IsValidIndex(A[1]) ? S.Party[A[1]].Index : 0; return;
+	case 0x102: Var(A[0]) = 0; return;                       // no egg
 	case 0xD5: Var(A[0]) = S.Badges.Contains(A[1]); return;
 	case 0xD6: S.Badges.Add(A[0]); return;
 	case 0xD7: Var(A[0]) = S.Badges.Num(); return;
@@ -276,7 +289,16 @@ void FRunner::Step()
 	case 0xA8: case 0xAA: case 0xAC: Wait = EWait::Sound; return;
 	case 0xA5: Var(A[0]) = !Var(0x3FFF + A[1]); return; // is this part of the band still playing? Roxie's scripts note who has stopped in 4000 to 4003, and only fight once it is quiet
 	case 0x155: { const TArray<TSharedPtr<FJsonValue>>* T = nullptr; if (!bNow && Game.Tale->GetObjectField(TEXT("calls"))->TryGetArrayField(FString::FromInt(A[0]), T)) { TArray<FString> Said; for (const auto& V : *T) Said.Add(V->AsString()); Game.Say(Said); Wait = EWait::Message; } return; } // shortcut: a call is words on black, without faces; when the Xtransceiver is made
-	// battles. shortcut: one trainer at a time, A[1] being a second one; when the first pair of them comes
+	// films. 0x154 sets out for other places too, which are not made; 0x19B's first numbers are for a boy, 55 to 62 for a girl
+	case 0x13F: case 0x141: case 0x142: return;              // the camera is always at hand here
+	case 0x154: if (!bNow && (Game.Staging = FStaging::Crossing(Game)).IsValid()) Wait = EWait::Film; return;
+	case 0x19B: if (const int Badge = A[0] >= 55 && A[0] < 63 ? A[0] - 55 : A[0] == 2 ? 0 : A[0] > 3 && A[0] < 11 ? A[0] - 3 : -1; !bNow && Badge >= 0) { Game.Staging = FStaging::Award(Game, Badge); Wait = EWait::Film; } return;
+	// two trainers at once, beside a friend. shortcut: one after the other, and alone; when battles have four places
+	case 0x86:
+		if (Pair == 2 || (Pair == 1 && !Game.bWon)) { Pair = 0; return; }
+		if (!S.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; }) || !Game.Dex.Shown(A[1 + Pair])) { Pair = 0; Game.bWon = true; Game.Say({ TEXT("(This battle is not made yet.\nIt counts as won.)") }); Wait = EWait::Message; return; }
+		Game.Foe = A[1 + Pair++]; P.At = From; Game.Seek(); Wait = EWait::Battle; return;
+	// battles. shortcut: one trainer at a time, A[1] being a second one; when battles have four places
 	case 0x85: case 0x174:
 	{
 		const bool bCan = S.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; }), bTrainer = Op == 0x85;

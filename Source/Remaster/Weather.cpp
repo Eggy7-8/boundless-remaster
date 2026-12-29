@@ -131,10 +131,10 @@ void ARemasterGame::Weather(float Seconds)
 		if (Fight) At = FVector(WeatherLuck.FRandRange(-1100, 1100), WeatherLuck.FRandRange(-1350, 380), 3);
 		else
 		{
-			const FVector2D P = Eyes + FVector2D(WeatherLuck.FRandRange(-18, 18), WeatherLuck.FRandRange(-10, 8));
+			const FVector2D P = (Bends.Num() ? FVector2D(Hero.At) : Eyes) + FVector2D(WeatherLuck.FRandRange(-18, 18), WeatherLuck.FRandRange(-10, 8));
 			const FIntPoint T(FMath::FloorToInt(P.X), FMath::FloorToInt(P.Y));
 			if (!Open(Ground(T)) && Ground(T) != '~') continue;
-			At = Base + FVector(P.X, P.Y, Height(T) + 0.02f) * TILE;
+			At = Base + FVector(Bent(P), Height(T) + 0.02f) * TILE;
 		}
 		Sparks.Add({ At, FVector::ZeroVector, 0.22f, 0.22f, 9, 0, FLinearColor(0.68f, 0.76f, 0.81f, Rain * 0.43f), DROP });
 	}
@@ -145,8 +145,8 @@ void ARemasterGame::StepWeather(const FFigure& F)
 	if (!bOutside || F.Hop > 0 || F.Raise > 0.1f || !F.Quad || !F.Quad->IsVisible() || Sparks.Num() >= 150) return;
 	const FIntPoint T = F.At;
 	const TCHAR Tile = Ground(T);
-	const FVector At = Base + FVector(T.X + 0.5, T.Y + 0.5, Height(T) + 0.03f) * TILE;
-	const FVector Forward = F.Facing < WEST ? FVector(0, F.Facing == NORTH ? -1 : 1, 0) : FVector(F.Facing == WEST ? -1 : 1, 0, 0);
+	const FVector At = Base + FVector(Bent(FVector2D(T) + 0.5), Height(T) + 0.03f) * TILE;
+	const FVector Forward = FRotator(0, Turned, 0).RotateVector(F.Facing < WEST ? FVector(0, F.Facing == NORTH ? -1 : 1, 0) : FVector(F.Facing == WEST ? -1 : 1, 0, 0));
 	const FVector Side(-Forward.Y, Forward.X, 0);
 	const FVector Foot = At + Side * (F.Steps % 2 ? 11 : -11);
 	const auto ScatterStep = [&](int Count, int Kind, float Life, float Size, FLinearColor Ink) {

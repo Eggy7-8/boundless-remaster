@@ -205,7 +205,7 @@ for k, x in textures('ui').items():
 W = textures('mons')
 B = u.BlendMode; base = dict(opaque=master('M_Opaque', B.BLEND_OPAQUE), cutout=master('M_Cutout', B.BLEND_MASKED), glass=master('M_Glass', B.BLEND_TRANSLUCENT)); sky_mat = master('M_Sky', B.BLEND_OPAQUE, sky=True); figure = master('M_Sprite', B.BLEND_MASKED, True); reflect_master()
 def field_material(name):
-    if re.search(r'_(ike01|kawa01[ab]|c13_kawa0[13]|mizu_sita2|sea_mizu1)_', name, re.I): return 'water'
+    if re.search(r'_(ike01|kawa01[ab]|c13_kawa0[13]|mizu_sita2|sea_mizu1|17water01)_', name, re.I): return 'water'
     if re.search(r'_kusa_ec[123]s?_', name, re.I): return 'grass'
     if re.search(r'_(ki03ax|C12_ki01|54ki02a[xy])_', name, re.I): return 'crown'
 field_mats = {}
@@ -241,6 +241,7 @@ manager = u.InterchangeManager.get_interchange_manager_scripted(); bad = 0
 for f in sorted(os.listdir(SRC + '/meshes')):
     path = f'{TO}/meshes/{f[:-4]}'; mark = hashlib.md5(open(f'{SRC}/meshes/{f}', 'rb').read()).hexdigest()
     if lib.does_asset_exist(path) and lib.get_metadata_tag(u.load_asset(path), 'Source') == mark: continue    # as it was
+    if lib.does_asset_exist(path): lib.delete_asset(path)      # over an old one, materials it no longer has would stay
     p = u.ImportAssetParameters(); p.is_automated = True; p.replace_existing = True; p.override_pipelines = [u.SoftObjectPath(pipe.get_path_name())]
     manager.import_asset(f'{TO}/meshes', u.InterchangeManager.create_source_data(f'{SRC}/meshes/{f}'), p); mesh = u.load_asset(path)
     if not mesh: u.log_error('REMASTER no mesh from ' + f); bad += 1; continue

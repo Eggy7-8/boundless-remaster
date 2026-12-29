@@ -49,9 +49,9 @@ Paths: engine `C:\Users\blake\Epic Games\UE_5.9`, this project `C:\Users\blake\D
    Tests save to `saves\test.sav`, or `-More '-Save=name'` to `saves\name.sav`, never to the player's. In a battle, T waits for the next choice or the end, and X fights to the end with the first move.
    `-More '-Seed=5','-Set=P498:8,I4:9'` makes the luck repeat and gives a level 8 Tepig and nine Poke Balls. `-More '-BattleCheck'` tests the rules alone.
    `rN:12,5` walks to a tile by itself, through scenes and battles; `rN:z446` into that zone, `rN:p2` up to that person, `rN:s14` to that sign. `+:P59:60` gives a Pokemon at the front of the party, `+:` alone makes everyone well.
-   `convert\story.ps1` plays the whole story by itself from New game to the ship at Virbank (three pieces at a time, about 6 minutes; `-InOrder` in one unbroken run) and says where it gets stuck: run it after every merge. `-From 5` starts at that piece. `-More '-SaveCheck'` tests damaged and old saves; `convert\controller_check.ps1` every screen with a controller; `convert\profile_field.ps1` the speed.
+   `convert\story.ps1` plays the whole story by itself from New game to the third badge in Castelia (three pieces at a time, about 6 minutes; `-InOrder` in one unbroken run) and says where it gets stuck: run it after every merge. `-From 5` starts at that piece. `-More '-SaveCheck'` tests damaged and old saves; `convert\controller_check.ps1` every screen with a controller; `convert\profile_field.ps1` the speed.
    `-Pad` also takes the real controller; F then logs which devices are there, the last one used and its left stick.
-   `-At 'zone,x,z'` (with the quotes) starts elsewhere without Mom's scene (427 the city, 435 the Center), and `-More '-Set=40A1:3,F742:0'` at another point
+   `Z:zone,x,z` goes to another place at once. `-At 'zone,x,z'` (with the quotes) starts elsewhere without Mom's scene (427 the city, 435 the Center), and `-More '-Set=40A1:3,F742:0'` at another point
    of the story: variable 40A1 is 3 and flag 742 down. 40A1 counts the opening: 1 Hugh along, 3 met Bianca, 4 has a starter, 6 after the Center.
    `-Fast` runs about four times as fast. The log line after a walk says where it ended.
 

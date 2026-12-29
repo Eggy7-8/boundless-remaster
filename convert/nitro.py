@@ -151,7 +151,9 @@ class Model:
                 if op == 0x14: cur = stack[a[0] & 31]; S = [1]*3          # the scale comes again after it, as 0x1B
                 elif op == 0x1B: S = [S[i] * (((a[i] ^ 0x80000000) - 0x80000000) / 4096) for i in range(3)]
                 elif op == 0x20: col = rgb(a[0])
-                elif op == 0x21: nrm = turn(cur, [s10(a[0] >> i*10) / 512 for i in range(3)])
+                elif op == 0x21:
+                    nrm = turn(cur, [s10(a[0] >> i*10) / 512 for i in range(3)])
+                    if M['lights']: col = M['diffuse']       # the light's own work: a colour given before it counts no more
                 elif op == 0x22:
                     x, y = s16(a[0]) / 16, s16(a[0] >> 16) / 16; (sn, cs), (sx, sy), (tx, ty) = M['rot'], M['scale'], M['move']
                     uv = ((x*cs*sx + y*sn*sx) / w - tx, (-x*sn*sy + y*cs*sy) / h - ty) if w and h else (0, 0)

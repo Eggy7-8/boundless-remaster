@@ -72,7 +72,7 @@ UCLASS()
 class ARemasterGame : public AGameModeBase
 {
 	GENERATED_BODY()
-	friend class FRunner; friend class ARemasterHUD; friend struct FNameBoard; friend struct FStaging; friend struct FOpening; friend struct FStarters;
+	friend class FRunner; friend class ARemasterHUD; friend struct FNameBoard; friend struct FStaging; friend struct FOpening; friend struct FStarters; friend struct FCrossing; friend struct FAward;
 public:
 	ARemasterGame();
 	virtual void BeginPlay() override;
@@ -114,7 +114,7 @@ public:
 	void StartMachine(int Item); void TeachMachine();
 	void AskKeyItem(); void AnswerKeyItem(); bool IsFieldItem(int Item) const; void UseFieldItem(int Item);
 	bool RegisteredShortcut(); bool RepelAllows(const FMon& Wild) const; void StepRepel();
-	int FieldSprite() const; int FieldMusic() const; void DressHero();
+	int FieldSprite() const; int FieldMusic() const; void DressHero(); void Dismount();
 	const TMap<int, int>& Bag() const;
 
 	// Options.cpp, TownMap.cpp and Nickname.cpp; Extra: extracted/game/options.json. MapAt: the cursor on the Town Map, in its pixels, Cursor the place under it
@@ -212,6 +212,11 @@ private:
 	void Dress(FFigure& F, int Sprite); void Land(FFigure& F, float Seconds);
 	void Pose(FFigure& F, bool bRunning);
 	FVector Place(const FFigure& F) const;
+	// Castelia.cpp: streets that bend (tiles laid straight, shown on a curve, the camera turning along), the Gym's threads from cocoon to cocoon, the crowds of the avenues
+	struct FBend { FVector2D At; float Yaw = 0; int Line = 0, Front = 0, Index = 0; bool bOn = false; }; TArray<FBend> Bends; float Turned = 0, LooksDown = 0; // Turned: the camera, clockwise; LooksDown: how far down it looks here, 0 as usual
+	struct FThread { FIntPoint At, To; int Way, Out, Land; }; TArray<FThread> Threads; TArray<TPair<FIntPoint, int>> Lanes; int Strung = -1, Landing = 0; bool bRush = false;
+	void ReadStreets(const FObj& S, int From); const FBend* Bend(FIntPoint T) const; FVector2D Bent(FVector2D P, float* Yaw = nullptr) const; void Stand(FFigure& F);
+	bool Climb(FIntPoint T); bool Slide(); void Rush(float Seconds);
 	float Height(FIntPoint T) const;
 	bool Free(FIntPoint T) const; TCHAR Ground(FIntPoint T) const { return Blocked.IsValidIndex(T.Y) && Blocked[T.Y].IsValidIndex(T.X) ? Blocked[T.Y][T.X] : '#'; } // as aspertia.py writes it
 	static bool Open(TCHAR On) { return On == '.' || On == '"'; }
@@ -274,7 +279,7 @@ class ARemasterHUD : public AHUD
 public:
 	virtual void DrawHUD() override;
 private:
-	friend struct FNameBoard; friend struct FOpening; friend struct FStarters;
+	friend struct FNameBoard; friend struct FOpening; friend struct FStarters; friend struct FAward;
 	// drawn in pixels as big as the letters'; Cuts: how much of the corners is cut off, from the upper left one clockwise
 	void Shape(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Ink);
 	void Panel(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Fill, FLinearColor Edge);

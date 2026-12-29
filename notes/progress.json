@@ -2,10 +2,10 @@
  "story": {
   "done": [
    "Aspertia City to the first badge and Route 20",
-   "Virbank to the second badge"
+   "Virbank to the second badge",
+   "Castelia to the third badge"
   ],
   "todo": [
-   "Castelia to the third badge",
    "Nimbasa to the fourth badge",
    "Driftveil to the fifth badge",
    "Mistralton to the sixth badge",
@@ -73,11 +73,11 @@
  },
  "counts": {
   "zones": [
-   34,
+   74,
    880
   ],
   "pokemon": [
-   300,
+   400,
    1372
   ],
   "moves": [

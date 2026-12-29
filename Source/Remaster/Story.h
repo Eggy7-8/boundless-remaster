@@ -36,17 +36,18 @@ public:
 	bool Start(int Script, int WithPerson = -1); // by its number in this zone, or a shared one
 	void Run(float Seconds);
 	bool On() const { return bOn; }
+	void Put(int Number, int Value) { Var(Number) = Value; }
 private:
 	struct FPlace { int File = 0, Text = 0, At = 0; TArray<int> Back; };
-	enum class EWait { No, Time, Message, Choice, Walk, Fade, Zone, Camera, Sound, Battle, Shop, Boxes, Name };
+	enum class EWait { No, Time, Message, Choice, Walk, Fade, Zone, Camera, Sound, Battle, Shop, Boxes, Name, Film };
 	ARemasterGame& Game; bool bNow = false, bOn = false; EWait Wait = EWait::No; float Left = 0;
-	TArray<FPlace> Places; TArray<int> Stack; TMap<int, int> Local; TMap<int, FString> Words; int X = 0, Y = 0, Person = -1, Next = 0, Answer = 0;
+	TArray<FPlace> Places; TArray<int> Stack; TMap<int, int> Local; TMap<int, FString> Words; int X = 0, Y = 0, Person = -1, Next = 0, Answer = 0, Pair = 0; // Pair: how many of two trainers were fought
 	bool Find(int Script, FPlace& Out) const;
 	bool Ready(float Seconds);
 	void Step();
 	void End();
 	void Message(int Text, int Number);
-	void Move(int Zone, int X, int Z, int Facing);
+	void Move(int Zone, int X, int Z, int Facing, int High = 0);
 	TArray<FString> Pages(int Text, int Number) const;
 	int& Var(int Number);
 	int Pop() { return Stack.Num() ? Stack.Pop() : 0; }

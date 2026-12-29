@@ -1,4 +1,4 @@
-# Plays the story by itself, from "New game" to the ship at Virbank, and says where it got stuck. Saves are its own (saves\story*.sav), never the player's.
+# Plays the story by itself, from "New game" to the third badge in Castelia, and says where it got stuck. Saves are its own (saves\story*.sav), never the player's.
 #   .\convert\story.ps1            three pieces side by side, each from the save the last good run left before it (about 6 minutes)
 #   .\convert\story.ps1 -InOrder   one unbroken run, needed when a piece or the start of the story has changed (about 20)     -From 5: from that piece on
 param([int]$From = 1, [int]$Only = 0, [switch]$InOrder)
@@ -14,7 +14,12 @@ $pieces = @(    # what it should reach, and the way there
     @(457, '+:P68:70 rN:p5 A W1 G rN:p6 A W1 G'),
     @(457, '+: rN:p7 A W1 G rN:p4 A W1 G rN:p3 A W1 G'),
     @(448, '+: rN:z456 rN:z448 W1 G rN:z455 W1 G rN:9,3 W1 G rN:p1 A W1 G +: rN:z502 W1 G rN:p1 A W1 G rN:p2 A W1 G +: rN:p0 A W1 G W1 G rN:z455 W1 G rN:z448 W1 G rN:47,30 W1 G'),
-    @(452, "+: rN:p9 A W1 G $strong rN:z447 rN:z446 W1 G rN:p22 A W1 G +: rN:z447 rN:z448 W1 G rN:47,30 W1 G rN:z452 W1 G rN:p3 A W1 G")
+    @(448, "+: rN:p9 A W1 G $strong rN:z447 rN:z446 W1 G rN:p22 A W1 G +: rN:z447 rN:z448 W1 G rN:47,30 W1 G"),
+    @(38, '+: rN:z452 W1 G rN:p3 A W1 G W1 G'),
+    @(40, '+: rN:z28 W1 G rN:z31 W1 G rN:p0 A W1 G rN:z28 W1 G rN:z40 W1 G'),
+    @(495, '+: rN:z495 W1 G rN:50,9 W1 G'),
+    @(488, '+: rN:z40 W1 G rN:z28 W1 G rN:z31 W1 G rN:z29 W1 G rN:16,13 U1 W6 G rN:68,5 U1 W6 G rN:104,17 W1 G +: rN:105,17 U1 W6 G rN:29,4 rN:28,4 L1 W6 G rN:82,14 W1 G rN:82,14 R1 W6 G'),
+    @(30, '+:P430:80 rN:15,11 U1 A W1 G +: rN:9,12 D1 W6 G rN:z31 W1 G rN:z30 W1 G rN:12,7 W1 G')
 )
 if ($Only) # one piece, with a save of its own so that several can run side by side
 {
