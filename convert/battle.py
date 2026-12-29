@@ -184,5 +184,8 @@ for look in sorted({trainers[t]['look'] for t in FOES}):
     w, h = strip[0].size; sheet = Image.new('RGBA', (w*len(strip), h)); boxes = [im.getbbox() for im in strip]; assert all(boxes) and w*len(strip) <= 16384, look
     for k, im in enumerate(strip): sheet.paste(im, (k*w, 0))
     sheet.save(OUT / 'mons' / ('t%d.png' % look)); data['faces'][look] = dict(size=[w, h], box=[*boxes[0][:3], max(b[3] for b in boxes)], frames=len(strip), steps=steps)
+f = rom.narc('a/0/7/2')[:8]; strip = []; steps = []     # the player's throw, seen from behind: class 0
+for im, t in render([b'', b'', f[1], b'', *f[2:6], f[6], *[b'']*9, f[7], b''], 'front', act=1)[0]: strip.append(im); steps += [len(strip) - 1, t]
+w, h = strip[0].size; sheet = Image.new('RGBA', (w*len(strip), h)); [sheet.paste(im, (k*w, 0)) for k, im in enumerate(strip)]; sheet.save(OUT / 'mons' / 't0.png'); data['faces'][0] = dict(size=[w, h], box=strip[0].getbbox(), frames=len(strip), steps=steps)
 (OUT / 'battle' / 'battle.json').write_text(json.dumps(data, ensure_ascii=False), 'utf8')
 print(len(data['pictures']), 'Pokemon with pictures;', ', '.join('%s %d-%d' % (name[a], b, c) for a, b, c in grass), '; ball', im.size)

@@ -92,3 +92,26 @@ Order of work, by how much it changes the look:
 1. Hour of the day (sun, dusk, night, lamps), cloud shadows. 2. Darker, deeper battle woods; stars, clouds with rims; same hour in battle. 3. Rain, wind, leaves, fog outside and in battle.
 4. Main menu, Pokemon screen, choice strips (ChatGPT). 5. Battle stages: Gym, room, cave, beach, town. 6. Water with a net of light and foam. 7. Plate that cracks, marks of
 changed stats, VS band, close-ups. 8. Shop, new summary, evolving band, naming. 9. First Pokemon follows; hearts. 10. Light through windows in rooms.
+
+# Second look, second by second (28 Dec, late): how things move (times of source 2)
+
+- **Opening** 0:10: the glowing shape fills the dark, the camera pulls back past ruins until the player stands there; thunder; start: a white-out, then clouds only with the
+  first words. 0:38: black, the professor's laboratory comes up out of the dark: professor full height in the middle on the ground of a real room, everything behind
+  blurred, sun through a window as a bright slanted field on the floor, dust specks. A Ball in the hand, the Pokemon stands before the professor, words in the ordinary box.
+  Then boy and girl side by side with a pointing hand, name on a keyboard screen, "So it's ...?", farewell, black. 1:58: the truck from low and close, camera flies round
+  it, then up to the usual view.
+- **Place name**: black bars above and below, the upper one tilted, name in it, for some 3 s; the walk goes on meanwhile 7:27, 7:40.
+- **Wild battle** 7:48: black strips close in from both sides, black 1 s, fades up with the wild one CLOSE in the middle (plate over it); after 1 s the camera draws back and to the
+  left: the own empty earth comes in, the player walks in from the left edge, seen from behind, throws; camera follows the Ball a little up and left; the Pokemon appears high in
+  the air with blue-white sparks and thin rays, drops, lands with white dust puffs and a small shake; the camera settles; plate, log, buttons.
+- **Tackle**: the attacker jumps the whole way in about 0.3 s and stands ON the other one; an orange-yellow burst of flames and spikes over both, own earth left empty; back again.
+  The one hit leans back, its plate turns reddish. Growl: small orange sparks rising round the target.
+- **Earthquake** 2:28:25: rock spikes out of the whole ground, boulders thrown up over the target, sink again after 3 s. Fainting: it breaks into blue sparks.
+- **Leader** 31:00: camera starts on the sight behind (mural in a spotlight), comes down to the two; words; band across the middle opens from left and right with a zigzag seam,
+  VS slams in, Leader slides in from the right, player from the left, names below; white flash, black; stripes in one colour racing by, the Leader in the middle, slides to the
+  right with "wants to battle!" at the left; stripes fade to the hall, the Leader stands small behind, Ball from the hand, its Pokemon drops in close to the camera; then
+  the camera draws back over the emblem and the player's part begins as above.
+- **Shop** 1:14:40: red over dark halves close over the picture with the bird's face at the seam, open to: Delibird large at the left, eyes and beak moving, card with name
+  and words before it, SHOP on a slanted sign at the upper right, money at the upper left, list right in arrow-shaped strips with picture, name, price on grey; the chosen one is
+  brighter and further left; dark chequered ground. How many: all else dim and blurred, "How many should I deliver?", arrows, cost; Buy / Back at the lower right. Same halves to leave.
+- **Rooms**: camera lower than outside, about 45 degrees, one sees the back wall's full height; closer on stairs; changes of place as a stepped diagonal wipe.

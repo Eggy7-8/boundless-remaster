@@ -33,7 +33,9 @@ struct FFighter
 	FMon Mon; float Hp = 0, Exp = 0, ExpTo = 0; // what the bars show
 	float Size = 0, SizeTo = 0, Sunk = 0, SunkTo = 0, Act = 0, Hurt = 0; int Type = 0, Category = 0, Effect = -1; float EffectTime = 0; // Effect: row of notes/gemini/effects/effects.json; Act, Hurt: what is left of a move, of a blow
 	UStaticMeshComponent* Quad = nullptr; UStaticMeshComponent* Earth = nullptr; UMaterialInstanceDynamic* Look = nullptr; float Time = 0; // Earth: the patch it stands on
+	float Came = -1, Lunge = 0, LungeTo = 0, Stayed = 0; bool bDown = false; // Came: seconds since its Ball was thrown, -1 when it stands; Lunge: how far it has jumped at the other one
 };
+struct FSpark { FVector At, Go; float Left, Life, Size, Fall; FLinearColor Ink; int Kind; }; // Kind: 0 a square, 1 dust, 2 a thin ray, 3 a spike of a burst; Size in cm
 enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer }; // Offer: change before the trainer's next one comes?
 struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
 enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop };
@@ -63,7 +65,7 @@ UCLASS()
 class ARemasterGame : public AGameModeBase
 {
 	GENERATED_BODY()
-	friend class FRunner;
+	friend class FRunner; friend class ARemasterHUD;
 public:
 	ARemasterGame();
 	virtual void BeginPlay() override;
@@ -109,6 +111,9 @@ public:
 	struct FLine { FString Text; int Whose = -1; }; TArray<FLine> Log; // what was said, the last one at the end; Whose: whose move it is
 
 private:
+	TArray<FSpark> Sparks; FVector Eyepoint; float LensDown = 6, LensYaw = 0, Jolt = 0, ShotLeft = 0, Parade = -1, Versus = -1; int ShotAt = 0; bool bCut = true; // the battle's camera: ShotAt whom it looks at for ShotLeft seconds; bCut: jumps instead of gliding. Parade: the trainer before the stripes; Versus: the band before it
+	UStaticMeshComponent* Me = nullptr; float MeAt = 0, MeTo = 0, MeTime = -1; // the player, throwing
+	void Burst(FVector At, FLinearColor Ink, bool bBig); void Puff(FVector At, float Wide); void Scatter(FVector At, FLinearColor Ink, int Count, float Pace, float Fall);
 	FRandomStream Luck; TArray<FMon> Lent; TMap<int, int> LentBag; bool bLending = false; int Turning = 0, Showing = 0, Picked[6] = {}; // Lent: for a player without a Pokemon; Turning: 1 into a battle, -1 out of it
 	float Beat = 0, Rest = 0, Clock = 0, BallTime = -1; int BallShakes = 0; bool bBallHolds = false; UStaticMeshComponent* Ball = nullptr;
 	int Foe = 0, Spotter = -1; FMon Met; bool bMet = false; // Foe: the trainer to fight, or 0; Met: a Pokemon the story wants met; Spotter: the trainer who has seen the player and comes
@@ -122,7 +127,7 @@ private:
 	void MovePause(const TArray<FCell>& Cells, FIntPoint Direction);
 	void Clearing(); FPostProcessSettings FieldLook; // the camera's, for after the battle
 	void Title(); void PlayTitle(float Seconds); void NewGame(); struct FGuest { int Kind; UMaterialInstanceDynamic* Look; }; TArray<FGuest> Guests; UMaterialInstanceDynamic* Lit = nullptr; // the Pokemon on the title screen; Lit: the ice of the one far off
-	void Frame(FVector At, float Down, float Sharp, float Blur);
+	void Frame(FVector At, float Down, float Sharp, float Blur, float Yaw = 0);
 	UStaticMeshComponent* Figure(const FString& Name);
 
 	UPROPERTY() TObjectPtr<UStaticMesh> Plane;
@@ -186,7 +191,7 @@ private:
 	bool Confirm() const; bool Cancel() const; bool Running() const;
 
 	// -Play="R5 U3 A S:name": presses the controller's buttons by itself, for tests without a window
-	TArray<FString> Script; float ScriptWait = 0; FName ScriptKey; FIntPoint ScriptGoal; int ScriptSteps = 0; int Counted = 0; double CountedFrom = 0; float Slowest = 0;
+	TArray<FString> Script; float ScriptWait = 0; FName ScriptKey; FIntPoint ScriptGoal; int ScriptSteps = 0; int Counted = 0; double CountedFrom = 0; float Slowest = 0; FString FilmName; float FilmStep = 0, FilmWait = 0; int FilmLeft = 0, FilmAt = 0;
 	void RunScript(float Seconds);
 	void Press(FName Key, bool bDown);
 };
@@ -207,6 +212,8 @@ private:
 	void Plate(const ARemasterGame& G, int Who, int S);
 	void DrawFight(const ARemasterGame& G, int S);
 	void DrawTitle(const ARemasterGame& G, int S);
+	void DrawSparks(const ARemasterGame& G, int S); void DrawParade(const ARemasterGame& G, int S); void DrawVersus(const ARemasterGame& G, int S); void DrawClosing(float Part);
+	void Trainer(const ARemasterGame& G, int Look, float X, float FeetY, int Big, float Time, int Rows = 999);
 	void DrawScreen(const ARemasterGame& G);
 	void DrawPause(const ARemasterGame& G, float Alpha);
 	void DrawParty(const ARemasterGame& G, int S, float X, float Y, int Selected, const FString& Prompt, bool bCanBack = true);

@@ -594,7 +594,8 @@ void ARemasterGame::Tick(float Seconds)
 	ON_SCOPE_EXIT { Ring(bChoosing, bReading, bOpen, Was); };
 	MenuOpen = FMath::Clamp(MenuOpen + (bMenu || (bTitle && bAsked) ? Seconds : -Seconds) * 8, 0.f, 1.f);
 	if (Going >= 0) { Fade += Seconds * 5; if (Fade >= 1.2f) { const int To = Going; Going = -1; Load(To, Arrive, ArriveFacing); Fade = 1; } Look(Seconds); return; }
-	if (Turning) { Fade += Seconds * 4; if (Fade >= 1.1f) { Turning > 2 ? Resume() : Turning > 1 ? NewGame() : Turning > 0 ? Open() : Close(); Turning = 0; Fade = 1; } Look(Seconds); return; }
+	if (Turning == 1 && Versus >= 0 && Versus < 2.2f) { Versus += Seconds; Look(Seconds); return; }
+	if (Turning) { Fade += Seconds * (Turning == 1 && Versus < 0 ? 1.8f : 4); if (Fade >= 1.1f) { Turning > 2 ? Resume() : Turning > 1 ? NewGame() : Turning > 0 ? Open() : Close(); Turning = 0; Fade = 1; } Look(Seconds); return; }
 	Fade = FMath::FInterpConstantTo(Fade, FadeTo, Seconds, 3);
 	if (Fight) { Play(Seconds); return Look(Seconds); }
 	if (bTitle) { PlayTitle(Seconds); return Look(Seconds); }
@@ -642,7 +643,7 @@ void ARemasterGame::Tick(float Seconds)
 	Look(Seconds);
 }
 
-// ---- tests: U/D/L/R<tiles>, r<way><tiles> running, A B M buttons, G through a whole scene and its battles, C<row> or CB answers the next question, W<seconds>, P:<text> picks the row of a menu or question that begins so, T waits for a battle's next choice (or its end), X fights it to the end with the first move, F frame rate, S:<name> picture, Q quit ----
+// ---- tests: U/D/L/R<tiles>, r<way><tiles> running, A B M buttons, G through a whole scene and its battles, C<row> or CB answers the next question, W<seconds>, P:<text> picks the row of a menu or question that begins so, T waits for a battle's next choice (or its end), X fights it to the end with the first move, F frame rate, S:<name> picture, V:<name>,<seconds>,<count> pictures all the while, Q quit ----
 
 void ARemasterGame::Press(FName Key, bool bDown)
 {
@@ -652,6 +653,7 @@ void ARemasterGame::Press(FName Key, bool bDown)
 
 void ARemasterGame::RunScript(float Seconds)
 {
+	if (FilmLeft > 0 && (FilmWait -= Seconds) <= 0) { FScreenshotRequest::RequestScreenshot(FPaths::ProjectDir() / TEXT("pictures") / FString::Printf(TEXT("%s%02d.png"), *FilmName, FilmAt++), true, false); FilmWait = FilmStep; FilmLeft--; }
 	Counted++; Slowest = FMath::Max(Slowest, (float)FApp::GetDeltaTime());
 	if (!Script.Num() || (ScriptWait -= Seconds) > 0) return;
 	const FName Runs = bPlayStationLayout ? TEXT("Gamepad_FaceButton_Right") : TEXT("Gamepad_FaceButton_Bottom");
@@ -668,6 +670,7 @@ void ARemasterGame::RunScript(float Seconds)
 		if (Rows.Num() && (!Pages.Num() || Shown >= Letters(Pages[Page]))) { if (T[1] != 'B') Row = FMath::Clamp(FCString::Atoi(*T.Mid(1)), 0, Rows.Num() - 1); T = T[1] == 'B' ? TEXT("B") : TEXT("A"); }
 		else { if (!Runner.On()) return; Script.Insert(T, 0); if (!Pages.Num() || Rows.Num() || (bHold && Page == Pages.Num() - 1)) { Shown = 9999; return; } Shown = 9999; T = TEXT("A"); }
 	}
+	if (T.StartsWith(TEXT("V:"))) { TArray<FString> P; T.Mid(2).ParseIntoArray(P, TEXT(",")); if (P.Num() == 3) { FilmName = P[0]; FilmStep = FCString::Atof(*P[1]); FilmLeft = FCString::Atoi(*P[2]); FilmAt = 0; FilmWait = 0; } return; }
 	if (T.StartsWith(TEXT("P:")))
 	{
 		if (!bMenu && !(bTitle && bAsked) && !(Rows.Num() && (!Pages.Num() || Shown >= Letters(Pages[Page])))) { Shown = 9999; Script.Insert(T, 0); return; }
@@ -783,7 +786,8 @@ void ARemasterHUD::DrawHUD()
 	const float W = Canvas->SizeX, H = Canvas->SizeY; const int S = FMath::Max(1, FMath::RoundToInt(H / 288)); const auto Ease = [](float T) { return 1 - FMath::Square(1 - T); };
 	if (G->Fight) DrawFight(*G, S);
 	if (G->bTitle) DrawTitle(*G, S);
-	if (G->Fade > 0) DrawRect(FLinearColor(0, 0, 0, FMath::Min(1.f, G->Fade)), 0, 0, W, H);
+	if (G->Turning == 1 && G->Versus >= 0) DrawVersus(*G, S);
+	if (G->Turning == 1 && G->Versus < 0) DrawClosing(G->Fade); else if (G->Fade > 0) DrawRect(FLinearColor(0, 0, 0, FMath::Min(1.f, G->Fade)), 0, 0, W, H);
 	if (G->Fight || G->bTitle) return;
 	if (G->OnShow != EScreen::None) DrawScreen(*G);
 	const bool bHigh = G->OnShow == EScreen::None && Project(G->Feet()).Y > H * 0.6f; // the talk goes to the top when it would cover the player

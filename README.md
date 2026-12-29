@@ -2,7 +2,7 @@
 
 An HD-2D remaster of Pokemon Boundless Black 2 in Unreal Engine 5.9. Private hobby project, in work.
 
-![15% done](notes/progress.svg)
+![17% done](notes/progress.svg)
 
 100% is the full game, from the first scene to what comes after the League.
 
@@ -13,7 +13,7 @@ An HD-2D remaster of Pokemon Boundless Black 2 in Unreal Engine 5.9. Private hob
 | Battle rules | 15% | `█████░░░░░░░░░░░░░░░` 24% | 341 of 758, 12 of 326 moves and abilities |
 | Pokemon | 10% | `██░░░░░░░░░░░░░░░░░░` 9% | 121 of 1372 with their moving pictures |
 | Menus and systems | 15% | `████████░░░░░░░░░░░░` 38% | 10 of 26 systems |
-| Look and scenes | 10% | `████░░░░░░░░░░░░░░░░` 22% | 4 of 18 scenes and effects |
+| Look and scenes | 10% | `███████░░░░░░░░░░░░░` 33% | 6 of 18 scenes and effects |
 
 Now playable: from a new game in Aspertia City to the first badge and Route 20.
 
@@ -68,11 +68,11 @@ Now playable: from a new game in Aspertia City to the first badge and Route 20.
 - [x] title screen
 - [x] pause menu
 - [x] party screen
+- [x] Trainer's challenge
+- [x] moving battle camera
 - [ ] professor's opening
 - [ ] starter choice
 - [ ] lookout's skyline
-- [ ] Trainer's challenge
-- [ ] moving battle camera
 - [ ] move animations
 - [ ] rooms' camera
 - [ ] shop with Delibird

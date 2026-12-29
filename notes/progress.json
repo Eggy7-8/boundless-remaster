@@ -53,14 +53,14 @@
    "battle woods",
    "title screen",
    "pause menu",
-   "party screen"
+   "party screen",
+   "Trainer's challenge",
+   "moving battle camera"
   ],
   "todo": [
    "professor's opening",
    "starter choice",
    "lookout's skyline",
-   "Trainer's challenge",
-   "moving battle camera",
    "move animations",
    "rooms' camera",
    "shop with Delibird",

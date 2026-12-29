@@ -182,16 +182,16 @@ def parts(cells, info, pixels, pal):
     return output
 
 
-def render(files, side, female=False, shiny=False):
+def render(files, side, female=False, shiny=False, act=0):
     """Return frames and common pivot. Durations count 60 Hz ticks."""
     check(len(files)==20 and side in ('front','back'), 'need 20 members and front or back')
     try:
-        return _render(files, 9 if side=='back' else 0, female, shiny)
+        return _render(files, 9 if side=='back' else 0, female, shiny, act)
     except (IndexError, error, KeyError) as exc:
         raise ValueError('truncated resource or invalid animation index: '+str(exc)) from exc
 
 
-def _render(files, base, female, shiny):
+def _render(files, base, female, shiny, act):
     sheet = raw(files[base+3]) if female else b''
     g = bank(sheet or raw(files[base+2]),b'RGCN',b'RAHC')
     p = bank(raw(files[18+int(shiny)]),b'RLCN',b'TTLP')
@@ -220,13 +220,13 @@ def _render(files, base, female, shiny):
     cells = parts(c,info,pixels,pal)
     child = sequences(get(b'RNAN',b'KNBA'))
     roots = sequences(get(b'RAMN',b'KNBA'))
-    check(roots,'no NMAR sequence')       # trainers have more than one: the first is standing still
+    check(roots,'no NMAR sequence')       # trainers have more than one: the first is standing still, a player's second the throw
     m = get(b'RCMN',b'KBCM')
     count,_,table,nodes = read(m,'HHII')
     timeline = []
     elapsed = 0
     bounds = [0,0,0,0]
-    for ticks,root in roots[0][0]:
+    for ticks,root in roots[act][0]:
         check(elapsed+ticks <= 36000,'timeline too long')
         check(root[0]<count,'pose index outside NMCR')
         n,slots,off = read(m,'HHI',table+8*root[0])

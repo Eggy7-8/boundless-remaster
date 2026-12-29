@@ -5,8 +5,8 @@ The measure for all of it: Gamma Emerald (`notes/video/gamma-emerald.md`), in Bl
 - [ ] Intro: cinematic, as in Gamma Emerald. The professor's opening is missing, a new game just drops you into the world.
 - [ ] Choosing the starter: the original scene, remastered.
 - [ ] Bianca on the lookout: the camera must tilt up to the skyline.
-- [ ] A Trainer's challenge: more cinematic.
-- [ ] Battles too plain: camera movement, animations; study the video's battles in depth.
+- [x] A Trainer's challenge: more cinematic.
+- [x] Battles too plain: camera movement, animations; study the video's battles in depth.
 - [ ] Inside buildings: camera lower, sprites look stretched.
 - [x] GitHub: a progress bar; 100% is the whole game.
 - [ ] The PC does nothing yet.
