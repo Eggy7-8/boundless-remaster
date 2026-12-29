@@ -46,10 +46,11 @@ void ARemasterGame::Clearing() // the battle's own stage; the zone's waits, hidd
 	FieldLook = Camera->PostProcessSettings; Field = Stage; Field->SetActorHiddenInGame(true); Stage = GetWorld()->SpawnActor<AActor>(); Stage->SetRootComponent(NewObject<USceneComponent>(Stage, TEXT("Root"))); Stage->GetRootComponent()->RegisterComponent();
 	{ TGuardValue<bool> Outdoors(bOutside, true); Light(); }
 	Stage->FindComponentByClass<UExponentialHeightFogComponent>()->SetVisibility(false); // so low, the camera looks through too much of it
-	auto* Sun = Stage->FindComponentByClass<UDirectionalLightComponent>(); Sun->SetRelativeRotation(FRotator(-40, -36, 0)); Sun->SetIntensity(3.6f); Stage->FindComponentByClass<USkyLightComponent>()->SetIntensity(1.5f);
+	auto* Sun = Stage->FindComponentByClass<UDirectionalLightComponent>(); Sun->SetRelativeRotation(FRotator(-40, -36, 0));
 	FPostProcessSettings& P = Camera->PostProcessSettings; P.bOverride_ColorSaturation = true; P.ColorSaturation = FVector4(1, 1, 1, 0.9f);
 	UStaticMeshComponent* Woods = NewObject<UStaticMeshComponent>(Stage); Woods->SetMobility(EComponentMobility::Movable); Woods->SetupAttachment(Stage->GetRootComponent()); Woods->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	Woods->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Boundless/meshes/clearing.clearing"))); Woods->SetRelativeLocation(ARENA); Woods->bCastShadowAsTwoSided = true; Woods->RegisterComponent();
+	Above = Woods->CreateDynamicMaterialInstance(Woods->GetMaterialIndex(TEXT("clearing_sky"))); SunScale = 3.6f / 2.6f; SkyScale = 1.5f / 1.6f; Daylight();
 }
 
 void ARemasterGame::Seek() // out of the menu; and again when the question of a player without a Pokemon is answered
@@ -100,7 +101,7 @@ void ARemasterGame::Close()
 	const FMon& M = Team()[0]; UE_LOG(LogRemasterBattle, Display, TEXT("battle over: %s; first is %s, level %d, %d of %d HP; %d in the party, %d balls"), Ends[(int)Fight->End], *Dex.Name(M), M.Level, M.Now, Dex.Most(M), Story.Party.Num(), Story.Bag.FindRef(4));
 	for (FFighter& F : Fighters) { if (F.Quad) F.Quad->DestroyComponent(); F.Earth->DestroyComponent(); F = FFighter(); }
 	Speaker->Music(FieldTune, true);
-	Stage->Destroy(); Stage = Field; Field = nullptr; Stage->SetActorHiddenInGame(false); Camera->PostProcessSettings = FieldLook; Ball = Face = nullptr; Fight.Reset(); Foe = 0; Lent.Reset(); Pages.Reset(); Board = EBoard::None;
+	Stage->Destroy(); Stage = Field; Field = nullptr; Stage->SetActorHiddenInGame(false); Above = nullptr; SunScale = SkyScale = 1; LitFor = -1; Camera->PostProcessSettings = FieldLook; Ball = Face = nullptr; Fight.Reset(); Foe = 0; Lent.Reset(); Pages.Reset(); Board = EBoard::None;
 	Hero.Quad->SetHiddenInGame(false); for (FFigure& F : People) F.Quad->SetHiddenInGame(false);
 }
 
@@ -228,8 +229,8 @@ void ARemasterGame::Choose()
 {
 	const TArray<FCell> All = Cells(); const auto Go = [&](EBoard To) { Picked[(int)Board] = Row; Board = To; Row = Picked[(int)To]; const TArray<FCell> New = Cells(); if (To == EBoard::Party || !New.IsValidIndex(Row)) Row = FMath::Max(0, New.IndexOfByPredicate([](const FCell& C) { return !C.bOff; })); };
 	const auto Try = [&](int To) { if (All.IsValidIndex(To)) Row = To; }; const bool bGrid = Board == EBoard::Commands || Board == EBoard::Moves; const int Down = bGrid ? 2 : 1;
-	if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up"))) Try(Row - Down);
-	if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down"))) Try(Row + Down);
+	if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up")) || (Board == EBoard::Party && Pressed(TEXT("W"), NAME_None))) Try(Row - Down);
+	if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down")) || (Board == EBoard::Party && Pressed(TEXT("S"), NAME_None))) Try(Row + Down);
 	if (Pressed(TEXT("Gamepad_DPad_Left"), TEXT("Left"), TEXT("Gamepad_LeftStick_Left")) && bGrid && Row % 2) Try(Row - 1);
 	if (Pressed(TEXT("Gamepad_DPad_Right"), TEXT("Right"), TEXT("Gamepad_LeftStick_Right")) && bGrid && Row % 2 == 0) Try(Row + 1);
 	const bool bKeeps = Board == EBoard::Offer && (Cancel() || (Confirm() && Row == 1));
@@ -302,6 +303,12 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 		return;
 	}
 	if (G.Lesson && !G.Pages.Num()) return DrawLesson(G, S);
+	if (G.Board == EBoard::Party && !G.Pages.Num())
+	{
+		const int Ui = FMath::Max(1, FMath::FloorToInt(FMath::Min(W / 480, H / 270)));
+		const float X = FMath::FloorToFloat((W - 480 * Ui) / 2), Y = FMath::FloorToFloat((H - 270 * Ui) / 2);
+		return DrawParty(G, Ui, X, Y, G.Row, G.Fight->bMustSwitch ? TEXT("Which Pok\u00E9mon is next?") : TEXT("Choose a Pok\u00E9mon."), !G.Fight->bMustSwitch);
+	}
 	for (int Who = 0; Who < 2; Who++) // special moves fly over as sparks of their type's colour
 	{
 		const FFighter& F = G.Fighters[Who]; if (F.Act <= 0 || F.Category != 2) continue;
@@ -342,9 +349,17 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 		return;
 	}
 	const TArray<FCell> Cells = G.Cells();
-	if (G.Board == EBoard::Party || G.Board == EBoard::Offer)
+	if (G.Board == EBoard::Offer)
 	{
-		const int Wide1 = 190; return List(Right - Wide1 * S, Low - (28 + Cells.Num() * 21) * S, Wide1, S, G.Board == EBoard::Offer ? TEXT("Will you switch your Pok\u00E9mon?") : G.Fight->bMustSwitch ? TEXT("Which Pok\u00E9mon is next?") : TEXT("Pok\u00E9mon"), Cells, G.Row, 1);
+		const int Ui = FMath::Max(1, FMath::FloorToInt(FMath::Min(W / 480, H / 270)));
+		const float Y = FMath::FloorToFloat((H - 270 * Ui) / 2);
+		const FString Prompt = TEXT("Will you switch your Pok\u00E9mon?");
+		const float Bottom = Y + 235 * Ui, Start = W - (Wide(Prompt) + 25) * Ui;
+		Slant(Start, Bottom - 70 * Ui, W - Start, 20, Ui, 11, Colour(TEXT("29292D")));
+		Write(Prompt, Start + 17 * Ui, Bottom - 68 * Ui, Ui, 99, 1, true);
+		TArray<FString> Choices;
+		for (const FCell& Cell : Cells) Choices.Add(Cell.Text);
+		return DrawChoices(G, Choices, G.Row, Ui, Y + 47 * Ui, Bottom, Colour(TEXT("9DDACD")));
 	}
 	const bool bMoves = G.Board == EBoard::Moves; const int Bw = bMoves ? 108 : 88, Bh = bMoves ? 34 : 24, Gap = 10, Cut = 13; const float X0 = Right - (2 * Bw + Gap) * S, Y0 = Low - (2 * Bh + Gap) * S;
 	const TCHAR* Faces[] = { TEXT("D8203A"), TEXT("2A8A3A"), TEXT("D8852A"), TEXT("2F57BE") }; const float Pulse = 0.75f + 0.25f * FMath::Sin(GetWorld()->GetTimeSeconds() * 6);

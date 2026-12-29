@@ -104,3 +104,11 @@ Aspertia City (zone 427) and its rooms: walking, collisions, doors, stairs, peop
 - Gamma Emerald itself is in the user's Downloads. Its file list was read, nothing was run or taken out: it is another maker's art. We follow its look only.
 
 Not done: doors and moving signs don't move, and Running Shoes don't matter yet (you can always run). Next: `PLAN.md`, "Order".
+
+## Evening of 28 Dec: the hour of the day and the new menus
+
+- The light follows the PC's clock (`Hours[]` in `RemasterGame.cpp`; `-Hour=22` for tests), in town and in battle: day, dusk, night, cloud shadows,
+  lamps over the doors. Seen at 12, 18.5, 20 and 22. The battle sky is still the day's picture, only darker: no stars yet.
+- ChatGPT's `menus2`: full-screen pause menu, slanted Pokemon list (also in battle), choices at the right edge. BattleCheck afterwards: 0 wrong.
+- Every commit uploads itself to the private GitHub repository (`.git/hooks/post-commit`, log `.git/upload.log`).
+- What Gamma Emerald looks like and the order of work: `notes/video/gamma-emerald.md`. Not checked: frame rate with the new light.

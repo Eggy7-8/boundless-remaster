@@ -116,6 +116,10 @@ void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a 
 		C->SetRelativeLocation(FVector(P[0]->AsNumber(), P[2]->AsNumber(), P[1]->AsNumber()) * TILE);
 		if (M->HasField(TEXT("mirror"))) C->SetRelativeScale3D(FVector(-1, 1, 1));
 		C->SetRelativeRotation(FRotator(0, -M->GetNumberField(TEXT("yaw")), 0)); C->bCastShadowAsTwoSided = true; C->RegisterComponent();
+		const TArray<TSharedPtr<FJsonValue>>* Glows; if (M->TryGetArrayField(TEXT("lamps"), Glows)) for (const auto& G : *Glows)
+		{
+			const auto& At = G->AsArray(); Lamp(C, FVector(At[0]->AsNumber(), At[2]->AsNumber(), At[1]->AsNumber()));
+		}
 	}
 }
 
@@ -123,7 +127,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 {
 	const FObj S = Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(NewZone));
 	if (Stage) Stage->Destroy();
-	Build(S);
+	Lamps.Reset(); Build(S);
 	Speaker->Music(FieldTune = Visit && Visit->bVisit ? Visit->Tune : S->GetIntegerField(TEXT("music")), true);
 	Zone = NewZone; bOutside = S->GetBoolField(TEXT("outside")); Width = S->GetIntegerField(TEXT("w")); Depth = S->GetIntegerField(TEXT("h"));
 	Blocked = Strings(S, TEXT("blocked")); Heights.Reset(); People.Reset(); Signs.Reset(); Doors.Reset(); Triggers.Reset(); Waiting.Reset(); Placed.Reset(); Spotter = -1; Beside.Reset();
@@ -179,6 +183,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 			if (Zone == 428 && Story.Vars.FindRef(0x40A0) == 1) if (FFigure* Mom = Who(0)) { Mom->At = Mom->From = { 8, 7 }; Pose(*Mom, false); }
 		}
 	}
+	if (bOutside) for (const auto& D : Doors) if (D.W < 3 && D.H < 3) Lamp(Stage->GetRootComponent(), FVector(D.X + D.W / 2.f, D.Z + D.H + 0.3f, Height({ D.X, D.Z }) + 2.8f)); // over the doorstep, where the way in is no road
 	CameraHeight = Height(At); Eyes = FVector2D(At) + 0.5; Light();
 	UE_LOG(LogRemaster, Display, TEXT("zone %d: %d people, at %d,%d, %s"), Zone, People.Num(), At.X, At.Y, *Room.ToString());
 }
@@ -317,17 +322,42 @@ TArray<TPair<FVector, TCHAR>> ARemasterGame::Bubbles() const
 	return R;
 }
 
+// ---- the light of the hour ----
+
+void ARemasterGame::Lamp(USceneComponent* On, FVector At) // At: in tiles
+{
+	UPointLightComponent* L = NewObject<UPointLightComponent>(Stage); L->SetMobility(EComponentMobility::Movable); L->SetupAttachment(On); L->SetRelativeLocation(At * TILE);
+	L->SetIntensityUnits(ELightUnits::Unitless); L->SetAttenuationRadius(5.5f * TILE); L->SetLightColor(FLinearColor(1, 0.66f, 0.32f)); L->SetCastShadows(false); L->RegisterComponent(); Lamps.Add(L);
+}
+
+struct FHour { float At; FLinearColor Sun; float Power; FLinearColor Sky; float SkyPower, Above; }; // Above: how far the battle's painted sky shines by itself
+static const FHour Hours[] = {
+	{ 0, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f, 0.06f }, { 5, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f, 0.06f },
+	{ 6.5f, { 1, 0.70f, 0.55f }, 1.7f, { 0.80f, 0.78f, 1 }, 1.7f, 0.4f }, { 9, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f, 1 }, { 16.5f, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f, 1 },
+	{ 18.5f, { 1, 0.50f, 0.24f }, 2.6f, { 0.72f, 0.62f, 1 }, 1.4f, 0.3f }, { 20, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f, 0.06f }, { 24, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f, 0.06f } };
+
+static float HourNow() { static float Set = -1; static const bool bSet = FParse::Value(FCommandLine::Get(), TEXT("-Hour="), Set); const FDateTime Now = FDateTime::Now(); return bSet ? Set : Now.GetHour() + Now.GetMinute() / 60.f; } // -Hour: for tests
+
+void ARemasterGame::Daylight()
+{
+	auto* Sun = Stage->FindComponentByClass<UDirectionalLightComponent>(); auto* Sky = Stage->FindComponentByClass<USkyLightComponent>(); const float At = LitFor = HourNow(); int i = 0; while (Hours[i + 1].At < At) i++;
+	const FHour &A = Hours[i], &B = Hours[i + 1]; const float Part = (At - A.At) / (B.At - A.At), Power = FMath::Lerp(A.Power, B.Power, Part), Dark = 1 - FMath::SmoothStep(0.75f, 2.4f, Power);
+	Sun->SetLightColor(FMath::Lerp(A.Sun, B.Sun, Part)); Sun->SetIntensity(Power * SunScale); Sky->SetLightColor(FMath::Lerp(A.Sky, B.Sky, Part)); Sky->SetIntensity(FMath::Lerp(A.SkyPower, B.SkyPower, Part) * SkyScale);
+	if (Above) Above->SetScalarParameterValue(TEXT("Glow"), FMath::Lerp(A.Above, B.Above, Part));
+	for (UPointLightComponent* L : Lamps) { L->SetIntensity(2600 * Dark); L->SetVisibility(Dark > 0.02f); }
+}
+
 void ARemasterGame::Light()
 {
 	UDirectionalLightComponent* Sun = Add<UDirectionalLightComponent>(Stage); USkyLightComponent* Sky = Add<USkyLightComponent>(Stage);
 	FPostProcessSettings& P = Camera->PostProcessSettings; P = FPostProcessSettings();
 	if (bOutside)
 	{
-		Sun->SetRelativeRotation(FRotator(-48, -62, 0)); Sun->SetIntensity(2.6f); Sun->SetLightColor(FLinearColor(1, 0.93f, 0.8f)); Sun->SetAtmosphereSunLight(true);
-		Sun->DynamicShadowDistanceMovableLight = 9000; Sun->LightSourceAngle = 0.8f; Sun->RegisterComponent();
+		Sun->SetRelativeRotation(FRotator(-48, -62, 0)); Sun->SetAtmosphereSunLight(true);
+		Sun->DynamicShadowDistanceMovableLight = 9000; Sun->LightSourceAngle = 0.8f; Sun->SetLightFunctionMaterial(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boundless/M_Clouds.M_Clouds"))); Sun->RegisterComponent();
 		Add<USkyAtmosphereComponent>(Stage)->RegisterComponent();
-		Sky->bRealTimeCapture = true; Sky->SetIntensity(1.6f); Sky->RegisterComponent();
-		UExponentialHeightFogComponent* Fog = Add<UExponentialHeightFogComponent>(Stage); Fog->SetFogDensity(0.012f); Fog->SetStartDistance(3200); Fog->SetFogMaxOpacity(0.85f); Fog->RegisterComponent();
+		Sky->bRealTimeCapture = true; Sky->RegisterComponent();
+		UExponentialHeightFogComponent* Fog = Add<UExponentialHeightFogComponent>(Stage); Fog->SetFogDensity(0.012f); Fog->SetStartDistance(3200); Fog->SetFogMaxOpacity(0.85f); Fog->RegisterComponent(); SunScale = SkyScale = 1; Daylight();
 	}
 	else
 	{
@@ -556,6 +586,7 @@ void ARemasterGame::Look(float Seconds)
 void ARemasterGame::Tick(float Seconds)
 {
 	Super::Tick(Seconds); if (!Stage) return;
+	if ((bOutside || Fight) && !bTitle && FMath::Abs(HourNow() - LitFor) > 0.015f) Daylight(); // once a minute
 	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); SoundLeft -= Seconds; if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);
 	const bool bChoosing = Choosing(), bReading = Pages.Num() && !Fight && !bChoosing, bOpen = bMenu || bAsked; const uint32 Was = Spot() + Page * 7919 + Pages.Num();
 	ON_SCOPE_EXIT { Ring(bChoosing, bReading, bOpen, Was); };
@@ -568,11 +599,13 @@ void ARemasterGame::Tick(float Seconds)
 	Played += Seconds; Wipe = FMath::Min(1.f, Wipe + Seconds * 6);
 	if (bMenu)
 	{
-		const int Last = MenuRows().Num();
-		if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up"))) Row = (Row + Last - 1) % Last;
-		if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down"))) Row = (Row + 1) % Last;
+		const TArray<FCell> Cells = MenuRows();
+		if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up")) || Pressed(TEXT("W"), NAME_None)) MovePause(Cells, FIntPoint(0, -1));
+		else if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down")) || Pressed(TEXT("S"), NAME_None)) MovePause(Cells, FIntPoint(0, 1));
+		else if (Pressed(TEXT("Gamepad_DPad_Left"), TEXT("Left"), TEXT("Gamepad_LeftStick_Left")) || Pressed(TEXT("A"), NAME_None)) MovePause(Cells, FIntPoint(-1, 0));
+		else if (Pressed(TEXT("Gamepad_DPad_Right"), TEXT("Right"), TEXT("Gamepad_LeftStick_Right")) || Pressed(TEXT("D"), NAME_None)) MovePause(Cells, FIntPoint(1, 0));
 		if (Cancel() || Pressed(TEXT("Gamepad_Special_Right"), TEXT("Escape"))) bMenu = false;
-		else if (Confirm()) Pick(MenuRows()[Row].Type);
+		else if (Confirm()) Pick(Cells[Row].Type);
 	}
 	else if (Rows.Num() && (!Pages.Num() || Shown >= Letters(Pages[Page])))
 	{
@@ -678,7 +711,7 @@ void ARemasterGame::RunScript(float Seconds)
 	else if (T[0] == 'Q') UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
 }
 
-// ---- the dialogue box and the small menu ----
+// ---- the dialogue box and drawing helpers ----
 
 UTexture2D* ARemasterHUD::Art(const TCHAR* Name, const TCHAR* Folder)
 {
@@ -765,13 +798,13 @@ void ARemasterHUD::DrawHUD()
 	}
 	if (G->Rows.Num() && (!G->Pages.Num() || G->Shown >= G->Letters(G->Pages[G->Page])))
 	{
-		int Most = 0; for (const FString& R : G->Rows) Most = FMath::Max(Most, Wide(R));
-		const float Bw = (Most + 44) * S, Bh = (18 + G->Rows.Num() * 18) * S, X = FMath::RoundToFloat((W + 280 * S) / 2 - Bw), Y = FMath::RoundToFloat(bHigh ? 66 * S : H - 66 * S - Bh); Box(X, Y, Bw, Bh, S, 1);
-		for (int i = 0; i < G->Rows.Num(); i++) { if (i == G->Row) Write(TEXT("\u2192"), X + 12 * S, Y + (10 + i * 18) * S, S, 1, 1); Write(G->Rows[i], X + 26 * S, Y + (10 + i * 18) * S, S, 999, 1); }
+		const int Ui = FMath::Max(1, FMath::FloorToInt(FMath::Min(W / 480, H / 270)));
+		const float Y = FMath::FloorToFloat((H - 270 * Ui) / 2);
+		const FLinearColor Accent = FLinearColor(FColor::FromHex(G->OnShow == EScreen::Party ? TEXT("9DDACD") : G->OnShow == EScreen::Bag ? TEXT("E0A81E") : TEXT("9FC5F2")));
+		const float Top = G->OnShow == EScreen::Party ? Y + 126 * Ui : bHigh && G->Pages.Num() ? 66 * S : Y + 47 * Ui;
+		const float Bottom = G->Pages.Num() && !bHigh ? H - 66 * S : Y + 235 * Ui;
+		DrawChoices(*G, G->Rows, G->Row, Ui, Top, Bottom, Accent);
 	}
-	if (G->bMenu || (G->MenuOpen > 0 && !G->Rows.Num()))
-	{
-		const TArray<FCell> Cells = G->MenuRows();
-		const float A = Ease(G->MenuOpen); List(FMath::RoundToFloat(W - 220 * S + (1 - A) * 20 * S), 10 * S, 210, S, TEXT("Menu"), Cells, G->Row, A, true);
-	}
+	if (G->bMenu || (G->MenuOpen > 0 && G->OnShow == EScreen::None && !G->Rows.Num() && !G->Pages.Num()))
+		DrawPause(*G, Ease(G->MenuOpen));
 }

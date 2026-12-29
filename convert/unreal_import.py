@@ -64,7 +64,22 @@ def around():
     for n, k in (('UV', u.MaterialExpressionTextureCoordinate), ('T', u.MaterialExpressionTime)): mel.connect_material_expressions(mel.create_material_expression(m, k, -600, 0), '', c, n)
     mel.connect_material_property(c, '', u.MaterialProperty.MP_EMISSIVE_COLOR); mel.recompile_material(m)
 
-around(); T = textures('textures'); S = textures('sprites'); textures('ui'); W = textures('mons')
+def clouds():
+    """Shadows of clouds that drift over the land: how much of the sun gets through."""
+    path = TO + '/M_Clouds'
+    if lib.does_asset_exist(path): return
+    m = tools.create_asset('M_Clouds', TO, u.Material, u.MaterialFactoryNew()); m.set_editor_property('material_domain', u.MaterialDomain.MD_LIGHT_FUNCTION); c = mel.create_material_expression(m, u.MaterialExpressionCustom, -300, 0)
+    c.set_editor_property('code', """float2 p = UV * 0.55 + T * float2(0.012, 0.005); float n = 0, a = 0.5;
+for (int i = 0; i < 4; i++) { float2 c = floor(p), f = p - c; f = f * f * (3 - 2 * f); float4 h = frac(sin(float4(dot(c, float2(127.1, 311.7)), dot(c + float2(1, 0), float2(127.1, 311.7)), dot(c + float2(0, 1), float2(127.1, 311.7)), dot(c + 1, float2(127.1, 311.7)))) * 43758.5453);
+n += a * lerp(lerp(h.x, h.y, f.x), lerp(h.z, h.w, f.x), f.y); p = p * 2.03 + 17; a *= 0.5; }
+return lerp(1, 0.35, smoothstep(0.50, 0.60, n));""")
+    c.set_editor_property('output_type', u.CustomMaterialOutputType.CMOT_FLOAT1); ins = []
+    for n in ('UV', 'T'): i = u.CustomInput(); i.set_editor_property('input_name', n); ins.append(i)
+    c.set_editor_property('inputs', ins)
+    for n, k in (('UV', u.MaterialExpressionTextureCoordinate), ('T', u.MaterialExpressionTime)): mel.connect_material_expressions(mel.create_material_expression(m, k, -600, 0), '', c, n)
+    mel.connect_material_property(c, '', u.MaterialProperty.MP_EMISSIVE_COLOR); mel.recompile_material(m)
+
+clouds(); around(); T = textures('textures'); S = textures('sprites'); textures('ui'); W = textures('mons')
 B = u.BlendMode; base = dict(opaque=master('M_Opaque', B.BLEND_OPAQUE), cutout=master('M_Cutout', B.BLEND_MASKED), glass=master('M_Glass', B.BLEND_TRANSLUCENT)); figure = master('M_Sprite', B.BLEND_MASKED, True)
 def instance(name, parent, tex, sides=3, **values):
     path = f'{TO}/materials/{name}'; i = u.load_asset(path) if lib.does_asset_exist(path) else tools.create_asset(name, TO + '/materials', u.MaterialInstanceConstant, u.MaterialInstanceConstantFactoryNew())

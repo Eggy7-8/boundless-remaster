@@ -4,7 +4,7 @@
 
 meshes/*.glb, textures/*.png, sprites/*.png, ui/*.png,
 materials.json (how each texture is drawn), game/scenes.json and game/story.json (what the game itself reads)."""
-import base64, json, re, shutil, struct, sys
+import base64, json, math, re, shutil, struct, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from nds import Rom, blz, narc, overlays, pages, text
@@ -23,7 +23,7 @@ UNIT = 16                                        # DS units to a tile; a tile is
 rom = Rom(sys.argv[1]); N = {k: rom.narc(v) for k, v in dict(zones='a/0/1/2', land='a/0/0/8', matrix='a/0/0/9', sets='a/0/1/4', people='a/1/2/6',
     story='a/0/0/3', scripts='a/0/5/6', actors='a/0/4/7', sprites='a/0/4/8', out_props='a/2/2/5', in_props='a/2/2/6', out_tex='a/1/7/4', in_tex='a/1/7/5').items()}
 areas = rom.file('a/0/1/3')
-materials = {}; done = {}; sprites = {}
+materials = {}; done = {}; lamps = {}; sprites = {}
 
 def height_tables():
     """The game's own ground slopes and heights, found in its code by how they start."""
@@ -57,7 +57,12 @@ def save_model(name, data, outdoor, *banks):
             if a == {0}: continue                       # another season's flowers or snow
         else: im = Image.new('RGBA', (8, 8), M['diffuse'] + (255,))
         if M['alpha'] < 31: kind = 'glass'
-        if M['tex'] and ('kage' in M['tex'] or 'light_hikari' in M['tex']): continue       # painted shadows and glow of lamps: the new game has real light
+        if M['tex'] and 'light_hikari' in M['tex']:       # painted glow of lamps: the new game has real light, in the same places
+            for t in tris:
+                at = [sum(v[0][i] for v in t)/3/UNIT for i in range(3)]
+                if all(math.dist(at, l) > 1.5 for l in lamps.setdefault(name, [])): lamps[name].append([round(v, 2) for v in at])
+            continue
+        if M['tex'] and 'kage' in M['tex']: continue       # painted shadows
         wrap = M['wrap']; key += '_%d%s' % (wrap, kind[0])
         im.save(OUT / 'textures' / (key + '.png'))
         materials[key] = dict(kind=kind, sides=M['cull'], alpha=M['alpha']/31 if M['alpha'] else 1, wrap=[('clamp', 'mirror' if wrap >> 2 + i & 1 else 'wrap')[wrap >> i & 1] for i in (0, 1)],
@@ -75,6 +80,7 @@ class Bundle:
     def place(s, i, x, y, z, yaw, area_tex):
         model, door, at = s.info[i]
         out = [dict(mesh=save_model('%s_%d' % (s.tag, i), model, s.outdoor, s.tex, area_tex), at=[x, y, z], yaw=yaw)]
+        if out[0]['mesh'] in lamps: out[0]['lamps'] = lamps[out[0]['mesh']]
         if door != 0xFFFF and door in s.info:
             assert yaw == 0, 'shortcut: the door of a turned building is not turned with it'
             out += [dict(p, door=True) for p in s.place(door, x + at[0]/UNIT, y + at[1]/UNIT, z + at[2]/UNIT, yaw, area_tex)]

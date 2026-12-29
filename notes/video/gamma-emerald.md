@@ -59,3 +59,36 @@ maker's mascot, webcam, jokes, stars, confetti overlays and picture effects are 
 ## Comforts [said]
 Heal at the counter or walk round it; box from everywhere; evolving when one likes, from the menu; relearning moves; TMs for good; cutting trees without
 teaching the move; EXP for all (easy, normal, hard); rematches after the third badge; the same shiny odds as the old game.
+
+# Source 2: only gameplay
+
+youtu.be/GTa51GSTZKk, 2:37:00, "Full Game Walkthrough": a picture every 10 seconds; about a third of them looked at by eye, spread over the whole
+length. The player's little head in the lower right corner is not part of the game. What it adds or shows better:
+
+- **Accent colour**: the text box edge is red here and green in the other video. Perhaps the colour chosen for the trainer card (not proven).
+- **Sky and hour** change in play: afternoon 15:15 with very long shadows, dusk with a pink rim on the clouds over a blue sky 17:45, night with stars and
+  falling stars 18:35, all within minutes; so either its clock runs fast or the recording was made in pieces (not known). We keep the PC's clock, as Black 2 does.
+  Woods have patches of sun through the leaves on dark ground 2:05:05.
+- **Weather in battle**: rain drawn as long thin strokes, the light grows grey-blue, the white of the plates stays 6:25, 26:55; it can stop during the battle 1:27:35.
+- **Naming**: a keyboard on dark green: letters in key shapes, space, signs, lower case, delete, clear, enter; the figure and the name above 1:35, 7:15.
+- **Way into a battle**: black bars from both sides 7:35, 55:45; a turning Ball that covers the picture 30:15, 59:55; then stripes with the Trainer.
+- **Leader**: band across the middle, player at the left on green, Leader at the right on red, VS between, names below 31:05, 2:28:05.
+- **After a battle**: "X gave ... money" in the text box over the stage 18:55; EXP and level as a small strip beside the plate 30:45; white sparks at a new level 8:35.
+- **Next one comes**: "Do you want to switch?" with Yes/No strips at the right edge 1:47:25.
+- **Caught**: the ball lies big on the stand, "... has been added to your party" 2:07:25; whole-screen Ball wipe before it 2:06:45.
+- **Evolving / new move of another member**: green band across the game with the Pokemon in it 1:46:25. New move: the four known ones round the cross, the new one
+  below with its words, Yes/No at the right 2:28:55.
+- **Pokemon screen**: empty places stay as plain bars 1:48:05. **Summary**: card in the middle over the dimmed game, team as small squares on top with a pointer, Pokemon in a grey
+  Ball sign at the left, pages (information, stats with six-cornered chart, moves, where met) 2:07:45, 2:26:35, 2:27:25.
+- **Shop**: how many: arrows up and down round the number, cost below, all else dimmed; selling works the same 1:14:55, 2:09:25.
+- **Rooms**: windows throw bright slanted light on the floor, with floating dust; warm lamps; the lit room stands in black 5:05, 43:35. Black iris or a stepped diagonal
+  as the way between places 1:10:45.
+- **Gyms**: battles there have the Gym's own hall: 31:15, 57:05, 2:28:15; museum 1:12:15; a coast with trees and sea 2:25:05.
+
+# What we have and what is missing (28 Dec)
+
+Have: text box with name and pointer, tilting plates, log, balls at the edge, cross of buttons, own Pokemon large, racing stripes for Trainers (check), title scene, saving.
+Order of work, by how much it changes the look:
+1. Hour of the day (sun, dusk, night, lamps), cloud shadows. 2. Darker, deeper battle woods; stars, clouds with rims; same hour in battle. 3. Rain, wind, leaves, fog outside and in battle.
+4. Main menu, Pokemon screen, choice strips (ChatGPT). 5. Battle stages: Gym, room, cave, beach, town. 6. Water with a net of light and foam. 7. Plate that cracks, marks of
+changed stats, VS band, close-ups. 8. Shop, new summary, evolving band, naming. 9. First Pokemon follows; hearts. 10. Light through windows in rooms.

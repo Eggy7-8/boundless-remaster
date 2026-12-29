@@ -111,6 +111,7 @@ private:
 	TArray<int> CandyLessons;
 	void StartLesson(int Member, int Move); void PlayLesson();
 	void FinishChoice(); void BattleMessage(const FSaid& What);
+	void MovePause(const TArray<FCell>& Cells, FIntPoint Direction);
 	void Clearing(); FPostProcessSettings FieldLook; // the camera's, for after the battle
 	void Title(); void PlayTitle(float Seconds); void NewGame(); struct FGuest { int Kind; UMaterialInstanceDynamic* Look; }; TArray<FGuest> Guests; UMaterialInstanceDynamic* Lit = nullptr; // the Pokemon on the title screen; Lit: the ice of the one far off
 	void Frame(FVector At, float Down, float Sharp, float Blur);
@@ -128,7 +129,7 @@ private:
 	FFigure Hero; float Held = 0, CameraHeight = 0; int Going = -1; FIntPoint Arrive; int ArriveFacing = SOUTH;
 
 	void Build(const FObj& S); void Load(int NewZone, FIntPoint At, int Facing, const FSaved* Visit = nullptr);
-	void Light();
+	void Light(); void Lamp(USceneComponent* On, FVector At); void Daylight(); float SunScale = 1, SkyScale = 1, LitFor = -1; UMaterialInstanceDynamic* Above = nullptr; /* the battle's painted sky */ TArray<class UPointLightComponent*> Lamps; // Daylight: what the clock makes of the light; LitFor: the hour it was made for
 	void Dress(FFigure& F, int Sprite);
 	void Pose(FFigure& F, bool bRunning);
 	FVector Place(const FFigure& F) const;
@@ -196,6 +197,13 @@ private:
 	void DrawFight(const ARemasterGame& G, int S);
 	void DrawTitle(const ARemasterGame& G, int S);
 	void DrawScreen(const ARemasterGame& G);
+	void DrawPause(const ARemasterGame& G, float Alpha);
+	void DrawParty(const ARemasterGame& G, int S, float X, float Y, int Selected, const FString& Prompt, bool bCanBack = true);
+	void DrawChoices(const ARemasterGame& G, const TArray<FString>& Choices, int Selected, int S, float Top, float Bottom, FLinearColor Accent);
+	void Front(const FDex& Dex, const FMon& M, float X, float FeetY, int S, int MaxW, int MaxH, float Time);
+	void Slant(float X, float Y, float W, int H, int S, int Lean, FLinearColor Ink);
+	void Disc(float X, float Y, int R, int S, FLinearColor Ink);
+	FString Fit(const FString& Text, int Width) const;
 	void DrawLesson(const ARemasterGame& G, int S);
 	TArray<FString> Fold(const FString& Text, int Most) const;
 	void Picture(const FString& Name, const TCHAR* Folder, FIntRect Part, float X, float Y, int S, float Light = 1);
