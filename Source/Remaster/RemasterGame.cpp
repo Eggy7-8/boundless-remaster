@@ -368,11 +368,18 @@ float HourNow() { static float Set = -1; static const bool bSet = FParse::Value(
 
 void ARemasterGame::Daylight()
 {
+	if (Fight && !Above) return;
 	const AActor* On = Day && !Field ? Day : ToRawPtr(Stage); auto* Sun = On->FindComponentByClass<UDirectionalLightComponent>(); auto* Sky = On->FindComponentByClass<USkyLightComponent>(); const float At = LitFor = HourNow(); int i = 0; while (Hours[i + 1].At < At) i++;
 	const FHour &A = Hours[i], &B = Hours[i + 1]; const float Part = (At - A.At) / (B.At - A.At), Power = FMath::Lerp(A.Power, B.Power, Part), Dark = 1 - FMath::SmoothStep(0.75f, 2.4f, Power);
 	Sun->SetLightColor(FMath::Lerp(A.Sun, B.Sun, Part)); Sky->SetLightColor(FMath::Lerp(A.Sky, B.Sky, Part)); WeatherLight(On, Power * SunScale, FMath::Lerp(A.SkyPower, B.SkyPower, Part) * SkyScale);
 	TArray<UMaterialInstanceDynamic*> Painted = Heavens; if (Above) Painted.Add(Above);
-	for (auto* Air : Painted) { const TCHAR* Which = At < 5.7f || At >= 19.3f ? TEXT("night") : At < 7.5f || At >= 17.5f ? TEXT("dusk") : TEXT("sky"); Air->SetTextureParameterValue(TEXT("Tex"), LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("/Game/Boundless/textures/T_clearing_%s.T_clearing_%s"), Which, Which))); }
+	const float Rain = WeatherMix[(int)EWeather::Rain], Fog = WeatherMix[(int)EWeather::Fog], Snow = WeatherMix[(int)EWeather::Snow];
+	const float Overcast = FMath::Clamp(Rain + Fog + Snow, 0.f, 1.f);
+	const TCHAR* WeatherSky = Fog >= Rain && Fog >= Snow ? TEXT("fog") : Snow >= Rain ? TEXT("snow") : TEXT("rain");
+	const TCHAR* Which = At < 5.7f || At >= 19.3f ? TEXT("night") : At < 7.5f || At >= 17.5f ? TEXT("dusk") : TEXT("sky");
+	UTexture* ClearTex = LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("/Game/Boundless/textures/T_clearing_%s.T_clearing_%s"), Which, Which));
+	UTexture* OverTex = LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("/Game/Boundless/textures/T_clearing_%s_%s.T_clearing_%s_%s"), WeatherSky, Which, WeatherSky, Which));
+	for (auto* Air : Painted) { Air->SetTextureParameterValue(TEXT("Tex"), ClearTex); Air->SetTextureParameterValue(TEXT("Overcast"), OverTex); Air->SetScalarParameterValue(TEXT("OvercastMix"), Overcast); }
 	for (UPointLightComponent* L : Lamps) { L->SetIntensity(2600 * Dark); L->SetVisibility(Dark > 0.02f); }
 }
 

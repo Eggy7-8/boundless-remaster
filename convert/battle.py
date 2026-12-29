@@ -185,7 +185,7 @@ for i in sorted(grown({g[0] for w in wild.values() for g in w['slots']} | set(ST
         sides.append(dict(size=[w, h], box=[*box[:3], low], frames=len(strip), steps=steps))
     data['pictures'][i] = sides      # box: left, top, right, bottom of what is drawn at first: its feet stand on the ground
 actors = rom.narc('a/0/4/7')[0]; at = next(p for p in range(4, len(actors), 28) if U16(actors, p) == BALL); t = Textures(rom.narc('a/0/4/8')[U16(actors, at + 16)])
-im = t.image(next(iter(t.tex)), next(iter(t.pal))); im = im.crop(im.getbbox()); im.save(OUT / 'mons' / 'ball.png'); im.save(OUT / 'ui' / 'ball.png'); shutil.copy(OUT.parent / 'notes' / 'chatgpt' / 'icons.png', OUT / 'ui' / 'icons.png'); [shutil.copy(OUT.parent / 'notes' / 'gemini' / f, OUT / 'ui') for f in ('effects/effects.png', 'menus/status.png', 'menus/pockets.png')]; patch().save(OUT / 'mons' / 'stand.png'); clearing.make(OUT); stages.make(OUT)
+im = t.image(next(iter(t.tex)), next(iter(t.pal))); im = im.crop(im.getbbox()); im.save(OUT / 'mons' / 'ball.png'); im.save(OUT / 'ui' / 'ball.png'); shutil.copy(OUT.parent / 'notes' / 'chatgpt' / 'icons.png', OUT / 'ui' / 'icons.png'); [shutil.copy(OUT.parent / 'notes' / 'gemini' / f, OUT / 'ui') for f in ('effects/effects.png', 'menus/status.png', 'menus/pockets.png')]; patch().save(OUT / 'mons' / 'stand.png'); clearing.make(OUT); stages.make(OUT, rom)
 def small(g, palette, w, h):
     g = lz(g); p = g.find(b'RAHC') + 8; tiles = g[p + struct.unpack_from('<I', g, p + 20)[0]:]; im = Image.new('RGBA', (w, h))
     for k in range(w*h): im.putpixel((k//64 % (w//8)*8 + k % 8, k//(w*8)*8 + k % 64//8), palette[tiles[k//2] >> 4*(k & 1) & 15])

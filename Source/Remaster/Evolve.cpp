@@ -12,7 +12,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRemasterEvolve, Log, All);
-float HourNow(); const TCHAR* StandFor(int Zone);
+float HourNow(); const TCHAR* StandFor(int Zone, bool bFieldOutside = true);
 
 // ---- the rules ----
 
@@ -146,7 +146,7 @@ void ARemasterGame::PlayEvolve(float Seconds)
 		if (!E.bStage)
 		{
 			Speaker->Music(-1, false, 0.3f); Clearing(); E.bStage = true; Sparks.Reset(); E.Sun = Stage->FindComponentByClass<UDirectionalLightComponent>()->Intensity; E.Sky = Stage->FindComponentByClass<USkyLightComponent>()->Intensity; if (Above) Above->GetScalarParameterValue(TEXT("Glow"), E.Heaven);
-			UStaticMeshComponent* Earth = Figure(StandFor(Zone)); Hero.Quad->SetHiddenInGame(true); for (FFigure& F : People) F.Quad->SetHiddenInGame(true); Earth->SetRelativeLocationAndRotation(Spot(1, 2) - FVector(0, 20, 0), FRotator::ZeroRotator); Earth->SetRelativeScale3D(FVector(3.6f, 3.4f, 1)); Earth->SetCastShadow(false); Earth->SetVisibility(true);
+			UStaticMeshComponent* Earth = Figure(StandFor(Zone, bOutside)); Hero.Quad->SetHiddenInGame(true); for (FFigure& F : People) F.Quad->SetHiddenInGame(true); Earth->SetRelativeLocationAndRotation(Spot(1, 2) - FVector(0, 20, 0), FRotator::ZeroRotator); Earth->SetRelativeScale3D(FVector(3.6f, 3.4f, 1)); Earth->SetCastShadow(false); Earth->SetVisibility(true);
 			E.Glow = NewObject<UPointLightComponent>(Stage); E.Glow->SetMobility(EComponentMobility::Movable); E.Glow->SetupAttachment(Stage->GetRootComponent()); E.Glow->SetIntensityUnits(ELightUnits::Unitless); E.Glow->SetIntensity(0); E.Glow->SetAttenuationRadius(900); E.Glow->SetLightColor(FLinearColor(0.35f, 0.85f, 0.9f)); E.Glow->SetCastShadows(false); E.Glow->RegisterComponent();
 		}
 		const FMon& M = Story.Party[E.Member]; E.Into = *To; E.Name = Dex.Name(M); E.Kinds[0] = M.Index; E.Kinds[1] = To->To; E.bNew = false; E.bCut = true; E.Pale = E.Dim = E.Flash = E.Tall = 0; E.Lessons.Reset();

@@ -1,8 +1,8 @@
-"""Three battle stages matching clearing.py: street (427, 439), ranch (444, 445), gym (436, 489). Called by battle.py."""
-import json, math, random, struct
+"""Battle stages matching clearing.py: street, ranch, gym, cave, harbour, club, room, water. Called by battle.py."""
+import json, math, random, re, struct, sys
 from pathlib import Path
 from PIL import Image
-from nitro import glb
+from nitro import Model, Textures, U16, glb
 import clearing
 from clearing_art import draw as draw_clearing
 
@@ -178,7 +178,7 @@ def _cutout_from(out, src_name, crop=None):
     im = Image.open(out / 'textures' / f'{src_name}.png').convert('RGBA')
     if crop:
         im = im.crop(crop)
-    im.putdata([(r, g, b, 255 if a >= 128 else 0) for r, g, b, a in im.getdata()])
+    im.putdata([(r, g, b, 255 if a >= 128 else 0) for r, g, b, a in im.get_flattened_data()])
     return im
 
 
@@ -370,14 +370,496 @@ def _make_gym(out, mats):
     b.finish('gym')
 
 
-def make(out):
-    mats = json.loads((out / 'materials.json').read_text('utf8'))
+def _stand_cave():
+    """Weathered stone pad for caves."""
+    luck = random.Random(31)
+    n = 96
+    im = Image.new('RGBA', (n, n))
+    lumps = [(luck.uniform(4, 13) // 1, luck.uniform(0, 6.3), luck.uniform(.008, .022)) for _ in range(7)]
+    for y in range(n):
+        for x in range(n):
+            u, v = (x + .5) / n * 2 - 1, (y + .5) / n * 2 - 1
+            a = math.atan2(v, u)
+            r = math.hypot(u, v) + sum(h * math.sin(k * a + s) for k, s, h in lumps)
+            if r < .60:
+                c = (132, 120, 108)
+            elif r < .78:
+                c = (114, 104, 94)
+            elif r < .88:
+                c = (82, 76, 72)
+            elif r < .94:
+                c = (48, 46, 48)
+            else:
+                continue
+            if luck.random() < .10:
+                c = tuple(max(0, k - 12) for k in c)
+            im.putpixel((x, y), (*c, 255))
+    return im
+
+
+def _stand_club():
+    """Dark stage pad with subtle plum rim for Roxie's music club."""
+    luck = random.Random(37)
+    n = 96
+    im = Image.new('RGBA', (n, n))
+    for y in range(n):
+        for x in range(n):
+            r = math.hypot((x + .5) / n * 2 - 1, (y + .5) / n * 2 - 1)
+            if r < .68:
+                c = (72, 68, 82)
+            elif r < .80:
+                c = (56, 52, 68)
+            elif r < .88:
+                c = (108, 74, 126)
+            elif r < .93:
+                c = (38, 34, 48)
+            else:
+                continue
+            if luck.random() < .06:
+                c = tuple(max(0, k - 8) for k in c)
+            im.putpixel((x, y), (*c, 255))
+    return im
+
+
+def _stand_room():
+    """Quiet woven oval mat for plain indoor rooms."""
+    luck = random.Random(41)
+    n = 96
+    im = Image.new('RGBA', (n, n))
+    for y in range(n):
+        for x in range(n):
+            r = math.hypot((x + .5) / n * 2 - 1, (y + .5) / n * 2 - 1)
+            if r < .68:
+                c = (158, 148, 134)
+            elif r < .78:
+                c = (138, 126, 112)
+            elif r < .86:
+                c = (94, 102, 112)
+            elif r < .91:
+                c = (66, 70, 78)
+            else:
+                continue
+            if luck.random() < .08 and (x + y) % 2:
+                c = tuple(max(0, k - 10) for k in c)
+            im.putpixel((x, y), (*c, 255))
+    return im
+
+
+def _stand_water():
+    """Soft sea-foam ripple ring for water and lake battles."""
+    luck = random.Random(43)
+    n = 96
+    im = Image.new('RGBA', (n, n))
+    lumps = [(luck.uniform(4, 12) // 1, luck.uniform(0, 6.3), luck.uniform(.005, .015)) for _ in range(6)]
+    for y in range(n):
+        for x in range(n):
+            u, v = (x + .5) / n * 2 - 1, (y + .5) / n * 2 - 1
+            a = math.atan2(v, u)
+            r = math.hypot(u, v) + sum(h * math.sin(k * a + s) for k, s, h in lumps)
+            if .52 <= r <= .60 or .78 <= r <= .90:
+                c = (196, 224, 238) if r > .78 else (162, 202, 224)
+            elif r < .90 and luck.random() < .04:
+                c = (140, 184, 210)
+            else:
+                continue
+            im.putpixel((x, y), (*c, 255))
+    return im
+
+
+def _solid_rgba(rgba):
+    return Image.new('RGBA', (8, 8), rgba)
+
+
+class _RomBank:
+    """Lazy reader for ROM textures, prop models, and map geometry slices."""
+    def __init__(self, out, mats, rom):
+        self.out = out
+        self.mats = mats
+        self.rom = rom
+        self.land = rom.narc('a/0/0/8')
+        self.sets = rom.narc('a/0/1/4')
+        self.props = {True: rom.narc('a/2/2/5'), False: rom.narc('a/2/2/6')}
+        self.ptex = {True: rom.narc('a/1/7/4'), False: rom.narc('a/1/7/5')}
+        self._set = {}
+        self._bundle = {}
+
+    def area_tex(self, set_id):
+        if set_id not in self._set:
+            self._set[set_id] = Textures(self.sets[set_id])
+        return self._set[set_id]
+
+    def bundle(self, prop_id, outdoor):
+        key = (outdoor, prop_id)
+        if key not in self._bundle:
+            d = self.props[outdoor][prop_id]
+            o = struct.unpack_from('<%dI' % (U16(d, 2) + 1), d, 4)
+            parts = [d[o[i]:o[i + 1]] for i in range(len(o) - 1)]
+            n = len(parts) // 2
+            info = {U16(parts[i], 0): parts[n + i] for i in range(n)}
+            self._bundle[key] = (info, Textures(self.ptex[outdoor][prop_id]))
+        return self._bundle[key]
+
+    def ensure_tex(self, tag, set_id, tex_name, pal_name=None, wrap='wrap', kind_override=None):
+        T = self.area_tex(set_id)
+        pal = pal_name if (pal_name and pal_name in T.pal) else (tex_name + '_pl' if tex_name + '_pl' in T.pal else next(iter(T.pal), None))
+        im = T.image(tex_name, pal).convert('RGBA')
+        a = set(im.getchannel('A').get_flattened_data())
+        kind = kind_override or ('cutout' if 0 in a else 'opaque')
+        if kind == 'cutout' and len(a - {0, 255}) > 0:
+            im.putdata([(r, g, b, 255 if al >= 128 else 0) for r, g, b, al in im.get_flattened_data()])
+        safe = re.sub(r'\W', '_', tex_name)
+        key = f'{tag}_{safe}_3{kind[0]}'
+        im.save(self.out / 'textures' / (key + '.png'))
+        self.mats[key] = dict(kind=kind, sides=3, alpha=1, wrap=[wrap, wrap], glow=0, billboard=False, size=im.size)
+        return key
+
+    def emit_model(self, builder, model_bytes, tag, area_tex, prop_tex=None, *, origin=(0.0, 0.0, 0.0), at=(0.0, 0.0, 0.0),
+                   yaw=0.0, scale=1.0, tint=0.62, skip_tex=(), only_tex=None, bounds=None, mat_glow=None):
+        m = Model(model_bytes)
+        own = Textures(model_bytes)
+        banks = [b for b in (own, prop_tex, area_tex) if b is not None]
+        rad = math.radians(yaw)
+        cs, sn = math.cos(rad), math.sin(rad)
+        t = tint if isinstance(tint, tuple) else (tint,) * 3
+        ox, oy, oz = origin
+        ax, ay, az = at
+        emitted = 0
+        for mi, _, tris in m.parts:
+            M = m.materials[mi]
+            tn = M.get('tex')
+            if not tn or any(re.search(pat, tn, re.I) for pat in skip_tex):
+                continue
+            if only_tex is not None and tn not in only_tex:
+                continue
+            bank = next((b for b in banks if tn in b.tex), None)
+            if not bank:
+                continue
+            pal = M['pal'] if (M['pal'] and M['pal'] in bank.pal) else (tn + '_pl' if tn + '_pl' in bank.pal else next(iter(bank.pal), None))
+            im = bank.image(tn, pal).convert('RGBA')
+            a = set(im.getchannel('A').get_flattened_data())
+            if a == {0}:
+                continue
+            kind = 'cutout' if 0 in a else 'opaque'
+            if M['alpha'] < 31:
+                kind = 'glass'
+            wrap = M['wrap']
+            safe = re.sub(r'\W', '_', tn)
+            key = f'{tag}_{safe}_{wrap}{kind[0]}'
+            if key not in self.mats:
+                im.save(self.out / 'textures' / (key + '.png'))
+                wraps = [('clamp', 'mirror' if wrap >> 2 + i & 1 else 'wrap')[wrap >> i & 1] for i in (0, 1)]
+                self.mats[key] = dict(kind=kind, sides=3, alpha=M['alpha'] / 31 if M['alpha'] else 1, wrap=wraps,
+                                      glow=mat_glow(tn) if mat_glow else 0, billboard=False, size=im.size)
+            builder.ensure(key)
+            for tri in tris:
+                if bounds:
+                    cx = sum(v[0][0] for v in tri) / 48.0
+                    cy = sum(v[0][1] for v in tri) / 48.0
+                    cz = sum(v[0][2] for v in tri) / 48.0
+                    x0, x1, y0, y1, z0, z1 = bounds
+                    if not (x0 <= cx <= x1 and y0 <= cy <= y1 and z0 <= cz <= z1):
+                        continue
+                out_tri = []
+                for (px, py, pz), uv, col, _ in tri:
+                    px0 = (px / 16.0 - ox) * scale
+                    py0 = (py / 16.0 - oy) * scale
+                    pz0 = (pz / 16.0 - oz) * scale
+                    rx = px0 * cs + pz0 * sn + ax
+                    rz = -px0 * sn + pz0 * cs + az
+                    c = tuple(max(0, min(255, round(col[i] * t[i]))) for i in range(3))
+                    out_tri.append(((rx, py0 + ay, rz), uv, c, None))
+                builder.parts[key][1].append(out_tri)
+                emitted += 1
+        return emitted
+
+    def emit_prop(self, builder, prop_id, bundle_num, outdoor, set_id, tag, x, y, z, yaw=0.0, scale=1.0, tint=0.62, origin=None):
+        info, ptex = self.bundle(bundle_num, outdoor)
+        at = self.area_tex(set_id)
+        mb = info[prop_id]
+        if origin is None:
+            m = Model(mb)
+            ys = [v[0][1] / 16.0 for _, _, tris in m.parts for tri in tris for v in tri]
+            origin = (0.0, min(ys) if ys else 0.0, 0.0)
+        return self.emit_model(builder, mb, tag, at, ptex, origin=origin, at=(x, y, z), yaw=yaw, scale=scale,
+                               tint=tint, skip_tex=(r'kage', r'_air$'))
+
+    def emit_land(self, builder, land_id, set_id, tag, **kw):
+        d = self.land[land_id]
+        n = U16(d, 2)
+        o = struct.unpack_from('<%dI' % (n + 1), d, 4)
+        model_bytes = d[o[0]:o[1]]
+        return self.emit_model(builder, model_bytes, tag, self.area_tex(set_id), None,
+                               skip_tex=(r'kage', r'_air$', r'light_hikari'), **kw)
+
+
+def _make_cave(out, mats, bank):
+    b = _Builder(out, mats, seed=53)
+    floor_k = bank.ensure_tex('s332', 332, 'd0yuka_001', wrap='wrap', kind_override='opaque')
+    trim_k = bank.ensure_tex('s332', 332, 'd0yuka_002', wrap='wrap', kind_override='opaque')
+    cliff_k = bank.ensure_tex('s332', 332, 'd0gake_001', wrap='wrap', kind_override='opaque')
+    cliff2_k = bank.ensure_tex('s332', 332, 'd0gake_002', wrap='wrap', kind_override='opaque')
+    wall_k = bank.ensure_tex('s332', 332, 'd0iwa_01', wrap='wrap', kind_override='opaque')
+
+    far, tile = 80, 4.0
+    b.quad(floor_k, [(-far, 0, 14), (far, 0, 14), (far, 0, -far), (-far, 0, -far)],
+           [(-far / tile, 14 / tile), (far / tile, 14 / tile), (far / tile, -far / tile), (-far / tile, -far / tile)], (.54, .50, .46))
+    # Subtle darker outer rocky gravel strips on far left/right sides (away from menu corner and fighters)
+    for x0, x1 in ((-far, -11.5), (12.5, far)):
+        b.quad(trim_k, [(x0, 0.02, 12), (x1, 0.02, 12), (x1, 0.02, -30), (x0, 0.02, -30)],
+               [(x0 / tile, 12 / tile), (x1 / tile, 12 / tile), (x1 / tile, -30 / tile), (x0 / tile, -30 / tile)], (.46, .44, .42))
+
+    # Tiered rocky cavern back walls and upper vault (calm darker tones behind fighters; no void/sky visible)
+    b.quad(wall_k, [(-95, -2, -52), (95, -2, -52), (95, 44, -52), (-95, 44, -52)],
+           [(0, 0), (48, 0), (48, 12), (0, 12)], (.16, .16, .18))
+    b.quad(wall_k, [(-95, 10.5, 14), (95, 10.5, 14), (95, 10.5, -54), (-95, 10.5, -54)],
+           [(0, 0), (48, 0), (48, 17), (0, 17)], (.14, .14, .16))
+    # Left/right cavern rock walls framing wide 3440x1440 view cleanly
+    b.quad(wall_k, [(-24, 0, 14), (-24, 0, -52), (-24, 12, -52), (-24, 12, 14)], [(0, 0), (16, 0), (16, 3), (0, 3)], (.24, .23, .24))
+    b.quad(wall_k, [(24, 0, -52), (24, 0, 14), (24, 12, 14), (24, 12, -52)], [(0, 0), (16, 0), (16, 3), (0, 3)], (.22, .21, .22))
+
+    # Stepped ROM cave cliff ridges behind the arena (proper square pixel tiling, calm & dark)
+    def cliff_band(key, z, h, y0, light):
+        tw, th = 4.0, 2.0
+        b.quad(key, [(-85, y0, z), (85, y0, z), (85, y0 + h, z), (-85, y0 + h, z)],
+               [(-85 / tw, h / th), (85 / tw, h / th), (85 / tw, 0), (-85 / tw, 0)], light)
+
+    cliff_band(cliff2_k, -38, 7.2, 0.0, (.22, .21, .21))
+    cliff_band(cliff_k, -26, 4.2, 0.0, (.34, .32, .32))
+    # Foreground rocky ledges along sides of cavern (-50..-5.5 and +6.8..+50)
+    b.quad(cliff_k, [(-55, 0, -17.5), (-5.5, 0, -17.5), (-5.5, 2.8, -17.5), (-55, 2.8, -17.5)], [(0, 1.4), (12, 1.4), (12, 0), (0, 0)], (.44, .41, .39))
+    b.quad(cliff_k, [(6.8, 0, -17.5), (55, 0, -17.5), (55, 2.8, -17.5), (6.8, 2.8, -17.5)], [(0, 1.4), (12, 1.4), (12, 0), (0, 0)], (.42, .39, .37))
+
+    # Real ROM boulders from bundle i50 (prop 39 faces front: keep yaw within +/-8 deg so it never turns edge-on)
+    rocks = [
+        (39, -11.8, -0.04, -15.5, 6, 1.45, (.46, .43, .41)),
+        (39, -8.8, -0.04, -14.2, -6, 0.95, (.48, .45, .42)),
+        (39, -14.8, -0.04, -9.0, 8, 1.55, (.44, .42, .40)),
+        (39, -13.2, -0.04, -4.5, -5, 0.85, (.46, .43, .40)),
+        (39, 10.2, -0.04, -15.8, -6, 1.50, (.44, .42, .40)),
+        (39, 7.6, -0.04, -15.0, 5, 0.90, (.46, .43, .41)),
+        (39, 14.5, -0.04, -10.5, -8, 1.55, (.42, .40, .38)),
+    ]
+    for pid, rx, ry, rz, yaw, sc, tint in rocks:
+        bank.emit_prop(b, pid, 50, False, 332, 's332', rx, ry, rz, yaw, sc, tint)
+
+    b.finish('cave')
+
+
+def _make_harbour(out, mats, bank):
+    b = _Builder(out, mats, seed=61)
+    b.add_sky()
+    concrete_k = bank.ensure_tex('s218', 218, 'c13michi2a', wrap='wrap', kind_override='opaque')
+    pad_k = bank.ensure_tex('s218', 218, 'c13_yuka01', wrap='wrap', kind_override='opaque')
+    quay_k = bank.ensure_tex('s218', 218, 'c13_gawa01', wrap='wrap', kind_override='opaque')
+    base_k = bank.ensure_tex('s218', 218, 'c13_dodai01', wrap='wrap', kind_override='opaque')
+    rail_k = bank.ensure_tex('s218', 218, 'c13_saku01', wrap='wrap', kind_override='cutout')
+    sea_k = bank.ensure_tex('s218', 218, 'sea_mizu1', wrap='wrap', kind_override='opaque')
+
+    far, tile = 95, 2.2
+    pier_z = -13.8
+    # Virbank concrete quay foreground (calm slate grey, matte so lower-right battle menu stays crisp)
+    b.quad(concrete_k, [(-far, 0, 14), (far, 0, 14), (far, 0, pier_z), (-far, 0, pier_z)],
+           [(-far / tile, 14 / tile), (far / tile, 14 / tile), (far / tile, pier_z / tile), (-far / tile, pier_z / tile)], (.50, .52, .56))
+    # Curb/coping along the pier edge and concrete drop into the harbour water
+    b.quad(pad_k, [(-far, 0.02, pier_z + 0.8), (far, 0.02, pier_z + 0.8), (far, 0.02, pier_z), (-far, 0.02, pier_z)],
+           [(-far / 2, 0), (far / 2, 0), (far / 2, .4), (-far / 2, .4)], (.48, .50, .54))
+    b.quad(quay_k, [(-far, -2.6, pier_z), (far, -2.6, pier_z), (far, 0, pier_z), (-far, 0, pier_z)],
+           [(-far / 2, 1), (far / 2, 1), (far / 2, 0), (-far / 2, 0)], (.48, .50, .54))
+    # Harbour sea from pier_z to horizon (-100m); animated via sea_mizu1 shader in unreal_import.py
+    w_tile = 4.5
+    b.quad(sea_k, [(-far, -2.2, pier_z), (far, -2.2, pier_z), (far, -2.2, -98), (-far, -2.2, -98)],
+           [(-far / w_tile, pier_z / w_tile), (far / w_tile, pier_z / w_tile), (far / w_tile, -98 / w_tile), (-far / w_tile, -98 / w_tile)], (.62, .68, .76))
+    # Far seawall breakwater across harbour mouth
+    b.quad(base_k, [(-far, -2.4, -46), (far, -2.4, -46), (far, 0.8, -46), (-far, 0.8, -46)],
+           [(-far / 3, 1), (far / 3, 1), (far / 3, 0), (-far / 3, 0)], (.42, .45, .50))
+
+    # Iron dock railing along pier edge (leave small open loading bay behind the fighters? keep continuous low rail)
+    for x0, x1 in ((-55, -5.0), (6.5, 55)):
+        b.quad(rail_k, [(x0, 0, pier_z + 0.12), (x1, 0, pier_z + 0.12), (x1, 0.95, pier_z + 0.12), (x0, 0.95, pier_z + 0.12)],
+               [(0, 1), ((x1 - x0) / 1.5, 1), ((x1 - x0) / 1.5, 0), (0, 0)], (.58, .60, .64))
+
+    # Real ROM Virbank Complex props: shipping containers (o54 41/42), chimney (398), industrial tanks (397), electrical units (315)
+    # Placed on flanks and across the harbour pier behind, keeping center calm behind Spot(1)
+    props = [
+        (41, -13.2, 0.0, -10.5, 12, 1.35, (.56, .58, .60)),
+        (42, -16.8, 0.0, -12.0, -8, 1.35, (.56, .56, .58)),
+        (41, -14.8, 2.55, -11.5, 4, 1.35, (.54, .56, .58)),
+        (42, 13.5, 0.0, -11.8, -14, 1.35, (.54, .56, .58)),
+        (315, -9.8, 0.0, -12.4, 0, 1.25, (.58, .60, .60)),
+        (315, 10.6, 0.0, -12.6, 90, 1.25, (.56, .58, .58)),
+        # Across the harbour water: factory chimneys, tanks, brick warehouses (silhouette calmly at distance)
+        (398, -22.0, -1.8, -32.0, 0, 1.65, (.46, .48, .52)),
+        (398, 24.0, -1.8, -34.0, 15, 1.75, (.44, .46, .50)),
+        (397, -14.5, -1.8, -30.5, 0, 1.40, (.48, .50, .54)),
+        (397, 15.8, -1.8, -31.5, 90, 1.35, (.46, .48, .52)),
+        (313, -30.0, -1.8, -35.0, 12, 1.60, (.46, .46, .50)),
+        (314, 31.0, -1.8, -36.0, -10, 1.60, (.44, .46, .50)),
+    ]
+    for pid, px, py, pz, yaw, sc, tint in props:
+        bank.emit_prop(b, pid, 54, True, 218, 's218', px, py, pz, yaw, sc, tint)
+
+    # Real 3D Virbank gantry cranes sliced directly from map 621
+    crane_bounds = (10.5, 22.0, 0.0, 7.5, -14.5, -8.5)
+    for cx, cz, cyaw in ((-8.2, -31.0, -18), (9.5, -33.0, 165)):
+        bank.emit_land(b, 621, 218, 's218', only_tex={'c13_crane1', 'c13_crane2'}, bounds=crane_bounds,
+                       origin=(16.0, 0.2, -11.5), at=(cx, -1.6, cz), yaw=cyaw, scale=1.45, tint=(.50, .50, .52))
+
+    b.finish('harbour')
+
+
+def _make_club(out, mats, bank):
+    """Roxie's underground live music club (zone 502 / map 890): dark floor, stage, drums, speakers, banners."""
+    b = _Builder(out, mats, seed=71)
+    floor_k = bank.ensure_tex('s301', 301, 'in20_yuka02a', wrap='wrap', kind_override='opaque')
+    wall_k = bank.ensure_tex('s301', 301, 'in20_kabe03c', wrap='wrap', kind_override='opaque')
+    top_k = bank.ensure_tex('s301', 301, 'in20_kabe04', wrap='wrap', kind_override='opaque')
+    ceil_k = 'stage_club_ceil'
+    b.add_mat(ceil_k, _solid_rgba((24, 20, 32, 255)), 'opaque', wrap='clamp', sides=3)
+
+    # Dark moody club floor (wide enough for 3440x1440 & Ball throw angles)
+    far, tile = 55, 2.5
+    b.quad(floor_k, [(-far, 0, 14), (far, 0, 14), (far, 0, -35), (-far, 0, -35)],
+           [(-far / tile, 14 / tile), (far / tile, 14 / tile), (far / tile, -35 / tile), (-far / tile, -35 / tile)], (.42, .40, .48))
+
+    # Surround dark brick walls and dark club ceiling (seamless across 3440x1440 left/right wings)
+    b.quad(top_k, [(-far, 0, -24), (far, 0, -24), (far, 28, -24), (-far, 28, -24)],
+           [(-far / 4, 4), (far / 4, 4), (far / 4, 0), (-far / 4, 0)], (.22, .20, .26))
+    b.quad(wall_k, [(-far, 0, -18.5), (far, 0, -18.5), (far, 8.5, -18.5), (-far, 8.5, -18.5)],
+           [(-far / 3, 2), (far / 3, 2), (far / 3, 0), (-far / 3, 0)], (.30, .28, .35))
+    b.quad(ceil_k, [(-far, 13.5, 14), (far, 13.5, 14), (far, 13.5, -26), (-far, 13.5, -26)], [(0, 0), (1, 0), (1, 1), (0, 1)], .25)
+    b.quad(wall_k, [(-17.5, 0, 14), (-17.5, 0, -24), (-17.5, 8.5, -24), (-17.5, 8.5, 14)], [(0, 2), (10, 2), (10, 0), (0, 0)], (.32, .30, .38))
+    b.quad(wall_k, [(17.5, 0, -24), (17.5, 0, 14), (17.5, 8.5, 14), (17.5, 8.5, -24)], [(0, 2), (10, 2), (10, 0), (0, 0)], (.30, .28, .36))
+
+    # Extract the REAL 3D live stage, speakers, drums, mic, Koffing banner, and club rigging from map 890 (Roxie's Gym)
+    stage_tex = {
+        'in20_yuka04', 'in20_kaidan02', 'in20_kabe02', 'in20_kabe03a', 'in20_kabe03b', 'in20_kabe03c',
+        'in20_kabe03d', 'in20_kabe04', 'in20_kabe04b', 'in20_drum01', 'in20_mike01', 'in20_nuno01',
+        'in20_nuno02', 'in20_paint01b', 'in20_paint03b', 'in20_paint04', 'in20_paint04b', 'in20_paint05',
+        'in20_light01', 'in20_light02', 'in20_paper01', 'in20_saku01',
+    }
+    bank.emit_land(b, 890, 301, 's301', only_tex=stage_tex, bounds=(-13.8, -1.2, -0.05, 8.5, -16.0, -10.8),
+                   origin=(-7.5, -0.1, -15.8), at=(0.0, 0.0, -18.2), yaw=0.0, scale=1.32, tint=(.56, .52, .60),
+                   mat_glow=lambda tn: 0.14 if tn in ('in20_light02', 'in20_light08') else 0.0)
+    # Brick pilasters cleanly framing the left & right edges of the stage against the back wall
+    for px in (-9.6, 9.6):
+        b.box(wall_k, px, 0, -17.6, 2.8, 8.5, 2.2, (.34, .32, .38), tile_uv=2.5)
+
+    b.finish('club')
+
+
+def _make_room(out, mats, bank):
+    """A plain, calm indoor battle room built from the ROM's warm wood floor, paneled walls and quiet side furnishings."""
+    b = _Builder(out, mats, seed=83)
+    floor_k = bank.ensure_tex('s349', 349, 'm_h05_yuka', wrap='wrap', kind_override='opaque')
+    wall_k = bank.ensure_tex('s349', 349, 'm_h05_kabe', wrap='wrap', kind_override='opaque')
+    ceil_k = 'stage_room_ceil'
+    b.add_mat(ceil_k, _solid_rgba((104, 98, 92, 255)), 'opaque', wrap='clamp', sides=3)
+
+    # Warm oak wood floor (m_h05_yuka) & cream wainscoted wall (m_h05_kabe)
+    far, tile, wtile = 55, 2.5, 3.0
+    b.quad(floor_k, [(-far, 0, 14), (far, 0, 14), (far, 0, -20), (-far, 0, -20)],
+           [(-far / tile, 14 / tile), (far / tile, 14 / tile), (far / tile, -20 / tile), (-far / tile, -20 / tile)], (.58, .54, .50))
+    b.quad(wall_k, [(-far, 0, -16.5), (far, 0, -16.5), (far, 6.2, -16.5), (-far, 6.2, -16.5)],
+           [(-far / wtile, 1), (far / wtile, 1), (far / wtile, 0), (-far / wtile, 0)], (.56, .54, .52))
+    # Upper wall and ceiling above wall height so Ball throws see an indoor ceiling, never outside void
+    b.quad(ceil_k, [(-far, 6.2, -16.5), (far, 6.2, -16.5), (far, 24, -16.5), (-far, 24, -16.5)], [(0, 0), (1, 0), (1, 1), (0, 1)], .64)
+    b.quad(ceil_k, [(-far, 11.0, 14), (far, 11.0, 14), (far, 11.0, -18), (-far, 11.0, -18)], [(0, 0), (1, 0), (1, 1), (0, 1)], .58)
+    b.quad(wall_k, [(-20, 0, 14), (-20, 0, -16.5), (-20, 6.2, -16.5), (-20, 6.2, 14)], [(0, 1), (10, 1), (10, 0), (0, 0)], (.48, .46, .46))
+    b.quad(wall_k, [(20, 0, -16.5), (20, 0, 14), (20, 6.2, 14), (20, 6.2, -16.5)], [(0, 1), (10, 1), (10, 0), (0, 0)], (.46, .44, .44))
+
+    # Wood pillars every 8m on back wall & restrained side-flank furniture so center behind foe stays calm
+    for px in (-16.0, -8.0, 8.0, 16.0):
+        b.box('t348_in67hasira01_3o', px, 0, -16.25, 0.55, 6.2, 0.4, (.50, .48, .45))
+    props = [
+        (11, 66, 348, -11.5, 0.0, -15.4, 0, 1.35, (.56, .54, .52)),
+        (19, 66, 348, -7.8, 0.0, -15.2, 15, 1.30, (.56, .58, .54)),
+        (19, 66, 348, 9.2, 0.0, -15.2, -20, 1.30, (.54, .56, .52)),
+        (25, 66, 348, -4.2, 1.6, -16.4, 0, 1.25, (.52, .54, .58)),
+        (25, 66, 348, 5.2, 1.6, -16.4, 0, 1.25, (.52, .54, .58)),
+        (33, 67, 349, 12.2, 0.0, -15.1, 90, 1.25, (.54, .52, .50)),
+    ]
+    for pid, bun, aset, px, py, pz, yaw, sc, tint in props:
+        bank.emit_prop(b, pid, bun, False, aset, f's{aset}', px, py, pz, yaw, sc, tint)
+
+    b.finish('room')
+
+
+def _make_water(out, mats, bank):
+    """Sea / lake shore stage for water battles & surfing (Undella Bay / Humilau / Route 21)."""
+    b = _Builder(out, mats, seed=97)
+    b.add_sky()
+    sea_k = bank.ensure_tex('s230', 230, 'sea_mizu1', wrap='wrap', kind_override='opaque')
+    sand_k = bank.ensure_tex('s230', 230, 'sea_simi.1', wrap='wrap', kind_override='opaque')
+    surf_k = bank.ensure_tex('s230', 230, 'sea_zanami', wrap='wrap', kind_override='cutout')
+
+    far, wtile = 95, 5.0
+    # Open water across the entire battleground (animated in M_WaterOpaque via sea_mizu1)
+    b.quad(sea_k, [(-far, 0, 14), (far, 0, 14), (far, 0, -98), (-far, 0, -98)],
+           [(-far / wtile, 14 / wtile), (far / wtile, 14 / wtile), (far / wtile, -98 / wtile), (-far / wtile, -98 / wtile)], (.66, .74, .82))
+
+    # Sandy beach & foam spit along the far left & right shores (keeps lower-right menu dark/calm!)
+    b.quad(sand_k, [(-far, 0.06, 6), (-11.5, 0.06, 6), (-15.0, 0.06, -24), (-far, 0.06, -24)],
+           [(0, 0), (14, 0), (14, 12), (0, 12)], (.56, .54, .48))
+    b.quad(surf_k, [(-11.8, 0.08, 6), (-10.2, 0.08, 6), (-13.6, 0.08, -24), (-15.2, 0.08, -24)],
+           [(0, 0), (1, 0), (1, 8), (0, 8)], (.68, .72, .76))
+    b.quad(sand_k, [(14.5, 0.06, -12), (far, 0.06, -12), (far, 0.06, -30), (13.0, 0.06, -30)],
+           [(0, 0), (14, 0), (14, 8), (0, 8)], (.52, .50, .46))
+    b.quad(surf_k, [(13.4, 0.08, -12), (14.8, 0.08, -12), (13.3, 0.08, -30), (11.9, 0.08, -30)],
+           [(0, 0), (1, 0), (1, 6), (0, 6)], (.64, .68, .72))
+
+    # Distant pixel-art island hills far along the left/right sea horizon (keeps center horizon open sea + sky!)
+    for i, hx in enumerate((-52, -36, -20, 22, 38, 54)):
+        b.stand('t210_C12_yama003_3c' if i % 2 == 0 else 't210_C12_yama004_3c', hx, -58, (.44, .50, .58), .14, flip=(i % 3 == 0), y=-0.4)
+    # Quiet coastal trees along the sandy flanks
+    for x, z, light in ((-15.5, -14.0, .66), (-18.5, -19.5, .58), (17.5, -18.5, .62), (20.5, -24.0, .54)):
+        b.stand('clearing_tree_' + str(b.luck.randint(1, 4)), x, z, light, TREE, y=0.06)
+
+    # Real ROM coastal sea rocks (o17 54 searock1.1 faces front: keep yaw within +/-8 deg)
+    sea_rocks = [
+        (54, -9.2, -0.04, -12.8, 6, 1.30, (.62, .64, .66)),
+        (54, -7.2, -0.04, -14.6, -6, 0.85, (.62, .64, .66)),
+        (54, -12.8, -0.04, -6.5, 8, 1.45, (.64, .66, .68)),
+        (54, 11.4, -0.04, -15.4, -6, 1.40, (.58, .60, .64)),
+        (54, 14.2, -0.04, -17.4, 5, 1.10, (.56, .58, .62)),
+        (54, 8.8, -0.04, -18.5, 6, 0.85, (.54, .56, .60)),
+    ]
+    for pid, rx, ry, pz, yaw, sc, tint in sea_rocks:
+        bank.emit_prop(b, pid, 17, True, 70, 's70', rx, ry, pz, yaw, sc, tint)
+
+    b.finish('water')
+
+
+def make(out, rom=None):
+    if rom is None:
+        from nds import Rom
+        roms = sorted(Path(__file__).parent.parent.parent.joinpath('roms').glob('*.nds'))
+        assert roms, 'ROM required for stages.py'
+        rom = Rom(str(roms[0]))
+    bank = _RomBank(out, json.loads((out / 'materials.json').read_text('utf8')), rom)
+    mats = bank.mats
     draw_clearing()
     _stand_street().save(out / 'mons' / 'stand_street.png')
     _stand_gym().save(out / 'mons' / 'stand_gym.png')
+    _stand_cave().save(out / 'mons' / 'stand_cave.png')
+    _stand_club().save(out / 'mons' / 'stand_club.png')
+    _stand_room().save(out / 'mons' / 'stand_room.png')
+    _stand_water().save(out / 'mons' / 'stand_water.png')
     _make_street(out, mats)
     _make_ranch(out, mats)
     _make_gym(out, mats)
-    for n in ('street', 'ranch', 'gym'):
+    _make_cave(out, mats, bank)
+    _make_harbour(out, mats, bank)
+    _make_club(out, mats, bank)
+    _make_room(out, mats, bank)
+    _make_water(out, mats, bank)
+    for n in ('street', 'ranch', 'gym', 'harbour', 'water'):
         assert any(m == 'clearing_sky' and tris for m, tris in _read_glb_parts(out / 'meshes' / f'{n}.glb')[0]), n
+    for n in ('cave', 'club', 'room'):
+        parts = _read_glb_parts(out / 'meshes' / f'{n}.glb')[0]
+        assert parts and all(m in mats for m, _ in parts), n
     (out / 'materials.json').write_text(json.dumps(mats), 'utf8')
+
+
+if __name__ == '__main__':
+    from nds import Rom
+    make(Path(__file__).parent.parent / 'extracted', Rom(sys.argv[1]))

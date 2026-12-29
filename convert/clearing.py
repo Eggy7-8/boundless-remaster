@@ -12,11 +12,28 @@ TREE = .042; PIXEL = .05                                         # of a Pokemon'
 # Gemini's sky has 13 colours: eight of the air from top to bottom, then the clouds' from their shade to their rim
 DAY = '1f9be8 2fa5ec 43b1f0 58bdf3 6fcaf6 88d7f9 a2e4fb bceffd 8cc7ef b0dbf7 d4eefc eef9ff ffffff'
 HOURS = dict(dusk='4a3f86 6a4a92 8d5698 b06596 d07a8a e89478 f7b06c ffca78 6d4a86 9a5f98 cf7f96 f3a487 ffd9a0', night='070b22 0a102c 0e1637 121d43 17254f 1d2e5c 243868 2b4274 141b3c 1c2750 27366a 3a4e8a 8ea6dc')
+OVERCAST = dict(
+    rain=dict(
+        sky='43505e 4b5968 546372 5e6d7c 687786 738290 7e8c9a 8996a3 3b4754 495664 596674 6a7784 7b8794',
+        dusk='383a4a 424354 4d4d5e 595767 65616f 716b77 7d757f 877e86 313241 3e3e4d 4d4c5b 5e5b68 6f6b76',
+        night='0b0f18 0e131e 121825 161e2c 1b2434 212b3d 273245 2e3a4e 080b12 0c101a 111724 182030 202a3c',
+    ),
+    fog=dict(
+        sky='7a8590 838e99 8c97a2 96a1ab a0aab3 a9b3bc b3bcc4 bdc5cc 6d7782 7b8590 8a949e 9aa3ac aaafb7',
+        dusk='5e5d6c 696776 747280 807d89 8c8892 98939c a39ea5 ae9ca8 525160 615f6e 716e7c 827e8b 948f9a',
+        night='141a24 181f2a 1c2531 212b38 273240 2d3948 344050 3c4958 10151d 161d27 1d2532 252f3d 2f3a4a',
+    ),
+    snow=dict(
+        sky='667483 707e8d 7a8897 8592a1 8f9cab 9aa6b4 a5b0bd b0bac6 596674 687584 798694 8b97a4 9ea9b5',
+        dusk='4b4c5f 57566a 646175 726d80 80798b 8e8595 9b919f a79ca8 414254 504f63 605e72 726f82 858092',
+        night='101622 141b2a 192132 1f283b 252f44 2b374d 323f56 39475f 0c111b 121825 192131 222b3e 2c374c',
+    ),
+)
 
-def sky(hour):
+def sky(hour, palette=None):
     rgb = lambda t: [tuple(bytes.fromhex(c)) for c in t.split()]; luck = random.Random(5)
-    im = Image.open(SKY).convert('RGB'); swap = dict(zip(rgb(DAY), rgb(HOURS[hour]))); air = set(rgb(HOURS[hour])[:8]); im.putdata([swap[c] for c in im.getdata()])
-    if hour == 'night':
+    im = Image.open(SKY).convert('RGB'); target = palette or HOURS[hour]; swap = dict(zip(rgb(DAY), rgb(target))); air = set(rgb(target)[:8]); im.putdata([swap[c] for c in im.getdata()])
+    if hour == 'night' and palette is None:
         for _ in range(260):
             x, y = luck.randrange(im.width), int(luck.random()**1.4*130)
             if im.getpixel((x, y)) in air: im.putpixel((x, y), luck.choice([(255, 255, 255), (178, 196, 240), (112, 132, 190)]))
@@ -36,6 +53,9 @@ def make(out):
     use('ground', 'opaque', wrap='wrap'); use('sky', 'opaque', 1, 'wrap')
     for n in [*('tree-%d' % i for i in (1, 2, 3, 4)), *('%s-%d' % (k, i) for k in ('bush', 'tuft', 'rock') for i in (1, 2))]: use(n, 'cutout')
     for h in HOURS: sky(h).save(out / 'textures' / ('clearing_%s.png' % h)); mats['clearing_' + h] = mats['clearing_sky']      # the game puts them in the sky's place
+    for w, pal in OVERCAST.items():
+        for h, p in pal.items():
+            key = 'clearing_%s_%s' % (w, h); sky(h, p).save(out / 'textures' / (key + '.png')); mats[key] = mats['clearing_sky']
     pick = lambda kind, n: '%s-%d' % (kind, luck.randint(1, n))
     far = 90; tile = 4; quad('ground', [(-far, 0, 12), (far, 0, 12), (far, 0, -far), (-far, 0, -far)], [(-far/tile, 12/tile), (far/tile, 12/tile), (far/tile, -far/tile), (-far/tile, -far/tile)], (.36, .60, .33))
     wide, high = 160, 50; quad('sky', [(-wide, -4, -100), (wide, -4, -100), (wide, high - 4, -100), (-wide, high - 4, -100)], [(0, 1), (2*wide/(high*3.2), 1), (2*wide/(high*3.2), 0), (0, 0)], .72)

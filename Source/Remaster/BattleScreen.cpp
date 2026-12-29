@@ -3,6 +3,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Canvas.h"
@@ -32,16 +33,52 @@ const FDex::FPicture& PictureOf(const FDex& Dex, int Index, int Who)
 FLinearColor Colour(const TCHAR* Hex) { return FLinearColor(FColor::FromHex(Hex)); }
 float Any(float Low, float High) { return FMath::FRand() * (High - Low) + Low; } // for the looks only: the rules have their own luck
 FQuat Upright(float Tilt = 0) { return FRotationMatrix::MakeFromXZ(FVector(FMath::Cos(Tilt), 0, FMath::Sin(Tilt)), FVector(0, 1, 0)).ToQuat(); }
-enum class EBattleStage { Clearing, Street, Ranch, Gym };
-EBattleStage StageFor(int Zone)
+enum class EBattleStage { Clearing, Street, Ranch, Gym, Cave, Harbour, Club, Room, Water };
+const TCHAR* const STAGE_MESHES[] = { TEXT("clearing"), TEXT("street"), TEXT("ranch"), TEXT("gym"), TEXT("cave"), TEXT("harbour"), TEXT("club"), TEXT("room"), TEXT("water") };
+const TCHAR* const STAGE_STANDS[] = { TEXT("stand"), TEXT("stand_street"), TEXT("stand"), TEXT("stand_gym"), TEXT("stand_cave"), TEXT("stand_street"), TEXT("stand_club"), TEXT("stand_room"), TEXT("stand_water") };
+bool StageOutside(EBattleStage K) { return K != EBattleStage::Cave && K != EBattleStage::Club && K != EBattleStage::Room; }
+EBattleStage StageFor(int Zone, bool bFieldOutside = true)
 {
+	static const int Wanted = [] { int N = -1; FParse::Value(FCommandLine::Get(), TEXT("-Arena="), N); return N; }(); // for tests: a place by its number above
+	if (Wanted >= 0 && Wanted < UE_ARRAY_COUNT(STAGE_MESHES)) return (EBattleStage)Wanted;
 	static const TPair<int, EBattleStage> Table[] = {
 		{ 427, EBattleStage::Street }, { 439, EBattleStage::Street },
 		{ 444, EBattleStage::Ranch }, { 445, EBattleStage::Ranch },
 		{ 436, EBattleStage::Gym }, { 489, EBattleStage::Gym },
+		{ 448, EBattleStage::Harbour }, { 456, EBattleStage::Harbour }, { 457, EBattleStage::Harbour },
+		{ 455, EBattleStage::Club }, { 502, EBattleStage::Club },
+		{ 238, EBattleStage::Water }, { 240, EBattleStage::Water }, { 312, EBattleStage::Water }, { 316, EBattleStage::Water },
+		{ 374, EBattleStage::Water }, { 387, EBattleStage::Water }, { 412, EBattleStage::Water }, { 423, EBattleStage::Water },
+		{ 463, EBattleStage::Water }, { 465, EBattleStage::Water }, { 474, EBattleStage::Water },
+		{ 1053, EBattleStage::Water }, { 1061, EBattleStage::Water }, { 1080, EBattleStage::Water },
 	};
 	for (const auto& Entry : Table) if (Entry.Key == Zone) return Entry.Value;
-	return EBattleStage::Clearing;
+	static const int Caves[] = {
+		195, 196, 197, 200, 201, 202, 203, 204, 228, 231, 234, 324, 325, 328, 333, 334, 335, 388,
+		503, 504, 505, 506, 507, 508, 509, 515, 516, 517, 531, 532, 533, 534, 535, 536, 537, 538, 539, 540, 541, 542,
+		565, 587, 590, 591, 593, 594, 596, 604, 607, 609, 610, 611, 612, 613,
+		619, 621, 622, 624, 625, 626, 631,
+		1113, 1114, 1115, 1122, 1123, 1124, 1181, 1182, 1184, 1204, 1218, 1219, 1220, 1221, 1222, 1223, 1224, 1225,
+		1227, 1238, 1239, 1240, 1241, 1245, 1247, 1248, 1249, 1250, 1251, 1252, 1253,
+	};
+	for (int Z : Caves) if (Z == Zone) return EBattleStage::Cave;
+	static const int Rooms[] = {
+		1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 29,
+		41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 63, 65, 66, 67, 68, 69,
+		70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95,
+		97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 108, 109, 110, 111, 112, 114, 115, 116, 117, 118, 119,
+		121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 140, 141, 142, 143, 144, 145, 146,
+		148, 149, 150, 151, 153, 159, 160, 161, 192, 193, 207, 208, 209, 210, 211, 212, 213, 229, 236, 237, 239,
+		241, 242, 243, 244, 245, 246, 247, 248, 251, 252, 273, 274, 277, 278, 318, 320, 332, 338, 339, 340, 341,
+		347, 349, 350, 351, 366, 369, 371, 372, 373, 375, 379, 380, 381, 384, 390, 391, 392, 393, 394, 395, 396, 398,
+		404, 405, 407, 408, 409, 410, 411, 413, 414, 422, 425, 428, 429, 430, 431, 432, 433, 434, 435, 438,
+		440, 441, 442, 443, 447, 449, 450, 451, 452, 453, 454, 459, 460, 462, 466, 467, 468, 469, 470, 471, 472, 473,
+		476, 477, 478, 479, 480, 481, 482, 483, 484, 485, 486, 487, 488, 490, 491, 492, 493, 494, 495, 496, 497, 498, 499,
+		510, 511, 512, 513, 514, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530, 543, 544, 545, 546, 547, 548, 549, 550,
+		569, 570, 571, 572, 585, 597, 598, 599, 600, 601, 602, 603, 605, 606, 608, 632, 633, 634,
+	};
+	for (int Z : Rooms) if (Z == Zone) return EBattleStage::Room;
+	return bFieldOutside ? EBattleStage::Clearing : EBattleStage::Room;
 }
 }
 
@@ -54,20 +91,40 @@ UStaticMeshComponent* ARemasterGame::Figure(const FString& Name)
 	if (!Name.IsEmpty()) C->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Boundless/materials/MI_mon_%s.MI_mon_%s"), *Name, *Name))); C->RegisterComponent(); return C;
 }
 
-const TCHAR* StandFor(int Zone) { const EBattleStage Kind = StageFor(Zone); return Kind == EBattleStage::Street ? TEXT("stand_street") : Kind == EBattleStage::Gym ? TEXT("stand_gym") : TEXT("stand"); } // the ground under a Pokemon there
+const TCHAR* StandFor(int Zone, bool bFieldOutside = true) { return STAGE_STANDS[(int)StageFor(Zone, bFieldOutside)]; } // the ground under a Pokemon there
 
 void ARemasterGame::Clearing() // the battle's own stage; the zone's waits, hidden
 {
 	FieldLook = Camera->PostProcessSettings; Field = Stage; Field->SetActorHiddenInGame(true); if (Day) Day->SetActorHiddenInGame(true); Stage = GetWorld()->SpawnActor<AActor>(); Stage->SetRootComponent(NewObject<USceneComponent>(Stage, TEXT("Root"))); Stage->GetRootComponent()->RegisterComponent();
-	const EBattleStage Kind = StageFor(Zone);
-	{ TGuardValue<bool> Outdoors(bOutside, true); Light(); }
+	const EBattleStage Kind = StageFor(Zone, bOutside); const bool bSky = StageOutside(Kind);
+	{ TGuardValue<bool> Outdoors(bOutside, bSky); Light(); }
 	auto* Sun = Stage->FindComponentByClass<UDirectionalLightComponent>();
-	FPostProcessSettings& P = Camera->PostProcessSettings; P.bOverride_ColorSaturation = true; P.ColorSaturation = FVector4(1, 1, 1, 0.9f);
-	const TCHAR* Mesh = Kind == EBattleStage::Street ? TEXT("street") : Kind == EBattleStage::Ranch ? TEXT("ranch") : Kind == EBattleStage::Gym ? TEXT("gym") : TEXT("clearing");
+	FPostProcessSettings& P = Camera->PostProcessSettings; P.bOverride_ColorSaturation = true; P.ColorSaturation = FVector4(1, 1, 1, Kind == EBattleStage::Club ? 0.95f : 0.9f);
+	if (!bSky) for (auto* M : TInlineComponentArray<UStaticMeshComponent*>(Stage)) M->DestroyComponent(); // hide the field room's void quad
+	const TCHAR* Mesh = STAGE_MESHES[(int)Kind];
 	UStaticMeshComponent* Woods = NewObject<UStaticMeshComponent>(Stage); Woods->SetMobility(EComponentMobility::Movable); Woods->SetupAttachment(Stage->GetRootComponent()); Woods->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Woods->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), Mesh, Mesh))); Woods->SetRelativeLocation(ARENA); Woods->bCastShadowAsTwoSided = true; Woods->RegisterComponent();
-	Sun->SetRelativeRotation(FRotator(-40, -36, 0));
-	Above = Woods->CreateDynamicMaterialInstance(Woods->GetMaterialIndex(TEXT("clearing_sky"))); SunScale = 3.6f / 2.6f; SkyScale = 1.5f / 1.6f; Daylight();
+	Woods->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), Mesh, Mesh))); Woods->SetRelativeLocation(ARENA); Woods->bCastShadowAsTwoSided = true; Woods->SetCastShadow(bSky); Woods->RegisterComponent();
+	if (bSky)
+	{
+		Sun->SetRelativeRotation(FRotator(-40, -36, 0));
+		Above = Woods->CreateDynamicMaterialInstance(Woods->GetMaterialIndex(TEXT("clearing_sky"))); SunScale = 3.6f / 2.6f; SkyScale = 1.5f / 1.6f; Daylight();
+		return;
+	}
+	Above = nullptr;
+	Sun->SetRelativeRotation(FRotator(-50, -36, 0));
+	Sun->SetIntensity(Kind == EBattleStage::Club ? 1.5f : Kind == EBattleStage::Cave ? 4.f : 2.1f);
+	Sun->SetLightColor(Kind == EBattleStage::Club ? FLinearColor(0.84f, 0.78f, 1.f) : Kind == EBattleStage::Cave ? FLinearColor(0.88f, 0.90f, 1.f) : FLinearColor(1.f, 0.96f, 0.90f));
+	if (auto* Overhead = Stage->FindComponentByClass<UPointLightComponent>())
+	{
+		Overhead->SetRelativeLocation(ARENA + FVector(0, -300, 680)); Overhead->SetAttenuationRadius(4800);
+		Overhead->SetIntensity(Kind == EBattleStage::Club ? 7500 : Kind == EBattleStage::Cave ? 32000 : 14000);
+		Overhead->SetLightColor(Kind == EBattleStage::Club ? FLinearColor(0.76f, 0.66f, 1.f) : Kind == EBattleStage::Cave ? FLinearColor(0.78f, 0.85f, 1.f) : FLinearColor(1.f, 0.94f, 0.85f));
+	}
+	auto* Fill = NewObject<UPointLightComponent>(Stage); Fill->SetMobility(EComponentMobility::Movable); Fill->SetupAttachment(Stage->GetRootComponent());
+	Fill->SetRelativeLocation(ARENA + FVector(0, 420, 320)); Fill->SetIntensityUnits(ELightUnits::Unitless); Fill->SetAttenuationRadius(4800);
+	Fill->SetIntensity(Kind == EBattleStage::Club ? 4800 : 7000); Fill->SetCastShadows(false);
+	Fill->SetLightColor(Kind == EBattleStage::Club ? FLinearColor(0.88f, 0.84f, 1.f) : Kind == EBattleStage::Cave ? FLinearColor(0.86f, 0.90f, 1.f) : FLinearColor(1.f, 0.96f, 0.92f));
+	Fill->RegisterComponent();
 }
 
 void ARemasterGame::Seek() // out of the menu; and again when the question of a player without a Pokemon is answered
@@ -105,7 +162,7 @@ void ARemasterGame::Open()
 	Fight->bDemo = bDemo; Thrower = bDemo ? 1000 : 0; bDemo = false;
 	Levels.Reset(); for (const FMon& M : Story.Party) Levels.Add(M.Level);
 	Clearing(); // shortcut: also in caves, rooms and on beaches; when the story gets to one
-	const TCHAR* Stand = StandFor(Zone);
+	const TCHAR* Stand = StandFor(Zone, !Field || bOutside);
 	for (int Who = 0; Who < 2; Who++) { FFighter& F = Fighters[Who]; F = FFighter(); F.Earth = Figure(Stand); F.Earth->SetRelativeLocationAndRotation(Spot(Who, 2) - FVector(0, 20, 0), FRotator::ZeroRotator); F.Earth->SetRelativeScale3D(Who ? FVector(3.1f, 3.1f, 1) : FVector(3.5f, 3.5f, 1)); F.Earth->SetCastShadow(false); F.Earth->SetVisibility(true); }
 	Face = nullptr; if (Foe && Dex.Faces.Contains(Dex.Trainers[Foe].Look)) { const int Look = Dex.Trainers[Foe].Look; Face = Figure(FString::Printf(TEXT("t%d"), Look)); Face->CreateDynamicMaterialInstance(0)->SetScalarParameterValue(TEXT("Frames"), Dex.Faces[Look][0].Frames); FaceAt = FaceTo = 1; FaceTime = 0; }
 	Me = nullptr; if (Dex.Faces.Contains(Thrower)) { Me = Figure(FString::Printf(TEXT("t%d"), Thrower)); Me->CreateDynamicMaterialInstance(0)->SetScalarParameterValue(TEXT("Frames"), Dex.Faces[Thrower][0].Frames); } MeAt = MeTo = 0; MeTime = -1;
@@ -249,16 +306,17 @@ void ARemasterGame::Aim()
 	const FFighter &Own = Fighters[0], &Other = Fighters[1]; const float Seconds = FMath::Min(GetWorld()->GetDeltaSeconds(), 0.1f);
 	const FVector Wide = ARENA + EYE + FVector(FMath::Sin(Clock * 0.32f) * 55, FMath::Sin(Clock * 0.21f) * 25, FMath::Sin(Clock * 0.47f) * 10); // never quite still
 	FVector To = Wide; float Down = LOW, Rate = 3.2f, Blur = 5; int Of = -1;
-	if (Parade >= 0) { To = Spot(1, 135) + FVector(100, 90, 0); Down = 2; Blur = 9; Of = 1; }
+	const float TrainerTop = Face && Foe ? Dex.Faces[Dex.Trainers[Foe].Look][0].Box.Height() * PIXEL / FMath::Cos(FMath::DegreesToRadians(LOW)) : 0.f;
+	if (Parade >= 0) { const float Head = FMath::Max(TrainerTop, 320.f); const float Half = FMath::Max(Head * 0.54f, 160.f); To = Spot(1, Head * 0.56f) + FVector(100, Half / FMath::Tan(FMath::DegreesToRadians(NARROW / 2)) - 330, 0); Down = 0; Blur = 9; Of = 1; }
 	else if (Own.Came >= 0 || MeTo > 0) { const bool bOpen = Own.Came > LET_GO; To = Wide + FVector(bOpen ? -45 : -25, bOpen ? 110 : 40, bOpen ? 40 : 0); Down = Own.Came >= 0 && Own.Came > LET_GO && Own.Came < OPENS + FALLS ? 0.5f : LOW; Rate = 4; }
-	else if (Other.Came >= 0) { To = Spot(1, 150) + FVector(20, 560, 0); Down = Other.Came < OPENS + FALLS ? -4 : 3; Rate = 5; Of = 1; }
-	else if (!Own.Quad) { To = Spot(1, 125) + FVector(0, 520 + Clock * 2, 0); Down = 4; Blur = 8; Rate = 5; Of = 1; }
+	else if (Other.Came >= 0) { To = Spot(1, FMath::Max(150.f, TrainerTop * 0.42f)) + FVector(20, FMath::Max(560.f, TrainerTop * 1.60f), 0); Down = Other.Came < OPENS + FALLS ? -4 : Face ? 1.5f : 3; Rate = 5; Of = 1; }
+	else if (!Own.Quad) { To = Spot(1, FMath::Max(125.f, TrainerTop * 0.42f)) + FVector(0, FMath::Max(520.f, TrainerTop * 1.62f) + Clock * 2, 0); Down = Face ? 1.5f : 4; Blur = 8; Rate = 5; Of = 1; }
 	else if (BallTime > FLY * 0.5f) { To = Spot(1, 95) + FVector(-20, 380, 0); Down = 5; Blur = 9; Of = 1; }
 	else if (ShotLeft > 0 && ShotAt >= 0) { To = ShotAt ? FVector(45, 260, 185) : FVector(-95, 520, 205); Down = ShotAt ? 6 : 7; Rate = 6; Of = ShotAt; }
 	Eyepoint = bCut ? To : FMath::VInterpTo(Eyepoint, To, Seconds, Rate); LensDown = bCut ? Down : FMath::FInterpTo(LensDown, Down, Seconds, Rate);
 	const float Yaw = Of < 0 ? FMath::RadiansToDegrees(FMath::Atan2(Eyepoint.X, 1000)) : 0; LensYaw = bCut ? Yaw : FMath::FInterpTo(LensYaw, Yaw, Seconds, Rate); bCut = false;
 	const FVector Shake = FVector(FMath::Sin(Clock * 71), 0, FMath::Sin(Clock * 93)) * 13 * Jolt * Jolt;
-	Frame(Eyepoint + Shake, LensDown, Of < 0 ? 1000 : FMath::Max(150., Eyepoint.Y - SPOTS[Of].Y), Blur, LensYaw);
+	Frame(Eyepoint + Shake, LensDown, Of < 0 ? 1000 : FMath::Max(150., Eyepoint.Y - (SPOTS[Of].Y - (Of == 1 && Parade >= 0 ? 330.f : 0.f))), Blur, LensYaw);
 }
 
 void ARemasterGame::Drift(float Seconds) // sparks and dust, in battle and on the way

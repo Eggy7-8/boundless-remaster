@@ -19,7 +19,7 @@ def textures(folder):
         out[key] = x
     return out
 
-def master(name, blend, sprite=False, field=None):
+def master(name, blend, sprite=False, field=None, sky=False):
     """texture x vertex colour, rough and matt; `Glow` lights it by itself. Sprites pick a frame out of a strip."""
     path = f'{TO}/{name}'
     if lib.does_asset_exist(path): lib.delete_asset(path)
@@ -39,7 +39,14 @@ def master(name, blend, sprite=False, field=None):
         join(c, '', tex, 'UVs'); base, out = new(u.MaterialExpressionLinearInterpolate, -350, 0), ''; ink = new(u.MaterialExpressionConstant3Vector, -600, 200); ink.set_editor_property('constant', u.LinearColor(0.30, 0.58, 0.60))
         join(tex, 'RGB', base, 'A'); join(ink, '', base, 'B'); join(scalar('Pale', 0, -600, 280), '', base, 'Alpha')      # Pale: how much of it is only its shape, as while evolving
     else:
-        base = new(u.MaterialExpressionMultiply, -300, 0); join(tex, 'RGB', base, 'A'); join(new(u.MaterialExpressionVertexColor, -600, 300), '', base, 'B'); out = ''
+        src, src_out = tex, 'RGB'
+        if sky:
+            over = new(u.MaterialExpressionTextureSampleParameter2D, -600, -320); over.set_editor_property('parameter_name', 'Overcast')
+            over.set_editor_property('sampler_type', u.MaterialSamplerType.SAMPLERTYPE_COLOR); over.set_editor_property('texture', u.load_asset('/Engine/EngineResources/WhiteSquareTexture'))
+            mix = new(u.MaterialExpressionLinearInterpolate, -450, -140)
+            join(tex, 'RGB', mix, 'A'); join(over, 'RGB', mix, 'B'); join(scalar('OvercastMix', 0, -650, -140), '', mix, 'Alpha')
+            src, src_out = mix, ''
+        base = new(u.MaterialExpressionMultiply, -300, 0); join(src, src_out, base, 'A'); join(new(u.MaterialExpressionVertexColor, -600, 300), '', base, 'B'); out = ''
     if field:
         def custom(code, output, pins, x, y):
             c = new(u.MaterialExpressionCustom, x, y)
@@ -137,9 +144,9 @@ clouds(); around(); T = textures('textures'); S = textures('sprites')
 for k, x in textures('ui').items():
     if k.startswith('boot_'): x.set_editor_property('mip_gen_settings', u.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE); x.set_editor_property('filter', u.TextureFilter.TF_TRILINEAR)      # drawn smooth, at any size
 W = textures('mons')
-B = u.BlendMode; base = dict(opaque=master('M_Opaque', B.BLEND_OPAQUE), cutout=master('M_Cutout', B.BLEND_MASKED), glass=master('M_Glass', B.BLEND_TRANSLUCENT)); figure = master('M_Sprite', B.BLEND_MASKED, True)
+B = u.BlendMode; base = dict(opaque=master('M_Opaque', B.BLEND_OPAQUE), cutout=master('M_Cutout', B.BLEND_MASKED), glass=master('M_Glass', B.BLEND_TRANSLUCENT)); sky_mat = master('M_Sky', B.BLEND_OPAQUE, sky=True); figure = master('M_Sprite', B.BLEND_MASKED, True)
 def field_material(name):
-    if re.search(r'_(ike01|kawa01[ab]|c13_kawa0[13]|mizu_sita2)_', name, re.I): return 'water'
+    if re.search(r'_(ike01|kawa01[ab]|c13_kawa0[13]|mizu_sita2|sea_mizu1)_', name, re.I): return 'water'
     if re.search(r'_kusa_ec[123]s?_', name, re.I): return 'grass'
     if re.search(r'_(ki03ax|C12_ki01|54ki02ax)_', name, re.I): return 'crown'
 
@@ -177,7 +184,8 @@ for k, m in mats.items():
         values['Layer'] = (1, 0.74, 0.24)[int(re.search(r'_kusa_ec([123])', k, re.I)[1]) - 1]
     elif field == 'water':
         values.update(Rough=1, Shine=0)
-    I[k] = instance('MI_' + k, field_mats.get((kind, field), base[kind]), T[k], m['sides'], m['size'] if field == 'water' else None, Glow=m['glow'], **values)
+    parent = sky_mat if k == 'clearing_sky' else field_mats.get((kind, field), base[kind])
+    I[k] = instance('MI_' + k, parent, T[k], m['sides'], m['size'] if field == 'water' else None, Glow=m['glow'], **values)
 frames = {k: v['frames'] for k, v in json.load(open(SRC + '/game/scenes.json', encoding='utf8'))['sprites'].items()}
 for k, x in S.items(): instance('MI_sprite_' + k, figure, x, Frames=frames[k])
 for k, x in W.items(): instance('MI_mon_' + k, figure, x)
