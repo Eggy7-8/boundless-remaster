@@ -55,7 +55,7 @@ bool FRunner::Start(int Script, int WithPerson)
 void FRunner::End()
 {
 	bOn = false; Places.Reset(); if (bNow) return;
-	Game.FadeTo = 0; Game.bAway = false; Game.Rows.Reset(); Game.bHold = false; Game.Pages.Reset();
+	Game.FadeTo = 0; Game.bAway = Game.bPurse = false; Game.Rows.Reset(); Game.bHold = false; Game.Pages.Reset();
 	if (FFigure* F = Game.Who(Person)) { F->Facing = F->Home; Game.Pose(*F, false); }
 	UE_LOG(LogStory, Display, TEXT("the script ends in zone %d, player at %d,%d"), Game.Zone, Game.Hero.At.X, Game.Hero.At.Y);
 	if (Next) { const int N = Next; Next = 0; Start(N); }
@@ -76,6 +76,8 @@ bool FRunner::Ready(float Seconds)
 	case EWait::Battle: return !Game.Fight && !Game.Turning;
 	case EWait::Shop: return Game.OnShow != EScreen::Shop;
 	case EWait::Film: return !Game.Staging;
+	case EWait::Member: if (Game.Picking > 0) return false; Var(Answer) = -Game.Picking; Game.Picking = 0; return true;
+	case EWait::Cup: return CupReady();
 	case EWait::Boxes: return Game.BoxMode < 0;
 	case EWait::Name: if (Game.OnShow == EScreen::Name) return false; Var(Answer) = !Game.Named().Nick.IsEmpty(); return true;
 	default: return true;
@@ -119,6 +121,9 @@ void FRunner::Message(int Text, int Number)
 	UE_LOG(LogStory, Display, TEXT("says: %s"), *What[0].Replace(TEXT("\n"), TEXT(" ")));
 }
 
+// commands from 1000 on are a place's own: the World Tournament's have 1000 more in commands.json, the Plasma Frigate's 2000, Join Avenue's are as they are
+static int OwnFrom(int File) { return (File >= 1277 && File <= 1279) || File == 384 || File == 386 ? 1000 : File >= 1104 && File <= 1167 ? 2000 : 0; }
+
 // Burgh's Gym: its floors, 10 tiles above one another, lie side by side as tiles (convert/castelia.py)
 static int Storey(int Zone, int High) { return Zone == 29 && High < 40 ? High / 10 * 40 : 0; }
 
@@ -133,7 +138,7 @@ void FRunner::Step()
 {
 	FPlace& P = Places.Last(); const TArray<uint8>& D = Game.StoryFiles[P.File].Code; FStory& S = Game.Story;
 	const auto Read = [&](int Bytes) { uint32 V = 0; for (int i = 0; i < Bytes; i++) V |= uint32(D.IsValidIndex(P.At + i) ? D[P.At + i] : 0) << 8 * i; P.At += Bytes; return int(V); };
-	const int From = P.At, Op = Read(2); const FCommand* C = Game.Commands.Find(Op);
+	const int From = P.At; int Op = Read(2); if (Op >= 1000) Op += OwnFrom(P.File); const FCommand* C = Game.Commands.Find(Op);
 	if (!C || !D.IsValidIndex(From + 1)) { UE_LOG(LogStory, Error, TEXT("command %d at %x of file %d is unknown; the script stops here"), Op, From, P.File); return End(); }
 	int A[12] = {}; int N = 0;
 	for (const TCHAR K : C->Form)
@@ -232,7 +237,8 @@ void FRunner::Step()
 	case 0x6D: if (FFigure* F = Game.Who(A[0])) { F->At = F->From = F->Start = FIntPoint(A[1] + Storey(Game.Zone, A[2]), A[3]) - Zero; F->Facing = F->Home = A[4] & 3; F->Moving = 0; Game.Pose(*F, false); } return;
 	case 0x7B: if (FFigure* F = Game.Who(A[0])) { F->From = F->At; F->At = F->Start = FIntPoint(A[1], A[3]) - Zero; const float For = FMath::Abs(Game.Height(F->At) - Game.Height(F->From)) > 2 ? 0.95f : 16 / 30.f; F->Speed = 1 / For; F->Moving = 1; F->Hop = F->HopFor = For; } return;
 	case 0x1D9: Game.Placed.Add(A[0], { FIntPoint(A[2], A[4]) - Zero, A[1] & 3 }); return; // who, facing, x, height, z
-	case 0x69: Game.Appear(A[3], A[4], FIntPoint(A[0], A[1]) - Zero, A[2] & 3); return;
+	case 0x69: if (A[4] >= 162 && A[4] <= 164) A[4] = Var(0x4020 + A[4] - 162); // looks that a variable tells
+		Game.Appear(A[3], A[4], FIntPoint(A[0], A[1]) - Zero, A[2] & 3); return;
 	case 0x6A: for (const auto& V : Game.Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(Game.Zone))->GetArrayField(TEXT("people"))) if (V->AsObject()->GetIntegerField(TEXT("id")) == A[0]) Var(A[1]) = V->AsObject()->GetIntegerField(TEXT("hidden")); return; // the flag that keeps this person away: an item that was taken
 	case 0x6B: Game.Appear(A[0]); return;
 	case 0x6C: Game.Vanish(A[0]); return;
@@ -262,15 +268,15 @@ void FRunner::Step()
 	case 0xFA: S.Money = FMath::Max(0, S.Money - A[0]); return;
 	case 0xFB: Var(A[0]) = S.Money >= A[1]; return;
 	case 0xFE: Var(A[0]) = S.Party.IsValidIndex(A[1]) && !S.Party[A[1]].IsEgg() ? S.Party[A[1]].Index : 0; return;
-	case 0x102: Var(A[0]) = 0; return;                       // no egg
 	case 0xD5: Var(A[0]) = S.Badges.Contains(A[1]); return;
 	case 0xD6: S.Badges.Add(A[0]); return;
 	case 0xD7: Var(A[0]) = S.Badges.Num(); return;
-	case 0x103: { int Count = 0; for (const FMon& M : S.Party) Count += A[1] != 2 || M.Now > 0; Var(A[0]) = Count; return; } // 2: those that can fight
+	case 0x103: { int Count = 0; for (const FMon& M : S.Party) Count += A[1] == 5 ? 0 : A[1] == 1 ? !M.IsEgg() : A[1] == 3 ? M.IsEgg() : A[1] != 2 || M.Now > 0; Var(A[0]) = A[1] == 5 ? 6 - S.Party.Num() : Count; return; } // 1: no Eggs, 2: those that can fight, 3: Eggs, 5: free places
 	case 0x101: Var(A[0]) = S.Party.IsValidIndex(A[1]) && S.Party[A[1]].Now == Game.Dex.Most(S.Party[A[1]]); return;
 	case 0x24E: Var(A[0]) = S.Party.IsValidIndex(A[1]) && !S.Party[A[1]].Moves.ContainsByPredicate([&](const FSlot& M) { return M.PP < Game.Dex.Moves[M.Move].PP; }); return;
 	case 0x104: for (FMon& M : S.Party) Game.Dex.Heal(M); if (!Game.bOutside) { S.RestZone = Game.Zone; S.RestAt = Game.Hero.At; } return;
-	case 0x10C: S.Keep(Game.Dex, Game.Dex.Make(A[1], A[3], Game.Luck)); Var(A[0]) = 1; UE_LOG(LogStory, Display, TEXT("%s joins, level %d"), *Name(TEXT("species"), A[1]), A[3]); return;
+	case 0x188: { int& Has = S.Records.FindOrAdd(0xF002); Has = FMath::Min(9999, Has + A[0]); UE_LOG(LogStory, Display, TEXT("%d BP"), Has); return; } // shortcut: BP are only kept, under a number of our own; when a place sells for them
+	case 0x10C: { FMon Gift = Game.Dex.Make(A[1], A[3], Game.Luck); Gift.bShiny = !Game.Luck.RandHelper(8192); S.Keep(Game.Dex, Gift); } Var(A[0]) = 1; UE_LOG(LogStory, Display, TEXT("%s joins, level %d"), *Name(TEXT("species"), A[1]), A[3]); return;
 	case 0x105: Var(A[0]) = 0; if (bNow || !S.Party.IsValidIndex(A[1]) || S.Party[A[1]].IsEgg()) return; Answer = A[0]; Game.OpenNaming(A[1]); Wait = EWait::Name; return; // 1: it has a nickname
 	case 0x110: Var(A[0]) = A[2] == 0x75 && S.Party.IsValidIndex(A[1]) && !S.Party[A[1]].Nick.IsEmpty(); return; // shortcut: only whether it has a nickname, 0 for all else (the first nature); when a script needs more
 	case 0x10D: Var(A[0]) = 0; return;                        // shortcut: always the first Pokemon; when Pokemon of one type are asked for
@@ -301,7 +307,7 @@ void FRunner::Step()
 	{
 		const bool bCan = S.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; }), bTrainer = Op == 0x85 || Op == 0x86, bPartner = Op == 0x86; const int First = A[bPartner], Then = !bTrainer ? 0 : bPartner ? A[2] : A[1] != A[0] ? A[1] : 0;
 		if (!bCan || !(bTrainer ? Game.Dex.Shown(First) && (!Then || Game.Dex.Shown(Then)) && (!bPartner || (Game.Dex.Shown(A[0]) && Game.Dex.Faces.Contains(Game.Backs(A[0])))) : Game.Dex.Pictures.Contains(A[0]))) { Game.bWon = true; Game.Say({ TEXT("(This battle is not made yet.\nIt counts as won.)") }); Wait = EWait::Message; return; }
-		if (bTrainer) { Game.Foe = First; Game.Foe2 = Then; Game.Ally = bPartner ? A[0] : 0; } else { Game.Met = Game.Dex.Make(A[0], A[1], Game.Luck); Game.bMet = true; }
+		if (bTrainer) { Game.Foe = First; Game.Foe2 = Then; Game.Ally = bPartner ? A[0] : 0; } else { Game.Met = Game.Dex.Make(A[0], A[1], Game.Luck); Game.Met.bShiny = Game.Dex.Shines(Game.Luck); Game.bMet = true; }
 		Game.Seek(); Wait = EWait::Battle; return;
 	}
 	// Bianca's catching lesson, and the PC's boxes (0 deposit, 1 withdraw, 2 move; 3 items and 4 the Battle Box are not made)
@@ -333,6 +339,20 @@ void FRunner::Step()
 	case 0xC7: Game.PlayCutFx(); return;
 	case 0x19C: Game.PlayCutIn(A[0]); return;
 	case 0x17C: Game.PressSwitch(A[0]); return;
+	case 0x186: case 0x187: case 0x18C: case 0x18D: case 0x18E: if (bNow) return; return Pause(Game.RunLift(Op, A[0], C->Form.Len() > 1 ? A[1] : 0));
+	case 0x13: Var(A[0]) |= A[1]; return;
+	case 0xDA: Var(0x4031 + A[0]) = A[1] != 0; return;        // what has changed the map, seen when it is next come to
+	// a sign or a door that is somewhere else now, or nowhere: which one, x, height, z
+	case 0x1D7: if (Game.Signs.IsValidIndex(A[0])) Game.Signs[A[0]].At = FIntPoint(A[1], A[3]) - Zero; return;
+	case 0x1D8: if (Game.Doors.IsValidIndex(A[0])) { Game.Doors[A[0]].X = A[1] - Zero.X; Game.Doors[A[0]].Z = A[3] - Zero.Y; } return;
+	case 0xBF: return Move(A[0], A[1], A[2], A[3] & 3);
+	case 0xDD: Var(A[1]) = A[0] ? S.Caught.Num() : S.Seen.Num(); return;
+	case 0xDE: S.Seen.Add(A[0]); return;
+	case 0x108: Var(A[0]) = S.Party.IsValidIndex(A[1]) ? S.Party[A[1]].Moves.Num() : 0; return;
+	case 0x10A: Var(A[0]) = S.Party.IsValidIndex(A[1]) && S.Party[A[1]].Moves.IsValidIndex(A[2]) ? S.Party[A[1]].Moves[A[2]].Move : 0; return;
+	case 0x115: Var(A[0]) = S.Party.IsValidIndex(A[2]) && S.Party[A[2]].Moves.ContainsByPredicate([&](const FSlot& Q) { return Q.Move == A[1]; }); return;
+	// one with more told of it: species, form, level, ability; and N's own, whose level is told
+	case 0x10E: case 0x2EA: { FMon M = Game.Dex.Make(A[1], Op == 0x10E ? A[3] : A[2], Game.Luck); if (Op == 0x10E && A[4] > 0) M.Ability = Game.Dex.Kinds[M.Index].Abilities[FMath::Clamp(A[4] - 1, 0, 2)]; S.Keep(Game.Dex, M); Var(A[0]) = 1; UE_LOG(LogStory, Display, TEXT("%s joins, level %d"), *Name(TEXT("species"), A[1]), M.Level); return; }
 	case 602: case 604: case 605: case 607: Game.Perform(Op, A[0], A[1], A[2]); return;
 	// Hidden Grottos: which one, and the way back out of it, are kept with the story's other numbers. shortcut: the one Bianca shows, with its first Pokemon; when the others are made
 	case 741: S.Vars.Add(HOLLOW, A[0]); return;
@@ -347,6 +367,6 @@ void FRunner::Step()
 	// Join Avenue: what its manager likes to say (2: as a greeting, 3: when moved), and the words for it in the text. shortcut: some of the ROM's words, and by the player's own name; when the avenue has its shops
 	case 1023: if (const TArray<TSharedPtr<FJsonValue>>* All = nullptr; !bNow && Game.Tale->GetObjectField(TEXT("phrases"))->TryGetArrayField(FString::FromInt(A[0]), All)) { TArray<FString> What; TArray<int> Which; for (const auto& V : *All) { Which.Add(What.Num()); What.Add(V->AsString()); } Game.Ask(What, Which, 0, 0); Answer = 0x8F00 + A[0]; Wait = EWait::Choice; } return;
 	case 1007: if (A[0] == 4) Words.Add(A[3], S.Name); else if (A[0] == 19 || A[0] == 20) Words.Add(A[3], Game.Tale->GetObjectField(TEXT("phrases"))->GetArrayField(FString::FromInt(A[0] - 17))[Var(0x8F00 + A[0] - 17)]->AsString()); return;
-	default: if (Medal(Op, A)) return; if (!Game.Skipped.Contains(Op)) { Game.Skipped.Add(Op); UE_LOG(LogStory, Display, TEXT("left out: %s"), *C->Name); }
+	default: if (Medal(Op, A) || DayCare(Op, A)) return; if (Op >= 2000 && Op < 3000) return Cup(Op - 1000, A); if (!Game.Skipped.Contains(Op)) { Game.Skipped.Add(Op); UE_LOG(LogStory, Display, TEXT("left out: %s"), *C->Name); }
 	}
 }

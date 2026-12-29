@@ -11,6 +11,7 @@ namespace
 {
 constexpr float FX_PIXEL = 5.f;
 constexpr float FX_LOW = 6.f;
+constexpr float SHINE = 1.6f; // seconds
 
 UTexture2D* SolidWhiteTex()
 {
@@ -120,7 +121,7 @@ void FBattleFieldFx::Reset(const ARemasterGame& G, AActor* Stage)
 	Clock = 0.f;
 	LastLand = 255;
 	LastScreens[0] = LastScreens[1] = 0xFFFF;
-	for (int i = 0; i < 4; i++) MorphLeft[i] = DollHit[i] = DollScale[i] = LevelLeft[i] = 0.f;
+	for (int i = 0; i < 4; i++) MorphLeft[i] = DollHit[i] = DollScale[i] = LevelLeft[i] = ShineLeft[i] = 0.f;
 	if (G.Fight) Apply(G, G.Fight->VisualNow());
 }
 
@@ -161,6 +162,7 @@ void FBattleFieldFx::OnShow(const ARemasterGame& G, const FShow& S)
 	case EShow::Field:
 		if (G.Fight && G.Fight->FieldSnaps.IsValidIndex(S.A)) Apply(G, G.Fight->FieldSnaps[S.A]);
 		break;
+	case EShow::Come: if (S.Who >= 0 && S.Who < 4) ShineLeft[S.Who] = S.Mon.bShiny ? SHINE : 0.f; break; // runs once it stands there
 	case EShow::Shape:
 		if (S.Who >= 0 && S.Who < 4) MorphLeft[S.Who] = 0.75f;
 		break;
@@ -178,7 +180,7 @@ void FBattleFieldFx::OnShow(const ARemasterGame& G, const FShow& S)
 			::Swap(DollScale[S.Who], DollScale[Mate]);
 			::Swap(DollHit[S.Who], DollHit[Mate]);
 			::Swap(MorphLeft[S.Who], MorphLeft[Mate]);
-			::Swap(LevelLeft[S.Who], LevelLeft[Mate]);
+			::Swap(LevelLeft[S.Who], LevelLeft[Mate]); ::Swap(ShineLeft[S.Who], ShineLeft[Mate]);
 			::Swap(State.Mon[S.Who], State.Mon[Mate]);
 		}
 		break;
@@ -270,7 +272,7 @@ void FBattleFieldFx::Tick(ARemasterGame& G, float Seconds)
 	{
 		MorphLeft[Who] = FMath::Max(0.f, MorphLeft[Who] - Seconds);
 		DollHit[Who] = FMath::Max(0.f, DollHit[Who] - Seconds * 3.5f);
-		LevelLeft[Who] = FMath::Max(0.f, LevelLeft[Who] - Seconds);
+		LevelLeft[Who] = FMath::Max(0.f, LevelLeft[Who] - Seconds); if (G.Fighters[Who].Size > 0.95f && G.Fighters[Who].Came < 0) ShineLeft[Who] = FMath::Max(0.f, ShineLeft[Who] - Seconds);
 
 		const bool bHasDoll = State.Mon[Who].Doll > 0 && G.Fighters[Who].Quad != nullptr && G.Fighters[Who].Size > 0.05f;
 		if (bHasDoll && !DollQuad[Who])
@@ -522,6 +524,14 @@ void FBattleFieldFx::DrawFront(ARemasterHUD& H, const ARemasterGame& G, int Scal
 			}
 		}
 
+		if (ShineLeft[Who] > 0.f && ShineLeft[Who] < SHINE) // a shiny one: stars burst out of it, then it twinkles
+		{
+			const float U = 1.f - ShineLeft[Who] / SHINE; const FVector C = H.Project(G.Spot(Who, 70)); if (C.Z > 0) for (int i = 0; i < 14; i++)
+			{
+				const bool bStar = i < 8; const float T = FMath::Clamp(bStar ? U * 1.7f : U * 2.f - 0.5f - (i - 8) * 0.08f, 0.f, 1.f), A = i * (bStar ? PI / 4 : 2.4f), R = (bStar ? 24.f + 100.f * FMath::Sqrt(T) : 44.f + 16.f * (i % 3)) * Px * RowScale;
+				if (T > 0 && T < 1) StampRomFx(H, bStar && i % 2 ? ERomFx::Star : ERomFx::Sparkle, C.X + FMath::Cos(A) * R, C.Y + FMath::Sin(A) * R * 0.85f, (bStar ? 46.f : 54.f) * FMath::Sin(PI * FMath::Min(1.f, T + 0.15f)) * Px * RowScale, i % 2 ? SHINY_INK : FLinearColor(1, 1, 0.92f, 0.95f));
+			}
+		}
 		if (LevelLeft[Who] > 0.f)
 		{
 			const float U = 1.f - LevelLeft[Who] / 1.05f;

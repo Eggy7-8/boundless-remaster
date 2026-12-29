@@ -15,9 +15,10 @@ using FObj = TSharedPtr<FJsonObject>;
 enum { NORTH, SOUTH, WEST, EAST };
 int SeasonNow(); float HourNow(); // 0 spring .. 3 winter; -Season= and -Hour= for tests
 
+UTexture2D* ShinyPicture(const FString& Name); void Dye(class UMaterialInstanceDynamic* Look, const FMon& M, const FString& Name); // Shiny.cpp
 struct FFigure
 {
-	int Id = -1, Script = 0, Sprite = 0; // as the story knows them
+	int Id = -1, Script = 0, Sprite = 0; bool bShiny = false; // as the story knows them
 	FIntPoint At = FIntPoint::ZeroValue, From = FIntPoint::ZeroValue;
 	int Facing = SOUTH, Home = SOUTH, Frames = 0, Steps = 0;
 	float Nudge = 0; // cm nearer: two in one plane would paint their empty pixels over each other
@@ -61,7 +62,7 @@ struct FSaveFileState
 };
 enum class ESaveResult { Failed, Written, Other, Unreadable, Newer };
 // the saved game's bytes, and back: Menus.cpp. Unpack refuses what breaks a rule
-constexpr uint32 SAVE_VERSION = 11; // 8: Pokedex and Trainer Card, 9: nicknames, 10: registered item and Repel
+constexpr uint32 SAVE_VERSION = 12; // 12: breeding, 8: Pokedex and Trainer Card, 9: nicknames, 10: registered item and Repel
 TArray<uint8> Pack(FSaved& G, int Items, uint32 Version = SAVE_VERSION);
 bool Unpack(const TArray<uint8>& Bytes, FSaved& G, const FObj& Data, const FDex& Dex);
 struct FDoor { int To, Door, Way, X, Z, W, H; };
@@ -72,7 +73,7 @@ UCLASS()
 class ARemasterGame : public AGameModeBase
 {
 	GENERATED_BODY()
-	friend class FRunner; friend class ARemasterHUD; friend struct FNameBoard; friend struct FStaging; friend struct FOpening; friend struct FStarters; friend struct FCrossing; friend struct FAward; friend struct FBattleFieldFx;
+	friend class FRunner; friend class ARemasterHUD; friend struct FNameBoard; friend struct FStaging; friend struct FOpening; friend struct FStarters; friend struct FCrossing; friend struct FAward; friend struct FBattleFieldFx; friend struct FBoardShow; friend struct FCup;
 public:
 	ARemasterGame();
 	virtual void BeginPlay() override;
@@ -109,7 +110,7 @@ public:
 	int SurfingSprite = 0, SurfingTune = -1, FishingSprite = 0, SmashSprite = 0, WildKind = 0;
 	bool bRiding = false, bSurfing = false, bFishing = false, bRepelExpired = false;
 	void ReadFieldItems(); void CheckFieldItems();
-	void CheckEggs(); void SeedEgg(); TArray<int> Hatches; bool bHatchStep = false; void HatchNext();
+	void CheckEggs(); void SeedEgg(); TArray<int> Hatches; bool bHatchStep = false; void HatchNext(); void Hatch(); void CheckBreeding(); void CheckShiny(); bool bPurse = false; int Picking = 0; // Picking: 1 while a script asks for one of the party, then the answer, below 0
 	int MachineMove(int Item) const;
 	const TCHAR* MachineHint(const FMon& M) const;
 	void StartMachine(int Item); void TeachMachine();
@@ -117,7 +118,7 @@ public:
 	void OwnRules(); void AskOwn(bool bRelearn); void AnswerOwn(); void CheckOwn(); bool Switched(int Var) const; bool AutoRun() const; bool RepelsAll() const; TArray<int> OwnMoves; // Own.cpp. OwnMoves: those the relearner offers; none: a Bottle Cap asks for a stat
 	FFigure Buddy; TSharedPtr<struct FWalkTalk> Walker; bool bBuddyPops = false; void ReadWalk(); FMon* Lead(); bool BuddyOut() const; void BuddyTo(FIntPoint To); void TickBuddy(float Seconds); bool TalkBuddy(); void StartTurn(); bool BuddyTalks(float Seconds); void Felt(TArray<uint8>& R, const FMon& M) const; int Answering(const FMon& M, FRandomStream& With) const; bool Feels(FVector& Where, int& Picture) const; void CheckWalk(); // Walking.cpp: the Pokemon behind the player
 	// Medals.cpp. Count: what the ROM counts, by its number; MedalUp: the picture shown while it is given, 0 none
-	TSharedPtr<struct FMedals> Medals; int MedalSort = 0, MedalAt = 0, MedalUp = 0; float MedalSince = 0; void LoadMedals(const FObj& D); void Count(int What, int By = 1); void CountCatch(bool bFished); bool MedalEarned(int Medal) const; void CheckMedals(); int MedalNumber(int Which) const; void OpenMedals(); void PlayMedals(int Along, int Across, int Side); void CheckMedalRules();
+	TSharedPtr<struct FMedals> Medals; int MedalSort = 0, MedalAt = 0, MedalUp = 0; float MedalSince = 0; void LoadMedals(const FObj& D); void Count(int What, int By = 1); void CountToday(int What, int Record, int By); void CountCatch(bool bFished); bool MedalEarned(int Medal) const; void CheckMedals(); int MedalNumber(int Which) const; void OpenMedals(); void PlayMedals(int Along, int Across, int Side); void CheckMedalRules();
 	// DexNav.cpp. Stars: its perfect stats; bFight: in the battle with it
 	struct FNav { bool bOn = false, bFight = false, bWater = false; int Zone = 0, Steps = 0, Stars = 0; FIntPoint At = FIntPoint::ZeroValue; FMon Mon; float Beat = 0; } Nav; int NavPick = 0;
 	TArray<const FDex::FMeet*> NavSlots(bool bWater) const; TArray<int> NavKinds(bool bWater) const; FMon NavMeet(int Index, bool bWater, int& Stars); bool NavSeek(int Index, bool bWater); void NavMeets(); void NavEnds(bool bKept); bool NavStep(); void TickNav(float Seconds); FVector NavAt() const; void OpenNav(); void PlayNav(int Along, int Across); void CheckNav();
@@ -233,6 +234,8 @@ private:
 	void ReadStreets(const FObj& S, int From); const FBend* Bend(FIntPoint T) const; FVector2D Bent(FVector2D P, float* Yaw = nullptr) const; void Stand(FFigure& F);
 	bool Climb(FIntPoint T); bool Slide(); void Rush(float Seconds);
 	TSharedPtr<struct FCoaster> Coaster; TOptional<FVector> Seat; void ReadCoaster(const FObj& S); void PressSwitch(int Which); bool BoardCart(FIntPoint T); bool Rides(); void PlayCoaster(float Seconds); // Nimbasa.cpp; Seat: where the player sits in a cart
+	TSharedPtr<struct FMine> Pit; void ReadMine(const FObj& S); bool RideBelt(); float RunLift(int What, int Which, int Up); void PlayMine(float Seconds); // Clay's Gym: Driftveil.cpp
+	TSharedPtr<struct FCup> Cup; int CupTune = 0; bool bCupAsked = false; void CountCup(); // the World Tournament: Tournament.cpp
 	TSharedPtr<struct FRunway> Runway; float FilmTilt = 0; void ReadRunway(const FObj& S); void Perform(int What, int A, int B, int C); void PlayRunway(float Seconds); // FilmTilt: how far down a film of the Gym looks
 	float Height(FIntPoint T) const;
 	bool Free(FIntPoint T) const; TCHAR Ground(FIntPoint T) const { return Blocked.IsValidIndex(T.Y) && Blocked[T.Y].IsValidIndex(T.X) ? Blocked[T.Y][T.X] : '#'; } // as aspertia.py writes it
@@ -296,11 +299,11 @@ class ARemasterHUD : public AHUD
 public:
 	virtual void DrawHUD() override;
 private:
-	friend struct FNameBoard; friend struct FOpening; friend struct FStarters; friend struct FAward; friend struct FBattleFieldFx;
+	friend struct FNameBoard; friend struct FOpening; friend struct FStarters; friend struct FAward; friend struct FBattleFieldFx; friend struct FBoardShow;
 	UCanvas* HudCanvas() const { return Canvas; }
 	// drawn in pixels as big as the letters'; Cuts: how much of the corners is cut off, from the upper left one clockwise
 	void Shape(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Ink);
-	void DrawMedals(const ARemasterGame& G, int S, float X0, float Y0); void DrawMedalGift(const ARemasterGame& G, int S);
+	void DrawMedals(const ARemasterGame& G, int S, float X0, float Y0); void DrawPurse(const ARemasterGame& G, int S); void DrawMedalGift(const ARemasterGame& G, int S);
 	void DrawNav(const ARemasterGame& G, int S, float X0, float Y0); void DrawNavMark(const ARemasterGame& G, int S);
 	void Panel(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Fill, FLinearColor Edge);
 	void Box(float X, float Y, float W, float H, int S, float Alpha);
@@ -315,7 +318,6 @@ private:
 	void DrawScreen(const ARemasterGame& G);
 	void DrawPause(const ARemasterGame& G, float Alpha);
 	double PauseSince = 0, PauseSeen = -9; // when the pause menu came up, and when it was last drawn
-	void EggMark(float X, float Y, int S);
 	void DrawParty(const ARemasterGame& G, int S, float X, float Y, int Selected, const FString& Prompt, bool bCanBack = true);
 	void DrawShop(const ARemasterGame& G, int S, float X0, float Y0);
 	void DrawSheet(int S, float X0, float Y0, const FString& Title, int Sign, const FString& Help); void DrawOptions(const ARemasterGame& G, int S, float X0, float Y0); void DrawMap(const ARemasterGame& G, int S, float X0, float Y0); void DrawNaming(const ARemasterGame& G, int S, float X0, float Y0);

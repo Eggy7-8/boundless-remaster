@@ -393,7 +393,7 @@ void ARemasterGame::UpdateWaterEffects(float Seconds)
 			F.Reflect->SetStaticMesh(Plane); F.Reflect->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			F.Reflect->SetCastShadow(false);
 			auto* Dyn = F.Reflect->CreateAndSetMaterialInstanceDynamicFromMaterial(0, ReflectBase);
-			if (UTexture* Tex = LoadObject<UTexture>(nullptr, *(F.Id == 253 ? FString::Printf(TEXT("/Game/Boundless/mons/T_w%d.T_w%d"), F.Sprite, F.Sprite) : FString::Printf(TEXT("/Game/Boundless/sprites/T_%d.T_%d"), F.Sprite, F.Sprite)), nullptr, LOAD_NoWarn))
+			if (UTexture* Tex = F.bShiny ? ShinyPicture(FString::Printf(TEXT("w%d"), F.Sprite)) : LoadObject<UTexture>(nullptr, *(F.Id == 253 ? FString::Printf(TEXT("/Game/Boundless/mons/T_w%d.T_w%d"), F.Sprite, F.Sprite) : FString::Printf(TEXT("/Game/Boundless/sprites/T_%d.T_%d"), F.Sprite, F.Sprite)), nullptr, LOAD_NoWarn))
 				Dyn->SetTextureParameterValue(TEXT("Tex"), Tex);
 			Dyn->SetScalarParameterValue(TEXT("Frames"), F.Frames);
 			F.Reflect->RegisterComponent();

@@ -1,5 +1,6 @@
 // The menus of the field (Pokemon and its summary, Bag, Save) and the saved game itself.
 #include "RemasterGame.h"
+#include "BattleFieldFx.h"
 #include "Dom/JsonObject.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Canvas.h"
@@ -60,7 +61,7 @@ static void PartyMon(FArchive& Ar, FMon& M, uint32 Version)
 	Ar << M.Index << M.Level << M.Exp << M.Now << M.Nature << M.Ability << M.Item << M.Sleep << M.Gender; for (int& V : M.IV) Ar << V; for (int& V : M.EV) Ar << V;
 	uint8 Status = (uint8)M.Status; Ar << Status; M.Status = (EStatus)Status; Array(Ar, M.Moves, 4, 8);
 	if (Version >= 4) Ar << M.SleepFirst; else M.SleepFirst = M.Status == EStatus::Asleep ? M.Sleep : 0;
-	if (Version >= 7) Ar << M.Friend << M.Steps;
+	if (Version >= 7) Ar << M.Friend << M.Steps; if (Version >= 12) Ar << M.bShiny;
 }
 static FArchive& operator<<(FArchive& Ar, FSavedPerson& P)
 {
@@ -95,10 +96,11 @@ static void SaveEggs(FArchive& Ar, FStory& S, uint32 Version)
 {
 	if (Version < 10) return;
 	if (Ar.IsLoading() && Ar.AtEnd()) return;
+	int32 Boxed = 0; for (const auto& P : S.Stored) Boxed += P.Value.IsEgg();
 	if (Ar.IsSaving() && !S.Care.Resident[0].IsSet() && !S.Care.Resident[1].IsSet()
-		&& !S.Party.ContainsByPredicate([](const FMon& M) { return M.IsEgg(); })) return;
+		&& !S.Party.ContainsByPredicate([](const FMon& M) { return M.IsEgg(); }) && (Version < 12 || !Boxed)) return;
 	uint32 Marker = 0x53474745; Ar << Marker; if (Marker != 0x53474745) return Ar.SetError();
-	for (FMon& M : S.Party) Ar << M.Incubation;
+	for (FMon& M : S.Party) { Ar << M.Incubation; if (Version >= 12) Ar << M.From; }
 	for (int Slot = 0; Slot < 2 && !Ar.IsError(); ++Slot)
 	{
 		auto& Resident = S.Care.Resident[Slot];
@@ -113,6 +115,10 @@ static void SaveEggs(FArchive& Ar, FStory& S, uint32 Version)
 		if (Ar.IsLoading()) for (const uint16 Letter : Letters) M.Nick.AppendChar(TCHAR(Letter));
 		Ar << S.Care.Earned[Slot];
 	}
+	if (Version < 12) return;
+	Ar << S.Care.Walked << S.Care.Seed << Boxed; // then the Eggs in the boxes: place, steps, from whom
+	if (Ar.IsSaving()) { for (auto& P : S.Stored) if (P.Value.IsEgg()) { int Place = P.Key; Ar << Place << P.Value.Incubation << P.Value.From; } return; }
+	for (int i = 0; i < Boxed && !Ar.IsError(); i++) { int Place = 0, Steps = 0, From = 0; Ar << Place << Steps << From; if (FMon* M = S.Stored.Find(Place)) { M->Incubation = Steps; M->From = From; } else Ar.SetError(); }
 }
 
 TArray<uint8> Pack(FSaved& G, int Items, uint32 Version)
@@ -150,11 +156,11 @@ bool Unpack(const TArray<uint8>& D, FSaved& G, const FObj& Data, const FDex& Dex
 		if (!Between(S.Care.Earned[Slot], 0, MAX_int32 / 2)) return Bad(__LINE__);
 		Owned.Add(&S.Care.Resident[Slot].GetValue());
 	}
-	if (!Between(S.BoxShown, 0, BOXES - 1)) return Bad(__LINE__);
+	if (!Between(S.BoxShown, 0, BOXES - 1) || !Between(S.Care.Walked, 0, 256) || S.Care.Seed < 0 || (S.Care.Seed && !(S.Care.Resident[0].IsSet() && S.Care.Resident[1].IsSet()))) return Bad(__LINE__);
 	for (const FMon* Each : Owned)
 	{
 		const FMon& M = *Each;
-		if (!Between(M.Incubation, 0, 1000000) || (M.IsEgg() && (M.Now != 0 || M.Item || M.Level != 1 || M.Status != EStatus::Well))) return Bad(__LINE__);
+		if (!Between(M.Incubation, 0, 1000000) || !Between(M.From, 0, 2) || (M.IsEgg() && (M.Now != 0 || M.Item || M.Level != 1 || M.Status != EStatus::Well))) return Bad(__LINE__);
 		if (M.Index <= 0 || !Dex.Kinds.IsValidIndex(M.Index) || !Between(M.Level, 1, 100) || !Between(M.Nature, 0, 24) || !Dex.Natures.IsValidIndex(M.Nature) ||
 			!Dex.Abilities.IsValidIndex(M.Ability) || !Dex.AbilitySaid.IsValidIndex(M.Ability) || !Item(M.Item) || !Between(M.Gender, 0, 2) || !Between(M.Friend, -1, 255) || M.Steps < 0 ||
 			!Between((int)M.Status, 0, (int)EStatus::Poisoned) || !Between(M.Sleep, M.Status == EStatus::Asleep ? 1 : -1, 4) ||
@@ -475,8 +481,9 @@ void ARemasterGame::PlayScreen()
 		if (bDone) { bDone = false; if (Using == 50 || Using == 887) Evolve(Cursor); Using = 0; return Turn(EScreen::Bag); }
 		const int Vertical = Along + (Pressed(TEXT("S"), NAME_None) ? 1 : 0) - (Pressed(TEXT("W"), NAME_None) ? 1 : 0);
 		if (Num) Cursor = FMath::Clamp(Cursor + FMath::Sign(Vertical), 0, Num - 1);
-		if (Cancel()) { if (Lifted >= 0) Lifted = -1; else if (Using) { Using = 0; Turn(EScreen::Bag); } else Turn(EScreen::None); return; }
+		if (Cancel()) { if (Picking > 0) { Picking = -0xFF; OnShow = EScreen::None; return; } if (Lifted >= 0) Lifted = -1; else if (Using) { Using = 0; Turn(EScreen::Bag); } else Turn(EScreen::None); return; }
 		if (!Confirm() || !Team().IsValidIndex(Cursor)) return;
+		if (Picking > 0) { Picking = -Cursor; OnShow = EScreen::None; return; }
 		if (Fight)
 		{
 			int& Left = (Lent.Num() ? LentBag : Story.Bag).FindChecked(Using);
@@ -486,7 +493,7 @@ void ARemasterGame::PlayScreen()
 		}
 		FMon& M = Story.Party[Cursor];
 		if (Lifted >= 0) { if (Lifted != Cursor) Story.Party.Swap(Lifted, Cursor); Lifted = -1; return; }
-		if (M.IsEgg() && Using) return Say({ TEXT("This item cannot be used on an egg.") });
+		if (M.IsEgg() && Using) return Say({ Breeding().Word(bGive ? TEXT("hold") : TEXT("useless")) });
 		if (!Using)
 		{
 			TArray<FString> What = { TEXT("Summary"), TEXT("Switch"), TEXT("Move relearner"), TEXT("Cancel") }; if (M.IsEgg()) What.RemoveAt(2); if (M.Item) What.Insert(TEXT("Take item"), 3);
@@ -597,11 +604,12 @@ void ARemasterHUD::DrawChoices(const ARemasterGame& G, const TArray<FString>& Ch
 
 void ARemasterHUD::Front(const FDex& Dex, const FMon& M, float X, float FeetY, int S, int MaxW, int MaxH, float Time)
 {
+	if (M.IsEgg()) return Front(TEXT("egg"), TEXT("ui"), FIntRect(0, 0, 28, 30), FIntRect(0, 0, 28, 30), X, FeetY, S * 5 / 2, S, MaxW, MaxH);
 	const auto* Both = Dex.Pictures.Find(M.Index);
 	if (!Both || !Both->Num()) return;
 	const FDex::FPicture& Q = (*Both)[0];
 	const int F = Q.At(Time * 60);
-	Front(FString::Printf(TEXT("%df"), M.Index), TEXT("mons"), FIntRect(F * Q.Size.X, 0, (F + 1) * Q.Size.X, Q.Size.Y),
+	Front(FString::Printf(TEXT("%df"), M.Index), M.bShiny ? TEXT("shiny") : TEXT("mons"), FIntRect(F * Q.Size.X, 0, (F + 1) * Q.Size.X, Q.Size.Y),
 		Q.Box, X, FeetY, S * 5 / 2, S, MaxW, MaxH);
 }
 
@@ -644,15 +652,9 @@ void ARemasterHUD::DrawParty(const ARemasterGame& G, int S, float X0, float Y0, 
 		Slant(X(Px), Y(Py), 217 * S, 29, S, 10, bOn || i == G.Lifted ? Accent : Rim);
 		Slant(X(Px + 2), Y(Py + 1), 213 * S, 27, S, 10, Hex(bOn ? TEXT("36383B") : TEXT("28282D")));
 		if (i == G.Lifted) DrawRect(Accent, X(Px + 10), Y(Py + 21), 24 * S, 2 * S);
-		if (M.IsEgg())
-		{
-			EggMark(X(Px + 13), Y(Py + 3), S);
-			Write(TEXT("Egg"), X(Px + 43), Y(Py), S, 99, 1, true);
-			Write(TEXT("Incubating"), X(Px + 43), Y(Py + 14), S, 99, 1, true);
-			continue;
-		}
-		const int Frame = !bOut && FMath::Frac(T * (bOn ? 3.f : 1.3f)) >= 0.5f ? 32 : 0;
-		Picture(FString::Printf(TEXT("mini%d"), M.Index), TEXT("ui"), FIntRect(0, Frame, 32, Frame + 32), X(Px + 9), Y(Py - 2), S, Alpha);
+		const int Frame = (!bOut || M.IsEgg()) && FMath::Frac(T * (bOn ? 3.f : 1.3f)) >= 0.5f ? 32 : 0;
+		Picture(FString::Printf(TEXT("mini%d"), M.Face()), TEXT("ui"), FIntRect(0, Frame, 32, Frame + 32), X(Px + 9), Y(Py - 2), S, M.IsEgg() ? 1 : Alpha);
+		if (M.IsEgg()) { Write(Breeding().Word(TEXT("name")), X(Px + 43), Y(Py + 7), S, 99, 1, true); continue; }
 		const FString Level = FString::Printf(TEXT("Lv.%d"), M.Level), Hp = FString::Printf(TEXT("%d/%d"), M.Now, Dex.Most(M));
 		const int LevelX = 212 - Wide(Level);
 		const FString Name = Fit(Dex.Name(M), LevelX - (M.Gender < 2 ? 69 : 50));
@@ -674,8 +676,7 @@ void ARemasterHUD::DrawParty(const ARemasterGame& G, int S, float X0, float Y0, 
 	{
 		const FMon& M = Party[Selected];
 		const bool bActions = G.Rows.Num() > 0;
-		if (M.IsEgg()) EggMark(X(327), Y(bActions ? 80 : 110), 3 * S);
-		else Front(Dex, M, X(363), Y(bActions ? 132 : 198), S, 128, bActions ? 90 : 139, T);
+		Front(Dex, M, X(363), Y(bActions ? 132 : 198), S, 128, bActions ? 90 : 139, T);
 		if (M.Item && !bActions)
 		{
 			const FString Item = Fit(Dex.Items[M.Item], 151);
@@ -701,7 +702,7 @@ TArray<FString> ARemasterHUD::Fold(const FString& Text, int Most) const
 
 void ARemasterHUD::Picture(const FString& Name, const TCHAR* Folder, FIntRect Part, float X, float Y, int S, float Light)
 {
-	if (UTexture2D* T = Art(*Name, Folder)) { const FVector2D Size(T->GetImportedSize()); DrawTexture(T, X, Y, Part.Width() * S, Part.Height() * S, Part.Min.X / Size.X, Part.Min.Y / Size.Y, Part.Width() / Size.X, Part.Height() / Size.Y, FLinearColor(Light, Light, Light)); }
+	if (UTexture2D* T = Art(*Name, Folder)) { const FVector2D Size(T->GetSurfaceWidth(), T->GetSurfaceHeight()); DrawTexture(T, X, Y, Part.Width() * S, Part.Height() * S, Part.Min.X / Size.X, Part.Min.Y / Size.Y, Part.Width() / Size.X, Part.Height() / Size.Y, FLinearColor(Light, Light, Light)); }
 }
 
 void ARemasterHUD::DrawLesson(const ARemasterGame& G, int S)
@@ -721,7 +722,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 	const auto Ends = [&](const FString& Text, float Px, float Py, float A = 1) { Put(Text, Px - Wide(Text), Py, true, A); };
 	const auto Mid = [&](const FString& Text, float Px, float Py, bool bLight = true, float A = 1) { Put(Text, FMath::FloorToFloat(Px - Wide(Text) / 2.f), Py, bLight, A); };
 	const auto Life = [&](const FMon& M) { const float P = float(M.Now) / Dex.Most(M); return Hex(P > 0.5f ? TEXT("2FC24A") : P > 0.2f ? TEXT("F0B81E") : TEXT("E0402E")); };
-	const auto Mini = [&](const FMon& M, float Px, float Py) { if (M.IsEgg()) return EggMark(X(Px + 4), Y(Py + 4), S); Picture(FString::Printf(TEXT("mini%d"), M.Index), TEXT("ui"), FIntRect(0, 0, 32, 32), X(Px), Y(Py), S); };
+	const auto Mini = [&](const FMon& M, float Px, float Py) { Picture(FString::Printf(TEXT("mini%d"), M.Face()), TEXT("ui"), FIntRect(0, 0, 32, 32), X(Px), Y(Py), S); };
 	const auto Back = [&](const TCHAR* High, const TCHAR* Low, const TCHAR* Edge) // from one colour to the other, with slanting stripes
 	{
 		for (int i = 0; i < 18; i++) DrawRect(FMath::Lerp(Hex(High), Hex(Low), i / 17.f), 0, FMath::FloorToFloat(H * i / 18), W, FMath::CeilToFloat(H / 18) + 1);
@@ -782,10 +783,12 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 		const FMon& M = Party[G.Cursor];
 		if (M.IsEgg())
 		{
-			Back(TEXT("23302B"), TEXT("141815"), TEXT("678274")); Head(TEXT("EGG"), TEXT("365248"));
-			EggMark(X(204), Y(76), 3 * S);
-			Mid(TEXT("Still incubating"), 240, 156);
-			Foot(TEXT("Walk to help it hatch."), TEXT("{btn:B} Back"));
+			const FBreeding& B = Breeding(); DrawRect(Hex(TEXT("1590E0")), 0, Y(5), W, 21 * S); Put(TEXT("POKéMON INFO"), 14, 8);
+			Shape(X(8), Y(32), 288, 203, S, FIntVector4(0, 0, 0, 16), Hex(TEXT("232B4A"))); Shape(X(300), Y(32), 172, 203, S, FIntVector4(0, 0, 0, 40), Hex(TEXT("232B4A")));
+			Shape(X(304), Y(36), 164, 36, S, FIntVector4(0, 0, 14, 0), Hex(TEXT("DCE3EC"))); Put(B.Word(TEXT("name")), 312, 46, false); Shape(X(336), Y(196), 100, 14, S, FIntVector4(6, 6, 6, 6), Hex(TEXT("161C34"))); Front(Dex, M, X(386), Y(204), S, 160, 120, T);
+			const auto Lines = [&](const FString& Text, float Py) { TArray<FString> L; Text.ParseIntoArrayLines(L); Shape(X(16), Y(Py), 272, 14 + 17 * L.Num(), S, FIntVector4(0, 0, 0, 12), Hex(TEXT("DCE3EC"))); for (int i = 0; i < L.Num(); i++) Put(L[i], 28, Py + 6 + 17 * i, false); };
+			if (M.From) Lines(B.Word(TEXT("memo")).Replace(TEXT("{w8}"), *B.Word(M.From == 1 ? TEXT("couple") : TEXT("hunter"))), 44);
+			Lines(B.Word(FBreeding::Watch(M.Incubation)), 132); Foot(FString(), TEXT("{btn:B} Back"));
 			return;
 		}
 		const FKind& K = Dex.Kinds[M.Index]; const FLinearColor Navy = Hex(TEXT("232B4A")), Blue = Hex(TEXT("0C5A92")), Page = Hex(TEXT("F2F5FA"));
@@ -796,6 +799,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 
 		// the Pokemon itself, moving as in battle
 		Plate(304, 36, 164, 36, FIntVector4(0, 0, 14, 0)); Put(Dex.Name(M), 312, 38, false); if (M.Gender < 2) Icon(33 + M.Gender, X(449), Y(37), S); Put(FString::Printf(TEXT("Lv.%d"), M.Level), 312, 55, false); Shape(X(336), Y(196), 100, 14, S, FIntVector4(6, 6, 6, 6), Hex(TEXT("161C34")));
+		if (M.bShiny) FBattleFieldFx::StampRomFx(*this, ERomFx::Star, X(441), Y(62), 16 * S, SHINY_INK);
 		Front(Dex, M, X(386), Y(204), S, 160, 120, T);
 		Mid(M.Item ? Dex.Items[M.Item] : FString(TEXT("No item")), 386, 215);
 

@@ -145,7 +145,8 @@ void ARemasterGame::AnswerShop(EAsk What)
 			UE_LOG(LogRemasterShop, Display, TEXT("%s %d; owned %d, money %d"), bShopSell ? TEXT("sold") : TEXT("bought"), ShopCount, Story.Bag.FindRef(ShopItem), Story.Money);
 			if (!bShopSell) { Count(21); Count(22, Before - Story.Money); }
 			ShopHad = Before;
-			ShopDoes(bShopSell ? 2 : 1, bShopSell ? ShopLine(TEXT("sold"), { Name, FString::FromInt(Story.Money - Before) }) : ShopLine(TEXT("thanks")));
+			const bool bBonus = !bShopSell && ShopItem == 4 && ShopCount >= 10; if (bBonus) { Story.Bag.FindOrAdd(12)++; Count(31); } // a Premier Ball with ten Poke Balls
+			ShopDoes(bShopSell ? 2 : 1, bShopSell ? ShopLine(TEXT("sold"), { Name, FString::FromInt(Story.Money - Before) }) : bBonus ? ShopLine(TEXT("bonus")) : ShopLine(TEXT("thanks")));
 		}
 		else ShopDoes(3, TEXT("The trade could not be completed."));
 	}

@@ -24,6 +24,8 @@ struct FStory
 	bool WithdrawCare(int Slot, const FDex& Dex);
 	bool AddEgg(const FDex& Dex, int Species, int Steps, FRandomStream& Random);
 	TArray<int> WalkCare(const FDex& Dex);
+	// Breeding.cpp. Brood: an Egg of it joins the party
+	int CareChance() const; void Court(FRandomStream& Luck); FMon Bred(const FDex& Dex) const; bool TakeEgg(const FDex& Dex); void Brood(const FDex& Dex, FMon M, int From); int CareLevel(const FDex& Dex, int Slot) const; void CareLessons(const FDex& Dex, int Slot, int Before);
 	int RegisteredItem = 0, RepelSteps = 0;
 	TMap<int, int> Sought; int Chain = 0, ChainKind = 0; // the DexNav: search levels by Pokemon, and how often in a row it was the same one
 	TMap<int, int> Records, Medals; int MedalRank = 0; // Medals.cpp. Records: counts by the ROM's number; Medals: by number, how far, and the day
@@ -46,10 +48,11 @@ public:
 	void Put(int Number, int Value) { Var(Number) = Value; }
 private:
 	struct FPlace { int File = 0, Text = 0, At = 0; TArray<int> Back; };
-	enum class EWait { No, Time, Message, Choice, Walk, Fade, Zone, Camera, Sound, Battle, Shop, Boxes, Name, Film };
+	enum class EWait { No, Time, Message, Choice, Walk, Fade, Zone, Camera, Sound, Battle, Shop, Boxes, Name, Film, Member, Cup };
 	ARemasterGame& Game; bool bNow = false, bOn = false; EWait Wait = EWait::No; float Left = 0;
 	TArray<FPlace> Places; TArray<int> Stack; TMap<int, int> Local; TMap<int, FString> Words; int X = 0, Y = 0, Person = -1, Next = 0, Answer = 0;
 	bool Medal(int Op, const int* A); // Medals.cpp
+	bool DayCare(int Op, const int* A); // Breeding.cpp
 	bool Find(int Script, FPlace& Out) const;
 	bool Ready(float Seconds);
 	void Step();
@@ -58,6 +61,7 @@ private:
 	void Move(int Zone, int X, int Z, int Facing, int High = 0);
 	TArray<FString> Pages(int Text, int Number) const;
 	int& Var(int Number);
+	void Cup(int What, const int* A); bool CupReady(); // the World Tournament's own commands: Tournament.cpp
 	int Pop() { return Stack.Num() ? Stack.Pop() : 0; }
 	FString Name(const TCHAR* Kind, int Number) const;
 	static bool Compare(int How, int A, int B);

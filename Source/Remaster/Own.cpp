@@ -15,7 +15,7 @@ void ARemasterGame::OwnRules()
 {
 	static const int Caps[] = { 15, 21, 28, 34, 38, 45, 53, 58, 74 }; // by badges
 	const int Raised = Story.Vars.FindRef(LEVEL_CAP); Dex.Cap = Raised > 99 ? 100 : FMath::Max(Raised, Caps[FMath::Min(8, Story.Badges.Num())]);
-	Dex.Shift = (Story.Difficulty - 1) * Dex.Shifts.FindRef(Zone); Dex.bHard = Story.Difficulty == 2;
+	Dex.Shift = (Story.Difficulty - 1) * Dex.Shifts.FindRef(Zone); Dex.bHard = Story.Difficulty == 2; static const bool bAll = FParse::Param(FCommandLine::Get(), TEXT("Shiny")); Dex.Rolls = bAll ? 8192 : Story.Bag.FindRef(SHINY_CHARM) > 0 ? 3 : 1; // the switch is for looking at them
 }
 
 FSaid FDex::Special(int Item, FMon& M) const

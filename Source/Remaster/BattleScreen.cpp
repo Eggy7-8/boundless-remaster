@@ -57,7 +57,7 @@ EBattleStage StageFor(int Zone, bool bFieldOutside = true, bool bOnWater = false
 		{ 326, EBattleStage::Desert },
 		{ 62, EBattleStage::Fairground }, { 64, EBattleStage::Fairground }, { 289, EBattleStage::Fairground },
 		{ 249, EBattleStage::Bridge }, { 253, EBattleStage::Bridge }, { 254, EBattleStage::Bridge }, { 263, EBattleStage::Bridge },
-		{ 105, EBattleStage::Mine }, { 503, EBattleStage::Mine }, { 504, EBattleStage::Mine }, { 505, EBattleStage::Mine },
+		{ 97, EBattleStage::Mine }, { 98, EBattleStage::Mine }, { 192, EBattleStage::Gym }, { 193, EBattleStage::Gym }, { 552, EBattleStage::Harbour }, { 503, EBattleStage::Mine }, { 504, EBattleStage::Mine }, { 505, EBattleStage::Mine },
 		{ 506, EBattleStage::Mine }, { 507, EBattleStage::Mine }, { 508, EBattleStage::Mine },
 		{ 345, EBattleStage::Marsh }, { 346, EBattleStage::Marsh },
 		{ 238, EBattleStage::Water }, { 240, EBattleStage::Water }, { 312, EBattleStage::Water }, { 316, EBattleStage::Water },
@@ -194,12 +194,12 @@ void ARemasterGame::Seek() // out of the menu; and again when the question of a 
 	Turning = 1; bWon = false; Speaker->Music(Tune(), false, 0); Versus = Foe && (Tune() == TUNE_LEADER || Tune() == TUNE_RIVAL) && Dex.Faces.Contains(Dex.Trainers[Foe].Look) ? 0 : -1;
 }
 
-int ARemasterGame::Tune() const { return !Foe ? TUNE_WILD : Dex.Trainers[Foe].Name == TEXT("Hugh") ? TUNE_RIVAL : Dex.Trainers[Foe].Kind == TEXT("Leader") ? TUNE_LEADER : TUNE_TRAINER; }
+int ARemasterGame::Tune() const { return CupTune ? CupTune : !Foe ? TUNE_WILD : Dex.Trainers[Foe].Name == TEXT("Hugh") ? TUNE_RIVAL : Dex.Trainers[Foe].Kind == TEXT("Leader") ? TUNE_LEADER : TUNE_TRAINER; }
 
 void ARemasterGame::Settle() // the money of a battle that is over; still to be said
 {
 	const auto Tell = [&](const TCHAR* What, int Sum) { FSaid P = Dex.Said[What]; for (FString& S : P) { S.ReplaceInline(TEXT("{w0}"), *Story.Name); S.ReplaceInline(TEXT("{w1}"), *FString::FromInt(Sum)); } Fight->Shows.Add({ EShow::Say, 0, 0, 0, P }); };
-	if (Fight->End == FBattle::EEnd::Won && Foe) { int Sum = 0; for (int By : { Foe, Foe2 }) if (By) { const FTrainer& T = Dex.Trainers[By]; Sum += T.Money * 4 * T.Team.Last()[1]; } Story.Money += Sum; Tell(TEXT("won"), Sum); }
+	if (Fight->End == FBattle::EEnd::Won && Foe) { int Sum = 0; for (int By : { Foe, Foe2 }) if (By) { const FTrainer& T = Dex.Trainers[By]; Sum += T.Money * 4 * T.Team.Last()[1]; } Story.Money += Sum; if (Sum) Tell(TEXT("won"), Sum); }
 	if (Fight->End == FBattle::EEnd::Won && Fight->Coins) { Story.Money += Fight->Coins; Tell(TEXT("picked_up"), Fight->Coins); }
 	if (Fight->End != FBattle::EEnd::Lost || Lent.Num()) return;
 	const int By[] = { 8, 16, 24, 36, 48, 64, 80, 100, 120 }; int Level = 1; for (const FMon& M : Story.Party) Level = FMath::Max(Level, M.Level);
@@ -239,9 +239,9 @@ void ARemasterGame::Close()
 {
 	const TCHAR* Ends[] = { TEXT("no"), TEXT("won"), TEXT("lost"), TEXT("away"), TEXT("caught") };
 	if (Fight->End == FBattle::EEnd::Caught && !Lent.Num()) Story.Keep(Dex, Fight->Wild);
-	bWon = Fight->End == FBattle::EEnd::Won; if (Fight->End == FBattle::EEnd::Lost && !Foe && !Lent.Num()) Wake(); // against a trainer the story goes on first
+	CountCup(); bWon = Fight->End == FBattle::EEnd::Won; if (Fight->End == FBattle::EEnd::Lost && !Foe && !Lent.Num()) Wake(); // against a trainer the story goes on first
 	const FMon& M = Team()[0]; UE_LOG(LogRemasterBattle, Display, TEXT("battle over: %s; first is %s, level %d, %d of %d HP; %d in the party, %d balls"), Ends[(int)Fight->End], *Dex.Name(M), M.Level, M.Now, Dex.Most(M), Story.Party.Num(), Story.Bag.FindRef(4));
-	Count(4); for (const auto& P : Fight->Tally) Count(P.Key, P.Value); if (Fight->End == FBattle::EEnd::Caught) CountCatch(WildKind == 2);
+	Count(4); for (const auto& P : Fight->Tally) if (P.Key == 26) CountToday(26, 10051, P.Value); else Count(P.Key, P.Value); if (Fight->End == FBattle::EEnd::Caught) CountCatch(WildKind == 2);
 	NavEnds(Fight->End == FBattle::EEnd::Won || Fight->End == FBattle::EEnd::Caught); Ripen();
 	for (FFighter& F : Fighters) { if (F.Quad) F.Quad->DestroyComponent(); if (F.Earth) F.Earth->DestroyComponent(); F = FFighter(); }
 	Speaker->Music(FieldMusic(), true);
@@ -283,7 +283,7 @@ void ARemasterGame::Show(const FShow& S)
 	{
 		if (F.Quad) F.Quad->DestroyComponent(); const int Index = F.Seen(); const FDex::FPicture& Q = PictureOf(Dex, Index, S.Who);
 		F.Quad = Figure(&Q == &StandIn ? FString() : FString::Printf(TEXT("%d%s"), Index, S.Who & 1 ? TEXT("f") : TEXT("b")));
-		F.Look = &Q == &StandIn ? nullptr : F.Quad->CreateDynamicMaterialInstance(0); if (F.Look) F.Look->SetScalarParameterValue(TEXT("Frames"), Q.Frames);
+		F.Look = &Q == &StandIn ? nullptr : F.Quad->CreateDynamicMaterialInstance(0); if (F.Look) F.Look->SetScalarParameterValue(TEXT("Frames"), Q.Frames); Dye(F.Look, F.Mon, FString::Printf(TEXT("%d%s"), Index, S.Who & 1 ? TEXT("f") : TEXT("b")));
 	};
 	if (BattleFx) BattleFx->OnShow(*this, S);
 	switch (S.What)

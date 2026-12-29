@@ -11,6 +11,7 @@ class UProceduralMeshComponent;
 class UStaticMeshComponent;
 class UTexture;
 
+inline const FLinearColor SHINY_INK(0.9f, 0.42f, 0.02f); // a shiny Pokemon's star
 // Curated 8x8 ROM battle/field particle atlas (ui/rom_fx.png, 32x32 cells).
 enum class ERomFx : uint8
 {
@@ -40,7 +41,7 @@ struct FBattleFieldFx
 private:
 	AActor* StageActor = nullptr;
 	FBattleFieldSnap State;
-	float Clock = 0, MorphLeft[4] = {}, DollHit[4] = {}, DollScale[4] = {}, LevelLeft[4] = {};
+	float Clock = 0, MorphLeft[4] = {}, DollHit[4] = {}, DollScale[4] = {}, LevelLeft[4] = {}, ShineLeft[4] = {};
 	uint8 LastLand = 255;
 	uint16 LastScreens[2] = { 0xFFFF, 0xFFFF };
 

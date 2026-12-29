@@ -1,6 +1,7 @@
 // The PC's Pokemon Storage System: what may be moved where, and the screen of the boxes (the story script opens it: CallPC).
 // shortcut: all 24 boxes are open from the start (the original opens 8, then more as they fill); no Battle Box, no moving held items, no jumping to a box by name, until asked for.
 #include "RemasterGame.h"
+#include "BattleFieldFx.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
 
@@ -11,7 +12,7 @@ namespace
 enum { DO_MOVE, DO_DEPOSIT, DO_WITHDRAW, DO_SUMMARY, DO_RELEASE, DO_BACK };
 constexpr int WIDE = 6, HIGH = 5; // a box's places across and down
 
-void Restore(const FDex& Dex, FMon& M) { M.Now = Dex.Most(M); M.Status = EStatus::Well; M.Sleep = M.SleepFirst = 0; } // a box keeps no wounds and no illness
+void Restore(const FDex& Dex, FMon& M) { if (M.IsEgg()) return; M.Now = Dex.Most(M); M.Status = EStatus::Well; M.Sleep = M.SleepFirst = 0; } // a box keeps no wounds and no illness
 bool Fights(const TArray<FMon>& Party) { return Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; }); }
 }
 
@@ -38,7 +39,7 @@ int FStory::Keep(const FDex& Dex, const FMon& M)
 
 bool FStory::Shift(const FDex& Dex, int From, int To)
 {
-	if (From == To || !At(From) || (To < PARTY && At(From)->IsEgg()) || (From < PARTY && At(To) && At(To)->IsEgg())) return false;
+	if (From == To || !At(From)) return false;
 	TArray<FMon> P = Party; TMap<int, FMon> B = Stored; const bool bSwaps = At(To) != nullptr;
 	FMon Moved = *At(From), Other; if (bSwaps) Other = *At(To);
 	const int I = From - PARTY, J = To - PARTY;
@@ -108,7 +109,7 @@ void ARemasterGame::PlayBoxes(int Along, int Across, int Side)
 		if (BoxHeld == Place || Story.Shift(Dex, BoxHeld, Place)) BoxHeld = -1; else Say({ BoxSaid(TEXT("last")) });
 		return;
 	}
-	const FMon* M = Story.At(Place); if (!M) return; if (M->IsEgg()) return Say({ TEXT("This egg is still incubating.") });
+	const FMon* M = Story.At(Place); if (!M) return;
 	BoxActs = { DO_MOVE, Place >= PARTY ? DO_DEPOSIT : DO_WITHDRAW, DO_SUMMARY, DO_RELEASE, DO_BACK };
 	Question(EAsk::Box, FString(), { BoxSaid(TEXT("do_move")), BoxSaid(Place >= PARTY ? TEXT("do_deposit") : TEXT("do_withdraw")), BoxSaid(TEXT("do_summary")), BoxSaid(TEXT("do_release")), BoxSaid(TEXT("do_cancel")) }, 4);
 }
@@ -143,6 +144,7 @@ void ARemasterGame::AnswerBoxes()
 	case DO_SUMMARY: LookAt(); break;
 	case DO_RELEASE:
 	{
+		if (M->IsEgg()) return Say({ Breeding().Word(TEXT("release")) });
 		FStory Try = Story; if (!Try.Release(Place)) return Say({ BoxSaid(TEXT("last")) });
 		BoxActs = { DO_RELEASE }; Question(EAsk::Box, BoxSaid(TEXT("release")), { TEXT("Yes"), TEXT("No") }, 1, 1); break;
 	}
@@ -182,14 +184,13 @@ void ARemasterHUD::DrawBoxes(const ARemasterGame& G, int S, float X0, float Y0) 
 	const int Cursor = G.BoxAt >= PARTY ? G.BoxAt : G.BoxAt < 0 ? -1 : Story.BoxShown * BOX_SIZE + G.BoxAt;
 	const auto Mini = [&](const FMon& M, float Px, float Py, bool bMoves, float Alpha)
 	{
-		if (M.IsEgg()) return EggMark(Px + 4 * S, Py + 7 * S, S);
-		const int Frame = bMoves && FMath::Frac(T * 3) >= 0.5f ? 32 : 0; Picture(FString::Printf(TEXT("mini%d"), M.Index), TEXT("ui"), FIntRect(0, Frame, 32, Frame + 32), Px, Py, S, Alpha);
+		const int Frame = bMoves && FMath::Frac(T * 3) >= 0.5f ? 32 : 0; Picture(FString::Printf(TEXT("mini%d"), M.Face()), TEXT("ui"), FIntRect(0, Frame, 32, Frame + 32), Px, Py, S, Alpha);
 	};
 	const auto Place = [&](int At, int Px, int Py, int Pw, int Ph)
 	{
 		const bool bOn = At == Cursor; const FMon* M = Story.At(At);
 		Shape(X(Px), Y(Py), Pw, Ph, S, FIntVector4(2, 5, 2, 5), bOn ? Accent : Rim); Shape(X(Px + 1), Y(Py + 1), Pw - 2, Ph - 2, S, FIntVector4(2, 5, 2, 5), Ink(bOn ? TEXT("36383B") : TEXT("28282D")));
-		if (M) Mini(*M, X(Px + (Pw - 32) / 2), Y(Py + Ph - 33), bOn && G.BoxHeld < 0, At == G.BoxHeld ? 0.3f : M->Now > 0 ? 1 : 0.45f);
+		if (M) Mini(*M, X(Px + (Pw - 32) / 2), Y(Py + Ph - 33), bOn && G.BoxHeld < 0, At == G.BoxHeld ? 0.3f : M->Now > 0 || M->IsEgg() ? 1 : 0.45f);
 	};
 	// the party, two across
 	Shape(X(8), Y(40), 112, 190, S, FIntVector4(3, 12, 3, 12), Deep); DrawRect(Accent, X(16), Y(58), 96 * S, S); Write(TEXT("PARTY"), X(16), Y(42), S, 99, 1, true);
@@ -203,11 +204,12 @@ void ARemasterHUD::DrawBoxes(const ARemasterGame& G, int S, float X0, float Y0) 
 	// whoever is under the cursor, or being moved
 	Shape(X(336), Y(40), 136, 190, S, FIntVector4(12, 3, 12, 3), Deep);
 	const FMon* M = Story.At(G.BoxHeld >= 0 ? G.BoxHeld : Cursor);
-	if (M && M->IsEgg()) { Write(TEXT("Egg"), X(343), Y(43), S, 99, 1, true); EggMark(X(368), Y(88), 3 * S); }
+	if (M && M->IsEgg()) { Write(Breeding().Word(TEXT("name")), X(343), Y(43), S, 99, 1, true); if (!G.Rows.Num()) Front(Dex, *M, X(404), Y(163), S, 126, 86, T); }
 	else if (M)
 	{
 		const FKind& K = Dex.Kinds[M->Index]; const FString Level = FString::Printf(TEXT("Lv.%d"), M->Level);
 		Write(Fit(Dex.Name(*M), 124), X(343), Y(43), S, 99, 1, true); Write(Level, X(343), Y(59), S, 99, 1, true); if (M->Gender < 2) Icon(33 + M->Gender, X(348 + Wide(Level)), Y(59), S);
+		if (M->bShiny) FBattleFieldFx::StampRomFx(*this, ERomFx::Star, X(460), Y(67), 16 * S, SHINY_INK);
 		if (!G.Rows.Num()) Front(Dex, *M, X(404), Y(163), S, 126, 86, T);
 		for (int i = 0; i < (K.Types[0] == K.Types[1] ? 1 : 2); i++) { Icon(K.Types[i], X(342 + i * 64), Y(168), S); Write(Fit(Dex.Types[K.Types[i]], 45), X(360 + i * 64), Y(169), S, 99, 1, true); }
 		DrawRect(Rim, X(343), Y(188), 122 * S, S);

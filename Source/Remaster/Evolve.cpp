@@ -125,15 +125,17 @@ void ARemasterGame::Ripen() // as in Black 2 after a battle won, left or ended b
 
 void ARemasterGame::Stroll()
 {
-	Count(0); Hatches.Append(Story.WalkCare(Dex));
+	Count(0); OwnRules(); Hatches.Append(Story.WalkCare(Dex)); Story.Court(Luck);
 	for (FMon& M : Story.Party) if (!M.IsEgg() && ++M.Steps % 128 == 0 && FMath::RandBool()) Dex.Befriend(M, 2, 2, 1);
 }
 
 // ---- the scene ----
 
-void ARemasterGame::HatchNext()
+void ARemasterGame::HatchNext() { if (!Begin(2250)) Hatch(); } // the ROM's own script: "Oh?", then the scene, then the Medals' count
+
+void ARemasterGame::Hatch()
 {
-	const int Member = Hatches[0];
+	if (!Hatches.Num()) return; const int Member = Hatches[0];
 	Hatches.RemoveAt(0);
 	if (!Story.Party.IsValidIndex(Member) || Story.Party[Member].IsEgg()) return;
 	Evolving = MakeShared<FEvolve>();
@@ -170,7 +172,7 @@ void ARemasterGame::PlayEvolve(float Seconds)
 		{
 			if (E.Quads[i]) E.Quads[i]->DestroyComponent();
 			const auto* Q = Dex.Pictures.Find(E.Kinds[i]); E.Quads[i] = E.bHatch && i == 0 ? nullptr : Figure(Q ? FString::Printf(TEXT("%df"), E.Kinds[i]) : FString()); E.Looks[i] = Q ? E.Quads[i]->CreateDynamicMaterialInstance(0) : nullptr;
-			if (Q) { E.Looks[i]->SetScalarParameterValue(TEXT("Frames"), (*Q)[0].Frames); E.Tall = FMath::Max(E.Tall, (*Q)[0].Box.Height() * 5.f); }
+			if (Q) { E.Looks[i]->SetScalarParameterValue(TEXT("Frames"), (*Q)[0].Frames); Dye(E.Looks[i], M, FString::Printf(TEXT("%df"), E.Kinds[i])); E.Tall = FMath::Max(E.Tall, (*Q)[0].Box.Height() * 5.f); }
 		}
 		E.Glow->SetRelativeLocation(Spot(1, E.Tall * 0.45f) + FVector(0, 130, 0));
 		E.Go(E.bHatch ? EStep::HatchShake : EStep::Words);
@@ -247,10 +249,10 @@ void ARemasterGame::PlayEvolve(float Seconds)
 		}
 		break;
 	case EStep::HatchReveal:
-		if (E.Past(0.45f, Seconds)) Say({ E.Name + TEXT(" has just hatched!") });
+		if (E.Past(0.45f, Seconds)) Say({ Breeding().Word(TEXT("hatched")).Replace(TEXT("{w0}"), *E.Name) });
 		else if (E.Time > 0.45f)
 		{
-			Say({ TEXT("Give ") + E.Name + TEXT(" a nickname?") });
+			Say({ Breeding().Word(TEXT("nickname")).Replace(TEXT("{w0}"), *E.Name) });
 			bHold = true;
 			Ask({ TEXT("Yes"), TEXT("No") }, { 1, 0 }, 1, 0);
 			E.Go(EStep::HatchName);
@@ -294,8 +296,8 @@ bool ARemasterHUD::DrawEvolve(const ARemasterGame& G, int S)
 			if (Turn > 0 && Turn < 1) Shake = FMath::Sin(2 * PI * Turn) * FMath::Sin(PI * Turn);
 		}
 		const FVector Foot = Project(G.Spot(1, 2)), Top = Project(G.Spot(1, 108));
-		const int Scale = FMath::Max(1, FMath::RoundToInt((Foot.Y - Top.Y) / 24));
-		EggMark(FMath::RoundToFloat(Foot.X + (5 * Shake - 12) * Scale), FMath::RoundToFloat(Foot.Y - 24 * Scale), Scale);
+		const int Scale = FMath::Max(1, FMath::RoundToInt((Foot.Y - Top.Y) / 30));
+		Picture(TEXT("egg"), TEXT("ui"), FIntRect(0, 0, 28, 30), FMath::RoundToFloat(Foot.X + (5 * Shake - 14) * Scale), FMath::RoundToFloat(Foot.Y - 30 * Scale), Scale);
 	}
 	DrawSparks(G, S);
 	if (const FVector Mid = Project(G.Spot(1, E.Tall * 0.48f)); Mid.Z > 0)

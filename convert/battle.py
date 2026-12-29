@@ -7,8 +7,10 @@ mons/*.png: front and back of the Pokemon that can be met there and of the three
 import zlib, json, math, random, shutil, struct, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
+import driftveil
 from nds import Rom, blz, lz, pages, text
-from animation import render
+import numpy as np
+from animation import apart, render
 from nitro import Textures, U16
 import clearing, stages
 from PIL import Image
@@ -24,7 +26,7 @@ load = lambda name: json.loads((OUT / 'data' / (name + '.json')).read_text('utf8
 pokemon, moves, encounters, names = load('pokemon'), load('moves'), load('encounters'), load('names')
 
 sys.path.insert(0, str(OUT.parent / 'notes' / 'gemini' / 'pictures')); import pictures as P; read = P.Pictures(sys.argv[1])     # Gemini found the tables of Boundless's own
-def index(species, form): return pokemon[species]['first_form'] + form - 1 if form else species
+def index(species, form): return pokemon[species]['first_form'] + form - 1 if form and pokemon[species]['first_form'] else species      # shortcut: Deerling looks as in spring all year, its other looks have no number of their own; when pictures are kept by form
 forms = {index(s, f): first for s, f, first, *_ in struct.iter_unpack('<7H', read.code[P._seg_off(P.ADDR_FORM_TABLE):][:14*P.FORM_COUNT])}
 for s, p in enumerate(pokemon):
     if p and p['first_form'] and p['sprite_offset']:
@@ -38,7 +40,7 @@ def files(i):
 
 PARTS = [(0, 0, 8, 8), (8, 0, 4, 8), (0, 8, 8, 4), (8, 8, 4, 4)]     # a still picture is kept as four pieces: tiles across, down, wide, high
 def inks(p):
-    at = p.find(b'TTLP') + 24; ink = [tuple(v*255//31 for v in (c & 31, c >> 5 & 31, c >> 10 & 31)) + (255,) for c in struct.unpack_from('<16H', p, at)]; ink[0] = (0, 0, 0, 0); return ink
+    at = p.find(b'TTLP') + 24; ink = [tuple(v*255//31 for v in (c & 31, c >> 5 & 31, c >> 10 & 31)) + (255,) for c in struct.unpack_from('<16H', p, at)]; ink[0] = (0, 0, 0, 0); return apart(ink)
 
 def still(i, back):
     first = files(i); d = lz(pictures[first + 9*back]); ink = inks(pictures[first + 18])
@@ -184,10 +186,16 @@ trainers = [t and dict(name='Hugh' if t['name'] == 'Rival' else t['name'], kind=
     team=[[index(m['species'], m['form']), m['level'], m['difficulty']*31//255, m['gender'], m['ability'], m.get('item', 0), *(v for v in m.get('moves', []) if v)] for m in t['party']]) for t in load('trainers')]
 speech = {}
 for m, (who, when) in zip(text(banks[381]), struct.iter_unpack('<HH', rom.narc('a/0/8/9')[0])): speech.setdefault(who, {}).setdefault(when, pages(m))
-data.update(trainers=trainers, speech=speech)
+# the World Tournament's: Hugh has Trainers of his own, Cheren and Colress come after the last; what each says there is speech 10 to 17. Their Pokemon get IVs of 12, as the tournament's table has it
+cup = driftveil.cup(rom)
+for i, who in enumerate(cup['foes']):
+    mine_said = {1: who['said'][3], **{10 + k: v for k, v in who['said'].items()}}
+    for t in range(driftveil.RIVAL, driftveil.RIVAL + 3) if i == 0 else [len(trainers)]: speech.setdefault(t, {}).update(mine_said)
+    if i: trainers.append(dict(name=who['name'], kind=clean(names['classes'][who['look']]), look=who['look'], ai=7, money=0, act=0, gift=0, two=False, team=[[index(s, f), driftveil.CUP_LEVEL, 12, 0, 1, item, *m] for s, f, item, m in who['pool']]))
+data.update(trainers=trainers, speech=speech, cup=cup['others'])
 assert trainers[175]['two'] and not trainers[180]['two'] and all(w in ' '.join(said[k][0].split()) for k, w in dict(appeared_two='and {w1} appeared', go_two='{w0} and {w1}', sent_two='and', joined='joined').items()) and 'kind offer' in both['kind_offer'][0][0] and 'rainbow' in both['rainbow'][0][0]
 assert speech[180][1][0].startswith('I guess it was I') and trainers[180]['kind'] == 'Youngster' and said['norun'][0].startswith('No!') and all(len(v) in (3, 7) and v[2] for v in both.values())
-FOES = sorted({t for t in game['foes'] if t < len(trainers) and trainers[t] and trainers[t]['team']} | {p['script'] - 3000 for s in mine.values() for p in s['people'] if 3000 <= p['script'] < 5000})      # those of the story, and those who stand on the way
+FOES = sorted({*range(driftveil.RIVAL, driftveil.RIVAL + 3), len(trainers) - 2, len(trainers) - 1} | {t for t in game['foes'] if t < len(trainers) and trainers[t] and trainers[t]['team']} | {p['script'] - 3000 for s in mine.values() for p in s['people'] if 3000 <= p['script'] < 5000})      # those of the story, and those who stand on the way
 
 said.update({k: pages(text(banks[364])[i]) for k, i in dict(evolving=0, unevolved=1, evolved=2).items()})
 assert said['evolving'] == ['What?\n{w0} is evolving!'] and said['unevolved'] == ['Huh? {w0}\nstopped evolving!'] and said['evolved'] == ['Congratulations! Your {w0}\nevolved into {w1}!']
@@ -205,8 +213,19 @@ def grown(some):
     new = some
     while new: new = {e[2] for i in new for e in data['pokemon'][i]['evolves']} - some; some = some | new
     return some
-shutil.rmtree(OUT / 'mons', ignore_errors=True); (OUT / 'mons').mkdir(); (OUT / 'battle').mkdir(exist_ok=True); data['pictures'] = {}
-for i in sorted(grown({g[0] for tbl in (wild, surf, fishing, dark, shaking, rippling) for w in tbl.values() for b in w for g in b['slots']} | set(STARTERS)) | set(DEMO) | {m[0] for t in FOES for m in trainers[t]['team']} | {225}):      # 225: Delibird, for the shop
+def young(some):
+    """And all that can hatch from their Eggs."""
+    new = some
+    while new: new = {i for i, p in enumerate(data['pokemon']) if p and any(e[2] in new for e in p['evolves'])} - some; some = some | new
+    return some
+shutil.rmtree(OUT / 'mons', ignore_errors=True); (OUT / 'mons').mkdir(); (OUT / 'battle').mkdir(exist_ok=True); data['pictures'] = {}; shutil.rmtree(OUT / 'shiny', ignore_errors=True); (OUT / 'shiny').mkdir()      # shiny: read by the game as they are, without an import
+def dyed(sheet, i):
+    """The same picture in its shiny colours."""
+    to = np.zeros(1 << 24, np.uint32); n = lambda c: c[0] | c[1] << 8 | c[2] << 16
+    for a, b in zip(inks(pictures[files(i) + 18])[1:], inks(pictures[files(i) + 19])[1:]): to[n(a)] = n(b) | 1 << 24
+    p = np.array(sheet).astype(np.uint32); solid = p[..., 3] > 0; q = to[p[..., 0] | p[..., 1] << 8 | p[..., 2] << 16]; assert (q[solid] >> 24).all(), i
+    return Image.fromarray(np.dstack([q & 255, q >> 8 & 255, q >> 16 & 255, p[..., 3]]).astype(np.uint8), 'RGBA')
+for i in sorted(grown(young({g[0] for tbl in (wild, surf, fishing, dark, shaking, rippling) for w in tbl.values() for b in w for g in b['slots']} | set(STARTERS))) | set(DEMO) | {m[0] for t in FOES for m in trainers[t]['team']} | {225}):      # 225: Delibird, for the shop
     sides = []
     for back in (0, 1):
         try: shown = moving(i, back)
@@ -218,7 +237,7 @@ for i in sorted(grown({g[0] for tbl in (wild, surf, fishing, dark, shaking, ripp
         w, h = strip[0].size; assert w*len(strip) <= 16384 and all(im.size == (w, h) for im in strip), i
         sheet = Image.new('RGBA', (w*len(strip), h))
         for k, im in enumerate(strip): sheet.paste(im, (k*w, 0))
-        sheet.save(OUT / 'mons' / ('%d%s.png' % (i, 'fb'[back]))); box = strip[0].getbbox(); kept = still(i, back).getbbox()
+        sheet.save(OUT / 'mons' / ('%d%s.png' % (i, 'fb'[back]))); dyed(sheet, i).save(OUT / 'shiny' / ('%d%s.png' % (i, 'fb'[back]))); box = strip[0].getbbox(); kept = still(i, back).getbbox()
         low = max(im.getbbox()[3] for im in strip if im.getbbox())
         sizes = [(b[2] - b[0], b[3] - b[1]) for b in (im.getbbox() for im in strip) if b]; assert kept[2] - kept[0] == 96 or all(min(s[k] for s in sizes) - 14 < kept[2 + k] - kept[k] < max(s[k] for s in sizes) + 14 for k in (0, 1)), (i, box, kept)      # as big as its still picture; Koffing's gas comes and goes
         sides.append(dict(size=[w, h], box=[*box[:3], low], frames=len(strip), steps=steps))

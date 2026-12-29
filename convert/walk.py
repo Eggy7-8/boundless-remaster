@@ -1,4 +1,4 @@
-"""The Pokemon that walks behind the player, which Boundless adds: ROM -> extracted/mons/w*.png (8 pictures each: north, south, west, east, two each), ui/emotes.png and game/walk.json.
+"""The Pokemon that walks behind the player, which Boundless adds: ROM -> extracted/mons/w*.png and shiny/w*.png (8 pictures each: north, south, west, east, two each), ui/emotes.png and game/walk.json.
 Run after battle.py, which empties mons/:  python convert/walk.py ROM"""
 import bisect, json, struct, sys
 from pathlib import Path
@@ -34,6 +34,7 @@ for i in map(int, battle['pictures']):
     if r is None: r = row(form.get(i, (i, 0))[0], 0)      # a form without its own walks as the first
     if r is None: print('  %d has no walking pictures' % i); continue
     im, n = strip(Textures(pictures[975 + 2*r])); assert n >= 8, i; im = im.crop((0, 0, 8*im.height, im.height))      # one has four more
+    strip(Textures(pictures[976 + 2*r]))[0].crop((0, 0, *im.size)).save(OUT / 'shiny' / ('w%d.png' % i))
     im.save(OUT / 'mons' / ('w%d.png' % i)); sizes[i] = im.height
 assert sizes[498] == 32 and row(1, 0) == 0 and len({row(s, 0) for s in (1, 4, 19, 25, 498)}) == 5
 faces = [strip(Textures(effects[159 + i]))[0] for i in range(28)]; im = Image.new('RGBA', (28*16, 16)); [im.paste(f, (i*16, 0)) for i, f in enumerate(faces)]; im.save(OUT / 'ui' / 'emotes.png')      # 14 feelings, two pictures each

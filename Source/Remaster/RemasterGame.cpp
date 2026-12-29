@@ -82,7 +82,8 @@ void ARemasterGame::BeginPlay()
 	Read(TEXT("shop.json"), ShopData); if (!Read(TEXT("options.json"), Extra)) UE_LOG(LogRemaster, Error, TEXT("extracted/game/options.json is missing: run convert/options.py"));
 	if (FObj D; Read(TEXT("dex.json"), D)) LoadDex(D); if (FObj D; Zukan && Read(TEXT("card.json"), D)) LoadCard(D); if (FObj D; Read(TEXT("medals.json"), D)) LoadMedals(D);
 	ReadFieldItems(); ReadWalk();
-	if (FParse::Param(FCommandLine::Get(), TEXT("EggCheck"))) { CheckEggs(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
+	if (FParse::Param(FCommandLine::Get(), TEXT("ShinyCheck"))) { CheckShiny(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
+	if (FParse::Param(FCommandLine::Get(), TEXT("EggCheck"))) { CheckEggs(); CheckBreeding(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("SaveCheck"))) { CheckSaves(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("OwnCheck"))) { CheckWalk(); CheckOwn(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("FieldItemsCheck"))) { CheckFieldItems(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
@@ -161,6 +162,7 @@ void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a 
 	for (const auto& V : S->GetArrayField(TEXT("models")))
 	{
 		const FObj M = V->AsObject(); const FString Name = M->GetStringField(TEXT("mesh")); const auto& P = M->GetArrayField(TEXT("at"));
+		if (const TArray<TSharedPtr<FJsonValue>>* Only; M->TryGetArrayField(TEXT("only"), Only) && (Story.Vars.FindRef(0x4031 + int((*Only)[0]->AsNumber())) != 0) != ((*Only)[1]->AsNumber() != 0)) continue; // a piece of map from before or after something has happened
 		UStaticMesh** Found = Meshes.Find(Name);
 		UStaticMesh* Mesh = Found ? *Found : Meshes.Add(Name, LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), *Name, *Name)));
 		if (!Mesh) { UE_LOG(LogRemaster, Error, TEXT("no model %s"), *Name); continue; }
@@ -188,7 +190,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	ReadWeather(S);
 	FieldTune = Visit && Visit->bVisit ? Visit->Tune : S->GetIntegerField(TEXT("music")); Speaker->Music(FieldMusic(), true, Blend > 0 ? Blend : 0.4f, Blend > 0);
 	Zone = NewZone; Width = S->GetIntegerField(TEXT("w")); Depth = S->GetIntegerField(TEXT("h"));
-	Blocked = Strings(S, TEXT("blocked")); Heights.Reset(); People.Reset(); Signs.Reset(); Doors.Reset(); Triggers.Reset(); Waiting.Reset(); Placed.Reset(); Spotter = -1; Beside.Reset(); ReadStreets(S, Was); ReadCoaster(S); ReadRunway(S);
+	Blocked = Strings(S, TEXT("blocked")); Heights.Reset(); People.Reset(); Signs.Reset(); Doors.Reset(); Triggers.Reset(); Waiting.Reset(); Placed.Reset(); Spotter = -1; Beside.Reset(); ReadStreets(S, Was); ReadCoaster(S); ReadRunway(S); ReadMine(S);
 	for (const auto& V : S->GetArrayField(TEXT("beside"))) { const FObj O = V->AsObject(); Beside.Add({ (int)O->GetIntegerField(TEXT("to")), (int)O->GetIntegerField(TEXT("x")), (int)O->GetIntegerField(TEXT("z")) }); }
 	Origin = { S->GetIntegerField(TEXT("x0")), S->GetIntegerField(TEXT("z0")) }; ScriptFile = S->GetIntegerField(TEXT("script")); TextFile = S->GetIntegerField(TEXT("text"));
 	if (!Visit)
@@ -463,10 +465,10 @@ void ARemasterGame::Light()
 	}
 	else
 	{
-		Sun->SetRelativeRotation(FRotator(-72, -50, 0)); Sun->SetIntensity(Zone == 29 ? 1.3f : 2.2f); Sun->SetLightColor(FLinearColor(1, 0.95f, 0.88f)); Sun->LightSourceAngle = 3; Sun->RegisterComponent();
-		if (LooksDown) { auto* Fill = Add<UDirectionalLightComponent>(Stage); Fill->SetRelativeRotation(FRotator(-35, -110, 0)); Fill->SetIntensity(Zone == 29 ? 0.2f : 0.9f); Fill->SetLightColor(FLinearColor(0.85f, 0.92f, 1)); Fill->SetCastShadows(false); Fill->RegisterComponent(); } // halls and sewers whose own walls would keep them black
+		Sun->SetRelativeRotation(FRotator(-72, -50, 0)); Sun->SetIntensity(Zone == 29 ? 1.3f : Zone == 97 ? 0.7f : 2.2f); Sun->SetLightColor(FLinearColor(1, 0.95f, 0.88f)); Sun->LightSourceAngle = 3; Sun->RegisterComponent();
+		if (LooksDown || Zone == 97) { auto* Fill = Add<UDirectionalLightComponent>(Stage); Fill->SetRelativeRotation(FRotator(-35, -110, 0)); Fill->SetIntensity(Zone == 29 ? 0.2f : Zone == 97 ? 0.35f : 0.9f); Fill->SetLightColor(FLinearColor(0.85f, 0.92f, 1)); Fill->SetCastShadows(false); Fill->RegisterComponent(); } // halls and sewers whose own walls would keep them black
 		UPointLightComponent* Lamp = Add<UPointLightComponent>(Stage); Lamp->SetRelativeLocation(FVector(7, 12, 6) * TILE); Lamp->SetIntensityUnits(ELightUnits::Unitless);
-		Lamp->SetIntensity(12000); Lamp->SetAttenuationRadius(1800); Lamp->SetLightColor(FLinearColor(1, 0.9f, 0.75f)); Lamp->SetCastShadows(false); Lamp->RegisterComponent();
+		Lamp->SetIntensity(Zone == 97 ? 0 : 12000); Lamp->SetAttenuationRadius(1800); Lamp->SetLightColor(FLinearColor(1, 0.9f, 0.75f)); Lamp->SetCastShadows(false); Lamp->RegisterComponent();
 		UStaticMeshComponent* Floor = Add<UStaticMeshComponent>(Stage); Floor->SetStaticMesh(Plane); Floor->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boundless/M_Around.M_Around")));
 		Floor->SetRelativeLocation(FVector(Room.GetCenter(), FMath::Min(-400., Stage->GetComponentsBoundingBox(true).Min.Z - 100))); Floor->SetRelativeScale3D(FVector(100, 100, 1)); Floor->SetCastShadow(false); Floor->SetCollisionEnabled(ECollisionEnabled::NoCollision); Floor->RegisterComponent();
 	}
@@ -619,7 +621,7 @@ void ARemasterGame::Talk()
 
 bool ARemasterGame::Enter(FIntPoint T)
 {
-	if (Climb(T) || BoardCart(T)) return true;
+	if (Climb(T) || BoardCart(T) || RideBelt()) return true;
 	for (const FDoor& D : Doors) if (T.X >= D.X && T.X < D.X + D.W && T.Y >= D.Z && T.Y < D.Z + D.H
 		&& (D.Way == 1 ? Hero.Facing == SOUTH : D.Way == 2 ? Hero.Facing == NORTH : Hero.Facing >= WEST))
 	{
@@ -832,7 +834,7 @@ void ARemasterGame::Tick(float Seconds)
 	else for (FFigure& F : People) Live(F, Seconds, !bMenu && !Pages.Num() && OnShow == EScreen::None && Spotter < 0 && FieldMove.Move == EFieldMove::None && Fish.Phase == EFishPhase::None);
 	UpdateSurfVisuals(Seconds); UpdateWaterEffects(Seconds);
 	if (bRush && !Staging && !Runner.On() && !bMenu && !Pages.Num() && OnShow == EScreen::None) Rush(Seconds);
-	PlayCoaster(Seconds); PlayRunway(Seconds); Look(Seconds);
+	PlayCoaster(Seconds); PlayRunway(Seconds); PlayMine(Seconds); Look(Seconds);
 }
 
 // ---- tests: U/D/L/R<tiles>, r<way><tiles> running, A B M buttons, G through a whole scene and its battles, C<row> or CB answers the next question, W<seconds>, P:<text> picks the row of a menu or question that begins so, T waits for a battle's next choice (or its end), X fights it to the end with the first move, Y like G but only until the opening or the choice of a Pokemon begins, F frame rate, K:<name> any key of the keyboard, S:<name> picture, V:<name>,<seconds>,<count> pictures all the while, Z:<zone>,<x>,<z> goes there, Q quit ----
@@ -846,6 +848,7 @@ void ARemasterGame::Press(FName Key, bool bDown)
 void ARemasterGame::Grant(const FString& Set, bool bFirst) // bFirst: a Pokemon goes to the front of the party
 {
 	TArray<FString> All; Set.ParseIntoArray(All, TEXT(","));
+	ON_SCOPE_EXIT { if (FParse::Param(FCommandLine::Get(), TEXT("Shiny"))) for (FMon& M : Story.Party) M.bShiny = true; };
 	for (const FString& One : All) { FString K, V; if (!One.Split(TEXT(":"), &K, &V)) continue; if (K[0] == 'P') { if (Story.Party.Num() == 6) Story.Party.Pop(); Story.Party.Insert(Dex.Make(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V), Luck), bFirst ? 0 : Story.Party.Num()); Story.Own(Story.Party[bFirst ? 0 : Story.Party.Num() - 1].Index); } else if (K[0] == 'M') { FMon& M = Story.Party[bFirst ? 0 : Story.Party.Num() - 1]; const int Move = FCString::Atoi(*K.Mid(1)); M.Moves[FCString::Atoi(*V) % M.Moves.Num()] = { Move, Dex.Moves[Move].PP }; } else if (K[0] == 'B') Story.Badges.Add(FCString::Atoi(*K.Mid(1))); else if (K[0] == 'I') Story.Bag.Add(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V)); else if (K[0] == 'R') Story.Records.Add(FCString::Atoi(*K.Mid(1)), FCString::Atoi(*V)); else if (K[0] != 'F') Story.Vars.Add(FParse::HexNumber(*K), FCString::Atoi(*V)); else if (V == TEXT("1")) Story.Flags.Add(FCString::Atoi(*K.Mid(1))); else Story.Flags.Remove(FCString::Atoi(*K.Mid(1))); }
 }
 
@@ -891,7 +894,7 @@ void ARemasterGame::RunScript(float Seconds)
 	if (!ScriptKey.IsNone())
 	{
 		const bool bWalk = ScriptSteps > 0; // walking ends at the goal, or on giving up in front of something
-		if (bWalk && Hero.At != ScriptGoal && Going < 0 && !Pages.Num() && !Runner.On() && (ScriptSteps = Hero.Moving > 0 ? 60 : ScriptSteps - 1) > 1) return;
+		if (bWalk && !Hero.bStill && Hero.At != ScriptGoal && Going < 0 && !Pages.Num() && !Runner.On() && (ScriptSteps = Hero.Moving > 0 ? 60 : ScriptSteps - 1) > 1) return;
 		Press(ScriptKey, false); if (bWalk) { Press(Runs, false); UE_LOG(LogRemaster, Display, TEXT("script: zone %d, at %d,%d, height %.2f%s"), Zone, Hero.At.X, Hero.At.Y, Height(Hero.At), Hero.At == ScriptGoal ? TEXT("") : TEXT(", stopped")); }
 		ScriptKey = NAME_None; ScriptSteps = 0; ScriptWait = Script.Num() && (Script[0] == TEXT("G") || Script[0][0] == 'C' || Script[0].Contains(TEXT("N:"))) ? 0.03f : 0.35f; return;
 	}
@@ -949,6 +952,7 @@ void ARemasterGame::RunScript(float Seconds)
 	}
 	else if (T.StartsWith(TEXT("E:")) || T.StartsWith(TEXT("J:")) || T.StartsWith(TEXT("JB:"))) ControllerStep(T);
 	else if (T.StartsWith(TEXT("K:"))) { ScriptKey = *T.Mid(2); Press(ScriptKey, true); ScriptWait = 0.05f; }
+	else if (T.StartsWith(TEXT("O:"))) Begin(FCString::Atoi(*T.Mid(2))); // a script by its number
 	else if (T.StartsWith(TEXT("Z:")) && !Fight && !bTitle && !Staging && !Runner.On())
 	{
 		TArray<FString> Target; T.Mid(2).ParseIntoArray(Target, TEXT(","));
@@ -978,6 +982,7 @@ void ARemasterGame::RunScript(float Seconds)
 
 UTexture2D* ARemasterHUD::Art(const TCHAR* Name, const TCHAR* Folder)
 {
+	if (!FCString::Strcmp(Folder, TEXT("shiny"))) return ShinyPicture(Name);
 	TObjectPtr<UTexture2D>& T = Arts.FindOrAdd(Name); if (!T) T = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Boundless/%s/T_%s.T_%s"), Folder, Name, Name)); return T;
 }
 
@@ -1056,7 +1061,7 @@ void ARemasterHUD::DrawHUD()
 	if (G->OnShow != EScreen::None) DrawScreen(*G);
 	const bool bHigh = !G->Staging && G->OnShow == EScreen::None && Project(G->Feet()).Y > H * 0.6f; // the talk goes to the top when it would cover the player
 	FVector At; int Face = 0; if (G->Feels(At, Face)) if (const FVector P = Project(At); P.Z > 0) Picture(TEXT("emotes"), TEXT("ui"), FIntRect(Face * 16, 0, Face * 16 + 16, 16), P.X - 16 * S, P.Y - 32 * S, 2 * S);
-	if (G->OnShow == EScreen::None && !G->bMenu) DrawNavMark(*G, S); DrawMedalGift(*G, S);
+	if (G->OnShow == EScreen::None && !G->bMenu) DrawNavMark(*G, S); DrawMedalGift(*G, S); DrawPurse(*G, S);
 	for (const auto& B : G->Bubbles())
 	{
 		const FVector P = Project(B.Key); const float Side = 22 * S; if (P.Z <= 0) continue;

@@ -20,7 +20,7 @@ struct FCoaster
 };
 constexpr float TILE = 100, RATE = 30;
 
-static TArray<UStaticMeshComponent*> Models(AActor* Stage, const TArray<TSharedPtr<FJsonValue>>& Names, FVector At, USceneComponent* To = nullptr)
+TArray<UStaticMeshComponent*> Models(AActor* Stage, const TArray<TSharedPtr<FJsonValue>>& Names, FVector At, USceneComponent* To) // Driftveil.cpp too
 {
 	TArray<UStaticMeshComponent*> R;
 	for (const auto& V : Names) if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), *V->AsString(), *V->AsString())))
@@ -135,7 +135,7 @@ void ARemasterGame::ReadRunway(const FObj& S)
 	Runway = MakeShared<FRunway>();
 	for (const auto& Pair : (*All)->Values) for (const auto& V : Pair.Value->AsArray())
 	{
-		const FObj O = V->AsObject(); const auto& At = O->GetArrayField(TEXT("at")); auto& Made = Runway->Parts.FindOrAdd(FString(Pair.Key)).Add_GetRef(Models(Stage, O->GetArrayField(TEXT("mesh")), FVector(At[0]->AsNumber(), At[2]->AsNumber(), At[1]->AsNumber()) * TILE));
+		const FObj O = V->AsObject(); const auto& At = O->GetArrayField(TEXT("at")); auto& Made = Runway->Parts.FindOrAdd(FString(Pair.Key)).Add_GetRef(Models(Stage, O->GetArrayField(TEXT("mesh")), FVector(At[0]->AsNumber(), At[2]->AsNumber(), At[1]->AsNumber()) * TILE, nullptr));
 		for (auto* C : Made) C->SetCastShadow(false);
 	}
 }

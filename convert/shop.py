@@ -37,6 +37,7 @@ def said(rom):
     lines = {k: line(m) for k, m in dict(greet=clerk[0], again=clerk[2], broke=mart[0], how=mart[2], total=mart[5], full=mart[10],
                                           cant=bag[77], sellhow=bag[78], pay=bag[79], sold=bag[80]).items()}
     lines['thanks'] = line(mart[8]).split(' You put')[0]      # the TM Case's line, without the case
+    lines['bonus'] = line(text(story[613])[15]); assert 'Premier Ball' in lines['bonus']
     if not lines['greet'].startswith('Welcome!') or lines['thanks'] != 'Here you are! Thank you!' or '{w2}' not in lines['total']:
         raise ValueError('Black 2 mart messages are not where they were')
     return lines

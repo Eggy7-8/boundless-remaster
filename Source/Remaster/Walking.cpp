@@ -39,7 +39,7 @@ void ARemasterGame::ReadWalk()
 	T.Natures = Ints(O->TryGetField(TEXT("natures")));
 }
 
-FMon* ARemasterGame::Lead() { return Story.Party.FindByPredicate([](const FMon& M) { return M.Now > 0; }); }
+FMon* ARemasterGame::Lead() { return Story.Party.FindByPredicate([&](const FMon& M) { return M.Now > 0 && !Hatches.Contains(int(&M - Story.Party.GetData())); }); } // one about to hatch comes out only afterwards
 
 bool ARemasterGame::BuddyOut() const { return Buddy.Quad && Buddy.Quad->IsVisible(); }
 
@@ -55,7 +55,7 @@ void ARemasterGame::TickBuddy(float Seconds)
 	if (!Walker) return;
 	FWalkTalk& T = *Walker; const FMon* M = Lead(); int* State = Story.Vars.Find(OUT_STATE); if (State && (*State == 1 || *State == 3) && !Runner.On() && Going < 0 && Hero.Moving > 0) *State = 0; // the scene that put it away is over
 	const bool bBattle = Fight || Evolving || Staging, bWanted = M && T.Sizes.Contains(M->Index) && Stage && !bTitle && !bRiding && !bSurfing && !Story.Friend.bOn && (!State || *State == 0 || *State == 2);
-	if (Buddy.Quad && !bBattle && (!bWanted || Buddy.Sprite != M->Index)) { Buddy.Quad->DestroyComponent(); if (Buddy.Reflect) Buddy.Reflect->DestroyComponent(); Buddy = FFigure(); T.Answer = -1; T.Popped = -1; }
+	if (Buddy.Quad && !bBattle && (!bWanted || Buddy.Sprite != M->Index || Buddy.bShiny != M->bShiny)) { Buddy.Quad->DestroyComponent(); if (Buddy.Reflect) Buddy.Reflect->DestroyComponent(); Buddy = FFigure(); T.Answer = -1; T.Popped = -1; }
 	if (bBattle) { if (Buddy.Quad) Buddy.Quad->SetHiddenInGame(true); T.FeelingLeft = 0; return; }
 	if (M && (bRiding || bSurfing)) bBuddyPops = true; // out of its Ball again afterwards
 	if (!bWanted || Going >= 0) return;
@@ -64,7 +64,7 @@ void ARemasterGame::TickBuddy(float Seconds)
 		Buddy.Id = 253; Buddy.Sprite = M->Index; Buddy.Frames = 8; Buddy.Size = FVector2D(T.Sizes[M->Index]) / 16; Buddy.At = Buddy.From = Hero.At; Buddy.Facing = Hero.Facing; Buddy.Nudge = 0.5f;
 		const FString Name = FString::Printf(TEXT("MI_mon_w%d"), M->Index); UMaterialInterface* Look = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Boundless/materials/%s.%s"), *Name, *Name)); if (!Look) { T.Sizes.Remove(M->Index); Buddy = FFigure(); return; }
 		Buddy.Quad = NewObject<UStaticMeshComponent>(Stage); Buddy.Quad->SetMobility(EComponentMobility::Movable); Buddy.Quad->SetupAttachment(Stage->GetRootComponent()); Buddy.Quad->SetStaticMesh(Plane); Buddy.Quad->SetCollisionEnabled(ECollisionEnabled::NoCollision); Buddy.Quad->bCastShadowAsTwoSided = true;
-		Buddy.Look = UMaterialInstanceDynamic::Create(Look, Buddy.Quad); Buddy.Look->SetScalarParameterValue(TEXT("Frames"), 8); Buddy.Quad->SetMaterial(0, Buddy.Look); Buddy.Quad->SetRelativeRotation(FRotationMatrix::MakeFromXZ(FVector(1, 0, 0), FVector(0, 1, 0)).Rotator());
+		Buddy.Look = UMaterialInstanceDynamic::Create(Look, Buddy.Quad); Buddy.Look->SetScalarParameterValue(TEXT("Frames"), 8); Buddy.bShiny = M->bShiny; Dye(Buddy.Look, *M, FString::Printf(TEXT("w%d"), M->Index)); Buddy.Quad->SetMaterial(0, Buddy.Look); Buddy.Quad->SetRelativeRotation(FRotationMatrix::MakeFromXZ(FVector(1, 0, 0), FVector(0, 1, 0)).Rotator());
 		Buddy.Quad->SetRelativeScale3D(FVector(Buddy.Size.X, Buddy.Size.Y / FMath::Cos(FMath::DegreesToRadians(Slope)), 1)); Buddy.Quad->RegisterComponent(); Buddy.Quad->SetVisibility(false); // it comes out of the door behind the player
 		if (Free(Hero.At + WAYS[Hero.Facing ^ 1]) && ((State && *State == 2) || bBuddyPops)) { Buddy.At = Buddy.From = Hero.At + WAYS[Hero.Facing ^ 1]; T.Popped = 0; Buddy.Quad->SetVisibility(true); Speaker->Play(SE_OUT); }
 		if (State && *State == 2) *State = 0; bBuddyPops = false;

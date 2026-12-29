@@ -16,7 +16,8 @@ struct FMedals
 namespace
 {
 enum { M_NONE, M_HINTED /* to be told by Mr. Medal */, M_HINT, M_EARNED /* to be given by him */, M_OWNED }; // the lowest three bits of a Medal; from the fifth on the day
-constexpr int COLUMNS = 7, LINES = 4, HINT_LOOK = 27, TOP_RANK = 4, GOALS[] = { 50, 100, 150, 200, 201 }, DAY = 0xF000, DAY_CATCHES = 0xF001; // the last two are counts of our own
+constexpr int COLUMNS = 7, LINES = 4, HINT_LOOK = 27, TOP_RANK = 4, GOALS[] = { 50, 100, 150, 200, 201 }, DAY = 0xF000, DAY_CATCHES = 0xF001, DAY_EXP = 26; // DAY and DAY_CATCHES are counts of our own
+constexpr int BRIDGES[] = { 2493, 2494, 2495 }, TOWNS[] = { 2488, 2491, 2489, 2469, 2476, 2486, 2470, 2477, 2478, 2471, 2479, 2492, 2485, 2482, 2481, 2490, 2530, 2483, 2480, 2475, 2474, 2473, 2472, 2484 }; // what the scripts set there, from the ROM's table at 0x21e66bc
 const TCHAR* const SORTS[] = { TEXT("Adventure"), TEXT("Battle"), TEXT("Entertainment"), TEXT("Challenge"), TEXT("Special") };
 constexpr int FLAGGED[][2] = { { 96, 2477 }, { 91, 2475 }, { 121, 2477 }, { 122, 2477 }, { 123, 2477 }, { 117, 2477 }, { 129, 2477 }, { 132, 2476 }, { 167, 2477 }, { 168, 2477 }, { 172, 2477 }, { 146, 2465 }, { 148, 2466 }, { 150, 2465 }, { 150, 2466 }, { 173, 2477 }, { 131, 2477 } }; // a hint comes with this flag
 FLinearColor Ink(const TCHAR* Digits, float A = 1) { FLinearColor C(FColor::FromHex(Digits)); C.A = A; return C; }
@@ -38,14 +39,22 @@ void ARemasterGame::Count(int What, int By) { int& N = Story.Records.FindOrAdd(W
 
 void ARemasterGame::CountCatch(bool bFished)
 {
-	if (bFished) Count(8); if (Story.Records.FindRef(DAY) != Today()) { Story.Records.Add(DAY, Today()); Story.Records.Add(DAY_CATCHES, 0); }
-	Count(DAY_CATCHES); int& Best = Story.Records.FindOrAdd(10029); Best = FMath::Max(Best, Story.Records[DAY_CATCHES]);
+	if (bFished) Count(8); CountToday(DAY_CATCHES, 10029, 1);
+}
+
+void ARemasterGame::CountToday(int What, int Record, int By) // and the most of a day
+{
+	auto& R = Story.Records; if (R.FindRef(DAY) != Today()) { R.Add(DAY, Today()); R.Add(DAY_CATCHES, 0); R.Add(DAY_EXP, 0); }
+	Count(What, By); int& Best = R.FindOrAdd(Record); Best = FMath::Max(Best, R.FindRef(What));
 }
 
 bool ARemasterGame::MedalEarned(int Medal) const
 {
 	const FMedals::FMedal& M = Medals->All[Medal]; const int What = M.What;
 	if (What == 10028) return Story.Stored.Num() >= M.Goal;
+	const auto Set = [&](int First, int Num) { int N = 0; for (int i = 0; i < Num; i++) N += Story.Flags.Contains(First + i); return N >= M.Goal; }; const auto Been = [&](TArrayView<const int> In) { int N = 0; for (const int F : In) N += Story.Flags.Contains(F); return N >= M.Goal; };
+	switch (What) { case 10007: return Set(2660, 18); case 10033: return Set(2640, 20); case 10038: return Set(2678, 10); case 10044: return Been(BRIDGES); case 10045: return Been(TOWNS); default: break; } // Trainer Tips, Hidden Grottoes, trains
+	if (What == 10035) { const auto Shiny = [](const FMon& Mon) { return Mon.bShiny && !Mon.IsEgg(); }; for (const auto& P : Story.Stored) if (Shiny(P.Value)) return true; return Story.Party.ContainsByPredicate(Shiny); }
 	if (const TArray<int>* Kinds = Medals->Catch.Find(Medal)) return !Kinds->ContainsByPredicate([&](int K) { return !Story.Caught.Contains(K); });
 	if (What == 10046 || What == 10070 || What == 10100 || What == 10119) { int N = 0; for (const int Other : Medals->Sorts[M.Sort()]) N += Other != Medal && State(Story, Other) >= M_EARNED; return N >= M.Goal; } // all others of its sort
 	return M.Goal > 0 && Story.Records.FindRef(What) >= M.Goal;
@@ -170,6 +179,9 @@ void ARemasterGame::CheckMedalRules()
 	Become(Story, 7, M_OWNED); CheckMedals(); Is(TEXT("not twice"), State(Story, 7), M_OWNED); Is(TEXT("nor lost"), MedalNumber(3), 1);
 	for (int i = 0; i < 30; i++) Story.Stored.Add(i, FMon()); for (int i = 0; i < 50; i++) CountCatch(i < 1); CheckMedals(); Is(TEXT("30 boxed"), State(Story, 46), M_EARNED); Is(TEXT("50 in a day"), State(Story, 50), M_EARNED); Is(TEXT("a fished one"), State(Story, 23), M_EARNED);
 	Story.Records[DAY]--; CountCatch(false); Is(TEXT("a new day"), Story.Records[DAY_CATCHES], 1); Is(TEXT("the best day"), Story.Records[10029], 50);
+	for (int i = 0; i < 4; i++) Story.Flags.Add(2660 + i); CheckMedals(); Is(TEXT("four signs"), State(Story, 16) >= M_EARNED, 0); Story.Flags.Add(2677); CheckMedals(); Is(TEXT("five signs"), State(Story, 16), M_EARNED);
+	for (const int F : TOWNS) { CheckMedals(); Is(TEXT("not everywhere yet"), State(Story, 103) >= M_EARNED, 0); Story.Flags.Add(F); } CheckMedals(); Is(TEXT("every town"), State(Story, 103), M_EARNED); Is(TEXT("no bridge"), State(Story, 102) >= M_EARNED, 0);
+	CountToday(DAY_EXP, 10051, 999999); CheckMedals(); Is(TEXT("a point too few"), State(Story, 128) >= M_EARNED, 0); CountToday(DAY_EXP, 10051, 1); Is(TEXT("no shiny one"), State(Story, 93) >= M_EARNED, 0); Story.Stored[3].bShiny = true; CheckMedals(); Is(TEXT("a million in a day"), State(Story, 128), M_EARNED); Is(TEXT("a shiny one"), State(Story, 93), M_EARNED);
 	const TArray<int>& Ghosts = Medals->Catch.FindChecked(40); for (const int K : Ghosts) { CheckMedals(); Is(TEXT("some of a type"), State(Story, 40) == M_EARNED, 0); Story.Own(K); } CheckMedals(); Is(TEXT("all of a type"), State(Story, 40), M_EARNED);
 	int Others = 0; for (int i = 0; i < 255; i++) if (Medals->All[i].Hint == 2 && Medals->All[i].Rank == 0) Others += State(Story, i) == M_NONE; Is(TEXT("a hint of the first rank left out"), MedalNumber(3) + MedalNumber(2) && Others > 0 && Medals->All[7].Hint == 2, 0);
 	for (const int i : Medals->Sorts[3]) if (i != 254) Become(Story, i, M_OWNED); CheckMedals(); Is(TEXT("all challenges"), State(Story, 254), M_EARNED);

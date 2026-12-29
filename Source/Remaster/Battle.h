@@ -2,7 +2,7 @@
 #pragma once
 #include "CoreMinimal.h"
 
-using FSaid = TArray<FString>; // a message's pages, with {w0}, {w1} for names and numbers
+enum { SHINY_CHARM = 632 }; using FSaid = TArray<FString>; // a message's pages, with {w0}, {w1} for names and numbers
 enum { HP, ATTACK, DEFENSE, SPATTACK, SPDEFENSE, SPEED, ACCURACY, EVASION }; // as the ROM's moves number the stats
 enum class ECombatWeather : uint8 { Clear, Sun, Rain, Sand, Hail }; // as the ROM numbers them
 enum class EStatus : uint8 { Well, Paralyzed, Asleep, Frozen, Burned, Poisoned }; // as its moves number them
@@ -25,8 +25,8 @@ struct FMon
 	int IV[6] = {}, EV[6] = {}; EStatus Status = EStatus::Well; TArray<FSlot> Moves;
 	static constexpr int NICK = 10; FString Nick; // what its Trainer calls it, at most that long; empty: its kind's name
 	int Tag = 0; // which of a trainer's it is, in their battle
-	int Incubation = 0; bool IsEgg() const { return Incubation > 0; }
-	int Friend = -1, Steps = 0; // friendship, -1: as its kind's at first; Steps: walked in the party since it was caught or evolved
+	int Incubation = 0, From = 0; bool IsEgg() const { return Incubation > 0; } int Face() const { return IsEgg() ? 650 : Index; } // From: 1 the Day-Care Couple, 2 a gift; Face: of its small picture, the ROM's number of an Egg
+	bool bShiny = false; int Friend = -1, Steps = 0; // friendship, -1: as its kind's at first; Steps: walked in the party since it was caught or evolved
 };
 
 struct FTrainer { FString Name, Kind; int Look = 0, AI = 0, Money = 0, Act = 0, Gift = 0; bool bTwo = false; TArray<TArray<int>> Team; }; // bTwo: two of them are out at once; Team: number, level, IV, gender, ability, item, moves, as battle.py writes them
@@ -35,6 +35,7 @@ struct FDex
 {
 	int Cap = 100, Shift = 0; bool bHard = false; TMap<int, int> Shifts; TArray<TArray<int>> Eggs; // Boundless's own rules, Own.cpp: no Exp. Points from Cap on; Shift: levels the Trainers get on top, bHard: they think further; Shifts: by zone; Eggs: moves by kind
 	FSaid Special(int Item, FMon& M) const; TArray<int> Forgotten(const FMon& M, bool bEggs) const; TArray<int> EggMoves(int Index) const; TMap<int, FString> Mints; TArray<FString> StatNames; const FString& Stat(int S) const { return StatNames[S]; }
+	TArray<FString> CupNames; TMap<int, TArray<TArray<int>>> CupPools; // Tournament.cpp
 	TArray<FTrainer> Trainers; TMap<int, TMap<int, FSaid>> Speech; // Speech: by trainer, then 0 before, 1 beaten, 2 afterwards
 	TArray<FMon> Team(int Trainer, bool bFoe = true) const; bool Shown(int Trainer) const; // Shown: it and all of its Pokemon have pictures
 	struct FGood { int Pocket, Price, Heal, PP, bAll, Cure, bRevive, Hold, Thrown, Weight, Gift, Sort; }; TArray<FGood> Goods; TArray<FString> ItemSaid, MoveSaid, AbilitySaid, Natures; TMap<int, FString> Places; // Heal: 255 all, 254 half, 253 a quarter; PP: 127 all, bAll: of every move; Hold: what it does when it is held; Thrown, Weight: Fling's effect and power; Gift, Sort: Natural Gift's power and type
@@ -46,6 +47,7 @@ struct FDex
 	TArray<int> Arenas; // (btl << 5) | mapType per ROM zone ID
 
 	FString Player = TEXT("Nate"); bool Load(const FString& Path);
+	int Rolls = 1; bool Shines(FRandomStream& Luck) const { return Luck.RandHelper(8192) < Rolls; } // for a wild one; Rolls: three with the Shiny Charm
 	FMon Make(int Index, int Level, FRandomStream& Luck) const;
 	FMon Meet(FRandomStream& Luck, int Zone = 437, int Kind = 0) const; // out of a zone's grass, surf or fishing table
 	int Stat(const FMon& M, int Which) const;

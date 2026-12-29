@@ -1,6 +1,6 @@
 // Boundless's DexNav, as its code at 0x22138d0 in the ROM has it: who lives here, a search for one already seen, and the chain that makes the next one better. Where the ROM has each: notes/helpers/own/systems.md
-// shortcut: no shiny Pokemon, as the remaster has none yet; the ROM's DexNav rolls for one more often from a chain of 50 on.
 #include "RemasterGame.h"
+#include "BattleFieldFx.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
 
@@ -12,6 +12,7 @@ constexpr float TILE = 100; const FIntPoint STEP[] = { { 0, -1 }, { 0, 1 }, { -1
 constexpr int ACROSS = 7, NAV_STEPS = 20, NEAR = 3, FAR = 9, MOST_SOUGHT = 999; // steps to walk there; how many of them the place is away
 constexpr int CHANCES[6][6] = { { 0, 0, 10, 100, 0, 0 }, { 5, 10, 20, 50, 50, 0 }, { 10, 15, 30, 0, 100, 0 }, { 15, 20, 40, 0, 50, 50 }, { 20, 25, 50, 0, 0, 100 }, { 25, 30, 60, 0, 0, 50 } }; // of 100: Hidden Ability, held item, Egg move, then none, one or two perfect stats; three if none of these
 FLinearColor Ink(const TCHAR* Digits, float A = 1) { FLinearColor C(FColor::FromHex(Digits)); C.A = A; return C; }
+constexpr int SHINES[] = { 0, 1, 2, 3, 4, 6 }; // more rolls for a shiny one, 1 in 4096 each, by the same six levels; from a chain of 50 on 4 more, from 100 on 12
 int Tier(int Level) { return Level < 5 ? 0 : Level < 10 ? 1 : Level < 25 ? 2 : Level < 50 ? 3 : Level < 100 ? 4 : 5; }
 int Bonus(int Chain) { return FMath::Min(Chain / 5, 10); }
 }
@@ -33,6 +34,7 @@ FMon ARemasterGame::NavMeet(int Index, bool bWater, int& Stars)
 	int Low = 100, High = 1; for (const FDex::FMeet* S : NavSlots(bWater)) if (S->Index == Index) { Low = FMath::Min(Low, S->Low); High = FMath::Max(High, S->High); }
 	const auto Lucky = [&](int Of100) { return Luck.RandHelper(100) < Of100; };
 	FMon M = Dex.Make(Index, FMath::Min(100, Luck.RandRange(Low, High) + Bonus(Chain)), Luck); const FKind& K = Dex.Kinds[Index];
+	M.bShiny = Luck.RandHelper(4096) < SHINES[Tier(FMath::Min(Story.Sought.FindRef(Index) + 1, MOST_SOUGHT))] + (Chain < 50 ? 0 : Chain < 100 ? 4 : 12) || Dex.Shines(Luck);
 	if (K.Abilities[2] && Lucky(Odds[0])) M.Ability = K.Abilities[2];
 	if (Lucky(Odds[1])) for (const int Item : K.Held) if (Item) { M.Item = Item; break; }
 	if (Lucky(Odds[2])) if (const TArray<int> Eggs = Dex.EggMoves(Index); Eggs.Num()) if (const int Move = Eggs[Luck.RandHelper(Eggs.Num())]; !M.Moves.ContainsByPredicate([&](const FSlot& S) { return S.Move == Move; }))
@@ -54,7 +56,7 @@ bool ARemasterGame::NavSeek(int Index, bool bWater) // a place for it that can b
 		if (Away < FAR) for (const FIntPoint& S : STEP) if (const FIntPoint To = T + S; !Far.Contains(To) && (bWater && bSurfing ? Ground(To) == '~' : !bSurfing && Free(To))) { Far.Add(To, Away + 1); Next.Add(To); }
 	}
 	if (!Fit.Num()) return false;
-	Nav = FNav(); Nav.Mon = NavMeet(Index, bWater, Nav.Stars); Nav.At = Fit[Luck.RandHelper(Fit.Num())]; Nav.Zone = Zone; Nav.Steps = NAV_STEPS; Nav.bWater = bWater; Nav.bOn = true; Speaker->Cry(Index);
+	OwnRules(); Nav = FNav(); Nav.Mon = NavMeet(Index, bWater, Nav.Stars); Nav.At = Fit[Luck.RandHelper(Fit.Num())]; Nav.Zone = Zone; Nav.Steps = NAV_STEPS; Nav.bWater = bWater; Nav.bOn = true; Speaker->Cry(Index);
 	UE_LOG(LogRemasterNav, Display, TEXT("DexNav: %s, level %d, ability %s, %s, %d perfect, search level %d, chain %d; at %d,%d from %d,%d"), *Dex.Name(Nav.Mon), Nav.Mon.Level, *Dex.Abilities[Nav.Mon.Ability], *Dex.Moves[Nav.Mon.Moves.Last().Move].Name, Nav.Stars, Story.Sought.FindRef(Index), Story.Chain, Nav.At.X, Nav.At.Y, Hero.At.X, Hero.At.Y);
 	return true;
 }
@@ -162,6 +164,7 @@ void ARemasterHUD::DrawNavMark(const ARemasterGame& G, int S) // on the way: whe
 	Picture(FString::Printf(TEXT("mini%d"), N.Mon.Index), TEXT("ui"), FIntRect(0, 0, 32, 32), X(12), Y(4), S);
 	Write(FString::Printf(TEXT("%s  Lv.%d"), *K.Name, N.Mon.Level), X(48), Y(4), S, 99, 1, true); Write(bRare ? FString(TEXT("Hidden Ability")) : G.Dex.Abilities[N.Mon.Ability], X(48), Y(23), S, 99, 0.75f, true);
 	for (int i = 0; i < 3; i++) for (int r = 0; r < 7; r++) { const int Wide2 = r < 4 ? 1 + 2 * r : 13 - 2 * r; DrawRect(i < N.Stars ? Aqua : Ink(TEXT("5CCFC9"), 0.22f), X(138 + i * 9 - Wide2 / 2), Y(27 + r), Wide2 * S, S); } // how many perfect stats
+	if (N.Mon.bShiny) FBattleFieldFx::StampRomFx(*this, ERomFx::Star, X(158), Y(13), 16 * S, SHINY_INK);
 }
 
 // ---- the check ----

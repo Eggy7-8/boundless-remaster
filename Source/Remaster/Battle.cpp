@@ -81,6 +81,7 @@ bool FDex::Load(const FString& Path)
 		for (int i = 0; i + 1 < S.Num(); i += 2) { Q.Steps.Add({ S[i], S[i + 1] }); Q.Long += S[i + 1]; }
 	};
 	for (const auto& P : D->GetObjectField(TEXT("pictures"))->Values) for (const auto& V : P.Value->AsArray()) Read(V->AsObject(), Pictures.FindOrAdd(FCString::Atoi(*FString(P.Key))).AddDefaulted_GetRef());
+	const TArray<TSharedPtr<FJsonValue>>* Names; if (D->TryGetArrayField(TEXT("cup"), Names)) for (const auto& V : *Names) CupNames.Add(V->AsString());
 	for (const auto& P : D->GetObjectField(TEXT("faces"))->Values) Read(P.Value->AsObject(), Faces.FindOrAdd(FCString::Atoi(*FString(P.Key))).AddDefaulted_GetRef());
 	const TSharedPtr<FJsonObject>* SeasonObj = nullptr;
 	if (D->TryGetObjectField(TEXT("seasons"), SeasonObj)) for (const auto& P : (*SeasonObj)->Values) { TArray<FString>& List = SeasonMats.Add(FString(P.Key)); for (const auto& V : P.Value->AsArray()) List.Add(V->AsString()); }
@@ -165,7 +166,7 @@ FMon FDex::Meet(FRandomStream& Luck, int Zone, int Kind) const
 	const int* Odds = Kind == 1 ? SurfOdds : Kind == 2 ? FishOdds : GrassOdds;
 	int Roll = Luck.RandHelper(100), i = 0; while (i + 1 < Slots.Num() && Roll >= Odds[i]) Roll -= Odds[i++];
 	FMon M = Make(Slots[i].Index, Luck.RandRange(Slots[i].Low, Slots[i].High), Luck);
-	const int (&H)[3] = Kinds[M.Index].Held; Roll = Luck.RandHelper(100); M.Item = H[0] && H[0] == H[1] ? H[0] : Roll < 50 ? H[0] : Roll < 55 ? H[1] : 0; return M;
+	const int (&H)[3] = Kinds[M.Index].Held; Roll = Luck.RandHelper(100); M.Item = H[0] && H[0] == H[1] ? H[0] : Roll < 50 ? H[0] : Roll < 55 ? H[1] : 0; M.bShiny = Shines(Luck); return M;
 }
 
 TArray<FMon> FDex::Team(int Trainer, bool bFoe) const
@@ -867,7 +868,7 @@ void FBattle::Gain(int For, int Exp, int From)
 	const int At = For == Active ? 0 : For == Member(2) ? 2 : -1; FMon& M = Party[For]; const FKind& K = Dex.Kinds[M.Index]; const TArray<int>& Needs = Dex.Growth[K.Growth]; if (M.Level >= Dex.Cap) return; Exp = FMath::Min(Exp, Needs[Dex.Cap] - M.Exp);
 	int Sum = 0; for (int V : M.EV) Sum += V;
 	for (int i = 0; i < 6; i++) { const int By = FMath::Min3(Dex.Kinds[Mon(From).Index].Evs[i], 255 - M.EV[i], 510 - Sum); M.EV[i] += By; Sum += By; }
-	M.Now = FMath::Min(M.Now, Dex.Most(M)); M.Exp = FMath::Min(M.Exp + Exp, Needs[100]); Say(Dex.Said[TEXT("exp")], { Dex.Name(M), FString::FromInt(Exp) });
+	M.Now = FMath::Min(M.Now, Dex.Most(M)); M.Exp = FMath::Min(M.Exp + Exp, Needs[100]); Tally.FindOrAdd(26) += Exp; Say(Dex.Said[TEXT("exp")], { Dex.Name(M), FString::FromInt(Exp) });
 	while (M.Level < 100 && M.Exp >= Needs[M.Level + 1])
 	{
 		TArray<int> Lessons; const FSaid Pages = Dex.Grow(M, Lessons); if (At >= 0) { Shows.Add({ EShow::Exp, At, Needs[M.Level] }); Shows.Add({ EShow::Level, At, M.Level, 0, {}, M }); }

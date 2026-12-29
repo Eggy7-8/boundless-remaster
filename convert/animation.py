@@ -66,6 +66,17 @@ def bank(b, sig, tag):
     return b[24:16+size]
 
 
+def apart(ink):
+    """A palette without two equal colours: a step of one, which nobody sees, so that each can be exchanged for its shiny one."""
+    seen = set(); out = []
+    for c in ink:
+        k = 0
+        while c[3] and (now := (*c[:2], c[2] ^ k, c[3])) in seen: k += 1
+        if c[3]: c = now; seen.add(c)
+        out.append(c)
+    return out
+
+
 def read(b, fmt, p=0):
     return unpack_from('<'+fmt, b, p)
 
@@ -201,6 +212,7 @@ def _render(files, base, female, shiny, act):
     for j in range(length//2):
         color, = read(p,'H',pos+2*j)
         pal.append(tuple(((color>>k)&31)*255//31 for k in (0,5,10))+(255 if j%16 else 0,))
+    pal = apart(pal)
     fmt,_,layout,length,pos = read(g,'5I',4)
     check(fmt==3 and length and pos+length<=len(g),'expected 4bpp NCGR')
     pixels = [v for a in g[pos:pos+length] for v in (a&15,a>>4)]

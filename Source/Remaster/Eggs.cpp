@@ -23,9 +23,11 @@ bool FStory::WithdrawCare(int Slot, const FDex& Dex)
 	FMon& M = Care.Resident[Slot].GetValue();
 	const auto& Growth = Dex.Growth[Dex.Kinds[M.Index].Growth];
 	M.Exp = int(FMath::Min<int64>(int64(M.Exp) + Care.Earned[Slot], Growth[100]));
-	while (M.Level < 100 && M.Exp >= Growth[M.Level + 1]) ++M.Level;
-	Dex.Heal(M);
-	Party.Add(MoveTemp(M)); Care.Resident[Slot].Reset(); Care.Earned[Slot] = 0; return true;
+	const int Before = M.Level; while (M.Level < 100 && M.Exp >= Growth[M.Level + 1]) ++M.Level;
+	CareLessons(Dex, Slot, Before); Dex.Heal(M);
+	Party.Add(MoveTemp(M)); Care.Resident[Slot].Reset(); Care.Earned[Slot] = 0;
+	if (!Slot && Care.Resident[1].IsSet()) { Care.Resident[0] = MoveTemp(Care.Resident[1]); Care.Earned[0] = Care.Earned[1]; Care.Resident[1].Reset(); Care.Earned[1] = 0; } // the other one moves up
+	return true;
 }
 
 bool FStory::AddEgg(const FDex& Dex, int Species, int Steps, FRandomStream& Random)
@@ -43,7 +45,7 @@ TArray<int> FStory::WalkCare(const FDex& Dex)
 		if (!M.IsEgg() && Dex.Abilities.IsValidIndex(M.Ability))
 		{
 			const FString& Ability = Dex.Abilities[M.Ability];
-			return Ability == TEXT("Flame Body") || Ability == TEXT("Magma Armor");
+			return Ability == TEXT("Flame Body") || Ability == TEXT("Magma Armor") || Ability == TEXT("Steam Engine"); // the last is Boundless's
 		}
 		return false;
 	});
@@ -53,7 +55,7 @@ TArray<int> FStory::WalkCare(const FDex& Dex)
 		FMon& M = Party[Member];
 		if (!M.IsEgg()) continue;
 		M.Incubation = FMath::Max(0, M.Incubation - (bWarm ? 2 : 1));
-		if (!M.IsEgg()) { Dex.Heal(M); Own(M.Index); Ready.Add(Member); }
+		if (!M.IsEgg()) { M.From = 0; Dex.Heal(M); Own(M.Index); Ready.Add(Member); }
 	}
 	return Ready;
 }
@@ -66,19 +68,10 @@ void ARemasterGame::SeedEgg()
 	if (bCare && Story.Party.Num() < 6)
 	{
 		Story.Party.Add(Dex.Make(504, 8, Luck)); Story.Own(504);
-		Story.DepositCare(Story.Party.Num() - 1);
+		Story.DepositCare(Story.Party.Num() - 1); FMon Other = *Story.Care.Resident[0]; Story.Care.Resident[0]->Gender = 0; Other.Gender = 1; Story.Care.Resident[1] = Other; Story.Care.Earned[0] = 400;
 	}
-	if (bEgg) Story.AddEgg(Dex, 501, 3, Luck);
-}
-
-void ARemasterHUD::EggMark(float X, float Y, int S)
-{
-	const int Width[] = { 6, 10, 12, 14, 16, 18, 20, 20, 20, 18, 16, 10 };
-	for (int i = 0; i < UE_ARRAY_COUNT(Width); ++i)
-	{
-		const FLinearColor Shade = i < 9 ? FLinearColor(0.75f, 0.72f, 0.58f) : FLinearColor(0.56f, 0.51f, 0.4f);
-		DrawRect(Shade, X + (24 - Width[i]) * S / 2, Y + i * S * 2, Width[i] * S, S * 2);
-	}
+	if (bEgg && bCare) Story.Care.Seed = 5; // it waits at the day care
+	else if (bEgg) Story.AddEgg(Dex, 501, 3, Luck);
 }
 
 void ARemasterGame::CheckEggs()
@@ -101,12 +94,15 @@ void ARemasterGame::CheckEggs()
 	Dex.Heal(Test.Party.Last());
 	Check(Test.Party.Last().Now == 0, TEXT("party healing skips an egg"));
 	FSaved Start, Loaded, Legacy; Start.Zone = 427; Start.At = { 15, 58 }; Start.Story = Test;
-	Check(Unpack(Pack(Start, Dex.Items.Num()), Loaded, Data, Dex) && Loaded.Story.Party.Last().Incubation == 4 && Loaded.Story.Care.Resident[1].IsSet(), TEXT("care and incubation save round trip"));
+	Start.Story.Party.Last().From = 2; Start.Story.Care.Seed = 77; Start.Story.Care.Walked = 48; { FMon Boxed = Test.Party.Last(); Boxed.Incubation = 900; Boxed.From = 1; Boxed.bShiny = true; Start.Story.Stored.Add(40, Boxed); }
+	{ FStory Moved = Start.Story; const int Egg = PARTY + Moved.Party.Num() - 1; Check(Moved.Shift(Dex, Egg, 41) && Moved.Stored[41].IsEgg() && Moved.Stored[41].Now == 0 && !Moved.Release(41) && Moved.Shift(Dex, 41, PARTY + Moved.Party.Num()) && Moved.Party.Last().Incubation == 4, TEXT("an egg goes into a box and back")); }
+	FSaved Eleven; Check(Unpack(Pack(Start, Dex.Items.Num(), 11), Eleven, Data, Dex) && Eleven.Story.Party.Last().Incubation == 4 && !Eleven.Story.Care.Seed && Eleven.Story.Care.Resident[1].IsSet(), TEXT("version 11 keeps its eggs"));
+	Check(Unpack(Pack(Start, Dex.Items.Num()), Loaded, Data, Dex) && Loaded.Story.Party.Last().Incubation == 4 && Loaded.Story.Party.Last().From == 2 && Loaded.Story.Care.Seed == 77 && Loaded.Story.Care.Walked == 48 && Loaded.Story.Stored[40].Incubation == 900 && Loaded.Story.Stored[40].From == 1 && Loaded.Story.Stored[40].bShiny && !Loaded.Story.Party.Last().bShiny && Loaded.Story.Care.Resident[1].IsSet(), TEXT("care and incubation save round trip"));
 	Check(Unpack(Pack(Start, Dex.Items.Num(), 9), Legacy, Data, Dex) && !Legacy.Story.Party.Last().IsEgg() && !Legacy.Story.Care.Resident[1].IsSet(), TEXT("legacy layout"));
 	const int Before = Test.Care.Resident[0]->Exp;
 	for (int i = 0; i < 3; ++i) Check(Test.WalkCare(Dex).IsEmpty(), TEXT("egg waits for all walking steps"));
 	Check(Test.WalkCare(Dex) == TArray<int>{ Test.Party.Num() - 1 } && !Test.Party.Last().IsEgg() && Test.Party.Last().Now > 0 && Test.Caught.Contains(501), TEXT("walk hatches and registers the egg"));
-	Check(Test.WithdrawCare(0, Dex) && Test.Party.Last().Exp == Before + 4 && !Test.Care.Resident[0].IsSet(), TEXT("care experience is applied on withdrawal"));
+	Check(Test.WithdrawCare(0, Dex) && Test.Party.Last().Exp == Before + 4 && Test.Care.Resident[0].IsSet() && !Test.Care.Resident[1].IsSet(), TEXT("care experience is applied on withdrawal"));
 	const int Warm = Dex.Abilities.IndexOfByKey(TEXT("Flame Body"));
 	if (Warm >= 0)
 	{

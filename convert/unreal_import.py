@@ -86,6 +86,8 @@ float white = smoothstep(0.13, 0.67, min(Ink.r, min(Ink.g, Ink.b)));
 float3 subdued = Ink * float3(0.37, 0.56, 0.66);
 return lerp(Ink, subdued, white * 0.88) * (0.97 + 0.12 * step(0.92, a) * step(0.42, b));""", u.CustomMaterialOutputType.CMOT_FLOAT3, dict(Ink=base, Pos=where, T=time), -180, -140)
             base, out = tint, ''
+        elif field == 'belt':       # the conveyor belts in Clay's mine: their picture goes by once a second
+            join(custom('return UV + float2(0, frac(T));', u.CustomMaterialOutputType.CMOT_FLOAT2, dict(UV=uv, T=time), -1150, -120), '', tex, 'UVs')
         else:
             pins = dict(UV=uv, Pos=where, T=time)
             wave = """float phase = dot(Pos.xy, float2(0.006, 0.004));
@@ -206,6 +208,7 @@ W = textures('mons')
 B = u.BlendMode; base = dict(opaque=master('M_Opaque', B.BLEND_OPAQUE), cutout=master('M_Cutout', B.BLEND_MASKED), glass=master('M_Glass', B.BLEND_TRANSLUCENT)); sky_mat = master('M_Sky', B.BLEND_OPAQUE, sky=True); figure = master('M_Sprite', B.BLEND_MASKED, True); reflect_master()
 def field_material(name):
     if re.search(r'_(ike01|kawa01[ab]|c13_kawa0[13]|mizu_sita2|sea_mizu1|17water01)_', name, re.I): return 'water'
+    if '_in27_bc01_' in name: return 'belt'
     if re.search(r'_kusa_ec[123]s?_', name, re.I): return 'grass'
     if re.search(r'_(ki03ax|C12_ki01|54ki02a[xy])_', name, re.I): return 'crown'
 field_mats = {}

@@ -11,7 +11,7 @@ from nds import Rom, blz, narc, overlays, pages, text
 from nitro import Model, Textures, U16, U32, block, glb
 from PIL import Image, ImageDraw
 from shop import write_shops
-import castelia, nimbasa
+import castelia, driftveil, nimbasa
 
 OUT = Path(__file__).parent.parent / 'extracted'
 CITY, CENTER = 427, 435
@@ -22,7 +22,9 @@ ROOMS = [428, 429, 430, 431, 432, 433, 434, CENTER, 436, 489, 438,    # homes, C
          495, 496, 497, 498, 499, 500, 501,     # the sewers and what they lead to
          326, 327, 519, 328, 520, 521, 522, 523, 524, 525, 157, 159, 158, 490,     # Route 4 and its houses, the Desert Resort, Join Avenue
          62, 63, 64, 65, 585, 66, 77, 79, 80, 84, 85, 88, 89, 91, 92, 93, 94, 95,     # Nimbasa City: Gym, amusement park, Center, roller coaster, Gear Station, Musical Theater, stadiums, homes, gates
-         329, 330, 383, 384, 253, 518]     # Route 5, its trailer, Route 16, the Driftveil Drawbridge, the inside of a Hidden Grotto
+         329, 330, 383, 384, 253, 518,     # Route 5, its trailer, Route 16, the Driftveil Drawbridge, the inside of a Hidden Grotto
+         *range(96, 107), *range(543, 551), 331, 332, 333, 336, 194,     # Driftveil City: Gym, market, Center, hotel, homes; Route 6 and its houses, the entrance of Chargestone Cave
+         191, 192, 193, 552, 503, 504, 505, 506, 507, 603]     # the World Tournament, the Plasma Frigate, Relic Passage, Clay Tunnel
 HERO, CYCLING, SURFING, FISHING, SMASH, ROSA = 231, 232, 233, 239, 206, 240
 SEE = [(1, 21), (2, 21), (3, 21), (3, 20)]      # pieces of the world only seen from the city
 BACKDROPS = (442, 443)                           # the lookout's painted night sky and clouds, for a scene of the DS: here they would stand in the land
@@ -211,14 +213,14 @@ def machines():
 COMMANDS = json.loads((Path(__file__).parent / 'commands.json').read_text('utf8'))
 SIZE = dict(B=1, H=2, I=4, A=2, V=2)
 tunes = set(); foes = set()       # that the scripts ask for
-def follow(d):
-    """Checks that a script file can be read to every end, and returns the looks of the people it makes appear."""
+def follow(d, own=0):
+    """Checks that a script file can be read to every end, and returns the looks of the people it makes appear. own: what its place's own commands have more in commands.json."""
     todo = []; p = 0; seen = set(); looks = set(); given = {}; asked = set()     # given: the numbers put into each variable; asked: the variables that name a trainer
     while U16(d, p) != 0xFD13: todo.append(p + 4 + U32(d, p) & 0xFFFFFFFF); p += 4
     while todo:
         p = todo.pop()
         while p not in seen:
-            seen.add(p); op = U16(d, p)
+            seen.add(p); op = U16(d, p); op += own*(op >= 1000)
             if str(op) not in COMMANDS['commands']: print('  unknown command', op, 'at', hex(p)); break
             q = p + 2 + sum(SIZE[c] for c in COMMANDS['commands'][str(op)][1]); assert q <= len(d), hex(p)
             if op in (0x04, 0x1E, 0x1F, 0x20): todo.append(q + U32(d, q - 4) & 0xFFFFFFFF)
@@ -281,10 +283,15 @@ def scene(zone, more=()):
     beside = [dict(to=owner[cz*mw + cx], x=cx*32 - x0, z=cz*32 - z0) for cx, cz in more if zone != CITY and owner[cz*mw + cx] in ALL and any(abs(cx - a) + abs(cz - b) == 1 for a, b in mine)]    # walked into without a door
     for cx, cz in mine + list(more):
         ms, w, h, tiles = piece(cells[cz*mw + cx], owner[cz*mw + cx] if owner[cz*mw + cx] < len(N['zones'][0])//48 else zone, cx*32 - x0, cz*32 - z0, zone); models += ms
+        if H[2] == 0 and cells[cz*mw + cx] in driftveil.CHANGES:      # another piece of map after something has happened; where one can walk is the same
+            event, other = driftveil.CHANGES[cells[cz*mw + cx]]; later, _, _, there = piece(other, owner[cz*mw + cx], cx*32 - x0, cz*32 - z0, zone); assert [t[0] == '.' for t in there] == [t[0] == '.' for t in tiles], other
+            for m in ms: m['only'] = [event, 0]
+            models += [dict(m, only=[event, 1]) for m in later]
         if (cx, cz) in mine: grid.update({(cx*32 - x0 + i % w, cz*32 - z0 + i//w): t for i, t in enumerate(tiles)})
     extra = {}; rails = None; bend = {}
     if zone == nimbasa.COASTER: extra['coaster'] = nimbasa.coaster(rom, save_model, done)
     if zone == nimbasa.RUNWAY: extra['runway'] = nimbasa.runway(rom, save_model, done)
+    if zone in (driftveil.MINE, driftveil.LIFT): extra['mine'] = driftveil.mine(rom, zone, save_model, done)
     if zone in castelia.RAILS:
         rails = castelia.Rails(rom, zone); bend = {k: v for k, v in rails.cells.items() if min(k) >= 0 and (v[4] or grid.get(k, '#')[0] == '#')}; grid.update({k: ('.' if v[4] else '#', v[3]) for k, v in bend.items()})
         extra['bend'] = [[*k, *v[:3], *v[5:]] for k, v in bend.items()]
@@ -318,7 +325,7 @@ def scene(zone, more=()):
     if zone == nimbasa.AVENUE: extra['pitch'] = lenses[H[14] >> 9][0]; models = [dict(m, shadeless=1) for m in models]      # under a roof of glass and steel: it would be dark
     if zone in (nimbasa.AVENUE, nimbasa.BRIDGE): extra['away'] = lenses[H[14] >> 9][1]      # below the beams overhead
     if zone in range(495, 500): extra['pitch'] = lenses[0][0]      # the sewers' walls would hide who walks behind them, seen as flat as other rooms are here
-    for look in follow(N['scripts'][H[3]]): sprite(look)
+    for look in follow(N['scripts'][H[3]], driftveil.own(H[3])): sprite(look)
     get = lambda x, z: grid.get((x, z), ('#', 0)); models = [m for m in models if (OUT / 'meshes' / (m['mesh'] + '.glb')).exists()]
     # The low bits separate rain variants, the desert sandstorm, snow, and the Giant Chasm haze.
     weather = {1: 'rain', 2: 'rain', 3: 'sand', 12: 'sand', 4: 'snow', 5: 'snow', 8: 'fog', 9: 'fog'}.get(H[14] & 0x3F, 'clear') if area(zone)[2] else 'clear'
@@ -353,6 +360,7 @@ if __name__ == '__main__':
             n = sum(free(s, x, y) and free(t, x + a + dx, y + c + dz) for y in range(s['h']) for x in range(s['w']) for a, c in ((1, 0), (-1, 0), (0, 1), (0, -1)) if not (0 <= x + a < s['w'] and 0 <= y + c < s['h'])); print(z, '->', b['to'], n, 'tiles wide')
     save_model('ship', rom.narc('a/1/4/8')[16], True); [sprite(k) for k in castelia.CROWD]
     shared = COMMANDS['shared']; files = {s['script'] for s in scenes.values()} | {g[2] for g in shared}; texts = {s['text'] for s in scenes.values()} | {g[3] for g in shared}
+    tunes.update(driftveil.TUNES); [sprite(k) for k in driftveil.CUP_LOOKS]
     tms = machines(); assert tms[410] == 526 and tms[420] == 15 and tms[620] == 555 and tms[1024] == 581      # Work Up, Cut, Snarl
     mom = pages(text(rom.narc('a/0/0/2')[385])[0]); assert 'Virbank' in ' '.join(mom)
     phrases = {k: [''.join(map(chr, v)) for v in (text(rom.narc('a/0/0/2')[bank])[i] for i in some)] for k, bank, some in ((2, 164, (1, 16, 17, 14, 15, 35)), (3, 169, (10, 8, 1, 2, 4, 13)))}; assert phrases[2][0] == 'HELLO' and phrases[3][0] == 'WOW'
