@@ -4,7 +4,7 @@
 
 battle/battle.json: Pokemon, moves, the grass of Route 19, types, experience, and the game's own battle messages.
 mons/*.png: front and back of the Pokemon that can be met there and of the three starters; the ball."""
-import json, math, random, shutil, struct, sys
+import zlib, json, math, random, shutil, struct, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from nds import Rom, blz, lz, pages, text
@@ -52,10 +52,11 @@ def moving(i, back):
             if out and left > 0: out[-1][1] += t; left -= t
             else: out.append([im, t]); left = 4 - t
         return out
-    b = own[at:]; kind, count, size = struct.unpack_from('<HHI', b, 4); w, h = struct.unpack_from('<HH', own, 4); assert kind == 5 and size == w*h//2, (i, kind, size, w, h)
+    b = own[at:]; kind, count, size = struct.unpack_from('<HHI', b, 4); w, h = struct.unpack_from('<HH', own, 4); assert kind in (5, 6) and size == w*h//2, (i, kind, size, w, h)
     steps, table = struct.unpack_from('<I', b, 24)[0], struct.unpack_from('<I', b, 32)[0]; offs = struct.unpack_from('<%dI' % (count + 1), b, 36); ink = inks(pictures[first + 18]); ims = []
     for a, z in zip(offs, offs[1:]):
-        d = lz(b[a:z]); assert len(d) == size, i
+        d = lz(b[a:z]) if kind == 5 else zlib.decompressobj(-15, zdict=b[offs[0] - size:offs[0]]).decompress(b[a:z]);     # kind 6: against a first picture that lies before them
+        assert len(d) == size, i
         im = Image.new('RGBA', (w, h)); im.putdata([ink[v] for c in d for v in (c & 15, c >> 4)]); ims.append(im)
     return [(ims[k], t) for k, t in struct.iter_unpack('<HH', b[table:table + steps*4])]
 
@@ -103,7 +104,7 @@ both['hurt'] = next(T[18][i:i + 3] for i, m in enumerate(T[18]) if m and 'hurt' 
 stats = {k: [T[18][i + s*3:i + s*3 + 3] for s in range(7)] for k, i in dict(up1=27, up2=48, up3=69, down1=90, down2=111, down3=132, top=153, bottom=174).items()}
 used = [T[16][m*3:m*3 + 3] for m in range(len(moves))]
 
-zones = rom.narc('a/0/1/2')[0]; mine = json.loads((OUT / 'game' / 'scenes.json').read_text('utf8'))['scenes']; wild = {}      # by zone: how many of 100 steps in tall grass meet one, and the twelve that can be met
+zones = rom.narc('a/0/1/2')[0]; game = json.loads((OUT / 'game' / 'scenes.json').read_text('utf8')); mine = game['scenes']; wild = {}      # by zone: how many of 100 steps in tall grass meet one, and the twelve that can be met
 for z in map(int, mine):
     number = struct.unpack_from('<H', zones, z*48 + 20)[0] & 0x1FFF; group = number < len(encounters) and next(iter(encounters[number].values()))['groups']['grass']
     if group and group['slots'][0]['species']: wild[z] = dict(rate=group['rate'], slots=[[index(s['species'], s['form']), s['min_level'], s['max_level']] for s in group['slots']])
@@ -134,7 +135,7 @@ speech = {}
 for m, (who, when) in zip(text(banks[381]), struct.iter_unpack('<HH', rom.narc('a/0/8/9')[0])): speech.setdefault(who, {}).setdefault(when, pages(m))
 data.update(trainers=trainers, speech=speech)
 assert speech[180][1][0].startswith('I guess it was I') and trainers[180]['kind'] == 'Youngster' and said['norun'][0].startswith('No!') and all(len(v) == 3 and v[2] for v in both.values())
-FOES = [166, 167, 168, 169, 170, 747, 748, 749, 750] + sorted({p['script'] - 3000 for s in mine.values() for p in s['people'] if 3000 <= p['script'] < 5000})      # those of the story, and those who stand on the way
+FOES = sorted(set(game['foes']) | {p['script'] - 3000 for s in mine.values() for p in s['people'] if 3000 <= p['script'] < 5000})      # those of the story, and those who stand on the way
 
 # what is well known must come out right
 assert said['appeared'] == ['A wild {w0} appeared!'] and used[33] == [['{w0} used\nTackle!'], ['The wild {w0} used\nTackle!'], ["The foe's {w0} used\nTackle!"]] and stats['down1'][1][1] == ["The wild {w0}'s Defense\nfell!"]
