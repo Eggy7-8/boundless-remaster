@@ -1,5 +1,5 @@
 """Turns extracted/ into Unreal assets under /Game/Boundless. Run inside Unreal: see notes/HOW-TO.md."""
-import hashlib, json, os
+import hashlib, json, os, re
 import unreal as u
 SRC = os.path.join(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()), 'extracted'); TO = '/Game/Boundless'
 tools = u.AssetToolsHelpers.get_asset_tools(); mel = u.MaterialEditingLibrary; lib = u.EditorAssetLibrary
@@ -19,7 +19,7 @@ def textures(folder):
         out[key] = x
     return out
 
-def master(name, blend, sprite=False):
+def master(name, blend, sprite=False, field=None):
     """texture x vertex colour, rough and matt; `Glow` lights it by itself. Sprites pick a frame out of a strip."""
     path = f'{TO}/{name}'
     if lib.does_asset_exist(path): lib.delete_asset(path)
@@ -39,6 +39,59 @@ def master(name, blend, sprite=False):
         join(c, '', tex, 'UVs'); base, out = tex, 'RGB'
     else:
         base = new(u.MaterialExpressionMultiply, -300, 0); join(tex, 'RGB', base, 'A'); join(new(u.MaterialExpressionVertexColor, -600, 300), '', base, 'B'); out = ''
+    if field:
+        def custom(code, output, pins, x, y):
+            c = new(u.MaterialExpressionCustom, x, y)
+            c.set_editor_property('code', code); c.set_editor_property('output_type', output)
+            inputs = []
+            for n in pins:
+                i = u.CustomInput(); i.set_editor_property('input_name', n); inputs.append(i)
+            c.set_editor_property('inputs', inputs)
+            for n, expr in pins.items(): join(expr, '', c, n)
+            return c
+        uv = new(u.MaterialExpressionTextureCoordinate, -1600, 0)
+        time = new(u.MaterialExpressionTime, -1600, 150)
+        where = new(u.MaterialExpressionWorldPosition, -1600, 300)
+        if field == 'water':
+            pixels = new(u.MaterialExpressionVectorParameter, -1600, -150)
+            pixels.set_editor_property('parameter_name', 'WaterPixels'); pixels.set_editor_property('default_value', u.LinearColor(32, 32, 0, 0))
+            pins = dict(UV=uv, T=time, Pixels=pixels)
+            flow = custom("""float2 p = Pixels.xy;
+float2 shift = floor(float2(T * 1.6, -T * 0.8) + 0.5);
+shift.x += floor(1.45 * sin(floor(UV.y * p.y) * 0.20 - T * 0.63));
+return UV + shift / p;""", u.CustomMaterialOutputType.CMOT_FLOAT2, pins, -1150, -120)
+            join(flow, '', tex, 'UVs')
+            tint = custom("""float2 p = floor(Pos.xy / 5);
+float a = sin(dot(p, float2(0.31, 0.23)) - T * 1.45 + sin(p.y * 0.21 + T * 0.55));
+float b = sin(dot(p, float2(-0.20, 0.37)) + T * 0.90);
+float white = smoothstep(0.13, 0.67, min(Ink.r, min(Ink.g, Ink.b)));
+float3 subdued = Ink * float3(0.37, 0.56, 0.66);
+return lerp(Ink, subdued, white * 0.88) * (0.97 + 0.12 * step(0.92, a) * step(0.42, b));""", u.CustomMaterialOutputType.CMOT_FLOAT3, dict(Ink=base, Pos=where, T=time), -180, -140)
+            base, out = tint, ''
+        else:
+            pins = dict(UV=uv, Pos=where, T=time)
+            wave = """float phase = dot(Pos.xy, float2(0.006, 0.004));
+float2 sway = float2(sin(phase + T * 1.76), cos(phase * 0.8 + T * 1.23));"""
+            if field == 'grass':
+                pins['Layer'] = scalar('Layer', 1, -1600, 420)
+                for i in range(4):
+                    foot = new(u.MaterialExpressionCollectionParameter, -1600, 540 + i*120)
+                    foot.set_editor_property('collection', wind); foot.set_editor_property('parameter_name', f'Foot{i}'); pins[f'P{i}'] = foot
+                wave += """
+float4 feet[4] = {P0, P1, P2, P3};
+float2 bend = 0;
+float dip = 0;
+[unroll] for (int i = 0; i != 4; ++i) {
+    float3 off = Pos - feet[i].xyz;
+    float weight = saturate(1 - length(float3(off.xy, off.z * 1.6)) / 105) * feet[i].w;
+    bend += off.xy * weight * 0.22;
+    dip = max(dip, weight);
+}
+return float3(sway * 3.0 + bend, -42 * dip) * Layer;"""
+            else:
+                wave += '\nreturn float3(sway * (3.5 * saturate(1 - UV.y)), 0);'
+            wpo = custom(wave, u.CustomMaterialOutputType.CMOT_FLOAT3, pins, -1050, 360)
+            mel.connect_material_property(wpo, '', P.MP_WORLD_POSITION_OFFSET)
     glow = new(u.MaterialExpressionMultiply, -100, 200); own = scalar('Glow', 0, -300, 300); join(base, out, glow, 'A'); join(own, '', glow, 'B'); mel.connect_material_property(glow, '', P.MP_EMISSIVE_COLOR)
     rest = new(u.MaterialExpressionSubtract, -50, 0); join(base, out, rest, 'A'); join(glow, '', rest, 'B'); mel.connect_material_property(rest, '', P.MP_BASE_COLOR)    # what glows is not lit as well
     if sprite:      # pushes the top sideways, so that people at the screen's sides don't lean with the perspective
@@ -81,13 +134,46 @@ return lerp(1, 0.35, smoothstep(0.50, 0.60, n));""")
 
 clouds(); around(); T = textures('textures'); S = textures('sprites'); textures('ui'); W = textures('mons')
 B = u.BlendMode; base = dict(opaque=master('M_Opaque', B.BLEND_OPAQUE), cutout=master('M_Cutout', B.BLEND_MASKED), glass=master('M_Glass', B.BLEND_TRANSLUCENT)); figure = master('M_Sprite', B.BLEND_MASKED, True)
-def instance(name, parent, tex, sides=3, **values):
+def field_material(name):
+    if re.search(r'_(ike01|kawa01[ab]|c13_kawa0[13]|mizu_sita2)_', name, re.I): return 'water'
+    if re.search(r'_kusa_ec[123]s?_', name, re.I): return 'grass'
+    if re.search(r'_(ki03ax|C12_ki01|54ki02ax)_', name, re.I): return 'crown'
+
+def wind_collection():
+    path = TO + '/MPC_FieldWind'
+    if lib.does_asset_exist(path): return u.load_asset(path)
+    m = tools.create_asset('MPC_FieldWind', TO, u.MaterialParameterCollection, u.MaterialParameterCollectionFactoryNew())
+    values = []
+    for i in range(4):
+        v = u.CollectionVectorParameter()
+        v.set_editor_property('parameter_name', f'Foot{i}'); v.set_editor_property('default_value', u.LinearColor(0, 0, 0, 0))
+        values.append(v)
+    m.set_editor_property('vector_parameters', values)
+    return m
+
+wind = wind_collection()
+field_mats = {}
+for kind, blend in (('opaque', B.BLEND_OPAQUE), ('cutout', B.BLEND_MASKED), ('glass', B.BLEND_TRANSLUCENT)):
+    for field in {field_material(k) for k, m in mats.items() if m['kind'] == kind} - {None}:
+        field_mats[kind, field] = master(f'M_{field.title()}{kind.title()}', blend, field=field)
+
+def instance(name, parent, tex, sides=3, pixels=None, **values):
     path = f'{TO}/materials/{name}'; i = u.load_asset(path) if lib.does_asset_exist(path) else tools.create_asset(name, TO + '/materials', u.MaterialInstanceConstant, u.MaterialInstanceConstantFactoryNew())
     mel.set_material_instance_parent(i, parent); mel.set_material_instance_texture_parameter_value(i, 'Tex', tex)
     o = i.get_editor_property('base_property_overrides'); o.set_editor_property('override_two_sided', sides != 3); o.set_editor_property('two_sided', sides == 3); i.set_editor_property('base_property_overrides', o)    # the DS hides backs too
     for k, v in values.items(): mel.set_material_instance_scalar_parameter_value(i, k, v)
+    if pixels:
+        mel.set_material_instance_vector_parameter_value(i, 'WaterPixels', u.LinearColor(*pixels, 0, 0))
     mel.update_material_instance(i); return i
-I = {k: instance('MI_' + k, base[m['kind']], T[k], m['sides'], Glow=m['glow'], **({'Alpha': m['alpha']} if m['kind'] == 'glass' else {})) for k, m in mats.items()}
+I = {}
+for k, m in mats.items():
+    field = field_material(k); kind = m['kind']
+    values = {'Alpha': m['alpha']} if kind == 'glass' else {}
+    if field == 'grass':
+        values['Layer'] = (1, 0.74, 0.24)[int(re.search(r'_kusa_ec([123])', k, re.I)[1]) - 1]
+    elif field == 'water':
+        values.update(Rough=1, Shine=0)
+    I[k] = instance('MI_' + k, field_mats.get((kind, field), base[kind]), T[k], m['sides'], m['size'] if field == 'water' else None, Glow=m['glow'], **values)
 frames = {k: v['frames'] for k, v in json.load(open(SRC + '/game/scenes.json', encoding='utf8'))['sprites'].items()}
 for k, x in S.items(): instance('MI_sprite_' + k, figure, x, Frames=frames[k])
 for k, x in W.items(): instance('MI_mon_' + k, figure, x)

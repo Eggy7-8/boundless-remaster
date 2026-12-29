@@ -40,6 +40,32 @@ def area(zone):
     a = header(zone)[1]; props, tex = struct.unpack_from('<HH', areas, a*10); return props, tex, areas[a*10 + 6] == 1
 def sections(d): n = U16(d, 2); o = struct.unpack_from('<%dI' % (n + 1), d, 4); return [d[o[i]:o[i+1]] for i in range(n)]
 
+def grass_tiles(tris):
+    """Clip long grass strips into half-tile cells so a foot can deflect the layers locally."""
+    def clip(poly, axis, edge, sign):
+        out = []
+        for a, b in zip(poly[-1:] + poly[:-1], poly):
+            da, db = (a[0][axis] - edge)*sign, (b[0][axis] - edge)*sign
+            if (da < 0 < db) or (db < 0 < da):
+                t = da/(da - db)
+                lerp = lambda u, v: tuple(x + (y - x)*t for x, y in zip(u, v))
+                out.append((lerp(a[0], b[0]), lerp(a[1], b[1]), tuple(round(v) for v in lerp(a[2], b[2])), a[3]))
+            if db >= 0: out.append(b)
+        return out
+
+    half = UNIT//2
+    for tri in tris:
+        lo = [math.floor(min(v[0][axis] for v in tri)/half) for axis in (0, 2)]
+        hi = [math.ceil(max(v[0][axis] for v in tri)/half) for axis in (0, 2)]
+        for x in range(lo[0], hi[0]):
+            strip = clip(clip(list(tri), 0, x*half, 1), 0, (x + 1)*half, -1)
+            for z in range(lo[1], hi[1]):
+                poly = clip(clip(strip, 2, z*half, 1), 2, (z + 1)*half, -1)
+                for i in range(1, len(poly) - 1):
+                    a, b, c = (v[0] for v in (poly[0], poly[i], poly[i + 1]))
+                    if abs((b[0] - a[0])*(c[2] - a[2]) - (b[2] - a[2])*(c[0] - a[0])) > 1e-8:
+                        yield poly[0], poly[i], poly[i + 1]
+
 def save_model(name, data, outdoor, *banks):
     """One .glb, with its textures; returns its name."""
     if name in done: return name
@@ -69,6 +95,7 @@ def save_model(name, data, outdoor, *banks):
         im.save(OUT / 'textures' / (key + '.png'))
         materials[key] = dict(kind=kind, sides=M['cull'], alpha=M['alpha']/31 if M['alpha'] else 1, wrap=[('clamp', 'mirror' if wrap >> 2 + i & 1 else 'wrap')[wrap >> i & 1] for i in (0, 1)],
                               glow=float(outdoor and not M['lights']), billboard=bill, size=im.size)
+        if outdoor and re.fullmatch(r'kusa_ec[123]s?', M['tex'] or '', re.I): tris = grass_tiles(tris)
         (far if name.startswith('map') and '_yama' in (M['tex'] or '') else parts).setdefault(key, []).extend(tris)
     if far: glb(OUT / 'meshes' / (name + '_far.glb'), sorted(far.items()), UNIT); done[name + '_far'] = 1      # mountains: a model of their own, to go on past their piece
     glb(OUT / 'meshes' / (name + '.glb'), sorted(parts.items()), UNIT); done[name] = 1; return name
@@ -208,7 +235,9 @@ def scene(zone, more=()):
     triggers = [dict(script=v[0], value=v[1], var=v[2], x=v[5] - x0, z=v[6] - z0, w=v[7], h=v[8]) for v in (struct.unpack_from('<11H', e, p + i*22) for i in range(d))]
     for look in follow(N['scripts'][H[3]]): sprite(look)
     get = lambda x, z: grid.get((x, z), ('#', 0))
-    return dict(zone=zone, beside=beside, x0=x0, z0=z0, script=H[3], text=H[5], triggers=triggers, **at_times(N['scripts'][H[4]]), outside=area(zone)[2], music=H[6], w=W, h=D, blocked=[''.join(get(x, z)[0] for x in range(W)) for z in range(D)],
+    # The low bits separate rain variants, the desert sandstorm, snow, and the Giant Chasm haze.
+    weather = {1: 'rain', 2: 'rain', 4: 'snow', 5: 'snow', 8: 'fog', 9: 'fog'}.get(H[14] & 0x3F, 'clear') if area(zone)[2] else 'clear'
+    return dict(zone=zone, beside=beside, weather=weather, x0=x0, z0=z0, script=H[3], text=H[5], triggers=triggers, **at_times(N['scripts'][H[4]]), outside=area(zone)[2], music=H[6], w=W, h=D, blocked=[''.join(get(x, z)[0] for x in range(W)) for z in range(D)],
                 height=[[get(x, z)[1] for x in range(W)] for z in range(D)], models=models, people=people, signs=signs, doors=doors)
 
 if __name__ == '__main__':

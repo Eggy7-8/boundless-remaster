@@ -59,7 +59,6 @@ void ARemasterGame::Clearing() // the battle's own stage; the zone's waits, hidd
 	FieldLook = Camera->PostProcessSettings; Field = Stage; Field->SetActorHiddenInGame(true); if (Day) Day->SetActorHiddenInGame(true); Stage = GetWorld()->SpawnActor<AActor>(); Stage->SetRootComponent(NewObject<USceneComponent>(Stage, TEXT("Root"))); Stage->GetRootComponent()->RegisterComponent();
 	const EBattleStage Kind = StageFor(Zone);
 	{ TGuardValue<bool> Outdoors(bOutside, true); Light(); }
-	Stage->FindComponentByClass<UExponentialHeightFogComponent>()->SetVisibility(false); // so low, the camera looks through too much of it
 	auto* Sun = Stage->FindComponentByClass<UDirectionalLightComponent>();
 	FPostProcessSettings& P = Camera->PostProcessSettings; P.bOverride_ColorSaturation = true; P.ColorSaturation = FVector4(1, 1, 1, 0.9f);
 	const TCHAR* Mesh = Kind == EBattleStage::Street ? TEXT("street") : Kind == EBattleStage::Ranch ? TEXT("ranch") : Kind == EBattleStage::Gym ? TEXT("gym") : TEXT("clearing");
@@ -364,7 +363,8 @@ void ARemasterHUD::DrawSparks(const ARemasterGame& G, int S) // squares of the l
 	for (const FSpark& P : G.Sparks)
 	{
 		const FVector At = Project(P.At); if (At.Z <= 0) continue;
-		const float Cm = FMath::Abs(Project(P.At + FVector(0, 0, 100)).Y - At.Y) / 100, Rest = P.Left / P.Life; FLinearColor Ink = P.Ink; Ink.A = FMath::Min(1.f, Rest * 2);
+		const float Cm = FMath::Abs(Project(P.At + FVector(0, 0, 100)).Y - At.Y) / 100, Rest = P.Left / P.Life; FLinearColor Ink = P.Ink; Ink.A *= FMath::Min(1.f, Rest * 2);
+		if (DrawFieldSpark(P, At, Cm, Rest, Ink, S)) continue;
 		if (P.Kind == 1) { const int R = FMath::Max(1, FMath::RoundToInt(P.Size * Cm * (1.3f - Rest * 0.6f) / S)); Disc(At.X, At.Y + S, R, S, FLinearColor(0.55f, 0.52f, 0.42f, Ink.A)); Disc(At.X, At.Y, R, S, Ink); continue; }
 		if (!P.Kind) { const float Side = FMath::Max<float>(S, FMath::GridSnap<float>(P.Size * Cm * FMath::Min(1.f, Rest * 1.6f), S)); DrawRect(Ink, FMath::GridSnap<float>(At.X, S), FMath::GridSnap<float>(At.Y, S), Side, Side); continue; }
 		const FVector Tip = Project(P.At + P.Go * (P.Kind == 2 ? 0.35f : 0.2f)); const FVector2D From(At.X, At.Y), Way = FVector2D(Tip) - From; const int N = FMath::Clamp(int(Way.Size() / S), 2, 90);

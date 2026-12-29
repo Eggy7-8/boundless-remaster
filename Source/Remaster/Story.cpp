@@ -141,6 +141,7 @@ void FRunner::Step()
 	case 0x02: return End();
 	case 0x1D: Places.Pop(); if (!Places.Num()) End(); return;
 	case 0x03: return Pause(A[0] * FRAME);
+	case 0x136: return Game.WeatherScript(A[0]);
 	case 0x04: P.Back.Add(P.At); P.At += A[0]; return;
 	case 0x05: if (P.Back.Num()) P.At = P.Back.Pop(); else End(); return;
 	case 0x1E: P.At += A[0]; return;

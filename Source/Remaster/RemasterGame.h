@@ -36,6 +36,7 @@ struct FFighter
 	UStaticMeshComponent* Quad = nullptr; UStaticMeshComponent* Earth = nullptr; UMaterialInstanceDynamic* Look = nullptr; float Time = 0; // Earth: the patch it stands on
 	float Came = -1, Lunge = 0, LungeTo = 0, Stayed = 0; bool bDown = false; // Came: seconds since its Ball was thrown, -1 when it stands; Lunge: how far it has jumped at the other one
 };
+enum class EWeather : uint8 { Clear, Rain, Fog, Leaves, Petals, Snow, Count };
 struct FSpark { FVector At, Go; float Left, Life, Size, Fall; FLinearColor Ink; int Kind; }; // Kind: 0 a square, 1 dust, 2 a thin ray, 3 a spike of a burst; Size in cm
 enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer }; // Offer: change before the trainer's next one comes?
 struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
@@ -149,6 +150,13 @@ private:
 	FFigure Hero; float Held = 0, CameraHeight = 0, Slope = 50; FVector Base = FVector::ZeroVector; /* where the zone lies in the world: next to its neighbours */ AActor* Day = nullptr; /* the light outside, kept from zone to zone */ TArray<UMaterialInstanceDynamic*> Heavens; TSharedPtr<struct FStreamableHandle> Ahead; TArray<FFigure> Beyond; /* the people over the border */ float Blend = 0, Banner = -1; FString Known; /* the place whose name was last shown */ int Going = -1; FIntPoint Arrive; int ArriveFacing = SOUTH;
 
 	void Build(const FObj& S); void Load(int NewZone, FIntPoint At, int Facing, const FSaved* Visit = nullptr);
+	void ReadWeather(const FObj& S); void Weather(float Seconds); void WeatherLight(const AActor* On, float Sun, float Sky);
+	void StepWeather(const FFigure& F); void WeatherScript(int Code); void CheckWeather();
+	EWeather WantedWeather = EWeather::Clear; float WeatherMix[(int)EWeather::Count] = {}, WeatherTime = 0, WeatherLightWait = 0, RainWait = 0;
+	struct FPressGrass { FVector At = FVector::ZeroVector; float Left = 0; };
+	FPressGrass PressGrass[4]; int NextPress = 0; bool bGrassBent = false;
+	TWeakObjectPtr<class UMaterialParameterCollection> Wind;
+	FRandomStream WeatherLuck{1729};
 	void Light(); void Lamp(USceneComponent* On, FVector At); void Daylight(); float SunScale = 1, SkyScale = 1, LitFor = -1; UMaterialInstanceDynamic* Above = nullptr; /* the battle's painted sky */ TArray<class UPointLightComponent*> Lamps; // Daylight: what the clock makes of the light; LitFor: the hour it was made for
 	void Dress(FFigure& F, int Sprite); void Land(FFigure& F, float Seconds);
 	void Pose(FFigure& F, bool bRunning);
@@ -220,7 +228,7 @@ private:
 	void Plate(const ARemasterGame& G, int Who, int S);
 	void DrawFight(const ARemasterGame& G, int S);
 	void DrawTitle(const ARemasterGame& G, int S);
-	void DrawSparks(const ARemasterGame& G, int S); void DrawParade(const ARemasterGame& G, int S); void DrawVersus(const ARemasterGame& G, int S); void DrawClosing(float Part); void DrawPlace(const ARemasterGame& G, int S);
+	bool DrawFieldSpark(const FSpark& P, FVector At, float Cm, float Rest, FLinearColor Ink, int S); void DrawWeather(const ARemasterGame& G, int S); void DrawSparks(const ARemasterGame& G, int S); void DrawParade(const ARemasterGame& G, int S); void DrawVersus(const ARemasterGame& G, int S); void DrawClosing(float Part); void DrawPlace(const ARemasterGame& G, int S);
 	void DrawMoveShow(const ARemasterGame& G);
 	void Trainer(const ARemasterGame& G, int Look, float X, float FeetY, int Big, float Time, int Rows = 999);
 	void DrawScreen(const ARemasterGame& G);

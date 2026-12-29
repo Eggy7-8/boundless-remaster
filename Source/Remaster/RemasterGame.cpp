@@ -79,7 +79,7 @@ void ARemasterGame::BeginPlay()
 	Read(TEXT("shop.json"), ShopData);
 	if (FParse::Param(FCommandLine::Get(), TEXT("ShopCheck"))) { Data.Reset(); CheckShop(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	Speaker = NewObject<USpeaker>(this);
-	if (FParse::Param(FCommandLine::Get(), TEXT("BattleCheck"))) { Data.Reset(); Dex.Check(); CheckMoveShows(); Speaker->Check(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
+	if (FParse::Param(FCommandLine::Get(), TEXT("BattleCheck"))) { Data.Reset(); Dex.Check(); CheckMoveShows(); CheckWeather(); Speaker->Check(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	bRecords = FParse::Param(FCommandLine::Get(), TEXT("Record")); Speaker->Begin(this);
 	int Seed = FMath::Rand(); FParse::Value(FCommandLine::Get(), TEXT("-Seed="), Seed); Luck.Initialize(Seed);
 	GAreScreenMessagesEnabled = false;
@@ -120,7 +120,7 @@ void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a 
 		UStaticMeshComponent* C = Add<UStaticMeshComponent>(Stage); C->SetStaticMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetRelativeLocation(FVector(P[0]->AsNumber(), P[2]->AsNumber(), P[1]->AsNumber()) * TILE);
 		if (M->HasField(TEXT("mirror"))) C->SetRelativeScale3D(FVector(-1, 1, 1));
-		C->SetRelativeRotation(FRotator(0, -M->GetNumberField(TEXT("yaw")), 0)); C->bCastShadowAsTwoSided = true; C->RegisterComponent();
+		C->SetRelativeRotation(FRotator(0, -M->GetNumberField(TEXT("yaw")), 0)); C->bCastShadowAsTwoSided = true; C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid; C->RegisterComponent();
 		const TArray<TSharedPtr<FJsonValue>>* Glows; if (M->TryGetArrayField(TEXT("lamps"), Glows)) for (const auto& G : *Glows)
 		{
 			const auto& At = G->AsArray(); Lamp(C, FVector(At[0]->AsNumber(), At[2]->AsNumber(), At[1]->AsNumber()));
@@ -135,6 +135,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	Lamps.Reset(); Beyond.Reset(); bOutside = S->GetBoolField(TEXT("outside")); Base = bOutside ? FVector(S->GetIntegerField(TEXT("x0")), S->GetIntegerField(TEXT("z0")), 0) * TILE : FVector::ZeroVector; Build(S);
 	if (!bOutside && Day) { Day->Destroy(); Day = nullptr; }
 	if (!Blend) Sparks.Reset();
+	ReadWeather(S);
 	Speaker->Music(FieldTune = Visit && Visit->bVisit ? Visit->Tune : S->GetIntegerField(TEXT("music")), true, Blend > 0 ? Blend : 0.4f, Blend > 0);
 	Zone = NewZone; Width = S->GetIntegerField(TEXT("w")); Depth = S->GetIntegerField(TEXT("h"));
 	Blocked = Strings(S, TEXT("blocked")); Heights.Reset(); People.Reset(); Signs.Reset(); Doors.Reset(); Triggers.Reset(); Waiting.Reset(); Placed.Reset(); Spotter = -1; Beside.Reset();
@@ -264,7 +265,7 @@ void ARemasterGame::Follow(FIntPoint To)
 void ARemasterGame::Act(FFigure& F, float Seconds)
 {
 	F.BubbleLeft -= Seconds; Land(F, Seconds); float Over = 0;
-	if (F.Moving > 0) { F.Moving -= Seconds * F.Speed; if (F.Moving > 0) return Pose(F, F.Speed > 5); Over = F.Moving; F.Moving = 0; F.From = F.At; F.Steps++; }
+	if (F.Moving > 0) { F.Moving -= Seconds * F.Speed; if (F.Moving > 0) return Pose(F, F.Speed > 5); Over = F.Moving; F.Moving = 0; F.From = F.At; F.Steps++; StepWeather(F); }
 	if (F.Pause > 0) { F.Pause -= Seconds; if (F.Pause > 0) return Pose(F, false); F.Pause = 0; }
 	while (F.Queue.Num() && F.Moving <= 0 && F.Pause <= 0)
 	{
@@ -367,7 +368,7 @@ void ARemasterGame::Daylight()
 {
 	const AActor* On = Day && !Field ? Day : ToRawPtr(Stage); auto* Sun = On->FindComponentByClass<UDirectionalLightComponent>(); auto* Sky = On->FindComponentByClass<USkyLightComponent>(); const float At = LitFor = HourNow(); int i = 0; while (Hours[i + 1].At < At) i++;
 	const FHour &A = Hours[i], &B = Hours[i + 1]; const float Part = (At - A.At) / (B.At - A.At), Power = FMath::Lerp(A.Power, B.Power, Part), Dark = 1 - FMath::SmoothStep(0.75f, 2.4f, Power);
-	Sun->SetLightColor(FMath::Lerp(A.Sun, B.Sun, Part)); Sun->SetIntensity(Power * SunScale); Sky->SetLightColor(FMath::Lerp(A.Sky, B.Sky, Part)); Sky->SetIntensity(FMath::Lerp(A.SkyPower, B.SkyPower, Part) * SkyScale);
+	Sun->SetLightColor(FMath::Lerp(A.Sun, B.Sun, Part)); Sky->SetLightColor(FMath::Lerp(A.Sky, B.Sky, Part)); WeatherLight(On, Power * SunScale, FMath::Lerp(A.SkyPower, B.SkyPower, Part) * SkyScale);
 	TArray<UMaterialInstanceDynamic*> Painted = Heavens; if (Above) Painted.Add(Above);
 	for (auto* Air : Painted) { const TCHAR* Which = At < 5.7f || At >= 19.3f ? TEXT("night") : At < 7.5f || At >= 17.5f ? TEXT("dusk") : TEXT("sky"); Air->SetTextureParameterValue(TEXT("Tex"), LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("/Game/Boundless/textures/T_clearing_%s.T_clearing_%s"), Which, Which))); }
 	for (UPointLightComponent* L : Lamps) { L->SetIntensity(2600 * Dark); L->SetVisibility(Dark > 0.02f); }
@@ -568,7 +569,7 @@ void ARemasterGame::Walk(float Seconds)
 	{
 		Hero.Moving -= Seconds * Hero.Speed;
 		if (Hero.Moving > 0) return Pose(Hero, Hero.Speed > WALK);
-		Hero.Steps++; if (Stepped() || Seen() || Rustle()) { Hero.Moving = Held = 0; Hero.From = Hero.At; return Pose(Hero, false); } // what is left over goes into the next step, so that a run stays even
+		Hero.Steps++; StepWeather(Hero); if (Stepped() || Seen() || Rustle()) { Hero.Moving = Held = 0; Hero.From = Hero.At; return Pose(Hero, false); } // what is left over goes into the next step, so that a run stays even
 	}
 	const int Way = Wanted();
 	if (Way < 0) { Hero.Moving = Held = 0; return Pose(Hero, false); }
@@ -583,7 +584,7 @@ void ARemasterGame::Walk(float Seconds)
 
 void ARemasterGame::Live(FFigure& F, float Seconds, bool bFree)
 {
-	if (F.Moving > 0) { F.Moving -= Seconds * F.Speed; if (F.Moving <= 0) { F.Moving = 0; F.From = F.At; F.Steps++; } return Pose(F, false); }
+	if (F.Moving > 0) { F.Moving -= Seconds * F.Speed; if (F.Moving <= 0) { F.Moving = 0; F.From = F.At; F.Steps++; StepWeather(F); } return Pose(F, false); }
 	if (!bFree || F.Id == 254 || !F.Ways.Num() || (F.Wait -= Seconds) > 0) return;
 	F.Wait = FMath::RandRange(1, 4) * 16 / 30.f; F.Facing = F.Home = F.Ways[FMath::RandHelper(F.Ways.Num())];
 	const FIntPoint To = F.At + STEP[F.Facing], Away = To - F.Start;
@@ -639,7 +640,7 @@ void ARemasterGame::Tick(float Seconds)
 {
 	Super::Tick(Seconds); if (!Stage) return;
 	if ((bOutside || Fight) && !bTitle && !Staging && FMath::Abs(HourNow() - LitFor) > 0.015f) Daylight(); // once a minute
-	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); SoundLeft -= Seconds; if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);
+	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); if (!bTitle && !Staging) Weather(Seconds); SoundLeft -= Seconds; if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);
 	const bool bChoosing = Choosing(), bReading = Pages.Num() && !Fight && !bChoosing, bOpen = bMenu || bAsked; const uint32 Was = Spot() + Page * 7919 + Pages.Num();
 	ON_SCOPE_EXIT { Ring(bChoosing, bReading, bOpen, Was); };
 	MenuOpen = FMath::Clamp(MenuOpen + (bMenu || (bTitle && bAsked) ? Seconds : -Seconds) * 8, 0.f, 1.f);
@@ -839,6 +840,7 @@ void ARemasterHUD::DrawHUD()
 {
 	Super::DrawHUD(); const ARemasterGame* G = GetWorld()->GetAuthGameMode<ARemasterGame>(); if (!G) return;
 	const float W = Canvas->SizeX, H = Canvas->SizeY; const int S = FMath::Max(1, FMath::RoundToInt(H / 288)); const auto Ease = [](float T) { return 1 - FMath::Square(1 - T); };
+	if (!G->bTitle && !G->Staging) DrawWeather(*G, S);
 	if (G->Fight) DrawFight(*G, S);
 	if (G->bTitle) DrawTitle(*G, S);
 	if (G->Staging) G->Staging->Draw(*this, S);
