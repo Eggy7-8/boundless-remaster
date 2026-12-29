@@ -123,6 +123,7 @@ def save_model(name, data, outdoor, *banks):
         if M['tex'] and M['tex'].endswith('_air'): continue      # a painted haze before the mountains: grey stripes under the new sky
         wrap = M['wrap']; key += '_%d%s' % (wrap, kind[0])
         wraps = [('clamp', 'mirror' if wrap >> 2 + i & 1 else 'wrap')[wrap >> i & 1] for i in (0, 1)]
+        shines = float(outdoor and not M['lights'] and not re.match('c3_kumo_a|c03_foun', M['tex'] or ''))       # clouds and Castelia's fountain take the light of the hour
         if ims:
             by_bytes = {}; slots = []
             for s, sim in enumerate(ims):
@@ -131,13 +132,13 @@ def save_model(name, data, outdoor, *banks):
                     sk = key if not by_bytes else '%s_s%d' % (key, s)
                     by_bytes[raw] = (sk, sim)
                     sim.save(OUT / 'textures' / (sk + '.png'))
-                    materials[sk] = dict(kind=kind, sides=M['cull'], alpha=M['alpha']/31 if M['alpha'] else 1, wrap=wraps, glow=float(outdoor and not M['lights'] and M['tex'] != 'c3_kumo_a'), billboard=bill, size=sim.size)
+                    materials[sk] = dict(kind=kind, sides=M['cull'], alpha=M['alpha']/31 if M['alpha'] else 1, wrap=wraps, glow=shines, billboard=bill, size=sim.size)
                 slots.append(by_bytes[raw][0])
             if len(set(slots)) > 1: season_mats[key] = slots
         else:
             im.save(OUT / 'textures' / (key + '.png'))
             materials[key] = dict(kind=kind, sides=M['cull'], alpha=M['alpha']/31 if M['alpha'] else 1, wrap=wraps,
-                                  glow=float(outdoor and not M['lights'] and M['tex'] != 'c3_kumo_a'), billboard=bill, size=im.size)
+                                  glow=shines, billboard=bill, size=im.size)
         if outdoor and re.fullmatch(r'kusa_ec[123]s?', M['tex'] or '', re.I): tris = grass_tiles(tris)
         (far if name.startswith('map') and ('_yama' in (M['tex'] or '') or M['tex'] == 'c3_sky2') else parts).setdefault(key, []).extend(tris)
     if far: glb(OUT / 'meshes' / (name + '_far.glb'), sorted(far.items()), UNIT); done[name + '_far'] = 1      # mountains: a model of their own, to go on past their piece
