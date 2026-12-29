@@ -17,4 +17,4 @@ Build/
 *.sln
 *.slnx
 __pycache__/
-notes/helpers/*/change.patch
+notes/helpers/*/*.patch
