@@ -1,0 +1,93 @@
+{
+ "story": {
+  "done": [
+   "Aspertia City to the first badge and Route 20"
+  ],
+  "todo": [
+   "Virbank to the second badge",
+   "Castelia to the third badge",
+   "Nimbasa to the fourth badge",
+   "Driftveil to the fifth badge",
+   "Mistralton to the sixth badge",
+   "Opelucid to the seventh badge",
+   "Humilau to the eighth badge",
+   "Team Plasma's finale",
+   "Pokemon League",
+   "after the League"
+  ]
+ },
+ "systems": {
+  "done": [
+   "Pokemon screen and summary",
+   "Bag",
+   "saving",
+   "sound and music",
+   "catching",
+   "Trainer battles",
+   "items in battle",
+   "learning moves",
+   "shop",
+   "day and night"
+  ],
+  "todo": [
+   "PC boxes",
+   "Pokedex",
+   "trainer card",
+   "options",
+   "Town Map",
+   "evolving",
+   "TMs",
+   "key items and Bicycle",
+   "Running Shoes",
+   "nicknames",
+   "double battles",
+   "field moves and surfing",
+   "fishing",
+   "day care and Eggs",
+   "Boundless's own systems",
+   "weather and seasons"
+  ]
+ },
+ "look": {
+  "done": [
+   "battle woods",
+   "title screen",
+   "pause menu",
+   "party screen"
+  ],
+  "todo": [
+   "professor's opening",
+   "starter choice",
+   "lookout's skyline",
+   "Trainer's challenge",
+   "moving battle camera",
+   "move animations",
+   "rooms' camera",
+   "shop with Delibird",
+   "Bianca's lesson",
+   "Hugh's jump",
+   "seamless ways between places",
+   "weather",
+   "battle stages by place",
+   "water"
+  ]
+ },
+ "counts": {
+  "zones": [
+   22,
+   880
+  ],
+  "pokemon": [
+   121,
+   1372
+  ],
+  "moves": [
+   341,
+   758
+  ],
+  "abilities": [
+   12,
+   326
+  ]
+ }
+}

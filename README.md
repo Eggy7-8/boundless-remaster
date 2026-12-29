@@ -1,0 +1,94 @@
+# Boundless Remaster
+
+An HD-2D remaster of Pokemon Boundless Black 2 in Unreal Engine 5.9. Private hobby project, in work.
+
+![15% done](notes/progress.svg)
+
+100% is the full game, from the first scene to what comes after the League.
+
+| Part | Weight | Done | |
+|---|---:|---:|---|
+| Story | 25% | `██░░░░░░░░░░░░░░░░░░` 9% | 1 of 11 parts of the story |
+| Places | 25% | `░░░░░░░░░░░░░░░░░░░░` 2% | 22 of 880 zones |
+| Battle rules | 15% | `█████░░░░░░░░░░░░░░░` 24% | 341 of 758, 12 of 326 moves and abilities |
+| Pokemon | 10% | `██░░░░░░░░░░░░░░░░░░` 9% | 121 of 1372 with their moving pictures |
+| Menus and systems | 15% | `████████░░░░░░░░░░░░` 38% | 10 of 26 systems |
+| Look and scenes | 10% | `████░░░░░░░░░░░░░░░░` 22% | 4 of 18 scenes and effects |
+
+Now playable: from a new game in Aspertia City to the first badge and Route 20.
+
+<details><summary>The lists behind the bar</summary>
+
+**Story**
+
+- [x] Aspertia City to the first badge and Route 20
+- [ ] Virbank to the second badge
+- [ ] Castelia to the third badge
+- [ ] Nimbasa to the fourth badge
+- [ ] Driftveil to the fifth badge
+- [ ] Mistralton to the sixth badge
+- [ ] Opelucid to the seventh badge
+- [ ] Humilau to the eighth badge
+- [ ] Team Plasma's finale
+- [ ] Pokemon League
+- [ ] after the League
+
+**Menus and systems**
+
+- [x] Pokemon screen and summary
+- [x] Bag
+- [x] saving
+- [x] sound and music
+- [x] catching
+- [x] Trainer battles
+- [x] items in battle
+- [x] learning moves
+- [x] shop
+- [x] day and night
+- [ ] PC boxes
+- [ ] Pokedex
+- [ ] trainer card
+- [ ] options
+- [ ] Town Map
+- [ ] evolving
+- [ ] TMs
+- [ ] key items and Bicycle
+- [ ] Running Shoes
+- [ ] nicknames
+- [ ] double battles
+- [ ] field moves and surfing
+- [ ] fishing
+- [ ] day care and Eggs
+- [ ] Boundless's own systems
+- [ ] weather and seasons
+
+**Look and scenes**
+
+- [x] battle woods
+- [x] title screen
+- [x] pause menu
+- [x] party screen
+- [ ] professor's opening
+- [ ] starter choice
+- [ ] lookout's skyline
+- [ ] Trainer's challenge
+- [ ] moving battle camera
+- [ ] move animations
+- [ ] rooms' camera
+- [ ] shop with Delibird
+- [ ] Bianca's lesson
+- [ ] Hugh's jump
+- [ ] seamless ways between places
+- [ ] weather
+- [ ] battle stages by place
+- [ ] water
+
+</details>
+
+## What is in here
+
+- `Source/`: the game, in C++.
+- `convert/`: Python scripts that make every map, picture, text and sound from your own ROM.
+- `notes/`: where it stands (`STATUS.md`), the plan (`PLAN.md`), how to build and run it (`HOW-TO.md`), what to fix next (`FEEDBACK.md`).
+
+Nothing taken out of the ROM is in here: no maps, pictures, music or texts. The scripts make them on your own computer, so the game does not run from this repository alone.

@@ -114,3 +114,4 @@ Not done: doors and moving signs don't move, and Running Shoes don't matter yet 
 - What Gamma Emerald looks like and the order of work: `notes/video/gamma-emerald.md`. Not checked: frame rate with the new light.
 - The shop (`Shop.cpp`, `convert/shop.py`; made by ChatGPT, tested here): the clerks in the Center buy and sell; stock and badge steps from the ROM
   (`a/2/8/2`, `a/2/8/3`, table in overlay 36), selling at half price. `-ShopCheck`: 0 wrong. Badge steps beyond 0 not seen in the game.
+- The front page (`README.md`) with the progress bar is written by `convert/progress.py` before every commit (`.git/hooks/pre-commit`): tick things off in `notes/progress.json`. The user's own list of what to fix: `notes/FEEDBACK.md`.
