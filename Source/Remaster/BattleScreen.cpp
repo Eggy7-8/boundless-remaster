@@ -442,7 +442,7 @@ void ARemasterHUD::DrawSparks(const ARemasterGame& G, int S) // squares of the l
 		const FVector At = Project(P.At); if (At.Z <= 0) continue;
 		const float Cm = FMath::Abs(Project(P.At + FVector(0, 0, 100)).Y - At.Y) / 100, Rest = P.Left / P.Life; FLinearColor Ink = P.Ink; Ink.A *= FMath::Min(1.f, Rest * 2);
 		if (DrawFieldSpark(P, At, Cm, Rest, Ink, S)) continue;
-		if (P.Kind == 1) { const int R = FMath::Max(1, FMath::RoundToInt(P.Size * Cm * (1.3f - Rest * 0.6f) / S)); Disc(At.X, At.Y + S, R, S, FLinearColor(0.55f, 0.52f, 0.42f, Ink.A)); Disc(At.X, At.Y, R, S, Ink); continue; }
+		if (P.Kind == 1) { const int R = FMath::Max(1, FMath::RoundToInt(P.Size * Cm * FMath::Min(1.3f - Rest * 0.6f, Rest * 2.2f) / S)); Disc(At.X, At.Y + S, R, S, FLinearColor(0.55f, 0.52f, 0.42f, P.Ink.A)); Disc(At.X, At.Y, R, S, P.Ink); continue; } // dust grows, then shrinks away; it does not fade
 		if (!P.Kind) { const float Side = FMath::Max<float>(S, FMath::GridSnap<float>(P.Size * Cm * FMath::Min(1.f, Rest * 1.6f), S)); DrawRect(Ink, FMath::GridSnap<float>(At.X, S), FMath::GridSnap<float>(At.Y, S), Side, Side); continue; }
 		const FVector Tip = Project(P.At + P.Go * (P.Kind == 2 ? 0.35f : 0.2f)); const FVector2D From(At.X, At.Y), Way = FVector2D(Tip) - From; const int N = FMath::Clamp(int(Way.Size() / S), 2, 90);
 		for (int i = 0; i < N; i++) { const float T = float(i) / N, Thick = P.Kind == 2 ? S : FMath::Max<float>(S, FMath::GridSnap<float>(P.Size * Cm * (1 - T) * Rest, S)); const FVector2D Q = From + Way * T; DrawRect(P.Kind == 3 && T < 0.35f ? FLinearColor(1, 1, 0.85f, Ink.A) : Ink, FMath::GridSnap<float>(Q.X - Thick / 2, S), FMath::GridSnap<float>(Q.Y - Thick / 2, S), Thick, Thick); }
