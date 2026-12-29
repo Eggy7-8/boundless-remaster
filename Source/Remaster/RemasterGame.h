@@ -89,6 +89,9 @@ public:
 	EScreen OnShow = EScreen::None; float Wipe = 1; int Cursor = 0, Lifted = -1, Leaf = 0, Reading = 0, Pocket = 0, InList = 0, Top = 0, Using = 0; bool bGive = false;
 	FStory Story; int Zone = 0; double Played = 0;
 	TArray<int> Goods() const; // in this pocket
+	const TMap<int, int>& Bag() const;
+	int Lesson = 0, Student = 0, LessonRow = 0;
+	TArray<FCell> LessonCells() const;
 
 	// a battle: BattleScreen.cpp
 	FDex Dex; TUniquePtr<FBattle> Fight; FFighter Fighters[2]; EBoard Board = EBoard::None;
@@ -105,6 +108,9 @@ private:
 	bool Seen(); int Tune() const; void Settle(); void Wake();
 	void Seek(); void Open(); void Close(); void Play(float Seconds); void Show(const FShow& S); void Choose(); void Stand(float Seconds); void Aim();
 	TArray<FMon>& Team() { return Lent.Num() ? Lent : Story.Party; }
+	TArray<int> CandyLessons;
+	void StartLesson(int Member, int Move); void PlayLesson();
+	void FinishChoice(); void BattleMessage(const FSaid& What);
 	void Clearing(); FPostProcessSettings FieldLook; // the camera's, for after the battle
 	void Title(); void PlayTitle(float Seconds); void NewGame(); struct FGuest { int Kind; UMaterialInstanceDynamic* Look; }; TArray<FGuest> Guests; UMaterialInstanceDynamic* Lit = nullptr; // the Pokemon on the title screen; Lit: the ice of the one far off
 	void Frame(FVector At, float Down, float Sharp, float Blur);
@@ -190,6 +196,7 @@ private:
 	void DrawFight(const ARemasterGame& G, int S);
 	void DrawTitle(const ARemasterGame& G, int S);
 	void DrawScreen(const ARemasterGame& G);
+	void DrawLesson(const ARemasterGame& G, int S);
 	TArray<FString> Fold(const FString& Text, int Most) const;
 	void Picture(const FString& Name, const TCHAR* Folder, FIntRect Part, float X, float Y, int S, float Light = 1);
 	void Icon(int Which, float X, float Y, int S, float Alpha = 1); // of notes/chatgpt/icons.json

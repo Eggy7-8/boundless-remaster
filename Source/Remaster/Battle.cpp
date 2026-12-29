@@ -93,13 +93,13 @@ static FSaid WithNames(FSaid Pages, const TArray<FString>& Names)
 
 void FDex::Heal(FMon& M) const { M.Now = Most(M); M.Status = EStatus::Well; M.Sleep = M.SleepFirst = 0; for (FSlot& S : M.Moves) S.PP = Moves[S.Move].PP; }
 
-FSaid FDex::Use(int Item, FMon& M) const
+FSaid FDex::Use(int Item, FMon& M, TArray<int>* Lessons) const
 {
 	if (!Goods.IsValidIndex(Item) || Item == 887) return {};
 	if (Item == 50)
 	{
-		if (M.Level >= 100) return {};
-		M.Exp = Growth[Kinds[M.Index].Growth][M.Level + 1]; return Grow(M);
+		if (!Lessons || M.Level >= 100) return {};
+		M.Exp = Growth[Kinds[M.Index].Growth][M.Level + 1]; return Grow(M, *Lessons);
 	}
 	const FGood& G = Goods[Item]; if ((G.Pocket != 1 && G.Pocket != 3) || (G.bRevive && !G.Heal) || (M.Now <= 0) != (G.bRevive != 0)) return {};
 	const int Full = Most(M), Was = M.Now, By = G.Heal == 255 ? Full : G.Heal == 254 ? Full / 2 : G.Heal == 253 ? Full / 4 : G.Heal; const int Bits[] = { 0, 0x10, 1, 8, 4, 2 }; // of the statuses, as the items number them
@@ -112,6 +112,19 @@ FSaid FDex::Use(int Item, FMon& M) const
 	if (!G.bAll) { FSlot* Least = Low[0]; for (FSlot* S : Low) if (S->PP < Least->PP) Least = S; Low = { Least }; } // shortcut: the emptiest move, where the game asks which; when Ethers are common enough to matter
 	for (FSlot* S : Low) S->PP = FMath::Min(Moves[S->Move].PP, S->PP + G.PP);
 	return { Name(M) + TEXT("'s PP was restored.") };
+}
+
+int FDex::XStat(int Item)
+{
+	const int Stats[] = { ATTACK, DEFENSE, SPEED, ACCURACY, SPATTACK, SPDEFENSE };
+	return Item >= 57 && Item <= 62 ? Stats[Item - 57] : INDEX_NONE;
+}
+
+bool FDex::BattleItem(int Item) const
+{
+	if (Item <= 0 || !Goods.IsValidIndex(Item) || Item == 50 || Item == 887) return false;
+	const FGood& G = Goods[Item];
+	return XStat(Item) != INDEX_NONE || Item == PERSIM || Item == LUM || ((G.Pocket == 1 || G.Pocket == 3) && (G.Heal || G.PP || (G.Cure & 63)));
 }
 
 FMon FDex::Make(int Index, int Level, FRandomStream& Luck) const
@@ -616,17 +629,25 @@ void FBattle::Reward()
 	const int Pool = Dex.Kinds[Wild.Index].Exp * Wild.Level / 5 * (Trainer ? 3 : 2) / 2; for (int i : Who) Gain(i, FDex::Award(FMath::Max(1, Pool / Who.Num()), Wild.Level, Party[i].Level));
 }
 
-FSaid FDex::Grow(FMon& M) const
+bool FDex::KeepsMove(int Move)
+{
+	return Move == 15 || Move == 19 || Move == 57 || Move == 70 || Move == 127 || Move == 291;
+}
+
+FSaid FDex::Learn(FMon& M, int Move, int Forget) const
+{
+	if (Move <= 0 || !Moves.IsValidIndex(Move) || M.Moves.ContainsByPredicate([&](const FSlot& S) { return S.Move == Move; })) return {};
+	if (M.Moves.Num() < 4 && Forget == INDEX_NONE) M.Moves.Add({ Move, Moves[Move].PP });
+	else if (M.Moves.Num() == 4 && M.Moves.IsValidIndex(Forget) && !KeepsMove(M.Moves[Forget].Move)) M.Moves[Forget] = { Move, Moves[Move].PP };
+	else return {};
+	return WithNames(Both[TEXT("learned")][0], { Name(M), Moves[Move].Name });
+}
+
+FSaid FDex::Grow(FMon& M, TArray<int>& Lessons) const
 {
 	const FKind& K = Kinds[M.Index]; const int Before = Most(M); M.Level++; M.Now += Most(M) - Before;
-	FSaid Pages = WithNames(Said[TEXT("grew")], { K.Name, FString::FromInt(M.Level) });
-	for (const auto& L : K.Learns) if (L.Value == M.Level && !M.Moves.ContainsByPredicate([&](const FSlot& S) { return S.Move == L.Key; }))
-	{
-		// shortcut: a fifth move is not learned, until there is a screen to choose which one to forget
-		if (M.Moves.Num() == 4) Pages.Add(FString::Printf(TEXT("(%s can't learn %s yet:\nit knows four moves.)"), *K.Name, *Moves[L.Key].Name));
-		else { M.Moves.Add({ L.Key, Moves[L.Key].PP }); Pages.Append(WithNames(Both[TEXT("learned")][0], { K.Name, Moves[L.Key].Name })); }
-	}
-	return Pages;
+	for (const auto& L : K.Learns) if (L.Value == M.Level) Lessons.Add(L.Key);
+	return WithNames(Said[TEXT("grew")], { K.Name, FString::FromInt(M.Level) });
 }
 
 void FBattle::Gain(int Member, int Exp)
@@ -637,15 +658,38 @@ void FBattle::Gain(int Member, int Exp)
 	M.Now = FMath::Min(M.Now, Dex.Most(M)); M.Exp = FMath::Min(M.Exp + Exp, Needs[100]); Say(Dex.Said[TEXT("exp")], { K.Name, FString::FromInt(Exp) });
 	while (M.Level < 100 && M.Exp >= Needs[M.Level + 1])
 	{
-		const FSaid Pages = Dex.Grow(M); if (Member == Active) { Shows.Add({ EShow::Exp, 0, Needs[M.Level] }); Shows.Add({ EShow::Level, 0, M.Level, 0, {}, M }); }
+		TArray<int> Lessons; const FSaid Pages = Dex.Grow(M, Lessons); if (Member == Active) { Shows.Add({ EShow::Exp, 0, Needs[M.Level] }); Shows.Add({ EShow::Level, 0, M.Level, 0, {}, M }); }
 		Say(Pages);
+		for (int Move : Lessons) Shows.Add({ EShow::Learn, 0, Member, Move });
 	}
 	if (Member == Active) Shows.Add({ EShow::Exp, 0, M.Exp });
 }
 
+bool FBattle::UseItem(int Item, int Member, int& Left)
+{
+	if (Left <= 0 || End != EEnd::No || bMustSwitch || bOffers || !Party.IsValidIndex(Member) || !Dex.BattleItem(Item)) return false;
+	FMon& M = Party[Member]; const int Was = M.Now, Stat = Dex.XStat(Item); const EStatus Status = M.Status;
+	const bool bConfused = Member == Active && Vol[0].Confused > 0;
+	const bool bCuresConfusion = bConfused && (Item == PERSIM || Item == LUM || (Dex.Goods[Item].Cure & 32));
+	if (Stat != INDEX_NONE && (Member != Active || M.Now <= 0 || Stage[0][Stat] >= 6)) return false;
+	const FSaid Did = Stat == INDEX_NONE ? Dex.Use(Item, M) : FSaid();
+	if (Stat == INDEX_NONE && Did.IsEmpty() && !bCuresConfusion) return false;
+	Left--; Shows.Reset(); Say({ FString::Printf(TEXT("Nate used %s."), *Dex.Items[Item]) });
+	if (Did.Num()) Say(Did);
+	if (Member == Active)
+	{
+		if (M.Now != Was) Shows.Add({ EShow::Hp, 0, M.Now });
+		if (M.Status != Status) Shows.Add({ EShow::Status, 0, (int)M.Status });
+		if (bCuresConfusion) { Vol[0].Confused = 0; Say({ Dex.Name(M) + TEXT(" recovered from confusion.") }); }
+		if (Stat != INDEX_NONE) Change(0, Stat, 1, false, true);
+	}
+	Use(1, Picks()); if (!Fallen()) After();
+	return true;
+}
+
 void FBattle::Throw(int Ball)
 {
-	Shows.Reset(); const FString& Name = Dex.Items[Ball]; Say({ FString::Printf(TEXT("Nate threw a %s!"), *Name) });
+	Shows.Reset(); if (Trainer) return Say(Dex.Said[TEXT("blocked")]); const FString& Name = Dex.Items[Ball]; Say({ FString::Printf(TEXT("Nate threw a %s!"), *Name) });
 	const int Hold = Name == TEXT("Master Ball") ? 65536 : FDex::Hold(Dex.Most(Wild), Wild.Now, Dex.Kinds[Wild.Index].Catch, Name == TEXT("Ultra Ball") ? 8192 : Name == TEXT("Great Ball") ? 6144 : 4096, Wild.Status);
 	int Good = 0; while (Good < 3 && Below(65536) < Hold) Good++;
 	Shows.Add({ EShow::Ball, 1, Good, Good == 3 });
@@ -742,9 +786,44 @@ bool FDex::Check() const
 		P.Now = 0; Uses(TEXT("Potion when fainted"), 17, false, 0); Uses(TEXT("Revive"), 28, true, 103); Uses(TEXT("Revive when well"), 28, false, 103); Uses(TEXT("Poke Ball"), 4, false, 103); Uses(TEXT("Ether"), 38, true, 103); Is(TEXT("Ether"), P.Moves[0].PP, 13); Is(TEXT("Ether on one"), P.Moves[1].PP, 20);
 		P.Status = EStatus::Poisoned; Uses(TEXT("Poke Ball when poisoned"), 4, false, 103); Is(TEXT("Poke Ball leaves poison"), P.Status == EStatus::Poisoned, 1);
 		P.Now = 0; Uses(TEXT("Inf. Rare Candy when fainted"), 887, false, 0); Is(TEXT("Inf. Rare Candy leaves level"), P.Level, 50);
-		const TArray<int>& Needs = Growth[Kinds[P.Index].Growth]; P.Exp = Needs[50]; const bool bGrew = Use(50, P).Num() > 0;
+		const TArray<int>& Needs = Growth[Kinds[P.Index].Growth]; P.Exp = Needs[50]; TArray<int> Lessons; const bool bGrew = Use(50, P, &Lessons).Num() > 0;
 		Is(TEXT("Rare Candy levels up and restores the HP gained"), bGrew && P.Level == 51 && P.Exp == Needs[51] && P.Now == Most(P) - 207 && P.Status == EStatus::Poisoned, 1);
-		P.Level = 100; P.Exp = Needs[100]; Uses(TEXT("Rare Candy at level cap"), 50, false, P.Now);
+		P.Level = 100; P.Exp = Needs[100]; Is(TEXT("Rare Candy at level cap"), Use(50, P, &Lessons).Num(), 0);
+	}
+	{
+		const FKind& K = Kinds[Starters[0]]; const auto* Next = K.Learns.FindByPredicate([](const auto& L) { return L.Key > 0 && L.Value > 1 && L.Value <= 100; });
+		Is(TEXT("sample starter has a level-up move"), Next != nullptr, 1);
+		if (Next)
+		{
+			FMon P; P.Index = Starters[0]; P.Level = Next->Value - 1; P.Exp = Growth[K.Growth][P.Level];
+			for (int Move : { 15, 19, 57, 70, 33, 45, 150 }) if (Move != Next->Key && P.Moves.Num() < 4) P.Moves.Add({ Move, 1 });
+			P.Moves.Last() = { Next->Key == 33 ? 45 : 33, 2 }; Heal(P); P.Moves[0].PP = 1; P.Moves.Last().PP = 2;
+			TArray<FMon> Team = { P }; FBattle B(*this, Team, P, 23);
+			TArray<int> Lessons; const FSaid Candy = Use(50, P, &Lessons);
+			Is(TEXT("Candy queues the lesson and leaves four moves"), Candy.Num() && Lessons.Contains(Next->Key) && P.Moves.Num() == 4 && P.Moves.Last().PP == 2, 1);
+			B.Gain(0, Growth[K.Growth][Next->Value] - Team[0].Exp);
+			Is(TEXT("battle XP queues the same lesson for the same member"), B.Shows.ContainsByPredicate([&](const FShow& S) { return S.What == EShow::Learn && S.A == 0 && S.B == Next->Key; }), 1);
+			Is(TEXT("full move list waits for a choice"), Learn(P, Next->Key).Num(), 0);
+			const int HM = P.Moves[0].Move;
+			Is(TEXT("HM cannot be replaced"), Learn(P, Next->Key, 0).Num() == 0 && P.Moves[0].Move == HM && P.Moves[0].PP == 1, 1);
+			Is(TEXT("replacement starts at full PP and leaves other slots alone"), Learn(P, Next->Key, 3).Num() && P.Moves.Num() == 4 && P.Moves[3].Move == Next->Key && P.Moves[3].PP == Moves[Next->Key].PP && P.Moves[0].PP == 1, 1);
+			Is(TEXT("known move cannot be learned twice"), Learn(P, Next->Key, 3).Num(), 0);
+			P.Moves.RemoveAt(3); Is(TEXT("open slot learns automatically"), Learn(P, Next->Key).Num() && P.Moves.Num() == 4, 1);
+		}
+	}
+	{
+		FMon A = M; Heal(A); A.Ability = A.Item = 0; A.Moves = { { 150, 10 } };
+		TArray<FMon> P = { A, A }; FBattle B(*this, P, A, 23); int Left = 4;
+		Is(TEXT("no effect or field-only item spends nothing"), !B.UseItem(17, 0, Left) && !B.UseItem(50, 0, Left) && Left == 4 && B.Turns == 0 && B.Wild.Moves[0].PP == 10, 1);
+		P[1].Now -= 50;
+		Is(TEXT("medicine on reserve spends one item and one turn"), B.UseItem(17, 1, Left) && P[1].Now == Most(A) - 30 && P[0].Now == Most(A) && Left == 3 && B.Turns == 1 && B.Wild.Moves[0].PP == 9, 1);
+		P[0].Now -= 20;
+		Is(TEXT("active berry queues HP update"), B.UseItem(155, 0, Left) && P[0].Now == Most(A) - 10 && Left == 2 && B.Turns == 2 && B.Shows.ContainsByPredicate([](const FShow& S) { return S.What == EShow::Hp && S.Who == 0; }), 1);
+		Is(TEXT("X item raises active stage"), B.UseItem(57, 0, Left) && B.Stage[0][ATTACK] == 1 && Left == 1 && B.Turns == 3, 1);
+		B.Stage[0][ATTACK] = 6;
+		Is(TEXT("X item at stage cap spends nothing"), !B.UseItem(57, 0, Left) && Left == 1 && B.Turns == 3, 1);
+		B.Trainer = 1; B.Throw(4);
+		Is(TEXT("trainer blocks throwing a ball"), B.Shows.Num() == 1 && B.Shows[0].What == EShow::Say && B.Shows[0].Pages == Said[TEXT("blocked")] && B.End == FBattle::EEnd::No && B.Turns == 3, 1);
 	}
 	{
 		FMon A = M; Heal(A); A.Ability = A.Item = 0; A.Moves = { { 150, 10 } }; TArray<FMon> P = { A, A }; FBattle B(*this, P, A, 23);
@@ -775,6 +854,7 @@ bool FDex::Check() const
 			if (B.bMustSwitch) B.Switch(Other);
 			else if (What < 5) B.Throw(4); else if (What < 8) B.Run(); else if (What < 15 && Other >= 0) B.Switch(Other);
 			else { TArray<int> Can; for (int i = 0; i < B.Mon(0).Moves.Num(); i++) if (B.Mon(0).Moves[i].PP > 0) Can.Add(i); B.Fight(Can.Num() ? Can[Luck.RandHelper(Can.Num())] : -1); }
+			for (const FShow& S : B.Shows) if (S.What == EShow::Learn) Learn(Party[S.A], S.B);
 			if (!B.Shows.Num()) Is(TEXT("a turn shows something"), 0, 1);
 			for (const FShow& S : B.Shows) for (const FString& P : S.Pages) { Skipped += P.Contains(TEXT("not made yet")); if (P.Contains(TEXT("{w")) || P.IsEmpty()) { Bad++; UE_LOG(LogBattle, Error, TEXT("check: unfilled message %s"), *P); } }
 			for (const FMon* P : { &B.Mon(0), &B.Wild }) { if (P->Now < 0 || P->Now > Most(*P)) Is(TEXT("HP within bounds"), P->Now, Most(*P)); for (const FSlot& S : P->Moves) if (S.PP < 0) Is(TEXT("PP"), S.PP, 0); }

@@ -297,23 +297,79 @@ void ARemasterGame::Answered()
 
 // ---- the screens ----
 
+const TMap<int, int>& ARemasterGame::Bag() const { return Lent.Num() ? LentBag : Story.Bag; }
+
 TArray<int> ARemasterGame::Goods() const
 {
-	TArray<int> R; for (const auto& I : Story.Bag) if (I.Value > 0 && Dex.Goods.IsValidIndex(I.Key) && Dex.Goods[I.Key].Pocket == Pocket) R.Add(I.Key);
+	TArray<int> R; for (const auto& I : Bag()) if (I.Value > 0 && Dex.Goods.IsValidIndex(I.Key) && Dex.Goods[I.Key].Pocket == Pocket) R.Add(I.Key);
+	if (Fight) R.Sort();
 	return R;
+}
+
+TArray<FCell> ARemasterGame::LessonCells() const
+{
+	TArray<FCell> R; const auto Add = [&](int Move, int PP, const FString& Note, bool bLocked)
+	{
+		const FMove& V = Dex.Moves[Move]; R.Add({ V.Name, Note.IsEmpty() ? FString::Printf(TEXT("PP %d/%d"), PP, V.PP) : Note, V.Type, {}, bLocked });
+	};
+	for (const FSlot& S : Mine()[Student].Moves)
+	{
+		const bool bLocked = Dex.KeepsMove(S.Move); Add(S.Move, S.PP, bLocked ? TEXT("HM") : TEXT(""), bLocked);
+	}
+	Add(Lesson, Dex.Moves[Lesson].PP, TEXT("Skip learning"), false); return R;
+}
+
+void ARemasterGame::StartLesson(int Member, int Move)
+{
+	FMon& M = Team()[Member];
+	if (Move <= 0 || !Dex.Moves.IsValidIndex(Move) || M.Moves.ContainsByPredicate([&](const FSlot& S) { return S.Move == Move; })) return;
+	if (M.Moves.Num() < 4)
+	{
+		const FSaid Learned = Dex.Learn(M, Move);
+		if (Fight) BattleMessage(Learned); else Say(Learned);
+		return;
+	}
+	Student = Member; Lesson = Move; LessonRow = 0;
+}
+
+void ARemasterGame::PlayLesson()
+{
+	FMon& M = Team()[Student]; const int Last = M.Moves.Num();
+	if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up"))) LessonRow = (LessonRow + Last) % (Last + 1);
+	if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down"))) LessonRow = (LessonRow + 1) % (Last + 1);
+	const bool bSkip = Cancel() || (Confirm() && LessonRow == Last);
+	if (!Confirm() && !bSkip) return;
+	const bool bLocked = !bSkip && Dex.KeepsMove(M.Moves[LessonRow].Move);
+	FSaid Did;
+	if (bSkip) Did = { Dex.Name(M) + TEXT(" kept its current moves.") };
+	else if (bLocked) Did = { TEXT("HM moves cannot be replaced.") };
+	else Did = Dex.Learn(M, Lesson, LessonRow);
+	if (!bLocked) Lesson = 0;
+	if (Fight) BattleMessage(Did); else Say(Did);
 }
 
 void ARemasterGame::PlayScreen()
 {
+	if (Lesson) return PlayLesson();
+	if (CandyLessons.Num())
+	{
+		const int Move = CandyLessons[0]; CandyLessons.RemoveAt(0); return StartLesson(Cursor, Move);
+	}
 	const auto Way = [&](const TCHAR* Name) { return Pressed(FName(FString(TEXT("Gamepad_DPad_")) + Name), Name, FName(FString(TEXT("Gamepad_LeftStick_")) + Name)) ? 1 : 0; };
-	const int Across = Way(TEXT("Right")) - Way(TEXT("Left")), Along = Way(TEXT("Down")) - Way(TEXT("Up")), Side = (Pressed(TEXT("Gamepad_RightShoulder"), TEXT("PageDown")) ? 1 : 0) - (Pressed(TEXT("Gamepad_LeftShoulder"), TEXT("PageUp")) ? 1 : 0), Num = Story.Party.Num();
+	const int Across = Way(TEXT("Right")) - Way(TEXT("Left")), Along = Way(TEXT("Down")) - Way(TEXT("Up")), Side = (Pressed(TEXT("Gamepad_RightShoulder"), TEXT("PageDown")) ? 1 : 0) - (Pressed(TEXT("Gamepad_LeftShoulder"), TEXT("PageUp")) ? 1 : 0), Num = Team().Num();
 	if (OnShow == EScreen::Save) return Turn(EScreen::None); // its question is answered and its message read
 	if (OnShow == EScreen::Party)
 	{
 		if (bDone) { bDone = false; Using = 0; return Turn(EScreen::Bag); }
 		const int To = Cursor + Along * 2 + (Across > 0 && Cursor % 2 == 0 ? 1 : Across < 0 && Cursor % 2 ? -1 : 0); if (To >= 0 && To < Num) Cursor = To;
 		if (Cancel()) { if (Lifted >= 0) Lifted = -1; else if (Using) { Using = 0; Turn(EScreen::Bag); } else Turn(EScreen::None); return; }
-		if (!Confirm() || !Story.Party.IsValidIndex(Cursor)) return;
+		if (!Confirm() || !Team().IsValidIndex(Cursor)) return;
+		if (Fight)
+		{
+			int& Left = (Lent.Num() ? LentBag : Story.Bag).FindChecked(Using);
+			if (!Fight->UseItem(Using, Cursor, Left)) return BattleMessage({ TEXT("It won't have any effect.") });
+			return FinishChoice();
+		}
 		FMon& M = Story.Party[Cursor];
 		if (Lifted >= 0) { if (Lifted != Cursor) Story.Party.Swap(Lifted, Cursor); Lifted = -1; return; }
 		if (!Using)
@@ -329,7 +385,7 @@ void ARemasterGame::PlayScreen()
 		}
 		else
 		{
-			const FSaid Did = Dex.Use(Using, M); if (Did.IsEmpty()) return Say({ TEXT("It won't have any effect.") });
+			const FSaid Did = Dex.Use(Using, M, &CandyLessons); if (Did.IsEmpty()) return Say({ TEXT("It won't have any effect.") });
 			Left--; Say(Did);
 		}
 		UE_LOG(LogRemasterMenu, Display, TEXT("%s: %s"), *Dex.Items[Using], *Pages[0].Replace(TEXT("\n"), TEXT(" "))); bDone = true;
@@ -345,8 +401,25 @@ void ARemasterGame::PlayScreen()
 	{
 		if (Across || Side) { Pocket = (Pocket + (Across ? Across : Side) + 5) % 5; InList = Top = 0; }
 		const TArray<int> L = Goods(); InList = FMath::Clamp(InList + Along, 0, FMath::Max(0, L.Num() - 1)); Top = FMath::Clamp(Top, FMath::Max(0, InList - 7), InList);
-		if (Cancel()) return Turn(EScreen::None);
+		if (Cancel()) { if (Fight) OnShow = EScreen::None; else Turn(EScreen::None); return; }
 		if (!Confirm() || !L.IsValidIndex(InList)) return;
+		if (Fight)
+		{
+			const int Item = L[InList];
+			if (Item >= 1 && Item <= 4)
+			{
+				if (Fight->Trainer) return BattleMessage(Dex.Said[TEXT("blocked")]);
+				(Lent.Num() ? LentBag : Story.Bag).FindChecked(Item)--; Fight->Throw(Item); return FinishChoice();
+			}
+			// shortcut: the four original ball choices and single-stat X items, until the other battle item effects are implemented
+			if (!Dex.BattleItem(Item)) return BattleMessage({ TEXT("You can't use this item in battle.") });
+			if (Dex.XStat(Item) != INDEX_NONE)
+			{
+				if (!Fight->UseItem(Item, Fight->Active, (Lent.Num() ? LentBag : Story.Bag).FindChecked(Item))) return BattleMessage({ TEXT("It won't have any effect.") });
+				return FinishChoice();
+			}
+			Using = Item; bGive = false; Cursor = Fight->Active; return Turn(EScreen::Party);
+		}
 		if (!Num) return Say({ TEXT("You have no Pokémon yet.") });
 		if (Pocket == 2 || Pocket == 4) return Say({ TEXT("(This can't be used yet.)") }); // shortcut: TMs and key items do nothing, until moves can be taught and there are places for the others
 		Question(EAsk::Item, FString(), { TEXT("Use"), TEXT("Give"), TEXT("Cancel") }, 2);
@@ -369,11 +442,18 @@ void ARemasterHUD::Picture(const FString& Name, const TCHAR* Folder, FIntRect Pa
 	if (UTexture2D* T = Art(*Name, Folder)) { const FVector2D Size(T->GetImportedSize()); DrawTexture(T, X, Y, Part.Width() * S, Part.Height() * S, Part.Min.X / Size.X, Part.Min.Y / Size.Y, Part.Width() / Size.X, Part.Height() / Size.Y, FLinearColor(Light, Light, Light)); }
 }
 
+void ARemasterHUD::DrawLesson(const ARemasterGame& G, int S)
+{
+	const TArray<FCell> Cells = G.LessonCells(); const int W = 316;
+	const FString Prompt = FString::Printf(TEXT("Which move should %s forget?"), *G.Dex.Name(G.Mine()[G.Student]));
+	List((Canvas->SizeX - W * S) / 2, (Canvas->SizeY - 168 * S) / 2, W, S, Prompt, Cells, G.LessonRow, 1);
+}
+
 void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 {
 	const float W = Canvas->SizeX, H = Canvas->SizeY, T = GetWorld()->GetTimeSeconds(); const int S = FMath::Max(1, FMath::FloorToInt(FMath::Min(W / 480, H / 270)));
 	const float X0 = FMath::FloorToFloat((W - 480 * S) / 2), Y0 = FMath::FloorToFloat((H - 270 * S) / 2); const auto X = [&](float V) { return X0 + V * S; }; const auto Y = [&](float V) { return Y0 + V * S; };
-	const TArray<FMon>& Party = G.Story.Party; const FDex& Dex = G.Dex; const FLinearColor Dark = Hex(TEXT("24262E")), Deep = Hex(TEXT("16171D")), Rim = Hex(TEXT("4A4D5A")), White = FLinearColor::White; const FIntVector4 Cut(8, 8, 8, 8), Small(4, 4, 4, 4);
+	const TArray<FMon>& Party = G.Mine(); const FDex& Dex = G.Dex; const FLinearColor Dark = Hex(TEXT("24262E")), Deep = Hex(TEXT("16171D")), Rim = Hex(TEXT("4A4D5A")), White = FLinearColor::White; const FIntVector4 Cut(8, 8, 8, 8), Small(4, 4, 4, 4);
 	const auto Put = [&](const FString& Text, float Px, float Py, bool bLight = true, float A = 1) { Write(Text, X(Px), Y(Py), S, 999, A, bLight); };
 	const auto Ends = [&](const FString& Text, float Px, float Py, float A = 1) { Put(Text, Px - Wide(Text), Py, true, A); };
 	const auto Mid = [&](const FString& Text, float Px, float Py, bool bLight = true, float A = 1) { Put(Text, FMath::FloorToFloat(Px - Wide(Text) / 2.f), Py, bLight, A); };
@@ -388,6 +468,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 	const auto Foot = [&](const FString& Left, const TCHAR* Right) { if (G.Pages.Num()) return; Panel(X(8), Y(241), 464, 24, S, FIntVector4(3, 8, 3, 8), Dark, Rim); Put(Left, 18, 245); Ends(G.Named(Right), 460, 245); };
 	const auto Head = [&](const TCHAR* Text, const TCHAR* Face) { Panel(X(8), Y(4), 120, 24, S, Cut, Hex(Face), White); Mid(Text, 68, 8); };
 
+	if (G.Lesson) return DrawLesson(G, S);
 	if (G.OnShow == EScreen::Save)
 	{
 		DrawRect(FLinearColor(0, 0, 0, 0.45f), 0, 0, W, H); Panel(X(120), Y(22), 240, 158, S, FIntVector4(12, 12, 12, 12), Dark, Rim); Panel(X(130), Y(29), 84, 22, S, Cut, Hex(TEXT("1E6CB8")), Hex(TEXT("58A8F0"))); Mid(TEXT("SAVE"), 172, 32);
@@ -419,7 +500,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 		for (int i = 0; i < 8 && L.IsValidIndex(G.Top + i); i++)
 		{
 			const int I = L[G.Top + i], Py = 61 + i * 43 / 2; const bool bOn = G.Top + i == G.InList; Panel(X(8), Y(Py), 270, 20, S, FIntVector4(2, 5, 2, 5), bOn ? Hex(TEXT("6A5010")) : Dark, bOn ? White : Rim);
-			Put(Dex.Items[I], 20, Py + 2); if (G.Pocket != 4) Ends(FString::Printf(TEXT("x%d"), G.Story.Bag.FindRef(I)), 268, Py + 2);
+			Put(Dex.Items[I], 20, Py + 2); if (G.Pocket != 4) Ends(FString::Printf(TEXT("x%d"), G.Bag().FindRef(I)), 268, Py + 2);
 		}
 		if (!L.Num()) Put(TEXT("Nothing in here."), 20, 66, true, 0.6f);
 		if (L.Num() > 8) { DrawRect(Deep, X(281), Y(61), 3 * S, 171 * S); DrawRect(Gold, X(281), Y(61 + 171.f * G.Top / L.Num()), 3 * S, 171.f * 8 / L.Num() * S); }

@@ -1,0 +1,512 @@
+diff --git a/Source/Remaster/Battle.cpp b/Source/Remaster/Battle.cpp
+index 5bbcb644126e306c32ce4475b0055e68c60de1ca..62073d7dc4b0472963df34c0f3e41929ef96617f 100644
+--- a/Source/Remaster/Battle.cpp
++++ b/Source/Remaster/Battle.cpp
+@@ -93,13 +93,13 @@ static FSaid WithNames(FSaid Pages, const TArray<FString>& Names)
+ 
+ void FDex::Heal(FMon& M) const { M.Now = Most(M); M.Status = EStatus::Well; M.Sleep = M.SleepFirst = 0; for (FSlot& S : M.Moves) S.PP = Moves[S.Move].PP; }
+ 
+-FSaid FDex::Use(int Item, FMon& M) const
++FSaid FDex::Use(int Item, FMon& M, TArray<int>* Lessons) const
+ {
+ 	if (!Goods.IsValidIndex(Item) || Item == 887) return {};
+ 	if (Item == 50)
+ 	{
+-		if (M.Level >= 100) return {};
+-		M.Exp = Growth[Kinds[M.Index].Growth][M.Level + 1]; return Grow(M);
++		if (!Lessons || M.Level >= 100) return {};
++		M.Exp = Growth[Kinds[M.Index].Growth][M.Level + 1]; return Grow(M, *Lessons);
+ 	}
+ 	const FGood& G = Goods[Item]; if ((G.Pocket != 1 && G.Pocket != 3) || (G.bRevive && !G.Heal) || (M.Now <= 0) != (G.bRevive != 0)) return {};
+ 	const int Full = Most(M), Was = M.Now, By = G.Heal == 255 ? Full : G.Heal == 254 ? Full / 2 : G.Heal == 253 ? Full / 4 : G.Heal; const int Bits[] = { 0, 0x10, 1, 8, 4, 2 }; // of the statuses, as the items number them
+@@ -114,6 +114,19 @@ FSaid FDex::Use(int Item, FMon& M) const
+ 	return { Name(M) + TEXT("'s PP was restored.") };
+ }
+ 
++int FDex::XStat(int Item)
++{
++	const int Stats[] = { ATTACK, DEFENSE, SPEED, ACCURACY, SPATTACK, SPDEFENSE };
++	return Item >= 57 && Item <= 62 ? Stats[Item - 57] : INDEX_NONE;
++}
++
++bool FDex::BattleItem(int Item) const
++{
++	if (Item <= 0 || !Goods.IsValidIndex(Item) || Item == 50 || Item == 887) return false;
++	const FGood& G = Goods[Item];
++	return XStat(Item) != INDEX_NONE || Item == PERSIM || Item == LUM || ((G.Pocket == 1 || G.Pocket == 3) && (G.Heal || G.PP || (G.Cure & 63)));
++}
++
+ FMon FDex::Make(int Index, int Level, FRandomStream& Luck) const
+ {
+ 	const FKind& K = Kinds[Index]; FMon M; M.Index = Index; M.Level = Level; M.Exp = Growth[K.Growth][Level]; M.Nature = Luck.RandHelper(25); M.Ability = K.Abilities[Luck.RandHelper(2)];
+@@ -616,17 +629,25 @@ void FBattle::Reward()
+ 	const int Pool = Dex.Kinds[Wild.Index].Exp * Wild.Level / 5 * (Trainer ? 3 : 2) / 2; for (int i : Who) Gain(i, FDex::Award(FMath::Max(1, Pool / Who.Num()), Wild.Level, Party[i].Level));
+ }
+ 
+-FSaid FDex::Grow(FMon& M) const
++bool FDex::KeepsMove(int Move)
++{
++	return Move == 15 || Move == 19 || Move == 57 || Move == 70 || Move == 127 || Move == 291;
++}
++
++FSaid FDex::Learn(FMon& M, int Move, int Forget) const
++{
++	if (Move <= 0 || !Moves.IsValidIndex(Move) || M.Moves.ContainsByPredicate([&](const FSlot& S) { return S.Move == Move; })) return {};
++	if (M.Moves.Num() < 4 && Forget == INDEX_NONE) M.Moves.Add({ Move, Moves[Move].PP });
++	else if (M.Moves.Num() == 4 && M.Moves.IsValidIndex(Forget) && !KeepsMove(M.Moves[Forget].Move)) M.Moves[Forget] = { Move, Moves[Move].PP };
++	else return {};
++	return WithNames(Both[TEXT("learned")][0], { Name(M), Moves[Move].Name });
++}
++
++FSaid FDex::Grow(FMon& M, TArray<int>& Lessons) const
+ {
+ 	const FKind& K = Kinds[M.Index]; const int Before = Most(M); M.Level++; M.Now += Most(M) - Before;
+-	FSaid Pages = WithNames(Said[TEXT("grew")], { K.Name, FString::FromInt(M.Level) });
+-	for (const auto& L : K.Learns) if (L.Value == M.Level && !M.Moves.ContainsByPredicate([&](const FSlot& S) { return S.Move == L.Key; }))
+-	{
+-		// shortcut: a fifth move is not learned, until there is a screen to choose which one to forget
+-		if (M.Moves.Num() == 4) Pages.Add(FString::Printf(TEXT("(%s can't learn %s yet:\nit knows four moves.)"), *K.Name, *Moves[L.Key].Name));
+-		else { M.Moves.Add({ L.Key, Moves[L.Key].PP }); Pages.Append(WithNames(Both[TEXT("learned")][0], { K.Name, Moves[L.Key].Name })); }
+-	}
+-	return Pages;
++	for (const auto& L : K.Learns) if (L.Value == M.Level) Lessons.Add(L.Key);
++	return WithNames(Said[TEXT("grew")], { K.Name, FString::FromInt(M.Level) });
+ }
+ 
+ void FBattle::Gain(int Member, int Exp)
+@@ -637,15 +658,38 @@ void FBattle::Gain(int Member, int Exp)
+ 	M.Now = FMath::Min(M.Now, Dex.Most(M)); M.Exp = FMath::Min(M.Exp + Exp, Needs[100]); Say(Dex.Said[TEXT("exp")], { K.Name, FString::FromInt(Exp) });
+ 	while (M.Level < 100 && M.Exp >= Needs[M.Level + 1])
+ 	{
+-		const FSaid Pages = Dex.Grow(M); if (Member == Active) { Shows.Add({ EShow::Exp, 0, Needs[M.Level] }); Shows.Add({ EShow::Level, 0, M.Level, 0, {}, M }); }
++		TArray<int> Lessons; const FSaid Pages = Dex.Grow(M, Lessons); if (Member == Active) { Shows.Add({ EShow::Exp, 0, Needs[M.Level] }); Shows.Add({ EShow::Level, 0, M.Level, 0, {}, M }); }
+ 		Say(Pages);
++		for (int Move : Lessons) Shows.Add({ EShow::Learn, 0, Member, Move });
+ 	}
+ 	if (Member == Active) Shows.Add({ EShow::Exp, 0, M.Exp });
+ }
+ 
++bool FBattle::UseItem(int Item, int Member, int& Left)
++{
++	if (Left <= 0 || End != EEnd::No || bMustSwitch || bOffers || !Party.IsValidIndex(Member) || !Dex.BattleItem(Item)) return false;
++	FMon& M = Party[Member]; const int Was = M.Now, Stat = Dex.XStat(Item); const EStatus Status = M.Status;
++	const bool bConfused = Member == Active && Vol[0].Confused > 0;
++	const bool bCuresConfusion = bConfused && (Item == PERSIM || Item == LUM || (Dex.Goods[Item].Cure & 32));
++	if (Stat != INDEX_NONE && (Member != Active || M.Now <= 0 || Stage[0][Stat] >= 6)) return false;
++	const FSaid Did = Stat == INDEX_NONE ? Dex.Use(Item, M) : FSaid();
++	if (Stat == INDEX_NONE && Did.IsEmpty() && !bCuresConfusion) return false;
++	Left--; Shows.Reset(); Say({ FString::Printf(TEXT("Nate used %s."), *Dex.Items[Item]) });
++	if (Did.Num()) Say(Did);
++	if (Member == Active)
++	{
++		if (M.Now != Was) Shows.Add({ EShow::Hp, 0, M.Now });
++		if (M.Status != Status) Shows.Add({ EShow::Status, 0, (int)M.Status });
++		if (bCuresConfusion) { Vol[0].Confused = 0; Say({ Dex.Name(M) + TEXT(" recovered from confusion.") }); }
++		if (Stat != INDEX_NONE) Change(0, Stat, 1, false, true);
++	}
++	Use(1, Picks()); if (!Fallen()) After();
++	return true;
++}
++
+ void FBattle::Throw(int Ball)
+ {
+-	Shows.Reset(); const FString& Name = Dex.Items[Ball]; Say({ FString::Printf(TEXT("Nate threw a %s!"), *Name) });
++	Shows.Reset(); if (Trainer) return Say(Dex.Said[TEXT("blocked")]); const FString& Name = Dex.Items[Ball]; Say({ FString::Printf(TEXT("Nate threw a %s!"), *Name) });
+ 	const int Hold = Name == TEXT("Master Ball") ? 65536 : FDex::Hold(Dex.Most(Wild), Wild.Now, Dex.Kinds[Wild.Index].Catch, Name == TEXT("Ultra Ball") ? 8192 : Name == TEXT("Great Ball") ? 6144 : 4096, Wild.Status);
+ 	int Good = 0; while (Good < 3 && Below(65536) < Hold) Good++;
+ 	Shows.Add({ EShow::Ball, 1, Good, Good == 3 });
+@@ -742,9 +786,44 @@ bool FDex::Check() const
+ 		P.Now = 0; Uses(TEXT("Potion when fainted"), 17, false, 0); Uses(TEXT("Revive"), 28, true, 103); Uses(TEXT("Revive when well"), 28, false, 103); Uses(TEXT("Poke Ball"), 4, false, 103); Uses(TEXT("Ether"), 38, true, 103); Is(TEXT("Ether"), P.Moves[0].PP, 13); Is(TEXT("Ether on one"), P.Moves[1].PP, 20);
+ 		P.Status = EStatus::Poisoned; Uses(TEXT("Poke Ball when poisoned"), 4, false, 103); Is(TEXT("Poke Ball leaves poison"), P.Status == EStatus::Poisoned, 1);
+ 		P.Now = 0; Uses(TEXT("Inf. Rare Candy when fainted"), 887, false, 0); Is(TEXT("Inf. Rare Candy leaves level"), P.Level, 50);
+-		const TArray<int>& Needs = Growth[Kinds[P.Index].Growth]; P.Exp = Needs[50]; const bool bGrew = Use(50, P).Num() > 0;
++		const TArray<int>& Needs = Growth[Kinds[P.Index].Growth]; P.Exp = Needs[50]; TArray<int> Lessons; const bool bGrew = Use(50, P, &Lessons).Num() > 0;
+ 		Is(TEXT("Rare Candy levels up and restores the HP gained"), bGrew && P.Level == 51 && P.Exp == Needs[51] && P.Now == Most(P) - 207 && P.Status == EStatus::Poisoned, 1);
+-		P.Level = 100; P.Exp = Needs[100]; Uses(TEXT("Rare Candy at level cap"), 50, false, P.Now);
++		P.Level = 100; P.Exp = Needs[100]; Is(TEXT("Rare Candy at level cap"), Use(50, P, &Lessons).Num(), 0);
++	}
++	{
++		const FKind& K = Kinds[Starters[0]]; const auto* Next = K.Learns.FindByPredicate([](const auto& L) { return L.Key > 0 && L.Value > 1 && L.Value <= 100; });
++		Is(TEXT("sample starter has a level-up move"), Next != nullptr, 1);
++		if (Next)
++		{
++			FMon P; P.Index = Starters[0]; P.Level = Next->Value - 1; P.Exp = Growth[K.Growth][P.Level];
++			for (int Move : { 15, 19, 57, 70, 33, 45, 150 }) if (Move != Next->Key && P.Moves.Num() < 4) P.Moves.Add({ Move, 1 });
++			P.Moves.Last() = { Next->Key == 33 ? 45 : 33, 2 }; Heal(P); P.Moves[0].PP = 1; P.Moves.Last().PP = 2;
++			TArray<FMon> Team = { P }; FBattle B(*this, Team, P, 23);
++			TArray<int> Lessons; const FSaid Candy = Use(50, P, &Lessons);
++			Is(TEXT("Candy queues the lesson and leaves four moves"), Candy.Num() && Lessons.Contains(Next->Key) && P.Moves.Num() == 4 && P.Moves.Last().PP == 2, 1);
++			B.Gain(0, Growth[K.Growth][Next->Value] - Team[0].Exp);
++			Is(TEXT("battle XP queues the same lesson for the same member"), B.Shows.ContainsByPredicate([&](const FShow& S) { return S.What == EShow::Learn && S.A == 0 && S.B == Next->Key; }), 1);
++			Is(TEXT("full move list waits for a choice"), Learn(P, Next->Key).Num(), 0);
++			const int HM = P.Moves[0].Move;
++			Is(TEXT("HM cannot be replaced"), Learn(P, Next->Key, 0).Num() == 0 && P.Moves[0].Move == HM && P.Moves[0].PP == 1, 1);
++			Is(TEXT("replacement starts at full PP and leaves other slots alone"), Learn(P, Next->Key, 3).Num() && P.Moves.Num() == 4 && P.Moves[3].Move == Next->Key && P.Moves[3].PP == Moves[Next->Key].PP && P.Moves[0].PP == 1, 1);
++			Is(TEXT("known move cannot be learned twice"), Learn(P, Next->Key, 3).Num(), 0);
++			P.Moves.RemoveAt(3); Is(TEXT("open slot learns automatically"), Learn(P, Next->Key).Num() && P.Moves.Num() == 4, 1);
++		}
++	}
++	{
++		FMon A = M; Heal(A); A.Ability = A.Item = 0; A.Moves = { { 150, 10 } };
++		TArray<FMon> P = { A, A }; FBattle B(*this, P, A, 23); int Left = 4;
++		Is(TEXT("no effect or field-only item spends nothing"), !B.UseItem(17, 0, Left) && !B.UseItem(50, 0, Left) && Left == 4 && B.Turns == 0 && B.Wild.Moves[0].PP == 10, 1);
++		P[1].Now -= 50;
++		Is(TEXT("medicine on reserve spends one item and one turn"), B.UseItem(17, 1, Left) && P[1].Now == Most(A) - 30 && P[0].Now == Most(A) && Left == 3 && B.Turns == 1 && B.Wild.Moves[0].PP == 9, 1);
++		P[0].Now -= 20;
++		Is(TEXT("active berry queues HP update"), B.UseItem(155, 0, Left) && P[0].Now == Most(A) - 10 && Left == 2 && B.Turns == 2 && B.Shows.ContainsByPredicate([](const FShow& S) { return S.What == EShow::Hp && S.Who == 0; }), 1);
++		Is(TEXT("X item raises active stage"), B.UseItem(57, 0, Left) && B.Stage[0][ATTACK] == 1 && Left == 1 && B.Turns == 3, 1);
++		B.Stage[0][ATTACK] = 6;
++		Is(TEXT("X item at stage cap spends nothing"), !B.UseItem(57, 0, Left) && Left == 1 && B.Turns == 3, 1);
++		B.Trainer = 1; B.Throw(4);
++		Is(TEXT("trainer blocks throwing a ball"), B.Shows.Num() == 1 && B.Shows[0].What == EShow::Say && B.Shows[0].Pages == Said[TEXT("blocked")] && B.End == FBattle::EEnd::No && B.Turns == 3, 1);
+ 	}
+ 	{
+ 		FMon A = M; Heal(A); A.Ability = A.Item = 0; A.Moves = { { 150, 10 } }; TArray<FMon> P = { A, A }; FBattle B(*this, P, A, 23);
+@@ -775,6 +854,7 @@ bool FDex::Check() const
+ 			if (B.bMustSwitch) B.Switch(Other);
+ 			else if (What < 5) B.Throw(4); else if (What < 8) B.Run(); else if (What < 15 && Other >= 0) B.Switch(Other);
+ 			else { TArray<int> Can; for (int i = 0; i < B.Mon(0).Moves.Num(); i++) if (B.Mon(0).Moves[i].PP > 0) Can.Add(i); B.Fight(Can.Num() ? Can[Luck.RandHelper(Can.Num())] : -1); }
++			for (const FShow& S : B.Shows) if (S.What == EShow::Learn) Learn(Party[S.A], S.B);
+ 			if (!B.Shows.Num()) Is(TEXT("a turn shows something"), 0, 1);
+ 			for (const FShow& S : B.Shows) for (const FString& P : S.Pages) { Skipped += P.Contains(TEXT("not made yet")); if (P.Contains(TEXT("{w")) || P.IsEmpty()) { Bad++; UE_LOG(LogBattle, Error, TEXT("check: unfilled message %s"), *P); } }
+ 			for (const FMon* P : { &B.Mon(0), &B.Wild }) { if (P->Now < 0 || P->Now > Most(*P)) Is(TEXT("HP within bounds"), P->Now, Most(*P)); for (const FSlot& S : P->Moves) if (S.PP < 0) Is(TEXT("PP"), S.PP, 0); }
+diff --git a/Source/Remaster/Battle.h b/Source/Remaster/Battle.h
+index 16a3148ec4ad312d62e44edad74dc72a7bdb3312..4129b510264a69a1400798f6deaae330f39a3d30 100644
+--- a/Source/Remaster/Battle.h
++++ b/Source/Remaster/Battle.h
+@@ -39,7 +39,11 @@ struct FDex
+ 	int Stat(const FMon& M, int Which) const;
+ 	int Most(const FMon& M) const { return Stat(M, HP); }
+ 	void Heal(FMon& M) const;
+-	FSaid Use(int Item, FMon& M) const; // out of the Bag; says what it did, or nothing when it did nothing
++	FSaid Use(int Item, FMon& M, TArray<int>* Lessons = nullptr) const; // returns no pages if the item had no effect
++	static bool KeepsMove(int Move);
++	FSaid Learn(FMon& M, int Move, int Forget = INDEX_NONE) const;
++	bool BattleItem(int Item) const;
++	static int XStat(int Item);
+ 	const FString& Name(const FMon& M) const { return Kinds[M.Index].Name; }
+ 	int Against(int Type, const FMon& M, bool bSeen = false) const; // 16 is plain
+ 	static int Damage(int Level, int Power, int Attack, int Defense, bool bCritical, int Roll, bool bOwnType, int Effect, bool bBurned);
+@@ -49,11 +53,11 @@ struct FDex
+ 	bool Check() const; // known examples, and thousands of battles played at random
+ private:
+ 	friend class FBattle;
+-	FSaid Grow(FMon& M) const;
++	FSaid Grow(FMon& M, TArray<int>& Lessons) const;
+ };
+ 
+-enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Caught, Exp, Level, Stat, Beaten }; // Beaten: the trainer, who comes back into the picture
+-struct FShow { EShow What; int Who = 0, A = 0, B = 0; FSaid Pages; FMon Mon; int Move = 0; }; // Who: 0 the player's, 1 the other one; A of a Hit: how well it works, 16 is plain; Move: of an Act; Mon: as it was then, for Come and Level
++enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Caught, Exp, Level, Stat, Beaten, Learn }; // Beaten: the trainer, who comes back into the picture
++struct FShow { EShow What; int Who = 0, A = 0, B = 0; FSaid Pages; FMon Mon; int Move = 0; }; // Who: 0 the player's, 1 the other one; A of a Hit: how well it works, 16 is plain; A and B of Learn: party member and new move; Move: of an Act; Mon: as it was then, for Come and Level
+ 
+ class FBattle
+ {
+@@ -62,7 +66,7 @@ public:
+ 	FBattle(const FDex& D, TArray<FMon>& P, const FMon& W, int Seed);
+ 	FBattle(const FDex& D, TArray<FMon>& P, int WithTrainer, int Seed);
+ 	void Fight(int Slot); // its place among the moves; -1: none is left to use
+-	void Throw(int Ball); void Switch(int To); void Run(); // To: -1 keeps the one that is out, when bOffers
++	void Throw(int Ball); bool UseItem(int Item, int Member, int& Left); void Switch(int To); void Run(); // To: -1 keeps the one that is out, when bOffers
+ 	FMon& Mon(int Who) { return Who ? Wild : Party[Active]; }
+ 	bool Usable() { return Mon(0).Moves.ContainsByPredicate([](const FSlot& S) { return S.PP > 0; }); }
+ 	TArray<FShow> Shows; int Active = 0; bool bMustSwitch = false, bOffers = false; EEnd End = EEnd::No; FMon Wild; int Trainer = 0; TArray<FMon> Others; // bOffers: before the trainer's next one comes; Wild: also the trainer's that is out; Others: the trainer's still to come
+diff --git a/Source/Remaster/BattleScreen.cpp b/Source/Remaster/BattleScreen.cpp
+index 5d8930ec261fe612eceab506f75c18bce54ce59b..8afb0ec0e400775e6d9ea0d86f0cadf8b8de7602 100644
+--- a/Source/Remaster/BattleScreen.cpp
++++ b/Source/Remaster/BattleScreen.cpp
+@@ -115,10 +115,12 @@ void ARemasterGame::Play(float Seconds)
+ 		const bool bAll = Shown >= Letters(Pages[Page]), bPress = Confirm() || Cancel(); Shown = bPress ? 9999 : Shown + Seconds * 55; if (!bAll) return;
+ 		if (!bPress && (Rest += Seconds) < 0.6f) return; // goes on by itself, as battles do
+ 		Rest = 0; if (++Page < Pages.Num()) { Shown = 0; Log.Add({ Pages[Page] }); return; }
+-		Pages.Reset(); if (Board != EBoard::None) return;
++		Pages.Reset(); if (Lesson || OnShow != EScreen::None || Board != EBoard::None) return;
+ 	}
+-	Beat -= Seconds; while (Beat <= 0 && !Pages.Num() && Showing < Fight->Shows.Num()) Show(Fight->Shows[Showing++]);
+-	if (Beat > 0 || Pages.Num()) return;
++	if (Lesson) return PlayLesson();
++	if (OnShow != EScreen::None) { Wipe = FMath::Min(1.f, Wipe + Seconds * 6); return PlayScreen(); }
++	Beat -= Seconds; while (Beat <= 0 && !Lesson && !Pages.Num() && Showing < Fight->Shows.Num()) Show(Fight->Shows[Showing++]);
++	if (Beat > 0 || Lesson || Pages.Num()) return;
+ 	if (Fight->End != FBattle::EEnd::No) { Turning = -1; return; }
+ 	if (Board == EBoard::None) { Board = Fight->bMustSwitch ? EBoard::Party : Fight->bOffers ? EBoard::Offer : EBoard::Commands; Row = FMath::Max(0, Cells().IndexOfByPredicate([](const FCell& C) { return !C.bOff; })); return; }
+ 	Choose();
+@@ -154,6 +156,7 @@ void ARemasterGame::Show(const FShow& S)
+ 	case EShow::Caught: bWon = true; Speaker->Play(JINGLE_CAUGHT, true); break;
+ 	case EShow::Exp: F.ExpTo = Part(S.A); Beat = 0.2f + FMath::Abs(F.ExpTo - F.Exp) * 0.7f; break;
+ 	case EShow::Level: Speaker->Play(JINGLE_LEVEL, true); F.Mon = S.Mon; F.Hp = S.Mon.Now; F.Exp = F.ExpTo = 0; break;
++	case EShow::Learn: StartLesson(S.A, S.B); break;
+ 	}
+ }
+ 
+@@ -216,7 +219,6 @@ TArray<FCell> ARemasterGame::Cells() const
+ 		const FMove& M = Dex.Moves[L.Move]; const int E = M.Category ? Dex.Against(M.Type, Fight->Wild) : 16;
+ 		R.Add({ M.Name, FString::Printf(TEXT("PP %d/%d"), L.PP, M.PP), M.Type, E == 16 ? TEXT("") : E == 0 ? TEXT("No effect") : E > 16 ? TEXT("Super") : TEXT("Resisted"), L.PP <= 0 });
+ 	}
+-	if (Board == EBoard::Balls) for (const auto& I : Lent.Num() ? LentBag : Story.Bag) if (I.Key >= 1 && I.Key <= 4 && I.Value > 0) R.Add({ Dex.Items[I.Key], FString::Printf(TEXT("x%d"), I.Value), I.Key }); // Type: which ball
+ 	if (Board == EBoard::Offer) R = { { TEXT("Yes") }, { TEXT("No") } };
+ 	if (Board == EBoard::Party) for (int i = 0; i < Mine().Num(); i++) { const FMon& M = Mine()[i]; R.Add({ Dex.Name(M), FString::Printf(TEXT("Lv.%d  %d/%d"), M.Level, M.Now, Dex.Most(M)), -1, TEXT(""), M.Now <= 0 || i == Fight->Active }); }
+ 	return R;
+@@ -233,24 +235,34 @@ void ARemasterGame::Choose()
+ 	const bool bKeeps = Board == EBoard::Offer && (Cancel() || (Confirm() && Row == 1));
+ 	if (Cancel() && !bKeeps) { if (Board != EBoard::Commands && !Fight->bMustSwitch) Go(Fight->bOffers ? EBoard::Offer : EBoard::Commands); return; }
+ 	if (!Confirm() && !bKeeps) return;
+-	const auto Tell = [&](const FSaid& What) { Say(What); Rest = 0; Log.Add({ What[0] }); };
+ 	switch (Board)
+ 	{
+ 	case EBoard::Commands:
+ 		if (Row == 0) { if (Fight->Usable()) return Go(EBoard::Moves); Fight->Fight(-1); }
+-		else if (Foe && Row > 1) return Tell(Dex.Said[Row == 2 ? TEXT("blocked") : TEXT("norun")]); // shortcut: nothing but balls can be used out of the Bag yet
+-		else if (Row == 2) { Go(EBoard::Balls); if (!Cells().Num()) { Go(EBoard::Commands); Tell({ TEXT("There are no Pok\u00E9 Balls in the Bag.") }); } return; }
++		else if (Row == 2) { InList = Top = 0; return Turn(EScreen::Bag); }
++		else if (Foe && Row == 3) return BattleMessage(Dex.Said[TEXT("norun")]);
+ 		else if (Row == 1) return Go(EBoard::Party);
+ 		else Fight->Run();
+ 		break;
+-	case EBoard::Moves: if (All[Row].bOff) return Tell(Dex.Said[TEXT("empty")]); Fight->Fight(Row); break;
+-	case EBoard::Balls: { const int Kind = All[Row].Type; (Lent.Num() ? LentBag : Story.Bag)[Kind]--; Fight->Throw(Kind); break; }
++	case EBoard::Moves: if (All[Row].bOff) return BattleMessage(Dex.Said[TEXT("empty")]); Fight->Fight(Row); break;
+ 	case EBoard::Offer: if (!bKeeps) return Go(EBoard::Party); Fight->Switch(-1); break;
+ 	case EBoard::Party:
+-		if (All[Row].bOff) return Tell({ Row == Fight->Active && Fight->Mon(0).Now > 0 ? All[Row].Text + TEXT(" is already\nin battle!") : All[Row].Text + TEXT(" has no energy\nleft to battle!") });
++		if (All[Row].bOff) return BattleMessage({ Row == Fight->Active && Fight->Mon(0).Now > 0 ? All[Row].Text + TEXT(" is already\nin battle!") : All[Row].Text + TEXT(" has no energy\nleft to battle!") });
+ 		Fight->Switch(Row); Picked[(int)EBoard::Moves] = 0; break;
+ 	default: break;
+ 	}
++	FinishChoice();
++}
++
++void ARemasterGame::BattleMessage(const FSaid& What)
++{
++	if (What.IsEmpty()) return;
++	Say(What); Rest = 0; Log.Add({ What[0] });
++}
++
++void ARemasterGame::FinishChoice()
++{
++	OnShow = EScreen::None; Using = 0;
+ 	Picked[(int)Board] = Row; Picked[(int)EBoard::Commands] = 0; Board = EBoard::None; Showing = 0; Beat = 0; Settle();
+ 	if (Fight->End == FBattle::EEnd::Caught && (Lent.Num() || Story.Party.Num() >= 6))
+ 		Fight->Shows.Add({ EShow::Say, 0, 0, 0, { Lent.Num() ? TEXT("(Practice with a borrowed Pok\u00E9mon:\nnothing is kept.)") : TEXT("(The party is full, and there is\nno PC yet: it was let go.)") } });
+@@ -279,6 +291,17 @@ void ARemasterHUD::Plate(const ARemasterGame& G, int Who, int S) // hangs over i
+ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
+ {
+ 	const float W = Canvas->SizeX, H = Canvas->SizeY, Right = W - 10 * S, Low = H - 10 * S;
++	if (G.OnShow != EScreen::None)
++	{
++		DrawScreen(G);
++		if (G.Pages.Num())
++		{
++			const float X = FMath::RoundToFloat((W - 280 * S) / 2), Y = H - 62 * S;
++			Box(X, Y, 280 * S, 52 * S, S, 1); Write(G.Pages[G.Page], X + 16 * S, Y + 10 * S, S, (int)G.Shown, 1);
++		}
++		return;
++	}
++	if (G.Lesson && !G.Pages.Num()) return DrawLesson(G, S);
+ 	for (int Who = 0; Who < 2; Who++) // special moves fly over as sparks of their type's colour
+ 	{
+ 		const FFighter& F = G.Fighters[Who]; if (F.Act <= 0 || F.Category != 2) continue;
+@@ -319,9 +342,9 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
+ 		return;
+ 	}
+ 	const TArray<FCell> Cells = G.Cells();
+-	if (G.Board == EBoard::Balls || G.Board == EBoard::Party || G.Board == EBoard::Offer)
++	if (G.Board == EBoard::Party || G.Board == EBoard::Offer)
+ 	{
+-		const int Wide1 = 190; return List(Right - Wide1 * S, Low - (28 + Cells.Num() * 21) * S, Wide1, S, G.Board == EBoard::Offer ? TEXT("Will you switch your Pok\u00E9mon?") : G.Board == EBoard::Balls ? TEXT("Bag") : G.Fight->bMustSwitch ? TEXT("Which Pok\u00E9mon is next?") : TEXT("Pok\u00E9mon"), Cells, G.Row, 1);
++		const int Wide1 = 190; return List(Right - Wide1 * S, Low - (28 + Cells.Num() * 21) * S, Wide1, S, G.Board == EBoard::Offer ? TEXT("Will you switch your Pok\u00E9mon?") : G.Fight->bMustSwitch ? TEXT("Which Pok\u00E9mon is next?") : TEXT("Pok\u00E9mon"), Cells, G.Row, 1);
+ 	}
+ 	const bool bMoves = G.Board == EBoard::Moves; const int Bw = bMoves ? 108 : 88, Bh = bMoves ? 34 : 24, Gap = 10, Cut = 13; const float X0 = Right - (2 * Bw + Gap) * S, Y0 = Low - (2 * Bh + Gap) * S;
+ 	const TCHAR* Faces[] = { TEXT("D8203A"), TEXT("2A8A3A"), TEXT("D8852A"), TEXT("2F57BE") }; const float Pulse = 0.75f + 0.25f * FMath::Sin(GetWorld()->GetTimeSeconds() * 6);
+diff --git a/Source/Remaster/Menus.cpp b/Source/Remaster/Menus.cpp
+index ffdee8534662c0ae58bb1fda940c3fe1bef575ca..38c8631352ece45340e973ae3cd4f3dba03ef0e6 100644
+--- a/Source/Remaster/Menus.cpp
++++ b/Source/Remaster/Menus.cpp
+@@ -297,23 +297,79 @@ void ARemasterGame::Answered()
+ 
+ // ---- the screens ----
+ 
++const TMap<int, int>& ARemasterGame::Bag() const { return Lent.Num() ? LentBag : Story.Bag; }
++
+ TArray<int> ARemasterGame::Goods() const
+ {
+-	TArray<int> R; for (const auto& I : Story.Bag) if (I.Value > 0 && Dex.Goods.IsValidIndex(I.Key) && Dex.Goods[I.Key].Pocket == Pocket) R.Add(I.Key);
++	TArray<int> R; for (const auto& I : Bag()) if (I.Value > 0 && Dex.Goods.IsValidIndex(I.Key) && Dex.Goods[I.Key].Pocket == Pocket) R.Add(I.Key);
++	if (Fight) R.Sort();
+ 	return R;
+ }
+ 
++TArray<FCell> ARemasterGame::LessonCells() const
++{
++	TArray<FCell> R; const auto Add = [&](int Move, int PP, const FString& Note, bool bLocked)
++	{
++		const FMove& V = Dex.Moves[Move]; R.Add({ V.Name, Note.IsEmpty() ? FString::Printf(TEXT("PP %d/%d"), PP, V.PP) : Note, V.Type, {}, bLocked });
++	};
++	for (const FSlot& S : Mine()[Student].Moves)
++	{
++		const bool bLocked = Dex.KeepsMove(S.Move); Add(S.Move, S.PP, bLocked ? TEXT("HM") : TEXT(""), bLocked);
++	}
++	Add(Lesson, Dex.Moves[Lesson].PP, TEXT("Skip learning"), false); return R;
++}
++
++void ARemasterGame::StartLesson(int Member, int Move)
++{
++	FMon& M = Team()[Member];
++	if (Move <= 0 || !Dex.Moves.IsValidIndex(Move) || M.Moves.ContainsByPredicate([&](const FSlot& S) { return S.Move == Move; })) return;
++	if (M.Moves.Num() < 4)
++	{
++		const FSaid Learned = Dex.Learn(M, Move);
++		if (Fight) BattleMessage(Learned); else Say(Learned);
++		return;
++	}
++	Student = Member; Lesson = Move; LessonRow = 0;
++}
++
++void ARemasterGame::PlayLesson()
++{
++	FMon& M = Team()[Student]; const int Last = M.Moves.Num();
++	if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up"))) LessonRow = (LessonRow + Last) % (Last + 1);
++	if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down"))) LessonRow = (LessonRow + 1) % (Last + 1);
++	const bool bSkip = Cancel() || (Confirm() && LessonRow == Last);
++	if (!Confirm() && !bSkip) return;
++	const bool bLocked = !bSkip && Dex.KeepsMove(M.Moves[LessonRow].Move);
++	FSaid Did;
++	if (bSkip) Did = { Dex.Name(M) + TEXT(" kept its current moves.") };
++	else if (bLocked) Did = { TEXT("HM moves cannot be replaced.") };
++	else Did = Dex.Learn(M, Lesson, LessonRow);
++	if (!bLocked) Lesson = 0;
++	if (Fight) BattleMessage(Did); else Say(Did);
++}
++
+ void ARemasterGame::PlayScreen()
+ {
++	if (Lesson) return PlayLesson();
++	if (CandyLessons.Num())
++	{
++		const int Move = CandyLessons[0]; CandyLessons.RemoveAt(0); return StartLesson(Cursor, Move);
++	}
+ 	const auto Way = [&](const TCHAR* Name) { return Pressed(FName(FString(TEXT("Gamepad_DPad_")) + Name), Name, FName(FString(TEXT("Gamepad_LeftStick_")) + Name)) ? 1 : 0; };
+-	const int Across = Way(TEXT("Right")) - Way(TEXT("Left")), Along = Way(TEXT("Down")) - Way(TEXT("Up")), Side = (Pressed(TEXT("Gamepad_RightShoulder"), TEXT("PageDown")) ? 1 : 0) - (Pressed(TEXT("Gamepad_LeftShoulder"), TEXT("PageUp")) ? 1 : 0), Num = Story.Party.Num();
++	const int Across = Way(TEXT("Right")) - Way(TEXT("Left")), Along = Way(TEXT("Down")) - Way(TEXT("Up")), Side = (Pressed(TEXT("Gamepad_RightShoulder"), TEXT("PageDown")) ? 1 : 0) - (Pressed(TEXT("Gamepad_LeftShoulder"), TEXT("PageUp")) ? 1 : 0), Num = Team().Num();
+ 	if (OnShow == EScreen::Save) return Turn(EScreen::None); // its question is answered and its message read
+ 	if (OnShow == EScreen::Party)
+ 	{
+ 		if (bDone) { bDone = false; Using = 0; return Turn(EScreen::Bag); }
+ 		const int To = Cursor + Along * 2 + (Across > 0 && Cursor % 2 == 0 ? 1 : Across < 0 && Cursor % 2 ? -1 : 0); if (To >= 0 && To < Num) Cursor = To;
+ 		if (Cancel()) { if (Lifted >= 0) Lifted = -1; else if (Using) { Using = 0; Turn(EScreen::Bag); } else Turn(EScreen::None); return; }
+-		if (!Confirm() || !Story.Party.IsValidIndex(Cursor)) return;
++		if (!Confirm() || !Team().IsValidIndex(Cursor)) return;
++		if (Fight)
++		{
++			int& Left = (Lent.Num() ? LentBag : Story.Bag).FindChecked(Using);
++			if (!Fight->UseItem(Using, Cursor, Left)) return BattleMessage({ TEXT("It won't have any effect.") });
++			return FinishChoice();
++		}
+ 		FMon& M = Story.Party[Cursor];
+ 		if (Lifted >= 0) { if (Lifted != Cursor) Story.Party.Swap(Lifted, Cursor); Lifted = -1; return; }
+ 		if (!Using)
+@@ -329,7 +385,7 @@ void ARemasterGame::PlayScreen()
+ 		}
+ 		else
+ 		{
+-			const FSaid Did = Dex.Use(Using, M); if (Did.IsEmpty()) return Say({ TEXT("It won't have any effect.") });
++			const FSaid Did = Dex.Use(Using, M, &CandyLessons); if (Did.IsEmpty()) return Say({ TEXT("It won't have any effect.") });
+ 			Left--; Say(Did);
+ 		}
+ 		UE_LOG(LogRemasterMenu, Display, TEXT("%s: %s"), *Dex.Items[Using], *Pages[0].Replace(TEXT("\n"), TEXT(" "))); bDone = true;
+@@ -345,8 +401,25 @@ void ARemasterGame::PlayScreen()
+ 	{
+ 		if (Across || Side) { Pocket = (Pocket + (Across ? Across : Side) + 5) % 5; InList = Top = 0; }
+ 		const TArray<int> L = Goods(); InList = FMath::Clamp(InList + Along, 0, FMath::Max(0, L.Num() - 1)); Top = FMath::Clamp(Top, FMath::Max(0, InList - 7), InList);
+-		if (Cancel()) return Turn(EScreen::None);
++		if (Cancel()) { if (Fight) OnShow = EScreen::None; else Turn(EScreen::None); return; }
+ 		if (!Confirm() || !L.IsValidIndex(InList)) return;
++		if (Fight)
++		{
++			const int Item = L[InList];
++			if (Item >= 1 && Item <= 4)
++			{
++				if (Fight->Trainer) return BattleMessage(Dex.Said[TEXT("blocked")]);
++				(Lent.Num() ? LentBag : Story.Bag).FindChecked(Item)--; Fight->Throw(Item); return FinishChoice();
++			}
++			// shortcut: the four original ball choices and single-stat X items, until the other battle item effects are implemented
++			if (!Dex.BattleItem(Item)) return BattleMessage({ TEXT("You can't use this item in battle.") });
++			if (Dex.XStat(Item) != INDEX_NONE)
++			{
++				if (!Fight->UseItem(Item, Fight->Active, (Lent.Num() ? LentBag : Story.Bag).FindChecked(Item))) return BattleMessage({ TEXT("It won't have any effect.") });
++				return FinishChoice();
++			}
++			Using = Item; bGive = false; Cursor = Fight->Active; return Turn(EScreen::Party);
++		}
+ 		if (!Num) return Say({ TEXT("You have no Pokémon yet.") });
+ 		if (Pocket == 2 || Pocket == 4) return Say({ TEXT("(This can't be used yet.)") }); // shortcut: TMs and key items do nothing, until moves can be taught and there are places for the others
+ 		Question(EAsk::Item, FString(), { TEXT("Use"), TEXT("Give"), TEXT("Cancel") }, 2);
+@@ -369,11 +442,18 @@ void ARemasterHUD::Picture(const FString& Name, const TCHAR* Folder, FIntRect Pa
+ 	if (UTexture2D* T = Art(*Name, Folder)) { const FVector2D Size(T->GetImportedSize()); DrawTexture(T, X, Y, Part.Width() * S, Part.Height() * S, Part.Min.X / Size.X, Part.Min.Y / Size.Y, Part.Width() / Size.X, Part.Height() / Size.Y, FLinearColor(Light, Light, Light)); }
+ }
+ 
++void ARemasterHUD::DrawLesson(const ARemasterGame& G, int S)
++{
++	const TArray<FCell> Cells = G.LessonCells(); const int W = 316;
++	const FString Prompt = FString::Printf(TEXT("Which move should %s forget?"), *G.Dex.Name(G.Mine()[G.Student]));
++	List(FMath::FloorToFloat((Canvas->SizeX - W * S) / 2), FMath::FloorToFloat((Canvas->SizeY - 168 * S) / 2), W, S, Prompt, Cells, G.LessonRow, 1);
++}
++
+ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
+ {
+ 	const float W = Canvas->SizeX, H = Canvas->SizeY, T = GetWorld()->GetTimeSeconds(); const int S = FMath::Max(1, FMath::FloorToInt(FMath::Min(W / 480, H / 270)));
+ 	const float X0 = FMath::FloorToFloat((W - 480 * S) / 2), Y0 = FMath::FloorToFloat((H - 270 * S) / 2); const auto X = [&](float V) { return X0 + V * S; }; const auto Y = [&](float V) { return Y0 + V * S; };
+-	const TArray<FMon>& Party = G.Story.Party; const FDex& Dex = G.Dex; const FLinearColor Dark = Hex(TEXT("24262E")), Deep = Hex(TEXT("16171D")), Rim = Hex(TEXT("4A4D5A")), White = FLinearColor::White; const FIntVector4 Cut(8, 8, 8, 8), Small(4, 4, 4, 4);
++	const TArray<FMon>& Party = G.Mine(); const FDex& Dex = G.Dex; const FLinearColor Dark = Hex(TEXT("24262E")), Deep = Hex(TEXT("16171D")), Rim = Hex(TEXT("4A4D5A")), White = FLinearColor::White; const FIntVector4 Cut(8, 8, 8, 8), Small(4, 4, 4, 4);
+ 	const auto Put = [&](const FString& Text, float Px, float Py, bool bLight = true, float A = 1) { Write(Text, X(Px), Y(Py), S, 999, A, bLight); };
+ 	const auto Ends = [&](const FString& Text, float Px, float Py, float A = 1) { Put(Text, Px - Wide(Text), Py, true, A); };
+ 	const auto Mid = [&](const FString& Text, float Px, float Py, bool bLight = true, float A = 1) { Put(Text, FMath::FloorToFloat(Px - Wide(Text) / 2.f), Py, bLight, A); };
+@@ -388,6 +468,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
+ 	const auto Foot = [&](const FString& Left, const TCHAR* Right) { if (G.Pages.Num()) return; Panel(X(8), Y(241), 464, 24, S, FIntVector4(3, 8, 3, 8), Dark, Rim); Put(Left, 18, 245); Ends(G.Named(Right), 460, 245); };
+ 	const auto Head = [&](const TCHAR* Text, const TCHAR* Face) { Panel(X(8), Y(4), 120, 24, S, Cut, Hex(Face), White); Mid(Text, 68, 8); };
+ 
++	if (G.Lesson) return DrawLesson(G, S);
+ 	if (G.OnShow == EScreen::Save)
+ 	{
+ 		DrawRect(FLinearColor(0, 0, 0, 0.45f), 0, 0, W, H); Panel(X(120), Y(22), 240, 158, S, FIntVector4(12, 12, 12, 12), Dark, Rim); Panel(X(130), Y(29), 84, 22, S, Cut, Hex(TEXT("1E6CB8")), Hex(TEXT("58A8F0"))); Mid(TEXT("SAVE"), 172, 32);
+@@ -419,7 +500,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
+ 		for (int i = 0; i < 8 && L.IsValidIndex(G.Top + i); i++)
+ 		{
+ 			const int I = L[G.Top + i], Py = 61 + i * 43 / 2; const bool bOn = G.Top + i == G.InList; Panel(X(8), Y(Py), 270, 20, S, FIntVector4(2, 5, 2, 5), bOn ? Hex(TEXT("6A5010")) : Dark, bOn ? White : Rim);
+-			Put(Dex.Items[I], 20, Py + 2); if (G.Pocket != 4) Ends(FString::Printf(TEXT("x%d"), G.Story.Bag.FindRef(I)), 268, Py + 2);
++			Put(Dex.Items[I], 20, Py + 2); if (G.Pocket != 4) Ends(FString::Printf(TEXT("x%d"), G.Bag().FindRef(I)), 268, Py + 2);
+ 		}
+ 		if (!L.Num()) Put(TEXT("Nothing in here."), 20, 66, true, 0.6f);
+ 		if (L.Num() > 8) { DrawRect(Deep, X(281), Y(61), 3 * S, 171 * S); DrawRect(Gold, X(281), Y(61 + 171.f * G.Top / L.Num()), 3 * S, 171.f * 8 / L.Num() * S); }
+diff --git a/Source/Remaster/RemasterGame.h b/Source/Remaster/RemasterGame.h
+index 9e412ac767bdb3324b5b7efc2f1043fe2fcfd966..26ff12cd51a845c649ceedc977f9429f978bab5c 100644
+--- a/Source/Remaster/RemasterGame.h
++++ b/Source/Remaster/RemasterGame.h
+@@ -89,6 +89,9 @@ public:
+ 	EScreen OnShow = EScreen::None; float Wipe = 1; int Cursor = 0, Lifted = -1, Leaf = 0, Reading = 0, Pocket = 0, InList = 0, Top = 0, Using = 0; bool bGive = false;
+ 	FStory Story; int Zone = 0; double Played = 0;
+ 	TArray<int> Goods() const; // in this pocket
++	const TMap<int, int>& Bag() const;
++	int Lesson = 0, Student = 0, LessonRow = 0;
++	TArray<FCell> LessonCells() const;
+ 
+ 	// a battle: BattleScreen.cpp
+ 	FDex Dex; TUniquePtr<FBattle> Fight; FFighter Fighters[2]; EBoard Board = EBoard::None;
+@@ -105,6 +108,9 @@ private:
+ 	bool Seen(); int Tune() const; void Settle(); void Wake();
+ 	void Seek(); void Open(); void Close(); void Play(float Seconds); void Show(const FShow& S); void Choose(); void Stand(float Seconds); void Aim();
+ 	TArray<FMon>& Team() { return Lent.Num() ? Lent : Story.Party; }
++	TArray<int> CandyLessons;
++	void StartLesson(int Member, int Move); void PlayLesson();
++	void FinishChoice(); void BattleMessage(const FSaid& What);
+ 	void Clearing(); FPostProcessSettings FieldLook; // the camera's, for after the battle
+ 	void Title(); void PlayTitle(float Seconds); void NewGame(); struct FGuest { int Kind; UMaterialInstanceDynamic* Look; }; TArray<FGuest> Guests; UMaterialInstanceDynamic* Lit = nullptr; // the Pokemon on the title screen; Lit: the ice of the one far off
+ 	void Frame(FVector At, float Down, float Sharp, float Blur);
+@@ -190,6 +196,7 @@ private:
+ 	void DrawFight(const ARemasterGame& G, int S);
+ 	void DrawTitle(const ARemasterGame& G, int S);
+ 	void DrawScreen(const ARemasterGame& G);
++	void DrawLesson(const ARemasterGame& G, int S);
+ 	TArray<FString> Fold(const FString& Text, int Most) const;
+ 	void Picture(const FString& Name, const TCHAR* Folder, FIntRect Part, float X, float Y, int S, float Light = 1);
+ 	void Icon(int Which, float X, float Y, int S, float Alpha = 1); // of notes/chatgpt/icons.json

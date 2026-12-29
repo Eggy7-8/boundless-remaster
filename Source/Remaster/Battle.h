@@ -39,7 +39,11 @@ struct FDex
 	int Stat(const FMon& M, int Which) const;
 	int Most(const FMon& M) const { return Stat(M, HP); }
 	void Heal(FMon& M) const;
-	FSaid Use(int Item, FMon& M) const; // out of the Bag; says what it did, or nothing when it did nothing
+	FSaid Use(int Item, FMon& M, TArray<int>* Lessons = nullptr) const; // returns no pages if the item had no effect
+	static bool KeepsMove(int Move);
+	FSaid Learn(FMon& M, int Move, int Forget = INDEX_NONE) const;
+	bool BattleItem(int Item) const;
+	static int XStat(int Item);
 	const FString& Name(const FMon& M) const { return Kinds[M.Index].Name; }
 	int Against(int Type, const FMon& M, bool bSeen = false) const; // 16 is plain
 	static int Damage(int Level, int Power, int Attack, int Defense, bool bCritical, int Roll, bool bOwnType, int Effect, bool bBurned);
@@ -49,11 +53,11 @@ struct FDex
 	bool Check() const; // known examples, and thousands of battles played at random
 private:
 	friend class FBattle;
-	FSaid Grow(FMon& M) const;
+	FSaid Grow(FMon& M, TArray<int>& Lessons) const;
 };
 
-enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Caught, Exp, Level, Stat, Beaten }; // Beaten: the trainer, who comes back into the picture
-struct FShow { EShow What; int Who = 0, A = 0, B = 0; FSaid Pages; FMon Mon; int Move = 0; }; // Who: 0 the player's, 1 the other one; A of a Hit: how well it works, 16 is plain; Move: of an Act; Mon: as it was then, for Come and Level
+enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Caught, Exp, Level, Stat, Beaten, Learn }; // Beaten: the trainer, who comes back into the picture
+struct FShow { EShow What; int Who = 0, A = 0, B = 0; FSaid Pages; FMon Mon; int Move = 0; }; // Who: 0 the player's, 1 the other one; A of a Hit: how well it works, 16 is plain; A and B of Learn: party member and new move; Move: of an Act; Mon: as it was then, for Come and Level
 
 class FBattle
 {
@@ -62,7 +66,7 @@ public:
 	FBattle(const FDex& D, TArray<FMon>& P, const FMon& W, int Seed);
 	FBattle(const FDex& D, TArray<FMon>& P, int WithTrainer, int Seed);
 	void Fight(int Slot); // its place among the moves; -1: none is left to use
-	void Throw(int Ball); void Switch(int To); void Run(); // To: -1 keeps the one that is out, when bOffers
+	void Throw(int Ball); bool UseItem(int Item, int Member, int& Left); void Switch(int To); void Run(); // To: -1 keeps the one that is out, when bOffers
 	FMon& Mon(int Who) { return Who ? Wild : Party[Active]; }
 	bool Usable() { return Mon(0).Moves.ContainsByPredicate([](const FSlot& S) { return S.PP > 0; }); }
 	TArray<FShow> Shows; int Active = 0; bool bMustSwitch = false, bOffers = false; EEnd End = EEnd::No; FMon Wild; int Trainer = 0; TArray<FMon> Others; // bOffers: before the trainer's next one comes; Wild: also the trainer's that is out; Others: the trainer's still to come
