@@ -45,7 +45,7 @@ void ARemasterGame::Clear(bool bClear) // so low, the camera looks through too m
 	}
 	if (!bClear) return;
 	Clouds = Figure(TEXT("sky")); Clouds->CreateDynamicMaterialInstance(0)->SetScalarParameterValue(TEXT("Glow"), 1); Clouds->SetCastShadow(false); Clouds->SetVisibility(true);
-	Clouds->SetRelativeTransform(FTransform(Upright(), ARENA + FVector(0, -12000, 1850), FVector(307, 38.4f, 1)));
+	Clouds->SetRelativeTransform(FTransform(Upright(), ARENA + FVector(0, -12000, 3200), FVector(307, 76.8f, 1)));
 }
 
 void ARemasterGame::Seek() // out of the menu; and again when the question of a player without a Pokemon is answered
@@ -101,7 +101,7 @@ void ARemasterGame::Play(float Seconds)
 
 void ARemasterGame::Show(const FShow& S)
 {
-	FFighter& F = Fighters[S.Who]; const auto Part = [&](int Exp) { const TArray<int>& G = Dex.Growth[Dex.Kinds[F.Mon.Index].Growth]; const int L = F.Mon.Level; return L >= 100 ? 0 : FMath::Clamp(float(Exp - G[L]) / (G[L + 1] - G[L]), 0.f, 1.f); };
+	FFighter& F = Fighters[S.Who]; const auto Part = [&](int Exp) { const TArray<int>& G = Dex.Growth[Dex.Kinds[F.Mon.Index].Growth]; const int L = F.Mon.Level; return L >= 100 ? 0 : FMath::Clamp(float(Exp - G[L]) / (G[L + 1] - G[L]), 0.f, 1.f); }; const auto Shine = [&](int Row) { F.Effect = Row; F.EffectTime = 0; };
 	switch (S.What)
 	{
 	case EShow::Say: { const FShow* Then = Showing < Fight->Shows.Num() ? &Fight->Shows[Showing] : nullptr; Say(S.Pages); Rest = 0; Log.Add({ Pages[0], Then && Then->What == EShow::Act ? Then->Who : -1 }); } for (const FString& P : S.Pages) UE_LOG(LogRemasterBattle, Display, TEXT("  %s"), *P.Replace(TEXT("\n"), TEXT(" "))); break;
@@ -110,8 +110,9 @@ void ARemasterGame::Show(const FShow& S)
 		F.Quad = Figure(FString::Printf(TEXT("%d%s"), F.Mon.Index, S.Who ? TEXT("f") : TEXT("b"))); F.Look = F.Quad->CreateDynamicMaterialInstance(0); F.Look->SetScalarParameterValue(TEXT("Frames"), Dex.Pictures[F.Mon.Index][1 - S.Who].Frames); Beat = S.Who ? 0.1f : 0.4f; break;
 	case EShow::Leave: F.SizeTo = 0; Beat = 0.35f; break;
 	case EShow::Act: F.Act = 1; F.Type = S.A; F.Category = S.B; Beat = S.B == 2 ? 0.5f : 0.3f; break;
-	case EShow::Hit: F.Hurt = 1; Beat = 0.3f; break;
-	case EShow::Hp: Beat = 0.25f + FMath::Abs(F.Hp - S.A) / Dex.Most(F.Mon) / 1.5f; F.Mon.Now = S.A; break;
+	case EShow::Hit: F.Hurt = 1; Shine(Fighters[!S.Who].Type); Beat = 0.35f; break;
+	case EShow::Stat: Shine(S.A ? 20 : 21); Beat = 0.35f; break;
+	case EShow::Hp: if (S.A > F.Mon.Now) Shine(19); Beat = 0.25f + FMath::Abs(F.Hp - S.A) / Dex.Most(F.Mon) / 1.5f; F.Mon.Now = S.A; break;
 	case EShow::Status: F.Mon.Status = (EStatus)S.A; break;
 	case EShow::Faint: F.SunkTo = 1; Beat = 0.5f; break;
 	case EShow::Ball: BallTime = 0; BallShakes = S.A; bBallHolds = S.B != 0; Beat = FLY + CLOSE + SHAKE * S.A + 0.4f; break;
@@ -134,7 +135,7 @@ void ARemasterGame::Stand(float Seconds)
 	for (int Who = 0; Who < 2; Who++)
 	{
 		FFighter& F = Fighters[Who]; if (!F.Quad) continue;
-		To(F.Hp, F.Mon.Now, Dex.Most(F.Mon) * 1.5f); To(F.Exp, F.ExpTo, 1.5f); To(F.Size, F.SizeTo, 4); To(F.Sunk, F.SunkTo, 2.5f); To(F.Act, 0, F.Category == 2 ? 2 : 3.3f); To(F.Hurt, 0, 3);
+		To(F.Hp, F.Mon.Now, Dex.Most(F.Mon) * 1.5f); To(F.Exp, F.ExpTo, 1.5f); To(F.Size, F.SizeTo, 4); To(F.Sunk, F.SunkTo, 2.5f); To(F.Act, 0, F.Category == 2 ? 2 : 3.3f); To(F.Hurt, 0, 3); F.EffectTime += Seconds;
 		const FDex::FPicture& Q = Dex.Pictures[F.Mon.Index][1 - Who]; const FIntRect& Box = Q.Box; const float Tall = PIXEL * F.Size / FMath::Cos(FMath::DegreesToRadians(LOW)), Wide = PIXEL * F.Size;
 		if (F.Mon.Status != EStatus::Frozen && F.SunkTo == 0) F.Time += Seconds * (F.Mon.Status == EStatus::Well ? 60 : 30); // slower when it is not well
 		F.Look->SetScalarParameterValue(TEXT("Frame"), Q.At(F.Time));
@@ -236,6 +237,12 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 			const float T = (1 - F.Act) * 1.5f - i * 0.035f; if (T < 0 || T > 1) continue;
 			const float Side = (3 + i % 3 * 2) * S; const FVector2D P = FMath::Lerp(FVector2D(A), FVector2D(B), T) + FVector2D(0, FMath::Sin(i * 2.4f + T * 5) * Far * 0.05f); DrawRect(Colour(COLOURS[F.Type]) * (i % 2 ? 1.f : 1.6f), P.X - Side / 2, P.Y - Side / 2, Side, Side);
 		}
+	}
+	for (int Who = 0; Who < 2; Who++) // what a blow, a cure or a changed stat looks like: 8 pictures, 20 a second
+	{
+		const FFighter& F = G.Fighters[Who]; const int Frame = F.EffectTime * 20; if (F.Effect < 0 || Frame > 7) continue;
+		const FVector A = Project(G.Spot(Who, 0)), B = Project(G.Spot(Who, 150)); const int Big = FMath::Max(1, FMath::RoundToInt((A.Y - B.Y) / 40));
+		Picture(TEXT("effects"), TEXT("ui"), FIntRect(0, 0, 48, 48) + FIntPoint(Frame * 48, F.Effect * 48), FMath::RoundToFloat(B.X - 24 * Big), FMath::RoundToFloat((A.Y + B.Y) / 2 - 24 * Big), Big);
 	}
 	Plate(G, 1, FMath::Max(1, S - 1)); Plate(G, 0, S);
 	const bool bTalks = G.Pages.Num() > 0; if (bTalks || G.Board == EBoard::None) // what happens, line under line, and the team

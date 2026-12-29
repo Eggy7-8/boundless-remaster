@@ -1,6 +1,8 @@
 # Nothing taken out of the ROM goes into git
 /extracted/
 /pictures/
+# The player's saved games
+/saves/
 *.nds
 *.sav
 *.uasset

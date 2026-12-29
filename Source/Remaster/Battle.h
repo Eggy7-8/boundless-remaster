@@ -24,6 +24,7 @@ struct FMon
 
 struct FDex
 {
+	struct FGood { int Pocket, Price, Heal, PP, bAll, Cure, bRevive; }; TArray<FGood> Goods; TArray<FString> ItemSaid, MoveSaid, AbilitySaid, Natures; TMap<int, FString> Places; // Heal: 255 all, 254 half, 253 a quarter; PP: 127 all, bAll: of every move
 	TArray<FKind> Kinds; TArray<FMove> Moves; TArray<TArray<int>> Growth, Chart; TArray<FString> Types, Abilities, Items;
 	struct FMeet { int Index, Low, High; }; TArray<FMeet> Grass; TArray<int> Starters; struct FPicture { FIntPoint Size; FIntRect Box; int Frames = 1, Long = 1; TArray<TPair<int, int>> Steps; int At(float Time) const { int Tick = int(Time) % Long, Step = 0; while (Tick >= Steps[Step].Value) Tick -= Steps[Step++].Value; return Steps[Step].Key; } }; TMap<int, TArray<FPicture>> Pictures; // the front, the back; Box: what is drawn of it; Steps: frame, 60ths of a second
 	TMap<FString, FSaid> Said; TMap<FString, TArray<FSaid>> Both; TMap<FString, TArray<TArray<FSaid>>> Stats; TArray<TArray<FSaid>> Used; // Both, Stats, Used: the player's, the wild one's
@@ -34,6 +35,7 @@ struct FDex
 	int Stat(const FMon& M, int Which) const;
 	int Most(const FMon& M) const { return Stat(M, HP); }
 	void Heal(FMon& M) const;
+	FString Use(int Item, FMon& M) const; // out of the Bag; says what it did, or nothing when it did nothing
 	const FString& Name(const FMon& M) const { return Kinds[M.Index].Name; }
 	int Against(int Type, const FMon& M) const; // 16 is plain
 	static int Damage(int Level, int Power, int Attack, int Defense, bool bCritical, int Roll, bool bOwnType, int Effect, bool bBurned);
@@ -43,7 +45,7 @@ struct FDex
 	bool Check() const; // known examples, and thousands of battles played at random
 };
 
-enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Exp, Level };
+enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Exp, Level, Stat };
 struct FShow { EShow What; int Who = 0, A = 0, B = 0; FSaid Pages; FMon Mon; }; // Who: 0 the player's, 1 the wild one; Mon: as it was then, for Come and Level
 
 class FBattle

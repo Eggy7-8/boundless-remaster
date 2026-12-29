@@ -7,7 +7,7 @@ mons/*.png: front and back of the Pokemon that can be met there and of the three
 import json, math, random, shutil, struct, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-from nds import Rom, lz, pages, text
+from nds import Rom, blz, lz, pages, text
 from animation import render
 from nitro import Textures, U16
 from PIL import Image
@@ -73,24 +73,6 @@ def patch():
             im.putpixel((x, y), (*c, 255))
     return im
 
-def sky():
-    """The battle's sky, drawn here: blue bands, and clouds piled up from discs, lit from the upper left."""
-    luck = random.Random(11); w, h = 1024, 128; im = Image.new('RGBA', (w, h)); px = im.load(); top, low = (38, 142, 222), (176, 226, 246)
-    for y in range(h):
-        for x in range(w):
-            k = min(1, (int((y + (x % 2)*(y % 2)*3)/8)*8/(h - 28))**1.3); px[x, y] = (*[int(a + (b - a)*k) for a, b in zip(top, low)], 255)
-    for far, many, big in ((1, 26, 7), (0, 15, 14)):       # small ones far away first
-        for n in range(many):
-            cx = (n + luck.uniform(.1, .9))*w/many; base = luck.uniform(88, 104) if far else luck.uniform(62, 98); wide = big*luck.uniform(1.8, 3.6); discs = []
-            for _ in range(int(wide*1.1)): u = luck.gauss(0, .42); r = big*luck.uniform(.35, 1)*max(.3, 1 - abs(u)*.8); discs.append((cx + u*wide, base - r*luck.uniform(.2, 1.5)*max(.2, 1 - abs(u)), r))
-            for y in range(max(0, int(base - big*4)), min(h, int(base) + 2)):
-                for x in range(int(cx - wide*2.2), int(cx + wide*2.2)):
-                    hit = [(a, b, r) for a, b, r in discs if (x - a)**2 + (y - b)**2 <= r*r]
-                    if not hit: continue
-                    lit = max(((a - x)*.5 + (b - y))/r for a, b, r in hit) + (x + y) % 2*.12; deep = (base - y)/(big*2.2)
-                    px[x % w, y] = ((255, 255, 255) if lit > .1 and deep > .12 else (226, 241, 251) if lit > -.45 and deep > .05 else (190, 218, 241)) + (255,)
-    return im
-
 T = {b: [pages(v) for v in text(banks[b])] for b in (16, 18, 19)}
 said = {k: T[19][i] for k, i in dict(appeared=1, go=11, back=26, hits=32, lost=57, grew=60, shake0=61, shake1=62, shake2=63, shake3=64, caught=65, dex=66,
     what=69, failed=71, away=72, stuck=73, exp=42, strong=78, weak=79, critical=81, empty=82).items()}
@@ -112,6 +94,12 @@ data = dict(pokemon=[p and dict(name=name[i], stats=[p['stats'][k] for k in ORDE
             moves=[dict({k: m[k] for k in KEEP}, stats=[[s['stat'], s['stages'], s['chance']] for s in m['stat_changes'] if s['stat']]) for m in moves],
             growth=[list(struct.unpack('<101I', f)) for f in rom.narc('a/0/1/7')], chart=names['chart'], types=names['types'], abilities=names['abilities'], items=names['items'],
             grass=grass, starters=STARTERS, said=said, both=both, stats=stats, used=used)
+# for the menus. An item: pocket (0 items, 1 medicine, 2 TMs, 3 berries, 4 key), price, HP (255 all, 254 half, 253 a quarter), PP (127 all), PP of every move, what it cures, wakes the fainted
+goods = [[struct.unpack_from('<H', r, 8)[0] >> 7 & 15, struct.unpack_from('<H', r)[0]*10, r[29], r[30], r[21] >> 1 & 1, r[16], r[17] & 1] for r in rom.narc('a/0/2/4')]
+lines = lambda bank: [' '.join(' '.join(pages(v)).split()) for v in text(banks[bank])]
+zones = rom.narc('a/0/1/2')[0]; places = lines(109); mine = json.loads((OUT / 'game' / 'scenes.json').read_text('utf8'))['scenes']
+data.update(goods=goods, itemsaid=lines(63), movesaid=lines(402), abilitysaid=lines(375), natures=names['natures'], places={z: places[zones[int(z)*48 + 26]] for z in mine})
+assert goods[17] == [1, 300, 20, 0, 0, 0, 0] and goods[18][5] == 2 and goods[28][2::4] == [254, 1] and goods[4][0] == 0 and goods[155][:3] == [3, 20, 10] and goods[450][0] == 4 and data['places']['427'] == 'Aspertia City'
 
 # what is well known must come out right
 assert said['appeared'] == ['A wild {w0} appeared!'] and used[33] == [['{w0} used\nTackle!'], ['The wild {w0} used\nTackle!']] and stats['down1'][1][1] == ["The wild {w0}'s Defense\nfell!"]
@@ -136,6 +124,21 @@ for i in sorted({g[0] for g in grass} | set(STARTERS)):
         sides.append(dict(size=[w, h], box=[*box[:3], low], frames=len(strip), steps=steps))
     data['pictures'][i] = sides      # box: left, top, right, bottom of what is drawn at first: its feet stand on the ground
 actors = rom.narc('a/0/4/7')[0]; at = next(p for p in range(4, len(actors), 28) if U16(actors, p) == BALL); t = Textures(rom.narc('a/0/4/8')[U16(actors, at + 16)])
-im = t.image(next(iter(t.tex)), next(iter(t.pal))); im = im.crop(im.getbbox()); im.save(OUT / 'mons' / 'ball.png'); im.save(OUT / 'ui' / 'ball.png'); shutil.copy(OUT.parent / 'notes' / 'chatgpt' / 'icons.png', OUT / 'ui' / 'icons.png'); patch().save(OUT / 'mons' / 'stand.png'); sky().save(OUT / 'mons' / 'sky.png')
+im = t.image(next(iter(t.tex)), next(iter(t.pal))); im = im.crop(im.getbbox()); im.save(OUT / 'mons' / 'ball.png'); im.save(OUT / 'ui' / 'ball.png'); shutil.copy(OUT.parent / 'notes' / 'chatgpt' / 'icons.png', OUT / 'ui' / 'icons.png'); [shutil.copy(OUT.parent / 'notes' / 'gemini' / f, OUT / 'ui') for f in ('effects/effects.png', 'menus/status.png', 'menus/pockets.png')]; patch().save(OUT / 'mons' / 'stand.png'); shutil.copy(OUT.parent / 'notes' / 'gemini' / 'background-city.png', OUT / 'mons' / 'sky.png')
+def small(g, palette, w, h):
+    g = lz(g); p = g.find(b'RAHC') + 8; tiles = g[p + struct.unpack_from('<I', g, p + 20)[0]:]; im = Image.new('RGBA', (w, h))
+    for k in range(w*h): im.putpixel((k//64 % (w//8)*8 + k % 8, k//(w*8)*8 + k % 64//8), palette[tiles[k//2] >> 4*(k & 1) & 15])
+    return im
+code = blz(rom.d[struct.unpack_from('<I', rom.d, 0x20)[0]:][:struct.unpack_from('<I', rom.d, 0x2C)[0]]); art = rom.narc('a/0/2/5'); table = struct.unpack_from('<1278H', code, 0x8CD50)     # of each item: picture, colours
+assert table[:4] == (1021, 1022, 2, 3)
+sheet = Image.new('RGBA', (1024, 640))      # shortcut: Boundless's own items (from 639 on) have no picture, until its own table is found
+for i in range(639): sheet.paste(small(art[table[i*2]], inks(lz(art[table[i*2 + 1]])), 32, 32), (i % 32*32, i//32*32))
+sheet.save(OUT / 'ui' / 'items.png')
+minis = rom.narc('a/0/0/7'); c = lz(minis[0]); at = c.find(b'TTLP') + 24; colours = []
+for n in range(3): colours.append([(0, 0, 0, 0)] + [tuple((v >> s & 31)*255//31 for s in (0, 5, 10)) + (255,) for v in struct.unpack_from('<15H', c, at + n*32 + 2)])
+# file, colours of Boundless's own and of the regional forms, found by eye. shortcut: add a row for each new one, until its own table is found
+OWN = {713: (1516, 0), 716: (1522, 1), 719: (1528, 1), 721: (1532, 1), 723: (1536, 2), 725: (1540, 2), 730: (1550, 0), 733: (1556, 1), 1309: (2436, 2), 1323: (2464, 0)}
+for i in data['pictures']:
+    k, p = OWN[i] if i > 649 else (8 + i*2, code[0x8C54C + i] & 15); small(minis[k], colours[p], 32, 64).save(OUT / 'ui' / ('mini%d.png' % i))
 (OUT / 'battle' / 'battle.json').write_text(json.dumps(data, ensure_ascii=False), 'utf8')
 print(len(data['pictures']), 'Pokemon with pictures;', ', '.join('%s %d-%d' % (name[a], b, c) for a, b, c in grass), '; ball', im.size)

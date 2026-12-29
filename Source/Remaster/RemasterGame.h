@@ -29,11 +29,15 @@ struct FFigure
 struct FFighter
 {
 	FMon Mon; float Hp = 0, Exp = 0, ExpTo = 0; // what the bars show
-	float Size = 0, SizeTo = 0, Sunk = 0, SunkTo = 0, Act = 0, Hurt = 0; int Type = 0, Category = 0; // Act, Hurt: what is left of a move, of a blow
+	float Size = 0, SizeTo = 0, Sunk = 0, SunkTo = 0, Act = 0, Hurt = 0; int Type = 0, Category = 0, Effect = -1; float EffectTime = 0; // Effect: row of notes/gemini/effects/effects.json; Act, Hurt: what is left of a move, of a blow
 	UStaticMeshComponent* Quad = nullptr; UStaticMeshComponent* Earth = nullptr; UMaterialInstanceDynamic* Look = nullptr; float Time = 0; // Earth: the patch it stands on
 };
 enum class EBoard : uint8 { None, Commands, Moves, Balls, Party };
 struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
+enum class EScreen : uint8 { None, Party, Summary, Bag, Save };
+enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit }; // what the question on the screen is about
+enum { DO_FIGHT = 21, DO_NEW = 23, DO_PARTY = 26, DO_BAG, DO_RESUME, DO_SAVE, DO_BUTTONS, DO_QUIT = 32 }; // the menu's rows, by their icon
+struct FSaved { FStory Story; int Zone = 0, Facing = 0; FIntPoint At = FIntPoint::ZeroValue; double Played = 0; };
 struct FDoor { int To, Door, Way, X, Z, W, H; };
 struct FSign { FIntPoint At; int Script; };
 struct FTrigger { int Script, Value, Var, X, Z, W, H; };
@@ -55,13 +59,18 @@ public:
 	TArray<FString> Rows; TArray<int> Values; int OnCancel = -1, Chosen = 0; // a question of the story and its answers
 	TArray<TPair<FVector, TCHAR>> Bubbles() const;
 	FVector Feet() const { return Place(Hero); }
-	TArray<FString> MenuRows() const;
+	TArray<FCell> MenuRows() const;
 	FString Named(const FString& Text) const;
 	int Letters(const FString& Text) const { return Named(Text).Len(); }
 	struct FGlyph { int Index = 0, Left = 0, Step = 6; };
 	TMap<TCHAR, FGlyph> Font; FIntPoint Cell = FIntPoint(12, 15);
 
 	bool bTitle = false, bAsked = false; float TitleTime = 0; // the title screen: Title.cpp; bAsked: its menu is open
+
+	// the menus: Menus.cpp. Cursor: in the party; Lifted: being moved there; InList, Top: in the Bag; Using: the item for whom is being chosen
+	EScreen OnShow = EScreen::None; float Wipe = 1; int Cursor = 0, Lifted = -1, Leaf = 0, Reading = 0, Pocket = 0, InList = 0, Top = 0, Using = 0; bool bGive = false;
+	FStory Story; int Zone = 0; double Played = 0;
+	TArray<int> Goods() const; // in this pocket
 
 	// a wild battle: BattleScreen.cpp
 	FDex Dex; TUniquePtr<FBattle> Fight; FFighter Fighters[2]; EBoard Board = EBoard::None;
@@ -85,7 +94,7 @@ private:
 	UPROPERTY() TObjectPtr<AActor> Eye;
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	TSharedPtr<FJsonObject> Data;
-	int Zone = 0, Width = 0, Depth = 0; FBox2D Room; bool bOutside = true;
+	int Width = 0, Depth = 0; FBox2D Room; bool bOutside = true;
 	FIntPoint Origin; int ScriptFile = 0, TextFile = 0; // the zone's first tile and files, as the ROM numbers them
 	TArray<FString> Blocked; TArray<TArray<float>> Heights; TArray<FFigure> People; TArray<FSign> Signs; TArray<FDoor> Doors; TArray<FTrigger> Triggers, Waiting;
 	FFigure Hero; float Held = 0, CameraHeight = 0; int Going = -1; FIntPoint Arrive; int ArriveFacing = SOUTH;
@@ -103,7 +112,7 @@ private:
 
 	// the story
 	TSharedPtr<FJsonObject> Tale; TMap<int, FStoryFile> StoryFiles; TMap<int, FCommand> Commands; TSet<int> Skipped;
-	FStory Story; FRunner Runner = FRunner(*this); bool bHold = false; TArray<FString> Offer; // bHold: the last page waits for an answer
+	FRunner Runner = FRunner(*this); bool bHold = false; TArray<FString> Offer; // bHold: the last page waits for an answer
 	float FadeTo = 0; bool bAway = false; FVector2D Watched; float WatchFor = 0; FVector2D Eyes; // bAway: the camera looks at Watched
 	bool Begin(int Number, int WithPerson = -1) { return Number > 0 && Runner.Start(Number, WithPerson); }
 	void AtOnce(int Number);
@@ -126,6 +135,9 @@ private:
 	bool Down(FName A, FName B, FName C = NAME_None) const;
 	bool Pressed(FName A, FName B, FName C = NAME_None) const;
 	void SwapButtons();
+	FSaved Saved; bool bSaved = false, bOwn = false, bDone = false; EAsk Asked = EAsk::No; int MenuAt = 0; // bSaved: there is one; bOwn: it is of this journey; bDone: the item is used, back to the Bag
+	FString SaveFile() const; bool ReadSave(); bool WriteSave(); void Resume();
+	void Pick(int What); void Turn(EScreen To); void Question(EAsk What, const FString& Text, const TArray<FString>& Answers, int IfCancelled, int First = 0); void Answered(); void PlayScreen();
 	bool Confirm() const; bool Cancel() const; bool Running() const;
 
 	// -Play="R5 U3 A S:name": presses the controller's buttons by itself, for tests without a window
@@ -145,14 +157,17 @@ private:
 	void Shape(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Ink);
 	void Panel(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Fill, FLinearColor Edge);
 	void Box(float X, float Y, float W, float H, int S, float Alpha);
-	void List(float X, float Y, int W, int S, const FString& Title, const TArray<FCell>& Cells, int Row, float Alpha);
+	void List(float X, float Y, int W, int S, const FString& Title, const TArray<FCell>& Cells, int Row, float Alpha, bool bIcons = false);
 	void Bar(float X, float Y, float W, float H, int S, float Part, FLinearColor Ink);
 	void Plate(const ARemasterGame& G, int Who, int S);
 	void DrawFight(const ARemasterGame& G, int S);
 	void DrawTitle(const ARemasterGame& G, int S);
+	void DrawScreen(const ARemasterGame& G);
+	TArray<FString> Fold(const FString& Text, int Most) const;
+	void Picture(const FString& Name, const TCHAR* Folder, FIntRect Part, float X, float Y, int S, float Light = 1);
 	void Icon(int Which, float X, float Y, int S, float Alpha = 1); // of notes/chatgpt/icons.json
 	int Wide(const FString& Text) const;
 	void Write(const FString& Text, float X, float Y, int Scale, int Count, float Alpha, bool bLight = false);
-	UTexture2D* Art(const TCHAR* Name);
+	UTexture2D* Art(const TCHAR* Name, const TCHAR* Folder = TEXT("ui"));
 	UPROPERTY() TMap<FName, TObjectPtr<UTexture2D>> Arts;
 };

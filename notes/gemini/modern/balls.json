@@ -1,0 +1,236 @@
+{
+  "scope": "Catch multiplier and flat catch-rate modifier rules for the seven Apricorn Balls plus Sport Ball and Park Ball, covering original release mechanics and latest main-series mechanics.",
+  "balls": {
+    "Fast Ball": {
+      "original": {
+        "generation": "Gen II (Gold, Silver, Crystal)",
+        "multiplier": 4,
+        "elseMultiplier": 1,
+        "condition": "Wild Pokemon is Magnemite, Grimer, or Tangela (glitch: intended for all Pokemon that can flee, but only checks the first three entries of the 10% flee table)."
+      },
+      "latest": {
+        "generation": "Gen IV onward (HGSS, Gen VII-IX)",
+        "multiplier": 4,
+        "elseMultiplier": 1,
+        "condition": "Wild Pokemon has base Speed >= 100."
+      },
+      "exceptions": [
+        "Against Ultra Beasts (Gen VII+), catch rate modifier is overridden to 410/4096 (~0.1x).",
+        "Cannot be used in battles where Poké Balls are disallowed (multi-target wild battles, Trainer battles, trial Pokemon)."
+      ],
+      "evidence": "CONFIRMED",
+      "source": [
+        "https://bulbapedia.bulbagarden.net/wiki/Fast_Ball",
+        "https://bulbapedia.bulbagarden.net/wiki/Catch_rate"
+      ]
+    },
+    "Level Ball": {
+      "original": {
+        "generation": "Gen II (Gold, Silver, Crystal)",
+        "multiplierTiers": [
+          { "when": "playerLevel <= wildLevel", "multiplier": 1 },
+          { "when": "wildLevel < playerLevel < 2 * wildLevel", "multiplier": 2 },
+          { "when": "2 * wildLevel <= playerLevel < 4 * wildLevel", "multiplier": 4 },
+          { "when": "playerLevel >= 4 * wildLevel", "multiplier": 8 }
+        ],
+        "quirk": "In Gen II only, a bug causes the target's remaining HP and status conditions to be ignored in the catch rate calculation when throwing a Level Ball."
+      },
+      "latest": {
+        "generation": "Gen IV onward (HGSS, Gen VII-IX)",
+        "multiplierTiers": [
+          { "when": "playerLevel <= wildLevel", "multiplier": 1 },
+          { "when": "wildLevel < playerLevel < 2 * wildLevel", "multiplier": 2 },
+          { "when": "2 * wildLevel <= playerLevel < 4 * wildLevel", "multiplier": 4 },
+          { "when": "playerLevel >= 4 * wildLevel", "multiplier": 8 }
+        ],
+        "quirk": "HP and status apply normally from Gen IV onward. In Legends: Z-A, defaults to 1x if the player has no active Pokemon out."
+      },
+      "exceptions": [
+        "Against Ultra Beasts (Gen VII+), catch rate modifier is overridden to 410/4096 (~0.1x)."
+      ],
+      "evidence": "CONFIRMED",
+      "source": [
+        "https://bulbapedia.bulbagarden.net/wiki/Level_Ball",
+        "https://bulbapedia.bulbagarden.net/wiki/Catch_rate"
+      ]
+    },
+    "Lure Ball": {
+      "original": {
+        "generation": "Gen II & Gen IV (GSC, HGSS)",
+        "multiplier": 3,
+        "elseMultiplier": 1,
+        "condition": "Wild Pokemon was encountered by fishing."
+      },
+      "history": [
+        { "generation": "Gen VII (SM, USUM)", "multiplier": 5, "elseMultiplier": 1, "condition": "Fishing encounter." },
+        { "generation": "Gen VIII (SwSh, BDSP)", "multiplier": 4, "elseMultiplier": 1, "condition": "Fishing encounter." }
+      ],
+      "latest": {
+        "generation": "Gen IX (Scarlet & Violet; Legends: Z-A)",
+        "multiplier": 4,
+        "elseMultiplier": 1,
+        "condition": "Wild Pokemon is currently on or in water (fishing removed; bugged to always 1x in SV v1.1.0 and earlier, fixed by v3.0.0). In Legends: Z-A, the water bonus is 3.5x."
+      },
+      "exceptions": [
+        "Against Ultra Beasts (Gen VII+), catch rate modifier is overridden to 410/4096 (~0.1x)."
+      ],
+      "evidence": "CONFIRMED",
+      "source": [
+        "https://bulbapedia.bulbagarden.net/wiki/Lure_Ball",
+        "https://bulbapedia.bulbagarden.net/wiki/Catch_rate"
+      ]
+    },
+    "Heavy Ball": {
+      "original": {
+        "generation": "Gen II (GSC) & Gen IV (HGSS)",
+        "type": "flat_catch_rate_delta",
+        "gen2ThresholdsKg": [
+          { "maxKg": 102.3, "delta": -20 },
+          { "minKg": 102.4, "maxKg": 204.7, "delta": 0 },
+          { "minKg": 204.8, "maxKg": 307.1, "delta": 20 },
+          { "minKg": 307.2, "maxKg": 409.5, "delta": 30 },
+          { "minKg": 409.6, "delta": 40 }
+        ],
+        "gen4ThresholdsKg": [
+          { "maxKg": 204.7, "delta": -20, "note": "Bugged in HGSS: intended 0 for 102.4-204.7 kg, but -20 check inspects catchRate < 1024 inside the <204.8 kg branch, so all <204.8 kg targets get -20." },
+          { "minKg": 204.8, "maxKg": 307.1, "delta": 20 },
+          { "minKg": 307.2, "maxKg": 409.5, "delta": 30 },
+          { "minKg": 409.6, "delta": 40 }
+        ],
+        "quirk": "In Crystal only, Kadabra, Tauros, and Sunflora read junk weight data and receive +40 instead of -20."
+      },
+      "latest": {
+        "generation": "Gen VII onward (SM, USUM, SwSh, BDSP, SV)",
+        "type": "flat_catch_rate_delta",
+        "ballMultiplier": 1,
+        "thresholdsKg": [
+          { "maxKg": 99.9, "delta": -20 },
+          { "minKg": 100.0, "maxKg": 199.9, "delta": 0 },
+          { "minKg": 200.0, "maxKg": 299.9, "delta": 20 },
+          { "minKg": 300.0, "delta": 30 }
+        ],
+        "clamp": "Modified species catch rate caps at 255. If negative, clamped to 1 in HGSS, USUM, SwSh, and SV (in SM only, clamped to 0, making <=20 catch-rate light Pokemon uncatchable).",
+        "notes": "Uses transformed weight if the wild Pokemon used Transform or has Imposter active. Bulbapedia's Heavy Ball page flags Gen IX weight brackets for confirmation; Catch_rate confirms negative clamp to 1 in SV."
+      },
+      "exceptions": [
+        "Against Ultra Beasts (Gen VII+), ball multiplier becomes 410/4096 (~0.1x), while species catch rate is still adjusted by the weight delta.",
+        "Distinct from the Hisuian Heavy Ball in Pokemon Legends: Arceus."
+      ],
+      "evidence": "CONFIRMED",
+      "source": [
+        "https://bulbapedia.bulbagarden.net/wiki/Heavy_Ball",
+        "https://bulbapedia.bulbagarden.net/wiki/Catch_rate"
+      ]
+    },
+    "Love Ball": {
+      "original": {
+        "generation": "Gen II (Gold, Silver, Crystal)",
+        "multiplier": 8,
+        "elseMultiplier": 1,
+        "condition": "Glitch: grants 8x when the wild Pokemon is the same species AND the same gender as the player's active Pokemon."
+      },
+      "latest": {
+        "generation": "Gen IV onward (HGSS, Gen VII-IX)",
+        "multiplier": 8,
+        "elseMultiplier": 1,
+        "condition": "Wild Pokemon is the same species AND the opposite gender of the player's active Pokemon (genderless Pokemon never qualify; in Legends: Z-A, defaults to 1x if no active Pokemon is out)."
+      },
+      "exceptions": [
+        "Against Ultra Beasts (Gen VII+), catch rate modifier is overridden to 410/4096 (~0.1x)."
+      ],
+      "evidence": "CONFIRMED",
+      "source": [
+        "https://bulbapedia.bulbagarden.net/wiki/Love_Ball",
+        "https://bulbapedia.bulbagarden.net/wiki/Catch_rate"
+      ]
+    },
+    "Friend Ball": {
+      "original": {
+        "generation": "Gen II - Gen VII (GSC, HGSS, SM, USUM)",
+        "multiplier": 1,
+        "postCapture": "Sets the caught Pokemon's initial friendship to 200."
+      },
+      "latest": {
+        "generation": "Gen VIII onward (SwSh, BDSP, SV, Legends: Z-A)",
+        "multiplier": 1,
+        "postCapture": "Sets the caught Pokemon's initial friendship to 150 (does not affect Pokemon hatched in a Friend Ball)."
+      },
+      "exceptions": [
+        "Against Ultra Beasts (Gen VII+), catch rate modifier is overridden to 410/4096 (~0.1x)."
+      ],
+      "evidence": "CONFIRMED",
+      "source": [
+        "https://bulbapedia.bulbagarden.net/wiki/Friend_Ball",
+        "https://bulbapedia.bulbagarden.net/wiki/Catch_rate"
+      ]
+    },
+    "Moon Ball": {
+      "original": {
+        "generation": "Gen II (GSC) & Gen IV (HGSS)",
+        "gen2": {
+          "multiplier": 1,
+          "condition": "Always 1x in GSC due to an oversight checking the 2nd branched evolution slot against index 0x0A (Burn Heal) instead of 0x08 (Moon Stone)."
+        },
+        "gen4": {
+          "multiplier": 4,
+          "elseMultiplier": 1,
+          "condition": "Wild Pokemon belongs to a fixed list of evolutionary lines containing a Moon Stone evolution (Nidoran-F, Nidoran-M, Clefairy, Jigglypuff, and Skitty families)."
+        }
+      },
+      "latest": {
+        "generation": "Gen VII onward (SM, USUM, SwSh, BDSP, SV, Legends: Z-A)",
+        "multiplier": 4,
+        "elseMultiplier": 1,
+        "condition": "Wild Pokemon's own species evolves via Moon Stone (only the species that directly uses the stone: Nidorina, Nidorino, Clefairy, Jigglypuff, Skitty, or Munna; not pre-evolutions or evolved forms)."
+      },
+      "exceptions": [
+        "Against Ultra Beasts (Gen VII+), catch rate modifier is overridden to 410/4096 (~0.1x)."
+      ],
+      "evidence": "CONFIRMED",
+      "source": [
+        "https://bulbapedia.bulbagarden.net/wiki/Moon_Ball",
+        "https://bulbapedia.bulbagarden.net/wiki/Catch_rate"
+      ]
+    },
+    "Sport Ball": {
+      "original": {
+        "generation": "Gen II - Gen VII (Bug-Catching Contest in GSC/HGSS; called Park Ball in English GSC)",
+        "multiplier": 1.5,
+        "condition": "Usable only during the Bug-Catching Contest; flat 1.5x catch rate modifier."
+      },
+      "latest": {
+        "generation": "Gen VIII onward (SwSh Isle of Armor+, BDSP, SV, Legends: Z-A)",
+        "multiplier": 1,
+        "condition": "Obtainable outside the Bug-Catching Contest; catch rate modifier lowered to 1x (same as a standard Poke Ball)."
+      },
+      "exceptions": [],
+      "evidence": "CONFIRMED",
+      "source": [
+        "https://bulbapedia.bulbagarden.net/wiki/Sport_Ball",
+        "https://bulbapedia.bulbagarden.net/wiki/Catch_rate"
+      ]
+    },
+    "Park Ball": {
+      "original": {
+        "generation": "Gen IV (Diamond, Pearl, Platinum, HeartGold, SoulSilver)",
+        "multiplier": null,
+        "guaranteed": true,
+        "condition": "Pal Park Catching Show only; catches the transferred Gen III Pokemon without fail, bypassing the catch formula. The caught Pokemon keeps its original Gen III Poke Ball."
+      },
+      "latest": {
+        "generation": "Unobtainable in Gen V+ gameplay (distinct from the Gen II English 'Park Ball', which was renamed Sport Ball in Gen IV+)",
+        "multiplier": null,
+        "guaranteed": true,
+        "condition": "Remains Pal-Park-only in main-series rules; unused item data in HGSS renders standard Poke Ball animation if hacked into regular battles."
+      },
+      "exceptions": [
+        "Cannot store a Pokemon inside a Park Ball as its permanent ball."
+      ],
+      "evidence": "CONFIRMED",
+      "source": [
+        "https://bulbapedia.bulbagarden.net/wiki/Park_Ball",
+        "https://bulbapedia.bulbagarden.net/wiki/Catch_rate"
+      ]
+    }
+  }
+}

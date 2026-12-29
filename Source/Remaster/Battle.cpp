@@ -38,6 +38,10 @@ bool FDex::Load(const FString& Path)
 	for (const auto& V : D->GetArrayField(TEXT("chart"))) Chart.Add(Row(V->AsArray()));
 	for (const auto& V : D->GetArrayField(TEXT("grass"))) { int G[3]; Ints(V->AsArray(), G, 3); Grass.Add({ G[0], G[1], G[2] }); }
 	Types = Words(D->GetArrayField(TEXT("types"))); Abilities = Words(D->GetArrayField(TEXT("abilities"))); Items = Words(D->GetArrayField(TEXT("items"))); Starters = Row(D->GetArrayField(TEXT("starters")));
+	for (const auto& V : D->GetArrayField(TEXT("goods"))) { const auto& G = V->AsArray(); const auto N = [&](int i) { return (int)G[i]->AsNumber(); }; Goods.Add({ N(0), N(1), N(2), N(3), N(4), N(5), N(6) }); }
+	const auto Texts = [&](const TCHAR* Field, TArray<FString>& Out) { for (const auto& V : D->GetArrayField(Field)) Out.Add(V->AsString()); };
+	Texts(TEXT("itemsaid"), ItemSaid); Texts(TEXT("movesaid"), MoveSaid); Texts(TEXT("abilitysaid"), AbilitySaid); Texts(TEXT("natures"), Natures);
+	for (const auto& P : D->GetObjectField(TEXT("places"))->Values) Places.Add(FCString::Atoi(*FString(P.Key)), P.Value->AsString());
 	for (const auto& P : D->GetObjectField(TEXT("said"))->Values) Said.Add(FString(P.Key), Words(P.Value->AsArray()));
 	for (const auto& P : D->GetObjectField(TEXT("both"))->Values) Both.Add(FString(P.Key), Pair(P.Value->AsArray()));
 	for (const auto& P : D->GetObjectField(TEXT("stats"))->Values) for (const auto& V : P.Value->AsArray()) Stats.FindOrAdd(FString(P.Key)).Add(Pair(V->AsArray()));
@@ -61,6 +65,22 @@ int FDex::Stat(const FMon& M, int S) const
 }
 
 void FDex::Heal(FMon& M) const { M.Now = Most(M); M.Status = EStatus::Well; M.Sleep = 0; for (FSlot& S : M.Moves) S.PP = Moves[S.Move].PP; }
+
+FString FDex::Use(int Item, FMon& M) const
+{
+	if (!Goods.IsValidIndex(Item)) return FString();
+	const FGood& G = Goods[Item]; if ((M.Now <= 0) != (G.bRevive != 0)) return FString();
+	const int Full = Most(M), Was = M.Now, By = G.Heal == 255 ? Full : G.Heal == 254 ? Full / 2 : G.Heal == 253 ? Full / 4 : G.Heal; const int Bits[] = { 0, 0x10, 1, 8, 4, 2 }; // of the statuses, as the items number them
+	const bool bCured = G.bRevive || (G.Cure & Bits[(int)M.Status]); if (By) M.Now = FMath::Min(Full, Was + FMath::Max(1, By)); if (bCured) { M.Status = EStatus::Well; M.Sleep = 0; }
+	if (G.bRevive) return Name(M) + TEXT(" recovered\nfrom fainting!");
+	if (M.Now > Was) return FString::Printf(TEXT("%s's HP was restored\nby %d point(s)."), *Name(M), M.Now - Was);
+	if (bCured) return Name(M) + TEXT(" is healthy again!");
+	TArray<FSlot*> Low; for (FSlot& S : M.Moves) if (G.PP && S.PP < Moves[S.Move].PP) Low.Add(&S);
+	if (!Low.Num()) return FString();
+	if (!G.bAll) { FSlot* Least = Low[0]; for (FSlot* S : Low) if (S->PP < Least->PP) Least = S; Low = { Least }; } // shortcut: the emptiest move, where the game asks which; when Ethers are common enough to matter
+	for (FSlot* S : Low) S->PP = FMath::Min(Moves[S->Move].PP, S->PP + G.PP);
+	return Name(M) + TEXT("'s PP was restored.");
+}
 
 FMon FDex::Make(int Index, int Level, FRandomStream& Luck) const
 {
@@ -221,10 +241,11 @@ bool FBattle::Afflict(int Who, int Condition, bool bSay)
 
 void FBattle::Change(int Who, int Stat, int By, bool bByOther, bool bSay)
 {
+	if (Stat > EVASION) { for (int S = ATTACK; S <= SPEED; S++) Change(Who, S, By, bByOther, bSay); return; } // 8: all five, as AncientPower does
 	int& V = Stage[Who][Stat]; const FString& Name = Dex.Name(Mon(Who)); if (Mon(Who).Now <= 0) return;
 	if (By < 0 && bByOther && !Broken(Who) && ((Stat == ACCURACY && Has(Who, TEXT("Keen Eye"))) || (Stat == DEFENSE && Has(Who, TEXT("Big Pecks"))))) { if (bSay) Both(Stat == ACCURACY ? TEXT("kept6") : TEXT("kept2"), Who); return; }
 	const int To = FMath::Clamp(V + By, -6, 6), Moved = FMath::Abs(To - V); if (!Moved) { if (bSay) Say(Dex.Stats[By > 0 ? TEXT("top") : TEXT("bottom")][Stat - 1][Who], { Name }); return; }
-	V = To; Say(Dex.Stats[FString::Printf(TEXT("%s%d"), By > 0 ? TEXT("up") : TEXT("down"), FMath::Min(Moved, 3))][Stat - 1][Who], { Name });
+	V = To; Shows.Add({ EShow::Stat, Who, By > 0 }); Say(Dex.Stats[FString::Printf(TEXT("%s%d"), By > 0 ? TEXT("up") : TEXT("down"), FMath::Min(Moved, 3))][Stat - 1][Who], { Name });
 }
 
 void FBattle::Eat(int Who)
@@ -316,6 +337,19 @@ bool FDex::Check() const
 	Is(TEXT("least"), Damage(1, 1, 1, 999, false, 15, false, 4, true), 1); Is(TEXT("none"), Damage(50, 80, 120, 100, false, 0, true, 0, false), 0); Is(TEXT("exp"), Award(130, 13, 2), 324); Is(TEXT("hold"), Hold(32, 31, 45, 4096, EStatus::Well), 32768); Is(TEXT("sure hold"), Hold(20, 1, 255, 8192, EStatus::Asleep), 65536);
 	const auto Type = [&](const TCHAR* N) { return Types.IndexOfByKey(N); }; Is(TEXT("Dragon on Fairy"), Chart[Type(TEXT("Dragon"))][Type(TEXT("Fairy"))], 0); Is(TEXT("Water on Fire"), Chart[Type(TEXT("Water"))][Type(TEXT("Fire"))], 8);
 
+	{
+		FMon P = M; P.Moves = { { 33, 3 }, { 45, 20 } }; P.Now = 207; const auto Uses = [&](const TCHAR* What, int Item, bool bWorks, int Now) { Is(What, Use(Item, P).Len() > 0, bWorks); Is(What, P.Now, Now); };
+		Uses(TEXT("Potion when well"), 17, false, 207); P.Now = 157; Uses(TEXT("Potion"), 17, true, 177); Uses(TEXT("Max Potion"), 24, true, 207); P.Status = EStatus::Burned; Uses(TEXT("Antidote on a burn"), 18, false, 207); Uses(TEXT("Burn Heal"), 19, true, 207); Is(TEXT("burn"), (int)P.Status, 0);
+		P.Now = 0; Uses(TEXT("Potion when fainted"), 17, false, 0); Uses(TEXT("Revive"), 28, true, 103); Uses(TEXT("Revive when well"), 28, false, 103); Uses(TEXT("Poke Ball"), 4, false, 103); Uses(TEXT("Ether"), 38, true, 103); Is(TEXT("Ether"), P.Moves[0].PP, 13); Is(TEXT("Ether on one"), P.Moves[1].PP, 20);
+	}
+	{
+		int Raised = 0; for (int Seed = 0; Seed < 40; Seed++) // AncientPower raises all five or none
+		{
+			FMon A = M, B = M; Heal(A); Heal(B); A.Ability = B.Ability = A.Item = B.Item = 0; A.Moves = { { 246, 5 } }; B.Moves = { { 33, 35 } }; TArray<FMon> P = { A }; FBattle T(*this, P, B, Seed); T.Fight(0);
+			for (const FShow& S : T.Shows) Raised += S.What == EShow::Stat && S.Who == 0 && S.A == 1;
+		}
+		Is(TEXT("AncientPower"), Raised > 0 && Raised < 100 && Raised % 5 == 0, 1);
+	}
 	FRandomStream Luck(1); int Ends[5] = {}, Turns = 0, Skipped = 0; TSet<int> Met;
 	for (int Round = 0; Round < 5000 && !Bad; Round++)
 	{

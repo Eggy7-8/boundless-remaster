@@ -16,22 +16,36 @@ Aspertia City (zone 427) and its rooms: walking, collisions, doors, stairs, peop
   `convert/commands.json` lists each command's name and operands. A command the game does not do yet is skipped by its size and logged once
   as "left out". Unknown ones (1000 and 1011, from Boundless's own plugins) stop that script: seen only in the Center's and the city's setup.
 - **Title screen** (`Title.cpp`, art from `convert/title.py`): after the user's picture `pictures/gamma-emerald/10-title.webp`. Nate from behind and
-  five Pokemon in the rain, Black Kyurem glowing far off, among ruins. New game, Buttons, Quit. The ROM's picture of Nate ends at the thighs, so he
+  five Pokemon in the rain, Black Kyurem glowing far off, among ruins. Continue, New game, Buttons, Quit. The ROM's picture of Nate ends at the thighs, so he
   stands close to the camera. Test scripts without `-At` start here: begin them with `W2 A W0.5 A`.
 - **Icons** in battle (types, commands, male and female) are ChatGPT's, `notes/chatgpt/icons.png`; `battle.py` copies them to `extracted/ui/`.
 - **Wild battle**: "Wild battle" in the menu, in the city. `convert/battle.py` takes the grass of Route 19, moves, types, growth, messages and the
   animated pictures from the ROM; `Battle.cpp` has the rules and no pictures, `BattleScreen.cpp` the show. With no Pokemon yet, one is lent.
   Fight, switch, Poke Balls, run, exp and levels work. 5,000 random battles run through with no rule broken (`-BattleCheck`). At 3440x1440: 114 fps.
+- **Menus and saving** (`Menus.cpp`): Pokemon (move, summary with three pages, take an item), Bag (five pockets, use and give), Save, and Continue
+  on the title. After the user's own designs in Boundless Deluxe's `previews/`. A save is checked before it replaces the old one, which stays as
+  `.bak`; saving over another journey asks first. Tested: round trip, a damaged save, `-BattleCheck` for the items. Not yet: TMs, key items, choosing
+  the move for an Ether, Pokedex, trainer card, options, boxes. Items numbered 639 and up have no picture. The small Pokemon pictures of
+  Boundless's own need a row each in `OWN` (`convert/battle.py`): their table in the game was not found.
 - **Its look** follows Gamma Emerald (the user's pictures, `pictures/gamma-emerald/`, not in git) with Black 2's font, colours and Pokemon; all
   panels, dirt patches and the sky are drawn by our own code. The menu and text boxes have the same look.
 - **Not in battles yet**: moves that numbers alone don't describe say "(This move is not made yet.)", most abilities, held items, a fifth move
   (not learned), evolving, trainers, female pictures, move animations, sounds. A lost battle heals on the spot. Whether Boundless changed
   the damage or catch formulas is not known.
 - **Stand-ins in the story**: every trainer battle counts as won and says so; the shop says it is not made; no nicknames; the party, bag and money are
-  only remembered, not shown. **No saving: closing the game starts the story over.**
+  in the menus.
 - **Movement codes**: from 73 on, the ROM's are two higher than in the decompilation's `movements.h`. Flag 2406 is up while someone walks along.
 - **Inferred, not proven**: that a new game starts with script 17 of zone 428 and the player at 13,5.
 - **Pokemon, moves, trainers, encounters**: `convert/data.py` writes them to `extracted/data/`; the battle uses its own cut of them.
+
+## Gemini's files (`notes/gemini/`, 28 Dec)
+
+- `effects/`: in use, the pictures of blows, healing and changed stats in battle. `background-city.png`: in use, the battle's far view.
+  The other backdrops, grounds and pillars wait for their places. `menus/`: `status.png` and `pockets.png` are in use; badges, trainer card,
+  Pokedex, options and box pictures wait for those screens.
+- `modern/`: rules of 289 newer moves, 154 abilities, 9 balls, from public sources; not used yet, only looked through.
+- `coverage/coverage.md`: what the battle can't do yet, by how many Pokemon need it: 341 of 758 moves right, 65 partly, 124 only do damage, 228 not
+  made; 12 of 326 abilities right. It found a real mistake (AncientPower), now repaired. Build next from its list, top first.
 
 ## ChatGPT's files (`notes/chatgpt/`), checked against the ROM on 28 Dec
 
@@ -49,4 +63,4 @@ Aspertia City (zone 427) and its rooms: walking, collisions, doors, stairs, peop
   so take numbers only from `moves.json`. Moves 560 and up are Boundless's own and not covered.
 - Gamma Emerald itself is in the user's Downloads. Its file list was read, nothing was run or taken out: it is another maker's art. We follow its look only.
 
-Not done: doors and moving signs don't move, no sound, no saving, and Running Shoes don't matter yet (you can always run). Next: `PLAN.md`, "Order".
+Not done: doors and moving signs don't move, no sound, and Running Shoes don't matter yet (you can always run). Next: `PLAN.md`, "Order".

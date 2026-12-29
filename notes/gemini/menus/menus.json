@@ -1,0 +1,310 @@
+{
+  "style": {
+    "outline_hex": "#14121B",
+    "light_direction": "upper_left",
+    "alpha_mode": "binary_0_or_255"
+  },
+  "assets": {
+    "pockets": {
+      "file": "pockets.png",
+      "width": 120,
+      "height": 24,
+      "cell_width": 24,
+      "cell_height": 24,
+      "cols": 5,
+      "rows": 1,
+      "order": [
+        "items",
+        "medicine",
+        "tms",
+        "berries",
+        "key_items"
+      ]
+    },
+    "status": {
+      "file": "status.png",
+      "width": 28,
+      "height": 84,
+      "cell_width": 28,
+      "cell_height": 12,
+      "cols": 1,
+      "rows": 7,
+      "order": [
+        "PAR",
+        "SLP",
+        "FRZ",
+        "BRN",
+        "PSN",
+        "TOX",
+        "FNT"
+      ]
+    },
+    "badges": {
+      "file": "badges.png",
+      "width": 256,
+      "height": 64,
+      "cell_width": 32,
+      "cell_height": 32,
+      "cols": 8,
+      "rows": 2,
+      "row_order": [
+        "filled",
+        "empty_slot"
+      ],
+      "order": [
+        "verdant",
+        "cinder",
+        "tide",
+        "volt",
+        "plume",
+        "bastion",
+        "prism",
+        "eclipse"
+      ]
+    },
+    "saving": {
+      "file": "saving.png",
+      "width": 192,
+      "height": 24,
+      "cell_width": 24,
+      "cell_height": 24,
+      "cols": 8,
+      "rows": 1,
+      "frames": 8,
+      "loop": true,
+      "order": [
+        "frame_0",
+        "frame_1",
+        "frame_2",
+        "frame_3",
+        "frame_4",
+        "frame_5",
+        "frame_6",
+        "frame_7"
+      ]
+    },
+    "boxes": {
+      "file": "boxes.png",
+      "width": 960,
+      "height": 160,
+      "cell_width": 240,
+      "cell_height": 160,
+      "cols": 4,
+      "rows": 1,
+      "order": [
+        "forest",
+        "sea",
+        "cave",
+        "night_sky"
+      ]
+    }
+  },
+  "screens": {
+    "trainercard": {
+      "file": "trainercard.png",
+      "width": 480,
+      "height": 270,
+      "accent": "deep_red",
+      "panels": {
+        "name": {
+          "x": 32,
+          "y": 50,
+          "width": 288,
+          "height": 42
+        },
+        "money": {
+          "x": 32,
+          "y": 104,
+          "width": 288,
+          "height": 34
+        },
+        "info": {
+          "x": 32,
+          "y": 148,
+          "width": 288,
+          "height": 26
+        },
+        "portrait": {
+          "x": 348,
+          "y": 51,
+          "width": 96,
+          "height": 120
+        },
+        "badge_strip": {
+          "x": 32,
+          "y": 194,
+          "width": 416,
+          "height": 42
+        }
+      },
+      "badge_slots_inside_strip": [
+        {
+          "x": 49,
+          "y": 199,
+          "width": 32,
+          "height": 32
+        },
+        {
+          "x": 99,
+          "y": 199,
+          "width": 32,
+          "height": 32
+        },
+        {
+          "x": 149,
+          "y": 199,
+          "width": 32,
+          "height": 32
+        },
+        {
+          "x": 199,
+          "y": 199,
+          "width": 32,
+          "height": 32
+        },
+        {
+          "x": 249,
+          "y": 199,
+          "width": 32,
+          "height": 32
+        },
+        {
+          "x": 299,
+          "y": 199,
+          "width": 32,
+          "height": 32
+        },
+        {
+          "x": 349,
+          "y": 199,
+          "width": 32,
+          "height": 32
+        },
+        {
+          "x": 399,
+          "y": 199,
+          "width": 32,
+          "height": 32
+        }
+      ]
+    },
+    "pokedex": {
+      "file": "pokedex.png",
+      "width": 480,
+      "height": 270,
+      "accent": "crimson_red",
+      "panels": {
+        "list_row_0": {
+          "x": 24,
+          "y": 46,
+          "width": 194,
+          "height": 21
+        },
+        "list_row_1": {
+          "x": 24,
+          "y": 70,
+          "width": 194,
+          "height": 21
+        },
+        "list_row_2": {
+          "x": 24,
+          "y": 94,
+          "width": 194,
+          "height": 21
+        },
+        "list_row_3": {
+          "x": 24,
+          "y": 118,
+          "width": 194,
+          "height": 21
+        },
+        "list_row_4": {
+          "x": 24,
+          "y": 142,
+          "width": 194,
+          "height": 21
+        },
+        "list_row_5": {
+          "x": 24,
+          "y": 166,
+          "width": 194,
+          "height": 21
+        },
+        "list_row_6": {
+          "x": 24,
+          "y": 190,
+          "width": 194,
+          "height": 21
+        },
+        "list_row_7": {
+          "x": 24,
+          "y": 214,
+          "width": 194,
+          "height": 21
+        },
+        "picture": {
+          "x": 293,
+          "y": 43,
+          "width": 128,
+          "height": 128
+        },
+        "text": {
+          "x": 250,
+          "y": 184,
+          "width": 214,
+          "height": 60
+        }
+      }
+    },
+    "options": {
+      "file": "options.png",
+      "width": 480,
+      "height": 270,
+      "accent": "blue_grey",
+      "panels": {
+        "row_0": {
+          "x": 34,
+          "y": 49,
+          "width": 412,
+          "height": 22
+        },
+        "row_1": {
+          "x": 34,
+          "y": 75,
+          "width": 412,
+          "height": 22
+        },
+        "row_2": {
+          "x": 34,
+          "y": 101,
+          "width": 412,
+          "height": 22
+        },
+        "row_3": {
+          "x": 34,
+          "y": 127,
+          "width": 412,
+          "height": 22
+        },
+        "row_4": {
+          "x": 34,
+          "y": 153,
+          "width": 412,
+          "height": 22
+        },
+        "row_5": {
+          "x": 34,
+          "y": 179,
+          "width": 412,
+          "height": 22
+        },
+        "row_6": {
+          "x": 34,
+          "y": 205,
+          "width": 412,
+          "height": 22
+        }
+      }
+    }
+  }
+}

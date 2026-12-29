@@ -1,0 +1,2188 @@
+{
+  "Aroma Veil": {
+    "trigger": "on_ally_try_add_volatile",
+    "effect": "Prevents the holder and its allies from being afflicted by move-targeting restriction volatiles: infatuation, Disable, Encore, Heal Block, Taunt, and Torment.",
+    "numbers": {},
+    "exceptions": [
+      "Breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L234"
+    ]
+  },
+  "Flower Veil": {
+    "trigger": "on_ally_try_boost, on_ally_set_status, on_ally_try_add_volatile",
+    "effect": "Protects Grass-type allies (and the holder if Grass-type) from opposing stat drops, non-volatile status conditions, and Yawn.",
+    "numbers": {},
+    "exceptions": [
+      "Self-inflicted stat drops and statuses still apply",
+      "Only protects Grass-type Pokemon",
+      "Breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1420"
+    ]
+  },
+  "Cheek Pouch": {
+    "trigger": "on_eat_item",
+    "effect": "Whenever the holder eats a Berry (including via Bug Bite, Pluck, or Fling), heals an extra 1/3 of its maximum HP after the Berry's own effect.",
+    "numbers": {
+      "healFraction": "1/3"
+    },
+    "exceptions": [
+      "Requires HP below max; blocked by Heal Block"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L492"
+    ]
+  },
+  "Protean": {
+    "trigger": "on_prepare_hit",
+    "effect": "Changes the user's type to match the type of the move it is about to use before execution. From Gen IX onward, activates at most once per switch-in.",
+    "numbers": {
+      "maxTriggersPerSwitchIn": 1
+    },
+    "exceptions": [
+      "Gen VI-VIII: activates on every move",
+      "Skips Struggle/typeless, bounced moves, Future Sight/Doom Desire, Snatch, and move-calling moves",
+      "No change if user already has that single type or cannot change type (e.g. Terastallized)"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3497"
+    ]
+  },
+  "Fur Coat": {
+    "trigger": "on_modify_def",
+    "effect": "Doubles the holder's Defense stat in damage calculation.",
+    "numbers": {
+      "defMultiplierQ12": 8192,
+      "multiplier": 2
+    },
+    "exceptions": [
+      "Breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1579"
+    ]
+  },
+  "Magician": {
+    "trigger": "on_after_move_secondary_self",
+    "effect": "Steals the target's held item when hitting with a non-Status move if the user holds no item.",
+    "numbers": {},
+    "exceptions": [
+      "Fails if user already holds an item, just consumed a Gem, used Fling, is switching out, or target's item cannot be taken"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2477"
+    ]
+  },
+  "Bulletproof": {
+    "trigger": "on_try_hit",
+    "effect": "Grants immunity to ball and bomb moves (moves with the bullet flag).",
+    "numbers": {},
+    "exceptions": [
+      "Breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L480"
+    ]
+  },
+  "Competitive": {
+    "trigger": "on_after_each_boost",
+    "effect": "Raises the holder's Special Attack by 2 stages whenever an opponent lowers any of its stats (checked per boost event).",
+    "numbers": {
+      "spaStageDelta": 2
+    },
+    "exceptions": [
+      "Does not trigger from self- or ally-inflicted stat drops"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L645"
+    ]
+  },
+  "Strong Jaw": {
+    "trigger": "on_base_power",
+    "effect": "Multiplies the base power of biting moves (bite flag) by 1.5x.",
+    "numbers": {
+      "bpMultiplierQ12": 6144,
+      "multiplier": 1.5
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4671"
+    ]
+  },
+  "Refrigerate": {
+    "trigger": "on_modify_type, on_base_power",
+    "effect": "Turns Normal-type moves into Ice-type and boosts their base power by 1.2x (1.3x in Gen VI).",
+    "numbers": {
+      "bpMultiplierQ12": 4915,
+      "multiplier": 1.2,
+      "gen6BpMultiplierQ12": 5325
+    },
+    "exceptions": [
+      "Excludes Judgment, Multi-Attack, Natural Gift, Revelation Dance, Techno Blast, Terrain Pulse, Weather Ball, status Z-Moves, and Terastallized Tera Blast"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3812",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/mods/gen6/abilities.ts#L69"
+    ]
+  },
+  "Sweet Veil": {
+    "trigger": "on_ally_set_status, on_ally_try_add_volatile",
+    "effect": "Prevents the holder and its allies from falling asleep or being afflicted by Yawn.",
+    "numbers": {},
+    "exceptions": [
+      "Breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4797"
+    ]
+  },
+  "Stance Change": {
+    "trigger": "on_modify_move",
+    "effect": "Switches Aegislash to Blade Forme before using a damaging move and to Shield Forme before using King's Shield.",
+    "numbers": {},
+    "exceptions": [
+      "Aegislash only; fails if transformed",
+      "Other Status moves do not change forme",
+      "Untransferable and unsuppressible"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4533"
+    ]
+  },
+  "Gale Wings": {
+    "trigger": "on_modify_priority",
+    "effect": "Increases the priority of Flying-type moves by +1 while the user is at full HP (any HP in Gen VI).",
+    "numbers": {
+      "priorityBonus": 1
+    },
+    "exceptions": [
+      "Gen VII+: requires current HP == max HP",
+      "Gen VI: works at any HP"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1589",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/mods/gen6/abilities.ts#L20"
+    ]
+  },
+  "Mega Launcher": {
+    "trigger": "on_base_power",
+    "effect": "Multiplies the base power of aura and pulse moves (pulse flag) by 1.5x.",
+    "numbers": {
+      "bpMultiplierQ12": 6144,
+      "multiplier": 1.5
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2546"
+    ]
+  },
+  "Grass Pelt": {
+    "trigger": "on_modify_def",
+    "effect": "Multiplies the holder's Defense by 1.5x while Grassy Terrain is active.",
+    "numbers": {
+      "defMultiplierQ12": 6144,
+      "multiplier": 1.5
+    },
+    "exceptions": [
+      "Breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1698"
+    ]
+  },
+  "Symbiosis": {
+    "trigger": "on_ally_after_use_item",
+    "effect": "Passes the holder's held item to an ally immediately after that ally consumes or loses its own held item.",
+    "numbers": {},
+    "exceptions": [
+      "Fails if ally is switching out, holder has no transferable item, or target cannot hold that item"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4848"
+    ]
+  },
+  "Tough Claws": {
+    "trigger": "on_base_power",
+    "effect": "Multiplies the base power of contact moves by ~1.3x (5325/4096).",
+    "numbers": {
+      "bpMultiplierQ12": 5325,
+      "multiplier": 1.3
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L5077"
+    ]
+  },
+  "Pixilate": {
+    "trigger": "on_modify_type, on_base_power",
+    "effect": "Turns Normal-type moves into Fairy-type and boosts their base power by 1.2x (1.3x in Gen VI).",
+    "numbers": {
+      "bpMultiplierQ12": 4915,
+      "multiplier": 1.2,
+      "gen6BpMultiplierQ12": 5325
+    },
+    "exceptions": [
+      "Excludes Judgment, Multi-Attack, Natural Gift, Revelation Dance, Techno Blast, Terrain Pulse, Weather Ball, status Z-Moves, and Terastallized Tera Blast"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3296",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/mods/gen6/abilities.ts#L63"
+    ]
+  },
+  "Gooey": {
+    "trigger": "on_damaging_hit",
+    "effect": "Lowers the attacker's Speed by 1 stage when hit by a contact move.",
+    "numbers": {
+      "speStageDelta": -1
+    },
+    "exceptions": [
+      "Long Reach and Protective Pads prevent contact trigger"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1643"
+    ]
+  },
+  "Aerilate": {
+    "trigger": "on_modify_type, on_base_power",
+    "effect": "Turns Normal-type moves into Flying-type and boosts their base power by 1.2x (1.3x in Gen VI).",
+    "numbers": {
+      "bpMultiplierQ12": 4915,
+      "multiplier": 1.2,
+      "gen6BpMultiplierQ12": 5325
+    },
+    "exceptions": [
+      "Excludes Judgment, Multi-Attack, Natural Gift, Revelation Dance, Techno Blast, Terrain Pulse, Weather Ball, status Z-Moves, and Terastallized Tera Blast"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L57",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/mods/gen6/abilities.ts#L3"
+    ]
+  },
+  "Parental Bond": {
+    "trigger": "on_prepare_hit, on_modify_damage",
+    "effect": "Makes eligible single-target damaging moves hit twice, with the second hit dealing 25% damage (50% in Gen VI).",
+    "numbers": {
+      "hits": 2,
+      "secondHitMultiplierQ12": 1024,
+      "secondHitRatio": 0.25,
+      "gen6SecondHitRatio": 0.5
+    },
+    "exceptions": [
+      "Excludes Status moves, multi-hit moves, spread hits, two-turn charge moves, future moves, OHKO moves, Doom Desire, Future Sight, Endeavor, Explosion, Self-Destruct, Final Gambit, Fling, Rollout, Ice Ball, Dragon Darts, Dynamax Cannon, Z-Moves, and Max Moves"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3170",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts"
+    ]
+  },
+  "Dark Aura": {
+    "trigger": "on_any_base_power",
+    "effect": "Multiplies the base power of all Dark-type moves used on the field by ~1.33x (5448/4096) while active.",
+    "numbers": {
+      "bpMultiplierQ12": 5448,
+      "multiplier": 1.33
+    },
+    "exceptions": [
+      "Does not stack with another Dark Aura",
+      "Inverted to 0.75x (3072/4096) if Aura Break is active"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L836"
+    ]
+  },
+  "Fairy Aura": {
+    "trigger": "on_any_base_power",
+    "effect": "Multiplies the base power of all Fairy-type moves used on the field by ~1.33x (5448/4096) while active.",
+    "numbers": {
+      "bpMultiplierQ12": 5448,
+      "multiplier": 1.33
+    },
+    "exceptions": [
+      "Does not stack with another Fairy Aura",
+      "Inverted to 0.75x (3072/4096) if Aura Break is active"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1267"
+    ]
+  },
+  "Aura Break": {
+    "trigger": "on_any_try_primary_hit",
+    "effect": "Reverses Dark Aura and Fairy Aura on the field so affected moves have 0.75x (3072/4096) base power instead of 1.33x.",
+    "numbers": {
+      "invertedBpMultiplierQ12": 3072,
+      "multiplier": 0.75
+    },
+    "exceptions": [
+      "Breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L297"
+    ]
+  },
+  "Primordial Sea": {
+    "trigger": "on_start, on_any_set_weather, on_end",
+    "effect": "Summons heavy rain while active, causing damaging Fire-type moves to fail and blocking standard weather changes.",
+    "numbers": {},
+    "exceptions": [
+      "Only Desolate Land or Delta Stream can overwrite it",
+      "Ends when holder leaves or loses the ability unless another active Pokemon has Primordial Sea"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3450"
+    ]
+  },
+  "Desolate Land": {
+    "trigger": "on_start, on_any_set_weather, on_end",
+    "effect": "Summons extremely harsh sunlight while active, causing damaging Water-type moves to fail and blocking standard weather changes.",
+    "numbers": {},
+    "exceptions": [
+      "Only Primordial Sea or Delta Stream can overwrite it",
+      "Ends when holder leaves or loses the ability unless another active Pokemon has Desolate Land"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L946"
+    ]
+  },
+  "Delta Stream": {
+    "trigger": "on_start, on_any_set_weather, on_end",
+    "effect": "Summons strong winds while active, removing super-effective weaknesses against Flying-type defenders and blocking standard weather changes.",
+    "numbers": {},
+    "exceptions": [
+      "Only Primordial Sea or Desolate Land can overwrite it",
+      "Ends when holder leaves or loses the ability unless another active Pokemon has Delta Stream"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L922"
+    ]
+  },
+  "Stamina": {
+    "trigger": "on_damaging_hit",
+    "effect": "Raises the holder's Defense by 1 stage each time it is hit by a damaging move (per hit on multi-hit moves).",
+    "numbers": {
+      "defStageDelta": 1
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4524"
+    ]
+  },
+  "Wimp Out": {
+    "trigger": "on_emergency_exit",
+    "effect": "Forces the holder to switch out immediately if an attack drops its HP from above half to half or below.",
+    "numbers": {
+      "hpThresholdFraction": "1/2"
+    },
+    "exceptions": [
+      "Does not activate if holder faints or no legal switch-in exists; cancels attacker's pivot switch"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L5504"
+    ]
+  },
+  "Emergency Exit": {
+    "trigger": "on_emergency_exit",
+    "effect": "Forces the holder to switch out immediately if an attack drops its HP from above half to half or below.",
+    "numbers": {
+      "hpThresholdFraction": "1/2"
+    },
+    "exceptions": [
+      "Identical mechanics to Wimp Out"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1250"
+    ]
+  },
+  "Water Compaction": {
+    "trigger": "on_damaging_hit",
+    "effect": "Raises the holder's Defense by 2 stages when hit by a Water-type damaging move (does not grant Water immunity).",
+    "numbers": {
+      "defStageDelta": 2
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L5429"
+    ]
+  },
+  "Merciless": {
+    "trigger": "on_modify_crit_ratio",
+    "effect": "Guarantees a critical hit when attacking a poisoned or badly poisoned target.",
+    "numbers": {
+      "critStage": 5
+    },
+    "exceptions": [
+      "Blocked by Battle Armor, Shell Armor, or Lucky Chant"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2572"
+    ]
+  },
+  "Shields Down": {
+    "trigger": "on_start, on_residual, on_set_status, on_try_add_volatile",
+    "effect": "Transforms Minior into Meteor Form above 1/2 max HP (granting immunity to non-volatile status and Yawn) and Core Form at 1/2 max HP or less.",
+    "numbers": {
+      "hpThresholdFraction": "1/2"
+    },
+    "exceptions": [
+      "Minior only; fails if transformed",
+      "Form check runs on entry and at end of turn",
+      "Untransferable and unsuppressible"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4239"
+    ]
+  },
+  "Stakeout": {
+    "trigger": "on_modify_atk, on_modify_spa",
+    "effect": "Doubles the user's Attack or Special Attack against a target that switched in during the current turn.",
+    "numbers": {
+      "statMultiplierQ12": 8192,
+      "multiplier": 2
+    },
+    "exceptions": [
+      "Requires target activeTurns == 0"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4486"
+    ]
+  },
+  "Water Bubble": {
+    "trigger": "on_modify_atk, on_modify_spa, on_source_modify_atk, on_source_modify_spa, on_set_status, on_update",
+    "effect": "Doubles the user's Water-type attacking stat, halves incoming Fire-type attackers' offensive stat, and prevents/cures burn.",
+    "numbers": {
+      "waterAtkMultiplierQ12": 8192,
+      "fireAtkMultiplierQ12": 2048
+    },
+    "exceptions": [
+      "Fire-reduction and burn immunity are breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L5388"
+    ]
+  },
+  "Steelworker": {
+    "trigger": "on_modify_atk, on_modify_spa",
+    "effect": "Multiplies the user's attacking stat by 1.5x when using Steel-type moves.",
+    "numbers": {
+      "statMultiplierQ12": 6144,
+      "multiplier": 1.5
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4579"
+    ]
+  },
+  "Berserk": {
+    "trigger": "on_damage, on_after_move_secondary",
+    "effect": "Raises the holder's Special Attack by 1 stage when direct attack damage drops its HP from above half to half or below.",
+    "numbers": {
+      "spaStageDelta": 1,
+      "hpThresholdFraction": "1/2"
+    },
+    "exceptions": [
+      "Suppressed by Sheer Force on single-hit moves",
+      "Multi-hit moves check total damage after all hits; healing Berries wait until after Berserk check on single-hit moves"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L414"
+    ]
+  },
+  "Slush Rush": {
+    "trigger": "on_modify_spe",
+    "effect": "Doubles the holder's Speed while Hail or Snow is active.",
+    "numbers": {
+      "speMultiplierQ12": 8192,
+      "multiplier": 2
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4347"
+    ]
+  },
+  "Long Reach": {
+    "trigger": "on_modify_move",
+    "effect": "Causes all moves used by the holder to be treated as non-contact moves.",
+    "numbers": {},
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2428"
+    ]
+  },
+  "Liquid Voice": {
+    "trigger": "on_modify_type",
+    "effect": "Changes all sound-based moves (sound flag) used by the holder into Water-type moves.",
+    "numbers": {},
+    "exceptions": [
+      "Does not apply while Dynamaxed"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2416"
+    ]
+  },
+  "Triage": {
+    "trigger": "on_modify_priority",
+    "effect": "Increases the priority of healing moves (heal flag) used by the holder by +3.",
+    "numbers": {
+      "priorityBonus": 3
+    },
+    "exceptions": [
+      "Includes draining attacks, self-healing moves, and ally-healing moves with the heal flag"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L5183"
+    ]
+  },
+  "Galvanize": {
+    "trigger": "on_modify_type, on_base_power",
+    "effect": "Turns Normal-type moves into Electric-type and boosts their base power by 1.2x.",
+    "numbers": {
+      "bpMultiplierQ12": 4915,
+      "multiplier": 1.2
+    },
+    "exceptions": [
+      "Excludes Judgment, Multi-Attack, Natural Gift, Revelation Dance, Techno Blast, Terrain Pulse, Weather Ball, status Z-Moves, and Terastallized Tera Blast"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1598"
+    ]
+  },
+  "Surge Surfer": {
+    "trigger": "on_modify_spe",
+    "effect": "Doubles the holder's Speed while Electric Terrain is active.",
+    "numbers": {
+      "speMultiplierQ12": 8192,
+      "multiplier": 2
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4766"
+    ]
+  },
+  "Schooling": {
+    "trigger": "on_start, on_residual",
+    "effect": "Transforms Wishiwashi (level >= 20) into School Form when HP > 1/4 max HP, and reverts to Solo Form at <= 1/4 max HP.",
+    "numbers": {
+      "minLevel": 20,
+      "hpThresholdFraction": "1/4"
+    },
+    "exceptions": [
+      "Wishiwashi only; fails below level 20 or if transformed",
+      "Untransferable and unsuppressible"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4044"
+    ]
+  },
+  "Disguise": {
+    "trigger": "on_damage, on_update",
+    "effect": "Nullifies the first damaging hit Mimikyu takes, changes it to Busted Form, and inflicts 1/8 max HP damage (0 damage in Gen VII).",
+    "numbers": {
+      "bustDamageFraction": "1/8",
+      "gen7BustDamage": 0
+    },
+    "exceptions": [
+      "Mimikyu only; breakable by Mold Breaker",
+      "Bypassed by Substitute unless Infiltrator/bypasssub",
+      "Confusion self-hit also breaks Disguise",
+      "Untransferable and unsuppressible"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L970",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts"
+    ]
+  },
+  "Battle Bond": {
+    "trigger": "on_source_after_faint",
+    "effect": "Once per battle, raises Bond-Greninja's Attack, Special Attack, and Speed by 1 stage when its move knocks out a target (Gen VII-VIII: transforms to Ash-Greninja and boosts Water Shuriken to 20 BP, 3 hits).",
+    "numbers": {
+      "atkStageDelta": 1,
+      "spaStageDelta": 1,
+      "speStageDelta": 1,
+      "maxTriggersPerBattle": 1
+    },
+    "exceptions": [
+      "Greninja-Bond only; fails if transformed or no foe remains",
+      "Untransferable and unsuppressible"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L362",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts"
+    ]
+  },
+  "Power Construct": {
+    "trigger": "on_residual",
+    "effect": "Transforms Zygarde into Zygarde-Complete at the end of a turn if its HP is at or below 1/2 of its maximum HP.",
+    "numbers": {
+      "hpThresholdFraction": "1/2"
+    },
+    "exceptions": [
+      "Zygarde only; fails if transformed or fainted",
+      "Untransferable and unsuppressible"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3385"
+    ]
+  },
+  "Corrosion": {
+    "trigger": "on_set_status",
+    "effect": "Allows the holder to inflict poison or bad poison on Poison-type and Steel-type targets.",
+    "numbers": {},
+    "exceptions": [
+      "Only bypasses type immunity for status application; Poison-type damaging attacks still fail against Steel"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L691",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts"
+    ]
+  },
+  "Comatose": {
+    "trigger": "on_set_status, passive",
+    "effect": "Permanently treats the holder as asleep without preventing actions, granting immunity to all other non-volatile statuses and Yawn.",
+    "numbers": {},
+    "exceptions": [
+      "Vulnerable to Wake-Up Slap, Hex, Dream Eater, Nightmare, and Bad Dreams",
+      "Untransferable and unsuppressible"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L588",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts"
+    ]
+  },
+  "Queenly Majesty": {
+    "trigger": "on_foe_try_move",
+    "effect": "Blocks opposing priority moves (priority > 0) targeting the holder or its allies.",
+    "numbers": {},
+    "exceptions": [
+      "Breakable by Mold Breaker",
+      "Does not block foe-side entry hazards or field moves except Perish Song, Flower Shield, and Rototiller"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3716"
+    ]
+  },
+  "Innards Out": {
+    "trigger": "on_damaging_hit",
+    "effect": "When knocked out by an attack, deals damage to the attacker equal to the HP the holder had before that hit.",
+    "numbers": {},
+    "exceptions": [
+      "Uses total damage across multi-hit moves",
+      "Indirect damage; blocked by Magic Guard"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2140"
+    ]
+  },
+  "Dancer": {
+    "trigger": "on_any_after_move",
+    "effect": "Immediately copies and uses any dance move (dance flag) just executed by another Pokemon on the field.",
+    "numbers": {},
+    "exceptions": [
+      "Copied move does not trigger other Dancer abilities",
+      "Subject to normal move-execution gates (sleep, Taunt, Encore, accuracy)"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L829",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts"
+    ]
+  },
+  "Battery": {
+    "trigger": "on_ally_base_power",
+    "effect": "Multiplies the base power of allies' Special moves by ~1.3x (5325/4096).",
+    "numbers": {
+      "bpMultiplierQ12": 5325,
+      "multiplier": 1.3
+    },
+    "exceptions": [
+      "Does not boost the holder's own moves"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L342"
+    ]
+  },
+  "Fluffy": {
+    "trigger": "on_source_modify_damage",
+    "effect": "Halves damage taken from contact moves and doubles damage taken from Fire-type moves (both stack on Fire contact moves).",
+    "numbers": {
+      "contactMultiplierQ12": 2048,
+      "fireMultiplierQ12": 8192
+    },
+    "exceptions": [
+      "Breakable by Mold Breaker",
+      "Long Reach removes the contact reduction"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1459"
+    ]
+  },
+  "Dazzling": {
+    "trigger": "on_foe_try_move",
+    "effect": "Blocks opposing priority moves (priority > 0) targeting the holder or its allies.",
+    "numbers": {},
+    "exceptions": [
+      "Identical to Queenly Majesty",
+      "Breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L864"
+    ]
+  },
+  "Soul-Heart": {
+    "trigger": "on_any_faint",
+    "effect": "Raises the holder's Special Attack by 1 stage whenever any other Pokemon on the field faints.",
+    "numbers": {
+      "spaStageDelta": 1
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4426"
+    ]
+  },
+  "Tangling Hair": {
+    "trigger": "on_damaging_hit",
+    "effect": "Lowers the attacker's Speed by 1 stage when hit by a contact move.",
+    "numbers": {
+      "speStageDelta": -1
+    },
+    "exceptions": [
+      "Identical to Gooey"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4915"
+    ]
+  },
+  "Receiver": {
+    "trigger": "on_ally_faint",
+    "effect": "Copies an ally's ability when that ally faints.",
+    "numbers": {},
+    "exceptions": [
+      "Cannot copy abilities flagged noreceiver or No Ability",
+      "Untransferable via Role Play, Entrainment, or Trace"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3787"
+    ]
+  },
+  "Power of Alchemy": {
+    "trigger": "on_ally_faint",
+    "effect": "Copies an ally's ability when that ally faints.",
+    "numbers": {},
+    "exceptions": [
+      "Identical to Receiver"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3400"
+    ]
+  },
+  "Beast Boost": {
+    "trigger": "on_source_after_faint",
+    "effect": "Raises the user's highest non-HP raw stat by 1 stage for each opponent knocked out by its move.",
+    "numbers": {
+      "stageDelta": 1
+    },
+    "exceptions": [
+      "Stat ties break in order: Atk, Def, SpA, SpD, Spe",
+      "Ignores stat stages when determining highest stat"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L402"
+    ]
+  },
+  "RKS System": {
+    "trigger": "passive",
+    "effect": "Changes Silvally's type to match its held Memory item.",
+    "numbers": {},
+    "exceptions": [
+      "Silvally only",
+      "Untransferable and unsuppressible"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3899",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts"
+    ]
+  },
+  "Electric Surge": {
+    "trigger": "on_start",
+    "effect": "Summons Electric Terrain for 5 turns (8 turns with Terrain Extender) upon switching in.",
+    "numbers": {
+      "turns": 5,
+      "extendedTurns": 8
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1179"
+    ]
+  },
+  "Psychic Surge": {
+    "trigger": "on_start",
+    "effect": "Summons Psychic Terrain for 5 turns (8 turns with Terrain Extender) upon switching in.",
+    "numbers": {
+      "turns": 5,
+      "extendedTurns": 8
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3580"
+    ]
+  },
+  "Misty Surge": {
+    "trigger": "on_start",
+    "effect": "Summons Misty Terrain for 5 turns (8 turns with Terrain Extender) upon switching in.",
+    "numbers": {
+      "turns": 5,
+      "extendedTurns": 8
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2680"
+    ]
+  },
+  "Grassy Surge": {
+    "trigger": "on_start",
+    "effect": "Summons Grassy Terrain for 5 turns (8 turns with Terrain Extender) upon switching in.",
+    "numbers": {
+      "turns": 5,
+      "extendedTurns": 8
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1708"
+    ]
+  },
+  "Full Metal Body": {
+    "trigger": "on_try_boost",
+    "effect": "Prevents other Pokemon from lowering the holder's stats, ignoring Mold Breaker, Teravolt, and Turboblaze.",
+    "numbers": {},
+    "exceptions": [
+      "Not breakable by Mold Breaker",
+      "Self-inflicted stat drops still apply"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1559"
+    ]
+  },
+  "Shadow Shield": {
+    "trigger": "on_source_modify_damage",
+    "effect": "Halves damage taken from attacks while the holder is at full HP, ignoring Mold Breaker.",
+    "numbers": {
+      "damageMultiplierQ12": 2048,
+      "multiplier": 0.5
+    },
+    "exceptions": [
+      "Not breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4144"
+    ]
+  },
+  "Prism Armor": {
+    "trigger": "on_source_modify_damage",
+    "effect": "Reduces super-effective damage taken by 25% (0.75x), ignoring Mold Breaker.",
+    "numbers": {
+      "damageMultiplierQ12": 3072,
+      "multiplier": 0.75
+    },
+    "exceptions": [
+      "Not breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3474"
+    ]
+  },
+  "Neuroforce": {
+    "trigger": "on_modify_damage",
+    "effect": "Multiplies super-effective damage dealt by the holder by 1.25x (5120/4096).",
+    "numbers": {
+      "damageMultiplierQ12": 5120,
+      "multiplier": 1.25
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2894"
+    ]
+  },
+  "Intrepid Sword": {
+    "trigger": "on_start",
+    "effect": "Raises the holder's Attack by 1 stage upon entering battle. From Gen IX onward, triggers only once per battle.",
+    "numbers": {
+      "atkStageDelta": 1,
+      "maxTriggersPerBattle": 1
+    },
+    "exceptions": [
+      "Gen VIII: triggers on every switch-in"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2213"
+    ]
+  },
+  "Dauntless Shield": {
+    "trigger": "on_start",
+    "effect": "Raises the holder's Defense by 1 stage upon entering battle. From Gen IX onward, triggers only once per battle.",
+    "numbers": {
+      "defStageDelta": 1,
+      "maxTriggersPerBattle": 1
+    },
+    "exceptions": [
+      "Gen VIII: triggers on every switch-in"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L853"
+    ]
+  },
+  "Libero": {
+    "trigger": "on_prepare_hit",
+    "effect": "Changes the user's type to match the type of the move it is about to use before execution. From Gen IX onward, activates at most once per switch-in.",
+    "numbers": {
+      "maxTriggersPerSwitchIn": 1
+    },
+    "exceptions": [
+      "Identical mechanics to Protean"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2318"
+    ]
+  },
+  "Ball Fetch": {
+    "trigger": "on_end_turn",
+    "effect": "In wild battles, retrieves the first Poke Ball that failed to catch a wild Pokemon at end of turn if the holder has no held item (once per battle; no competitive battle effect).",
+    "numbers": {
+      "maxTriggersPerBattle": 1
+    },
+    "exceptions": [
+      "Requires empty held-item slot",
+      "Does not work in Max Raid Battles"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L336",
+      "https://bulbapedia.bulbagarden.net/wiki/Ball_Fetch_(Ability)"
+    ]
+  },
+  "Cotton Down": {
+    "trigger": "on_damaging_hit",
+    "effect": "Lowers the Speed of all other active Pokemon (both allies and foes) by 1 stage when hit by a damaging move.",
+    "numbers": {
+      "speStageDelta": -1
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L725"
+    ]
+  },
+  "Propeller Tail": {
+    "trigger": "on_modify_move",
+    "effect": "Causes the holder's moves to ignore target-redirecting moves and abilities (Follow Me, Rage Powder, Spotlight, Lightning Rod, Storm Drain).",
+    "numbers": {},
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3486",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts"
+    ]
+  },
+  "Mirror Armor": {
+    "trigger": "on_try_boost",
+    "effect": "Bounces back stat-lowering effects from opponents onto the source instead of affecting the holder.",
+    "numbers": {},
+    "exceptions": [
+      "Breakable by Mold Breaker",
+      "Does not bounce self-inflicted drops or drops already bounced by Mirror Armor",
+      "Skips stats already at -6"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2657"
+    ]
+  },
+  "Gulp Missile": {
+    "trigger": "on_source_try_primary_hit, on_damaging_hit",
+    "effect": "When Cramorant uses Surf or Dive, it loads Arrokuda (>1/2 HP) or Pikachu (<=1/2 HP). When hit in that form, it deals 1/4 max HP damage to the attacker plus -1 Def (Arrokuda) or paralysis (Pikachu), then reverts.",
+    "numbers": {
+      "retaliateDamageFraction": "1/4",
+      "hpThresholdFraction": "1/2",
+      "defStageDelta": -1
+    },
+    "exceptions": [
+      "Cramorant only; fails if attacker is fainted or holder is semi-invulnerable",
+      "Retaliation damage is blocked by Magic Guard and bypasses Substitute",
+      "Unsuppressible"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1746",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts"
+    ]
+  },
+  "Stalwart": {
+    "trigger": "on_modify_move",
+    "effect": "Causes the holder's moves to ignore target-redirecting moves and abilities (Follow Me, Rage Powder, Spotlight, Lightning Rod, Storm Drain).",
+    "numbers": {},
+    "exceptions": [
+      "Identical to Propeller Tail (in Champions format, also ignores Substitutes)"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4513",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts"
+    ]
+  },
+  "Steam Engine": {
+    "trigger": "on_damaging_hit",
+    "effect": "Raises the holder's Speed by 6 stages when hit by a Water-type or Fire-type damaging move.",
+    "numbers": {
+      "speStageDelta": 6
+    },
+    "exceptions": [
+      "Does not grant immunity to Water or Fire"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4568"
+    ]
+  },
+  "Punk Rock": {
+    "trigger": "on_base_power, on_source_modify_damage",
+    "effect": "Multiplies the base power of the holder's sound moves by ~1.3x (5325/4096) and halves damage taken from incoming sound moves.",
+    "numbers": {
+      "bpMultiplierQ12": 5325,
+      "incomingDamageMultiplierQ12": 2048
+    },
+    "exceptions": [
+      "Incoming sound-damage reduction is breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3589"
+    ]
+  },
+  "Sand Spit": {
+    "trigger": "on_damaging_hit",
+    "effect": "Summons Sandstorm for 5 turns (8 turns with Smooth Rock) when hit by a damaging move.",
+    "numbers": {
+      "turns": 5,
+      "extendedTurns": 8
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3988"
+    ]
+  },
+  "Ice Scales": {
+    "trigger": "on_source_modify_damage",
+    "effect": "Halves damage taken from Special moves.",
+    "numbers": {
+      "damageMultiplierQ12": 2048,
+      "multiplier": 0.5
+    },
+    "exceptions": [
+      "Breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2027"
+    ]
+  },
+  "Ripen": {
+    "trigger": "on_try_heal, on_change_boost, on_source_modify_damage, on_eat_item",
+    "effect": "Doubles the healing, stat-boost, damage-reduction, and backlash effects of Berries eaten by the holder (e.g., resist berries halve damage twice to 0.25x).",
+    "numbers": {
+      "berryEffectMultiplier": 2
+    },
+    "exceptions": [
+      "Applies only to Berries"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3842"
+    ]
+  },
+  "Ice Face": {
+    "trigger": "on_start, on_damage, on_weather_change",
+    "effect": "Nullifies the first physical damaging move targeting Eiscue and shifts it to Noice Face; restores Ice Face whenever Snow/Hail begins or Eiscue switches in during Snow/Hail.",
+    "numbers": {},
+    "exceptions": [
+      "Eiscue only; does not block Special moves",
+      "Confusion self-hit also breaks Ice Face",
+      "Breakable by Mold Breaker; bypassed by Substitute unless Infiltrator",
+      "Unsuppressible and untransferable"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1970",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts"
+    ]
+  },
+  "Power Spot": {
+    "trigger": "on_ally_base_power",
+    "effect": "Multiplies the base power of allies' moves by ~1.3x (5325/4096).",
+    "numbers": {
+      "bpMultiplierQ12": 5325,
+      "multiplier": 1.3
+    },
+    "exceptions": [
+      "Does not boost the holder's own moves"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3412"
+    ]
+  },
+  "Mimicry": {
+    "trigger": "on_start, on_terrain_change",
+    "effect": "Changes the holder's type to match active terrain (Electric, Grass, Fairy, or Psychic), reverting to original types when terrain ends.",
+    "numbers": {},
+    "exceptions": [
+      "Reverts to base species types (or pre-Mimicry original types if transformed)"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2581"
+    ]
+  },
+  "Screen Cleaner": {
+    "trigger": "on_start",
+    "effect": "Removes Reflect, Light Screen, and Aurora Veil from both sides of the field upon entering battle.",
+    "numbers": {},
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4099"
+    ]
+  },
+  "Steely Spirit": {
+    "trigger": "on_ally_base_power",
+    "effect": "Multiplies the base power of Steel-type moves used by the holder and its allies by 1.5x.",
+    "numbers": {
+      "bpMultiplierQ12": 6144,
+      "multiplier": 1.5
+    },
+    "exceptions": [
+      "Stacks multiplicatively with multiple Steely Spirit users"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4599"
+    ]
+  },
+  "Perish Body": {
+    "trigger": "on_damaging_hit",
+    "effect": "Inflicts a 3-turn Perish Song count on both the holder and the attacker when hit by a contact move.",
+    "numbers": {
+      "turns": 3
+    },
+    "exceptions": [
+      "Fails if attacker already has a Perish Song count",
+      "Long Reach and Protective Pads avoid contact trigger"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3227"
+    ]
+  },
+  "Wandering Spirit": {
+    "trigger": "on_damaging_hit",
+    "effect": "Swaps abilities with an attacker that hits the holder with a contact move.",
+    "numbers": {},
+    "exceptions": [
+      "Fails if attacker's ability is unsuppressible or unswappable"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L5365"
+    ]
+  },
+  "Gorilla Tactics": {
+    "trigger": "on_modify_atk, on_modify_move, on_before_move",
+    "effect": "Multiplies the holder's Attack by 1.5x, but locks it into the first move selected while active on the field.",
+    "numbers": {
+      "atkMultiplierQ12": 6144,
+      "multiplier": 1.5
+    },
+    "exceptions": [
+      "Does not apply Attack boost or move lock while Dynamaxed",
+      "Does not lock Struggle or Z-Moves"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1655"
+    ]
+  },
+  "Neutralizing Gas": {
+    "trigger": "on_switch_in, on_end",
+    "effect": "Suppresses all other Pokemon's abilities while active on the field; activates before entry hazards and other entry abilities.",
+    "numbers": {},
+    "exceptions": [
+      "Blocked on targets holding Ability Shield",
+      "Does not suppress As One, Battle Bond, Comatose, Disguise, Gulp Missile, Ice Face, Multitype, Neutralizing Gas, Power Construct, RKS System, Schooling, Shields Down, Stance Change, Tera Shift, Zen Mode, or Zero to Hero",
+      "Does not suppress Tatsugiri inside Dondozo"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2905",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts"
+    ]
+  },
+  "Pastel Veil": {
+    "trigger": "on_start, on_set_status, on_ally_set_status",
+    "effect": "Prevents the holder and its allies from being poisoned or badly poisoned, and cures existing poison on entry.",
+    "numbers": {},
+    "exceptions": [
+      "Breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3189"
+    ]
+  },
+  "Hunger Switch": {
+    "trigger": "on_residual",
+    "effect": "Toggles Morpeko between Full Belly Mode and Hangry Mode at the end of each turn.",
+    "numbers": {},
+    "exceptions": [
+      "Morpeko only; does not change while Terastallized",
+      "Untransferable"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1897"
+    ]
+  },
+  "Quick Draw": {
+    "trigger": "on_fractional_priority",
+    "effect": "Gives damaging moves a 30% chance to act first within their priority bracket.",
+    "numbers": {
+      "chancePct": 30,
+      "fractionalPriority": 0.1
+    },
+    "exceptions": [
+      "Does not affect Status moves"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3735"
+    ]
+  },
+  "Unseen Fist": {
+    "trigger": "on_modify_move",
+    "effect": "Allows the holder's contact moves to bypass standard protective moves (Protect, Detect, King's Shield, Spiky Shield, Baneful Bunker, Obstruct, Silk Trap, Burning Bulwark).",
+    "numbers": {},
+    "exceptions": [
+      "Does not bypass Max Guard"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L5287"
+    ]
+  },
+  "Curious Medicine": {
+    "trigger": "on_start",
+    "effect": "Resets all stat stage changes of adjacent allies to 0 upon entering battle.",
+    "numbers": {},
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L772"
+    ]
+  },
+  "Transistor": {
+    "trigger": "on_modify_atk, on_modify_spa",
+    "effect": "Multiplies the user's attacking stat by ~1.3x (5325/4096) for Electric-type moves (1.5x in Gen VIII).",
+    "numbers": {
+      "statMultiplierQ12": 5325,
+      "multiplier": 1.3,
+      "gen8Multiplier": 1.5
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L5163",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/mods/gen8/abilities.ts#L203"
+    ]
+  },
+  "Dragon's Maw": {
+    "trigger": "on_modify_atk, on_modify_spa",
+    "effect": "Multiplies the user's attacking stat by 1.5x for Dragon-type moves.",
+    "numbers": {
+      "statMultiplierQ12": 6144,
+      "multiplier": 1.5
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1058"
+    ]
+  },
+  "Chilling Neigh": {
+    "trigger": "on_source_after_faint",
+    "effect": "Raises the user's Attack by 1 stage for each target knocked out by its move.",
+    "numbers": {
+      "atkStageDelta": 1
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L501"
+    ]
+  },
+  "Grim Neigh": {
+    "trigger": "on_source_after_faint",
+    "effect": "Raises the user's Special Attack by 1 stage for each target knocked out by its move.",
+    "numbers": {
+      "spaStageDelta": 1
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1717"
+    ]
+  },
+  "As One (Glastrier)": {
+    "trigger": "on_start, on_foe_try_eat_item, on_source_after_faint",
+    "effect": "Combines Unnerve (opponents cannot eat Berries) and Chilling Neigh (+1 Attack on move KO).",
+    "numbers": {
+      "atkStageDelta": 1
+    },
+    "exceptions": [
+      "Untransferable and unsuppressible"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L249"
+    ]
+  },
+  "As One (Spectrier)": {
+    "trigger": "on_start, on_foe_try_eat_item, on_source_after_faint",
+    "effect": "Combines Unnerve (opponents cannot eat Berries) and Grim Neigh (+1 Special Attack on move KO).",
+    "numbers": {
+      "spaStageDelta": 1
+    },
+    "exceptions": [
+      "Untransferable and unsuppressible"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L273"
+    ]
+  },
+  "Lingering Aroma": {
+    "trigger": "on_damaging_hit",
+    "effect": "Replaces the attacker's ability with Lingering Aroma when hit by a contact move.",
+    "numbers": {},
+    "exceptions": [
+      "Fails if attacker's ability is unsuppressible or already Lingering Aroma"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2387"
+    ]
+  },
+  "Seed Sower": {
+    "trigger": "on_damaging_hit",
+    "effect": "Summons Grassy Terrain for 5 turns (8 turns with Terrain Extender) when hit by a damaging move.",
+    "numbers": {
+      "turns": 5,
+      "extendedTurns": 8
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4119"
+    ]
+  },
+  "Thermal Exchange": {
+    "trigger": "on_damaging_hit, on_set_status, on_update",
+    "effect": "Raises Attack by 1 stage when hit by a Fire-type move, and prevents/cures burn.",
+    "numbers": {
+      "atkStageDelta": 1
+    },
+    "exceptions": [
+      "Breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L5001"
+    ]
+  },
+  "Anger Shell": {
+    "trigger": "on_damage, on_after_move_secondary",
+    "effect": "When direct attack damage drops HP from above half to half or below, raises Attack, Sp. Atk, and Speed by 1 stage each and lowers Defense and Sp. Def by 1 stage each.",
+    "numbers": {
+      "hpThresholdFraction": "1/2",
+      "atkStageDelta": 1,
+      "spaStageDelta": 1,
+      "speStageDelta": 1,
+      "defStageDelta": -1,
+      "spdStageDelta": -1
+    },
+    "exceptions": [
+      "Suppressed by Sheer Force on single-hit moves"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L143"
+    ]
+  },
+  "Purifying Salt": {
+    "trigger": "on_set_status, on_try_add_volatile, on_source_modify_atk, on_source_modify_spa",
+    "effect": "Grants immunity to non-volatile status conditions and Yawn, and halves incoming Ghost-type attackers' offensive stat.",
+    "numbers": {
+      "ghostAtkMultiplierQ12": 2048,
+      "multiplier": 0.5
+    },
+    "exceptions": [
+      "Breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3618"
+    ]
+  },
+  "Well-Baked Body": {
+    "trigger": "on_try_hit",
+    "effect": "Grants immunity to Fire-type moves and raises Defense by 2 stages when hit by one.",
+    "numbers": {
+      "defStageDelta": 2
+    },
+    "exceptions": [
+      "Breakable by Mold Breaker",
+      "Does not trigger on self-targeted moves"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L5470"
+    ]
+  },
+  "Wind Rider": {
+    "trigger": "on_start, on_try_hit, on_side_condition_start",
+    "effect": "Grants immunity to wind moves (wind flag) and raises Attack by 1 stage when hit by a wind move or when Tailwind starts (or is active on entry).",
+    "numbers": {
+      "atkStageDelta": 1
+    },
+    "exceptions": [
+      "Breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L5539"
+    ]
+  },
+  "Guard Dog": {
+    "trigger": "on_drag_out, on_try_boost",
+    "effect": "Prevents forced switching (Roar, Whirlwind, Dragon Tail, Circle Throw, Red Card) and converts Intimidate's Attack drop into +1 Attack.",
+    "numbers": {
+      "intimidateAtkDelta": 1
+    },
+    "exceptions": [
+      "Breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1728"
+    ]
+  },
+  "Rocky Payload": {
+    "trigger": "on_modify_atk, on_modify_spa",
+    "effect": "Multiplies the user's attacking stat by 1.5x when using Rock-type moves.",
+    "numbers": {
+      "statMultiplierQ12": 6144,
+      "multiplier": 1.5
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3918"
+    ]
+  },
+  "Wind Power": {
+    "trigger": "on_damaging_hit, on_side_condition_start",
+    "effect": "Applies the Charged status (doubling the power of the next Electric-type move) when hit by a wind move or when Tailwind starts on the holder's side.",
+    "numbers": {
+      "nextElectricMultiplier": 2
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L5521"
+    ]
+  },
+  "Zero to Hero": {
+    "trigger": "on_switch_out, on_switch_in",
+    "effect": "Transforms Palafin from Zero Form to Hero Form upon switching out once per battle.",
+    "numbers": {},
+    "exceptions": [
+      "Palafin only",
+      "Untransferable and unsuppressible"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L5637"
+    ]
+  },
+  "Commander": {
+    "trigger": "on_start, on_any_switch_in, on_update",
+    "effect": "In Doubles, if an ally Dondozo is active, Tatsugiri enters Dondozo's mouth: Dondozo gets +2 Atk, Def, SpA, SpD, and Spe and cannot switch; Tatsugiri cannot act and avoids direct attacks until Dondozo faints.",
+    "numbers": {
+      "allStatsDelta": 2
+    },
+    "exceptions": [
+      "Doubles only; requires Tatsugiri + Dondozo",
+      "Tatsugiri still takes indirect damage",
+      "Untransferable"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L604",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts"
+    ]
+  },
+  "Electromorphosis": {
+    "trigger": "on_damaging_hit",
+    "effect": "Applies the Charged status (doubling the power of the next Electric-type move) whenever hit by a damaging move.",
+    "numbers": {
+      "nextElectricMultiplier": 2
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1188"
+    ]
+  },
+  "Protosynthesis": {
+    "trigger": "on_start, on_weather_change",
+    "effect": "In harsh sunlight or after consuming Booster Energy, boosts the holder's highest non-HP stat (including stages) by ~1.3x (5325/4096), or 1.5x if Speed.",
+    "numbers": {
+      "statMultiplierQ12": 5325,
+      "speedMultiplierQ12": 6144
+    },
+    "exceptions": [
+      "Stat ties break in order: Atk, Def, SpA, SpD, Spe",
+      "Not suppressed by Utility Umbrella",
+      "Booster Energy does not activate if Sun is already active, and ends on switch-out",
+      "Untransferable"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3513",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts"
+    ]
+  },
+  "Quark Drive": {
+    "trigger": "on_start, on_terrain_change",
+    "effect": "In Electric Terrain or after consuming Booster Energy, boosts the holder's highest non-HP stat (including stages) by ~1.3x (5325/4096), or 1.5x if Speed.",
+    "numbers": {
+      "statMultiplierQ12": 5325,
+      "speedMultiplierQ12": 6144
+    },
+    "exceptions": [
+      "Stat ties break in order: Atk, Def, SpA, SpD, Spe",
+      "Booster Energy does not activate if Electric Terrain is already active, and ends on switch-out",
+      "Untransferable"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3650",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts"
+    ]
+  },
+  "Good as Gold": {
+    "trigger": "on_try_hit",
+    "effect": "Grants immunity to Status moves used by other Pokemon.",
+    "numbers": {},
+    "exceptions": [
+      "Breakable by Mold Breaker",
+      "Does not block self-targeted Status moves or field/side Status moves that do not target the holder"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1631"
+    ]
+  },
+  "Vessel of Ruin": {
+    "trigger": "on_any_modify_spa",
+    "effect": "Multiplies the Special Attack of all other active Pokemon by 0.75x while active.",
+    "numbers": {
+      "spaMultiplierQ12": 3072,
+      "multiplier": 0.75
+    },
+    "exceptions": [
+      "Does not affect other Pokemon with Vessel of Ruin",
+      "Does not stack with another Vessel of Ruin"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L5296"
+    ]
+  },
+  "Sword of Ruin": {
+    "trigger": "on_any_modify_def",
+    "effect": "Multiplies the Defense of all other active Pokemon by 0.75x while active.",
+    "numbers": {
+      "defMultiplierQ12": 3072,
+      "multiplier": 0.75
+    },
+    "exceptions": [
+      "Does not affect other Pokemon with Sword of Ruin",
+      "Does not stack with another Sword of Ruin"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4830"
+    ]
+  },
+  "Tablets of Ruin": {
+    "trigger": "on_any_modify_atk",
+    "effect": "Multiplies the Attack of all other active Pokemon by 0.75x while active.",
+    "numbers": {
+      "atkMultiplierQ12": 3072,
+      "multiplier": 0.75
+    },
+    "exceptions": [
+      "Does not affect other Pokemon with Tablets of Ruin",
+      "Does not stack with another Tablets of Ruin"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4883"
+    ]
+  },
+  "Beads of Ruin": {
+    "trigger": "on_any_modify_spd",
+    "effect": "Multiplies the Special Defense of all other active Pokemon by 0.75x while active.",
+    "numbers": {
+      "spdMultiplierQ12": 3072,
+      "multiplier": 0.75
+    },
+    "exceptions": [
+      "Does not affect other Pokemon with Beads of Ruin",
+      "Does not stack with another Beads of Ruin"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L384"
+    ]
+  },
+  "Orichalcum Pulse": {
+    "trigger": "on_start, on_modify_atk",
+    "effect": "Summons harsh sunlight for 5 turns (8 turns with Heat Rock) on entry, and multiplies the holder's Attack by ~1.333x (5461/4096) in harsh sunlight.",
+    "numbers": {
+      "turns": 5,
+      "extendedTurns": 8,
+      "atkMultiplierQ12": 5461
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3088"
+    ]
+  },
+  "Hadron Engine": {
+    "trigger": "on_start, on_modify_spa",
+    "effect": "Summons Electric Terrain for 5 turns (8 turns with Terrain Extender) on entry, and multiplies the holder's Special Attack by ~1.333x (5461/4096) in Electric Terrain.",
+    "numbers": {
+      "turns": 5,
+      "extendedTurns": 8,
+      "spaMultiplierQ12": 5461
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1783"
+    ]
+  },
+  "Opportunist": {
+    "trigger": "on_foe_after_boost, on_after_move",
+    "effect": "Copies any positive stat stage boosts gained by an opponent during battle.",
+    "numbers": {},
+    "exceptions": [
+      "Does not copy boosts granted by Opportunist or Mirror Herb"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3041"
+    ]
+  },
+  "Cud Chew": {
+    "trigger": "on_eat_item, on_residual",
+    "effect": "When the holder eats a Berry, it eats that same Berry a second time at the end of the next turn.",
+    "numbers": {
+      "delayTurns": 1
+    },
+    "exceptions": [
+      "Does not trigger if the Berry was eaten by an opponent via Bug Bite or Pluck"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L742"
+    ]
+  },
+  "Sharpness": {
+    "trigger": "on_base_power",
+    "effect": "Multiplies the base power of slicing moves (slicing flag) by 1.5x.",
+    "numbers": {
+      "bpMultiplierQ12": 6144,
+      "multiplier": 1.5
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4174"
+    ]
+  },
+  "Supreme Overlord": {
+    "trigger": "on_start, on_base_power",
+    "effect": "Increases move base power by 10% per fainted ally on the user's team when entering battle, capped at 5 fainted allies (+50%).",
+    "numbers": {
+      "perFaintedMultiplierQ12": [
+        4096,
+        4506,
+        4915,
+        5325,
+        5734,
+        6144
+      ],
+      "maxFaintedCount": 5
+    },
+    "exceptions": [
+      "Evaluated on entry from fainted party count"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4740"
+    ]
+  },
+  "Costar": {
+    "trigger": "on_start",
+    "effect": "Copies all stat stages and critical-hit-boosting volatiles (Focus Energy, Dragon Cheer, Laser Focus, G-Max Chi Strike) from an active ally upon switching in.",
+    "numbers": {},
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L698"
+    ]
+  },
+  "Toxic Debris": {
+    "trigger": "on_damaging_hit",
+    "effect": "Scatters one layer of Toxic Spikes onto the opposing side (up to 2 layers) whenever hit by a physical move.",
+    "numbers": {
+      "layersAdded": 1,
+      "maxLayers": 2
+    },
+    "exceptions": [
+      "Does not trigger if opposing side already has 2 layers of Toxic Spikes"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L5115"
+    ]
+  },
+  "Armor Tail": {
+    "trigger": "on_foe_try_move",
+    "effect": "Blocks opposing priority moves (priority > 0) targeting the holder or its allies.",
+    "numbers": {},
+    "exceptions": [
+      "Identical to Dazzling and Queenly Majesty",
+      "Breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L215"
+    ]
+  },
+  "Earth Eater": {
+    "trigger": "on_try_hit",
+    "effect": "Grants immunity to Ground-type moves and heals 1/4 of max HP when hit by one.",
+    "numbers": {
+      "healFraction": "1/4"
+    },
+    "exceptions": [
+      "Breakable by Mold Breaker",
+      "Does not trigger on self-targeted moves"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1133"
+    ]
+  },
+  "Mycelium Might": {
+    "trigger": "on_fractional_priority, on_modify_move",
+    "effect": "Causes the holder's Status moves to act last within their priority bracket, but ignore target defensive abilities.",
+    "numbers": {
+      "fractionalPriority": -0.1
+    },
+    "exceptions": [
+      "Applies only to Status moves"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2794"
+    ]
+  },
+  "Hospitality": {
+    "trigger": "on_start",
+    "effect": "Heals adjacent allies by 1/4 of their maximum HP upon entering battle.",
+    "numbers": {
+      "healFraction": "1/4"
+    },
+    "exceptions": [
+      "Does not heal the holder"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1875"
+    ]
+  },
+  "Mind's Eye": {
+    "trigger": "on_try_boost, on_modify_move",
+    "effect": "Prevents accuracy drops from opponents, ignores target evasion boosts, and allows Normal- and Fighting-type moves to hit Ghost-type targets.",
+    "numbers": {},
+    "exceptions": [
+      "Accuracy-drop immunity is breakable by Mold Breaker"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2619"
+    ]
+  },
+  "Embody Aspect (Teal)": {
+    "trigger": "on_start",
+    "effect": "Raises Terastallized Ogerpon (Teal Mask)'s Speed by 1 stage upon activation (once per Terastallization).",
+    "numbers": {
+      "speStageDelta": 1
+    },
+    "exceptions": [
+      "Ogerpon-Teal-Tera only",
+      "Untransferable"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1224"
+    ]
+  },
+  "Embody Aspect (Wellspring)": {
+    "trigger": "on_start",
+    "effect": "Raises Terastallized Ogerpon (Wellspring Mask)'s Special Defense by 1 stage upon activation.",
+    "numbers": {
+      "spdStageDelta": 1
+    },
+    "exceptions": [
+      "Ogerpon-Wellspring-Tera only",
+      "Untransferable"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1237"
+    ]
+  },
+  "Embody Aspect (Hearthflame)": {
+    "trigger": "on_start",
+    "effect": "Raises Terastallized Ogerpon (Hearthflame Mask)'s Attack by 1 stage upon activation.",
+    "numbers": {
+      "atkStageDelta": 1
+    },
+    "exceptions": [
+      "Ogerpon-Hearthflame-Tera only",
+      "Untransferable"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1211"
+    ]
+  },
+  "Embody Aspect (Cornerstone)": {
+    "trigger": "on_start",
+    "effect": "Raises Terastallized Ogerpon (Cornerstone Mask)'s Defense by 1 stage upon activation.",
+    "numbers": {
+      "defStageDelta": 1
+    },
+    "exceptions": [
+      "Ogerpon-Cornerstone-Tera only",
+      "Untransferable"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1198"
+    ]
+  },
+  "Toxic Chain": {
+    "trigger": "on_source_damaging_hit",
+    "effect": "Gives the holder's damaging moves a 30% chance to badly poison the target.",
+    "numbers": {
+      "chancePct": 30
+    },
+    "exceptions": [
+      "Blocked by Shield Dust and Covert Cloak"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L5101"
+    ]
+  },
+  "Supersweet Syrup": {
+    "trigger": "on_start",
+    "effect": "Lowers adjacent opponents' evasion by 1 stage on entry, once per battle.",
+    "numbers": {
+      "evasionStageDelta": -1,
+      "maxTriggersPerBattle": 1
+    },
+    "exceptions": [
+      "Blocked by Substitute"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4722"
+    ]
+  },
+  "Tera Shift": {
+    "trigger": "on_switch_in",
+    "effect": "Transforms Terapagos from Normal Form into Terastal Form immediately upon switching in.",
+    "numbers": {},
+    "exceptions": [
+      "Terapagos only",
+      "Untransferable and unsuppressible"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4975"
+    ]
+  },
+  "Tera Shell": {
+    "trigger": "on_effectiveness",
+    "effect": "At full HP, forces all non-immune incoming attacks against Terapagos to be not very effective (0.5x effectiveness across all hits of a multi-hit move).",
+    "numbers": {
+      "effectivenessMultiplier": 0.5
+    },
+    "exceptions": [
+      "Terapagos only; breakable by Mold Breaker",
+      "Does not bypass natural type immunities",
+      "Untransferable"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4968",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts"
+    ]
+  },
+  "Teraform Zero": {
+    "trigger": "on_after_terastallization",
+    "effect": "When Terapagos Terastallizes into Stellar Form, clears all active weather and terrain from the field.",
+    "numbers": {},
+    "exceptions": [
+      "Terapagos-Stellar only",
+      "Untransferable"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4954"
+    ]
+  },
+  "Poison Puppeteer": {
+    "trigger": "on_any_after_set_status",
+    "effect": "Also confuses any opponent poisoned or badly poisoned by Pecharunt's moves.",
+    "numbers": {},
+    "exceptions": [
+      "Pecharunt only; requires poison applied by a Move",
+      "Untransferable"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3357"
+    ]
+  },
+  "Piercing Drill": {
+    "trigger": "on_hit_protect",
+    "effect": "Allows the holder's contact moves to hit through protective moves, dealing 1/4 of their normal damage while still applying secondary and contact effects.",
+    "numbers": {
+      "throughProtectDamageFraction": "1/4"
+    },
+    "exceptions": [
+      "Contact moves only"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L3282",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts",
+      "https://bulbapedia.bulbagarden.net/wiki/Piercing_Drill_(Ability)"
+    ]
+  },
+  "Dragonize": {
+    "trigger": "on_modify_type, on_base_power",
+    "effect": "Turns Normal-type moves into Dragon-type and boosts their base power by 1.2x.",
+    "numbers": {
+      "bpMultiplierQ12": 4915,
+      "multiplier": 1.2
+    },
+    "exceptions": [
+      "Excludes Judgment, Multi-Attack, Natural Gift, Revelation Dance, Techno Blast, Terrain Pulse, Weather Ball, status Z-Moves, and Terastallized Tera Blast"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1036"
+    ]
+  },
+  "Eelevate": {
+    "trigger": "passive, on_source_after_faint",
+    "effect": "Grants Ground-type and grounded-hazard immunity (like Levitate), and raises the holder's highest non-HP raw stat by 1 stage when its move knocks out a target.",
+    "numbers": {
+      "stageDelta": 1
+    },
+    "exceptions": [
+      "Breakable by Mold Breaker",
+      "Grounded by Gravity, Ingrain, Smack Down, Thousand Arrows, or Iron Ball",
+      "Stat ties break in order: Atk, Def, SpA, SpD, Spe"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1147",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts"
+    ]
+  },
+  "Mega Sol": {
+    "trigger": "passive, on_weather_modify_damage",
+    "effect": "Causes the holder's moves to behave as though harsh sunlight is active regardless of actual field weather (1.5x Fire/Hydro Steam, 0.5x Water, instant Solar Beam/Blade, Growth +2/+2, 100 BP Fire Weather Ball, 2/3 heal, 50% Thunder/Hurricane accuracy).",
+    "numbers": {
+      "fireMultiplier": 1.5,
+      "waterMultiplier": 0.5,
+      "healFraction": "2/3",
+      "thunderHurricaneAccuracy": 50
+    },
+    "exceptions": [
+      "Water penalty skipped if user holds Utility Umbrella"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L2558",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts",
+      "https://bulbapedia.bulbagarden.net/wiki/Mega_Sol_(Ability)"
+    ]
+  },
+  "Fire Mane": {
+    "trigger": "on_modify_atk, on_modify_spa",
+    "effect": "Multiplies the user's attacking stat by 1.5x when using Fire-type moves.",
+    "numbers": {
+      "statMultiplierQ12": 6144,
+      "multiplier": 1.5
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L1296"
+    ]
+  },
+  "Spicy Spray": {
+    "trigger": "on_damaging_hit",
+    "effect": "Burns the attacker whenever the holder is hit by a damaging move.",
+    "numbers": {},
+    "exceptions": [
+      "Respects Fire-type and status immunities"
+    ],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4476"
+    ]
+  },
+  "Aura Guard": {
+    "trigger": "on_source_modify_damage",
+    "effect": "Halves damage taken from contact moves.",
+    "numbers": {
+      "damageMultiplierQ12": 2048,
+      "multiplier": 0.5
+    },
+    "exceptions": [
+      "Long Reach negates contact",
+      "Breakability by Mold Breaker is unverified (TODO in Showdown)"
+    ],
+    "evidence": "GUESS",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L310",
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/text/abilities.ts",
+      "https://bulbapedia.bulbagarden.net/wiki/Aura_Guard_(Ability)"
+    ]
+  },
+  "Special Order": {
+    "trigger": "on_start",
+    "effect": "Raises the holder's Special Attack by 1 stage upon entering battle.",
+    "numbers": {
+      "spaStageDelta": 1
+    },
+    "exceptions": [],
+    "evidence": "CONFIRMED",
+    "source": [
+      "https://github.com/smogon/pokemon-showdown/blob/master/data/abilities.ts#L4466"
+    ]
+  }
+}

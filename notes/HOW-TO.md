@@ -11,11 +11,13 @@ Double-click `Play.bat` in the project folder. Turn the PS5 controller on first 
 | Menu, with "Quit to desktop" | Options | Escape |
 | Choose an answer | D-pad or left stick, then cross | arrows, then Z |
 
-It opens on the title screen: cross, then "New game". It starts a new game each time: there is no saving yet. Trainer battles count as won for now.
+It opens on the title screen: cross, then "Continue" or "New game". Save in the menu (Options). Trainer battles count as won for now.
+
+The save is `saves\boundless.sav`; the one before it is `boundless.sav.bak`, which is taken by itself when the newer one is damaged. Copy both to keep them safe.
 
 Wild battle: Options, then "Wild battle", while in the city.
 
-"Buttons" in the menu swaps cross and circle, and the names in the text follow.
+The menu's row with the gear ("... confirms, ... runs") swaps cross and circle, and the names in the text follow.
 
 # How to build, run and test
 
@@ -34,7 +36,8 @@ Paths: engine `C:\Users\blake\Epic Games\UE_5.9`, this project `C:\Users\blake\D
 4. Test without a window: `convert\test.ps1 "rD5 S:street F Q" -Size 3440x1440`. The words press the controller's buttons:
    U D L R + tiles walk, r before it runs, A confirm, B cancel, M menu, W2 waits, G goes through a whole scene,
    C1 or CB answers the next question with the second row or back (after A or a trigger, put W1 before G), S:name saves `pictures\name.png`, F logs the frame rate, Q quits.
-   Bare U D L R move a cursor. In a battle, T waits for the next choice or the end, and X fights to the end with the first move.
+   Bare U D L R move a cursor. P:Save picks the row of a menu or question that begins with "Save" (P:Pok, P:Bag, P:Wild, P:Yes); a menu must be open or opening.
+   Tests save to `saves\test.sav`, or `-More '-Save=name'` to `saves\name.sav`, never to the player's. In a battle, T waits for the next choice or the end, and X fights to the end with the first move.
    `-More '-Seed=5','-Set=P498:8,I4:9'` makes the luck repeat and gives a level 8 Tepig and nine Poke Balls. `-More '-BattleCheck'` tests the rules alone.
    `-Pad` also takes the real controller; F then logs which devices are there, the last one used and its left stick.
    `-At 'zone,x,z'` (with the quotes) starts elsewhere without Mom's scene (427 the city, 435 the Center), and `-More '-Set=40A1:3,F742:0'` at another point
