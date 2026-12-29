@@ -25,7 +25,7 @@ public:
 	bool On() const { return bOn; }
 private:
 	struct FPlace { int File = 0, Text = 0, At = 0; TArray<int> Back; };
-	enum class EWait { No, Time, Message, Choice, Walk, Fade, Zone, Camera, Sound, Battle };
+	enum class EWait { No, Time, Message, Choice, Walk, Fade, Zone, Camera, Sound, Battle, Shop };
 	ARemasterGame& Game; bool bNow = false, bOn = false; EWait Wait = EWait::No; float Left = 0;
 	TArray<FPlace> Places; TArray<int> Stack; TMap<int, int> Local; TMap<int, FString> Words; int X = 0, Y = 0, Person = -1, Next = 0, Answer = 0;
 	bool Find(int Script, FPlace& Out) const;

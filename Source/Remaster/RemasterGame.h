@@ -36,8 +36,8 @@ struct FFighter
 };
 enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer }; // Offer: change before the trainer's next one comes?
 struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
-enum class EScreen : uint8 { None, Party, Summary, Bag, Save };
-enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit }; // what the question on the screen is about
+enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop };
+enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit, Shop, Trade }; // what the question on the screen is about
 enum { DO_FIGHT = 21, DO_NEW = 23, DO_PARTY = 26, DO_BAG, DO_RESUME, DO_SAVE, DO_BUTTONS, DO_QUIT = 32 }; // the menu's rows, by their icon
 struct FSavedPerson
 {
@@ -88,8 +88,16 @@ public:
 	// the menus: Menus.cpp. Cursor: in the party; Lifted: being moved there; InList, Top: in the Bag; Using: the item for whom is being chosen
 	EScreen OnShow = EScreen::None; float Wipe = 1; int Cursor = 0, Lifted = -1, Leaf = 0, Reading = 0, Pocket = 0, InList = 0, Top = 0, Using = 0; bool bGive = false;
 	FStory Story; int Zone = 0; double Played = 0;
-	TArray<int> Goods() const; // in this pocket
+	TArray<int> Goods(int FromPocket = INDEX_NONE) const; // in this pocket
 	const TMap<int, int>& Bag() const;
+
+	// The clerk keeps the field script waiting while the counter is open.
+	int ShopClerk = 0, ShopPocket = 0, ShopRow = 0, ShopTop = 0, ShopItem = 0, ShopCount = 0;
+	FIntRect ClerkFrame;
+	bool bShopCounter = false, bShopSell = false;
+	TArray<int> ShopGoods() const;
+	int ShopPrice(int Item) const;
+	bool ConfirmingTrade() const { return Asked == EAsk::Trade; }
 	int Lesson = 0, Student = 0, LessonRow = 0;
 	TArray<FCell> LessonCells() const;
 
@@ -167,10 +175,13 @@ private:
 	bool Pressed(FName A, FName B, FName C = NAME_None) const;
 	void SwapButtons();
 	UPROPERTY() TObjectPtr<USpeaker> Speaker; int FieldTune = -1; float SoundLeft = 0, Bumped = 0; bool bWon = false; TArray<uint8> Recorded; bool bRecords = false; // FieldTune: what plays here outside battles; SoundLeft: seconds of the last sound a script waits for; Recorded: -Record writes what would be heard
-	bool Choosing() const; void Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was); uint32 Spot() const { return HashCombine(HashCombine(Row + Cursor * 64, Pocket + InList * 8), Leaf + Reading * 8 + (int)Board * 64); }
+	bool Choosing() const; void Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was); uint32 Spot() const { return HashCombine(HashCombine(Row + Cursor * 64, Pocket + InList * 8), Leaf + Reading * 8 + (int)Board * 64 + ShopRow * 997 + ShopPocket * 7993 + ShopCount * 65537); }
 	FSaved Saved; bool bSaved = false, bSavedFromBackup = false, bDone = false; EAsk Asked = EAsk::No; int MenuAt = 0;
 	FSaveFileState SaveSource, OwnSave, OwnBackup, AskedSave, AskedBackup; // identities of the files read, written or offered for replacement
 	FString SaveFile() const; bool ReadSave(); ESaveResult WriteSave(bool bApproved); void Resume();
+	FObj ShopData; TArray<int> ShopStock;
+	void OpenShop(int Id, int Person); void ShopCounter(); void PlayShop(int Along, int Across); void AnswerShop(EAsk What);
+	static void CheckShop();
 	void Pick(int What); void Turn(EScreen To); void Question(EAsk What, const FString& Text, const TArray<FString>& Answers, int IfCancelled, int First = 0); void Answered(); void PlayScreen();
 	bool Confirm() const; bool Cancel() const; bool Running() const;
 
@@ -199,7 +210,9 @@ private:
 	void DrawScreen(const ARemasterGame& G);
 	void DrawPause(const ARemasterGame& G, float Alpha);
 	void DrawParty(const ARemasterGame& G, int S, float X, float Y, int Selected, const FString& Prompt, bool bCanBack = true);
+	void DrawShop(const ARemasterGame& G, int S, float X0, float Y0);
 	void DrawChoices(const ARemasterGame& G, const TArray<FString>& Choices, int Selected, int S, float Top, float Bottom, FLinearColor Accent);
+	void Front(const FString& Name, const TCHAR* Folder, FIntRect Frame, FIntRect Box, float X, float FeetY, int Big, int S, int MaxW, int MaxH);
 	void Front(const FDex& Dex, const FMon& M, float X, float FeetY, int S, int MaxW, int MaxH, float Time);
 	void Slant(float X, float Y, float W, int H, int S, int Lean, FLinearColor Ink);
 	void Disc(float X, float Y, int R, int S, FLinearColor Ink);

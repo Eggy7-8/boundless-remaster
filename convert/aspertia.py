@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from nds import Rom, blz, narc, overlays, pages, text
 from nitro import Model, Textures, U16, U32, block, glb
 from PIL import Image, ImageDraw
+from shop import write_shops
 
 OUT = Path(__file__).parent.parent / 'extracted'
 CITY, CENTER = 427, 435
@@ -224,5 +225,6 @@ if __name__ == '__main__':
     story = dict(tms=tms, commands=COMMANDS['commands'], shared=shared, scripts={f: base64.b64encode(N['scripts'][f]).decode() for f in files}, texts={t: [pages(v) for v in text(N['story'][t])] for t in texts},
                  names={k: [''.join(chr(c) for c in v if c < 0xF000) for v in text(rom.narc('a/0/0/2')[bank])] for k, bank in dict(species=90, items=64, natures=27, classes=383, moves=403).items()})
     (OUT / 'materials.json').write_text(json.dumps(materials, indent=1)); (OUT / 'game' / 'story.json').write_text(json.dumps(story, ensure_ascii=False), 'utf8'); (OUT / 'game' / 'scenes.json').write_text(json.dumps(dict(hero=HERO, tunes=sorted(tunes), foes=sorted(foes), font=font(rom.narc('a/0/2/3')[0]), sprites=sprites, scenes=scenes), ensure_ascii=False), 'utf8')
+    write_shops(rom, OUT / 'game')
     for z, s in scenes.items(): print(z, s['w'], 'x', s['h'], len(s['models']), 'models', len(s['people']), 'people', len(s['signs']), 'signs', len(s['doors']), 'doors')
     print(len(done), 'meshes', len(materials), 'materials', len(sprites), 'sprites')

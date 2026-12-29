@@ -305,6 +305,7 @@ void ARemasterGame::Question(EAsk What, const FString& Text, const TArray<FStrin
 void ARemasterGame::Answered()
 {
 	const EAsk Was = Asked; Asked = EAsk::No;
+	if (Was == EAsk::Shop || Was == EAsk::Trade) return AnswerShop(Was);
 	if (Was == EAsk::Quit) { if (Chosen == 0) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); else { bMenu = true; Row = MenuAt; } }
 	else if (Was == EAsk::Save || Was == EAsk::Over)
 	{
@@ -329,9 +330,9 @@ void ARemasterGame::Answered()
 
 const TMap<int, int>& ARemasterGame::Bag() const { return Lent.Num() ? LentBag : Story.Bag; }
 
-TArray<int> ARemasterGame::Goods() const
+TArray<int> ARemasterGame::Goods(int FromPocket) const
 {
-	TArray<int> R; for (const auto& I : Bag()) if (I.Value > 0 && Dex.Goods.IsValidIndex(I.Key) && Dex.Goods[I.Key].Pocket == Pocket) R.Add(I.Key);
+	TArray<int> R; for (const auto& I : Bag()) if (I.Value > 0 && Dex.Goods.IsValidIndex(I.Key) && Dex.Goods[I.Key].Pocket == (FromPocket == INDEX_NONE ? Pocket : FromPocket)) R.Add(I.Key);
 	if (Fight) R.Sort();
 	return R;
 }
@@ -387,6 +388,7 @@ void ARemasterGame::PlayScreen()
 	}
 	const auto Way = [&](const TCHAR* Name) { return Pressed(FName(FString(TEXT("Gamepad_DPad_")) + Name), Name, FName(FString(TEXT("Gamepad_LeftStick_")) + Name)) ? 1 : 0; };
 	const int Across = Way(TEXT("Right")) - Way(TEXT("Left")), Along = Way(TEXT("Down")) - Way(TEXT("Up")), Side = (Pressed(TEXT("Gamepad_RightShoulder"), TEXT("PageDown")) ? 1 : 0) - (Pressed(TEXT("Gamepad_LeftShoulder"), TEXT("PageUp")) ? 1 : 0), Num = Team().Num();
+	if (OnShow == EScreen::Shop) return PlayShop(Along, Across);
 	if (OnShow == EScreen::Save) return Turn(EScreen::None); // its question is answered and its message read
 	if (OnShow == EScreen::Party)
 	{
@@ -536,7 +538,7 @@ void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
 
 void ARemasterHUD::DrawChoices(const ARemasterGame& G, const TArray<FString>& Choices, int Selected, int S, float Top, float Bottom, FLinearColor Accent)
 {
-	const float Right = Canvas->SizeX;
+	const float Right = G.OnShow == EScreen::Shop ? FMath::FloorToFloat((Canvas->SizeX + 480 * S) / 2.f) : Canvas->SizeX;
 	const int Step = FMath::Clamp(FMath::FloorToInt((Bottom - Top) / S) / FMath::Max(1, Choices.Num()), 20, 23);
 	const int Tall = Step - 3, Lean = 11;
 	const float Y = Bottom - Choices.Num() * Step * S;
@@ -560,11 +562,15 @@ void ARemasterHUD::Front(const FDex& Dex, const FMon& M, float X, float FeetY, i
 	const auto* Both = Dex.Pictures.Find(M.Index);
 	if (!Both || !Both->Num()) return;
 	const FDex::FPicture& Q = (*Both)[0];
-	int Big = S * 5 / 2;
-	while (Big > 1 && (Q.Box.Height() * Big > MaxH * S || Q.Box.Width() * Big > MaxW * S)) Big--;
 	const int F = Q.At(Time * 60);
-	Picture(FString::Printf(TEXT("%df"), M.Index), TEXT("mons"), FIntRect(F * Q.Size.X, 0, (F + 1) * Q.Size.X, Q.Size.Y),
-		FMath::RoundToFloat(X - (Q.Box.Min.X + Q.Box.Max.X) / 2.f * Big), FeetY - Q.Box.Max.Y * Big, Big);
+	Front(FString::Printf(TEXT("%df"), M.Index), TEXT("mons"), FIntRect(F * Q.Size.X, 0, (F + 1) * Q.Size.X, Q.Size.Y),
+		Q.Box, X, FeetY, S * 5 / 2, S, MaxW, MaxH);
+}
+
+void ARemasterHUD::Front(const FString& Name, const TCHAR* Folder, FIntRect Frame, FIntRect Box, float X, float FeetY, int Big, int S, int MaxW, int MaxH)
+{
+	while (Big > 1 && (Box.Height() * Big > MaxH * S || Box.Width() * Big > MaxW * S)) Big--;
+	Picture(Name, Folder, Frame, FMath::RoundToFloat(X - (Box.Min.X + Box.Max.X) / 2.f * Big), FeetY - Box.Max.Y * Big, Big);
 }
 
 void ARemasterHUD::DrawParty(const ARemasterGame& G, int S, float X0, float Y0, int Selected, const FString& Prompt, bool bCanBack)
@@ -654,6 +660,89 @@ void ARemasterHUD::DrawLesson(const ARemasterGame& G, int S)
 	List((Canvas->SizeX - W * S) / 2, (Canvas->SizeY - 168 * S) / 2, W, S, Prompt, Cells, G.LessonRow, 1);
 }
 
+
+void ARemasterHUD::DrawShop(const ARemasterGame& G, int S, float X0, float Y0)
+{
+	const float W = Canvas->SizeX, H = Canvas->SizeY;
+	const auto X = [&](int Px) { return X0 + Px * S; };
+	const auto Y = [&](int Py) { return Y0 + Py * S; };
+	const auto Put = [&](const FString& Text, int Px, int Py, bool bLight = true) { Write(Text, X(Px), Y(Py), S, 999, 1, bLight); };
+	const FLinearColor Accent = Hex(TEXT("E0A81E")), Dark = Hex(TEXT("242429")), Rim = Hex(TEXT("4A4D5A"));
+	DrawRect(Hex(TEXT("101013"), 0.92f), 0, 0, W, H);
+	for (int i = 0; i < 18; i++)
+	{
+		DrawRect(Hex(TEXT("29292D")), X(23 + 2 * (17 - i)), Y(38 + i * 11), 174 * S, 11 * S);
+	}
+	DrawRect(Accent, 0, Y(31), W, S);
+	Put(G.bShopCounter ? TEXT("Pok\u00E9 Mart") : G.bShopSell ? TEXT("SELL FROM BAG") : TEXT("BUY"), 18, 8);
+	const FString Money = FString::Printf(TEXT("Money  $%d"), G.Story.Money);
+	Put(Money, 464 - Wide(Money), 8);
+
+	if (G.ShopClerk)
+	{
+		const FIntRect Box(0, 0, G.ClerkFrame.Width(), G.ClerkFrame.Height());
+		Front(FString::FromInt(G.ShopClerk), TEXT("sprites"), G.ClerkFrame, Box, X(111), Y(151), S * 4, S, 155, 111);
+	}
+	if (G.bShopCounter)
+	{
+		Put(TEXT("What would you like to do?"), 24, 169);
+		return;
+	}
+
+	const TCHAR* Pockets[] = { TEXT("Items"), TEXT("Medicine"), TEXT("TMs"), TEXT("Berries"), TEXT("Key Items") };
+	const TArray<int> List = G.ShopGoods();
+	const FString Heading = G.bShopSell ? FString::Printf(TEXT("<  %s  >"), Pockets[G.ShopPocket]) : FString(TEXT("In stock"));
+	Put(Heading, 228, 37);
+	if (!List.Num()) Put(G.bShopSell ? TEXT("This pocket is empty.") : TEXT("Stock is unavailable."), 228, 67);
+	for (int i = 0; i < 7 && List.IsValidIndex(G.ShopTop + i); i++)
+	{
+		const int Item = List[G.ShopTop + i], Py = 58 + i * 25;
+		const bool bOn = G.ShopTop + i == G.ShopRow;
+		const int Px = bOn ? 216 : 225;
+		Slant(X(Px), Y(Py + 1), (461 - Px) * S, 22, S, 10, Hex(TEXT("080809")));
+		Slant(X(Px), Y(Py), (461 - Px) * S, 22, S, 10, bOn ? Accent : Dark);
+		const int Price = G.ShopPrice(Item);
+		const FString Cost = Price ? FString::Printf(TEXT("$%d"), Price) : FString(TEXT("--"));
+		Put(Fit(G.Dex.Items[Item], 413 - Px - Wide(Cost)), Px + 20, Py + 3, !bOn);
+		Put(Cost, 450 - Wide(Cost), Py + 3, !bOn);
+	}
+	if (List.Num() > 7)
+	{
+		DrawRect(Dark, X(474), Y(58), 3 * S, 172 * S);
+		DrawRect(Accent, X(474), Y(58) + 172.f * S * G.ShopTop / List.Num(), 3 * S, 172.f * S * 7 / List.Num());
+	}
+	if (List.IsValidIndex(G.ShopRow))
+	{
+		const int Item = List[G.ShopRow];
+		Panel(X(12), Y(151), 204, 84, S, FIntVector4(4, 7, 4, 7), Dark, Rim);
+		Put(FString::Printf(TEXT("In Bag  %d"), G.Story.Bag.FindRef(Item)), 22, 154);
+		if (G.Dex.ItemSaid.IsValidIndex(Item))
+		{
+			const TArray<FString> Lines = Fold(G.Dex.ItemSaid[Item], 185);
+			for (int i = 0; i < 4 && Lines.IsValidIndex(i); i++) Put(Fit(Lines[i], 185), 22, 170 + i * 15);
+		}
+	}
+	if (!G.Pages.Num() && !G.ShopCount)
+	{
+		const FString Help = G.Named(G.bShopSell ? TEXT("Left / Right Pocket   {btn:A} Choose   {btn:B} Back") : TEXT("{btn:A} Choose   {btn:B} Back"));
+		Put(Help, 464 - Wide(Help), 245);
+	}
+	if (!G.ShopCount) return;
+
+	DrawRect(FLinearColor(0, 0, 0, 0.65f), 0, 0, W, H);
+	Panel(X(151), Y(72), 178, 115, S, FIntVector4(7, 10, 7, 10), Dark, Accent);
+	const auto Mid = [&](const FString& Text, int Py) { Put(Text, 240 - Wide(Text) / 2, Py); };
+	const bool bConfirm = G.ConfirmingTrade();
+	Mid(bConfirm ? (G.bShopSell ? TEXT("Confirm sale") : TEXT("Confirm purchase")) : TEXT("How many?"), 77);
+	Mid(Fit(G.Dex.Items[G.ShopItem], 157), 96);
+	if (!bConfirm) Mid(TEXT("\u25B2"), 113);
+	Mid(FString::Printf(TEXT("x%d"), G.ShopCount), 128);
+	if (!bConfirm) Mid(TEXT("\u25BC"), 141);
+	Mid(FString::Printf(TEXT("Total  $%d"), G.ShopPrice(G.ShopItem) * G.ShopCount), 164);
+	if (!bConfirm) Put(G.Named(TEXT("Up / Down 1   Left / Right 10   {btn:A} Continue   {btn:B} Back")), 95, 245);
+}
+
+
 void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 {
 	const float W = Canvas->SizeX, H = Canvas->SizeY, T = GetWorld()->GetTimeSeconds(); const int S = FMath::Max(1, FMath::FloorToInt(FMath::Min(W / 480, H / 270)));
@@ -674,6 +763,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 	const auto Head = [&](const TCHAR* Text, const TCHAR* Face) { Panel(X(8), Y(4), 120, 24, S, Cut, Hex(Face), White); Mid(Text, 68, 8); };
 
 	if (G.Lesson) return DrawLesson(G, S);
+	if (G.OnShow == EScreen::Shop) return DrawShop(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Save)
 	{
 		DrawRect(FLinearColor(0, 0, 0, 0.45f), 0, 0, W, H); Panel(X(120), Y(22), 240, 158, S, FIntVector4(12, 12, 12, 12), Dark, Rim); Panel(X(130), Y(29), 84, 22, S, Cut, Hex(TEXT("1E6CB8")), Hex(TEXT("58A8F0"))); Mid(TEXT("SAVE"), 172, 32);

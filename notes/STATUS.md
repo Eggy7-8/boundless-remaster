@@ -112,3 +112,5 @@ Not done: doors and moving signs don't move, and Running Shoes don't matter yet 
 - ChatGPT's `menus2`: full-screen pause menu, slanted Pokemon list (also in battle), choices at the right edge. BattleCheck afterwards: 0 wrong.
 - Every commit uploads itself to the private GitHub repository (`.git/hooks/post-commit`, log `.git/upload.log`).
 - What Gamma Emerald looks like and the order of work: `notes/video/gamma-emerald.md`. Not checked: frame rate with the new light.
+- The shop (`Shop.cpp`, `convert/shop.py`; made by ChatGPT, tested here): the clerks in the Center buy and sell; stock and badge steps from the ROM
+  (`a/2/8/2`, `a/2/8/3`, table in overlay 36), selling at half price. `-ShopCheck`: 0 wrong. Badge steps beyond 0 not seen in the game.

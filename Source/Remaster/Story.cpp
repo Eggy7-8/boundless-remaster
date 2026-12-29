@@ -73,6 +73,7 @@ bool FRunner::Ready(float Seconds)
 	case EWait::Zone: return Game.Going < 0;
 	case EWait::Sound: return Game.SoundLeft <= 0;
 	case EWait::Battle: return !Game.Fight && !Game.Turning;
+	case EWait::Shop: return Game.OnShow != EScreen::Shop;
 	default: return true;
 	}
 }
@@ -145,7 +146,12 @@ void FRunner::Step()
 	case 0x1E: P.At += A[0]; return;
 	case 0x1F: if (A[0] == 0xFF ? Pop() != 1 : Compare(A[0], X, Y)) P.At += A[1]; return;
 	case 0x20: if (Compare(A[0], X, Y)) { P.Back.Add(P.At); P.At += A[1]; } return;
-	case 0x1C: { FPlace To; if (Find(A[0], To)) Places.Add(To); else UE_LOG(LogStory, Warning, TEXT("no shared script %d"), A[0]); return; }
+	case 0x1C:
+	{
+		// The shared clerk script is passed the shop ID in its first argument.
+		if (A[0] == 10110 && !bNow) { Game.OpenShop(Var(0x8000), Person); Wait = EWait::Shop; return; }
+		FPlace To; if (Find(A[0], To)) Places.Add(To); else UE_LOG(LogStory, Warning, TEXT("no shared script %d"), A[0]); return;
+	}
 	case 0x21: Next = A[0]; return;
 	// numbers
 	case 0x08: case 0x09: Stack.Add(A[0]); return;
