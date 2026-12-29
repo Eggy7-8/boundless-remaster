@@ -20,7 +20,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogRemasterMenu, Log, All);
 
 // ---- the saved game ----
 
-static constexpr uint32 SAVE_MARK = 0x584C4442, SAVE_VERSION = 5; // "BDLX"
+static constexpr uint32 SAVE_MARK = 0x584C4442; // "BDLX"
 static constexpr int MAX_SAVE = 1024 * 1024, ROM_WORD = 0xFFFF, PEOPLE = 255;
 
 static bool Between(int N, int Low, int High) { return N >= Low && N <= High; }
@@ -58,6 +58,7 @@ static void PartyMon(FArchive& Ar, FMon& M, uint32 Version)
 	Ar << M.Index << M.Level << M.Exp << M.Now << M.Nature << M.Ability << M.Item << M.Sleep << M.Gender; for (int& V : M.IV) Ar << V; for (int& V : M.EV) Ar << V;
 	uint8 Status = (uint8)M.Status; Ar << Status; M.Status = (EStatus)Status; Array(Ar, M.Moves, 4, 8);
 	if (Version >= 4) Ar << M.SleepFirst; else M.SleepFirst = M.Status == EStatus::Asleep ? M.Sleep : 0;
+	if (Version >= 7) Ar << M.Friend << M.Steps;
 }
 static FArchive& operator<<(FArchive& Ar, FSavedPerson& P)
 {
@@ -68,15 +69,24 @@ static void All(FArchive& Ar, FSaved& G, uint32 Version, int Items)
 	FStory& S = G.Story; Ar << G.Zone << G.At.X << G.At.Y << G.Facing << G.Played;
 	// UE's v1/v2 containers wrote an int32 count followed by elements (key then value for a map).
 	Numbers(Ar, S.Flags); Numbers(Ar, S.Beaten); Numbers(Ar, S.Badges); Entries(Ar, S.Vars, ROM_WORD + 1, 8); Entries(Ar, S.Bag, Items, 8);
-	Ar << S.Money << S.Difficulty; const int N = Count(Ar, S.Party.Num(), 6, Version >= 4 ? 93 : 89); if (Ar.IsLoading()) S.Party.SetNum(N);
+	Ar << S.Money << S.Difficulty; const int N = Count(Ar, S.Party.Num(), 6, Version >= 7 ? 101 : Version >= 4 ? 93 : 89); if (Ar.IsLoading()) S.Party.SetNum(N);
 	for (FMon& M : S.Party) { if (Ar.IsError()) break; PartyMon(Ar, M, Version); }
 	Ar << S.Friend.bOn << S.Friend.bMoves << S.Friend.Sprite << S.Friend.Script; if (Version > 1) Ar << S.RestZone << S.RestAt.X << S.RestAt.Y;
 	if (Version >= 5) { TArray<int> Letters; for (const TCHAR L : S.Name) Letters.Add(L); Array(Ar, Letters, 7, 4); if (Ar.IsLoading() && Letters.Num()) { S.Name.Reset(); for (const int L : Letters) S.Name.AppendChar(TCHAR(L)); } } // before that everyone was Nate
 	G.bVisit = Version >= 3;
 	if (G.bVisit) { Ar << G.Tune; Array(Ar, G.People, PEOPLE, 48); Array(Ar, G.Waiting, ROM_WORD + 1, 4); Entries(Ar, G.Placed, PEOPLE, 16); }
+	if (Version < 6) return; // the boxes
+	Ar << S.BoxShown; const int K = Count(Ar, S.Stored.Num(), BOXES * BOX_SIZE, Version >= 7 ? 105 : 97);
+	if (Ar.IsSaving()) { for (auto& P : S.Stored) { int Place = P.Key; Ar << Place; PartyMon(Ar, P.Value, Version); } return; }
+	for (int i = 0; i < K && !Ar.IsError(); i++) { int Place = 0; FMon M; Ar << Place; PartyMon(Ar, M, Version); if (!Between(Place, 0, BOXES * BOX_SIZE - 1) || S.Stored.Contains(Place)) Ar.SetError(); else S.Stored.Add(Place, MoveTemp(M)); }
+}
+TArray<uint8> Pack(FSaved& G, int Items, uint32 Version)
+{
+	TArray<uint8> Body, D; { FMemoryWriter Out(Body); All(Out, G, Version, Items); }
+	const uint32 Head[] = { SAVE_MARK, Version, FCrc::MemCrc32(Body.GetData(), Body.Num()) }; D.Append((const uint8*)Head, sizeof Head); D.Append(Body); return D;
 }
 static bool Bad(int Line) { UE_LOG(LogRemasterMenu, Warning, TEXT("a save breaks the rule in line %d"), Line); return false; }
-static bool Unpack(const TArray<uint8>& D, FSaved& G, const FObj& Data, const FDex& Dex)
+bool Unpack(const TArray<uint8>& D, FSaved& G, const FObj& Data, const FDex& Dex)
 {
 	if (D.Num() < 12 || D.Num() > MAX_SAVE) return false;
 	uint32 Head[3]; FMemory::Memcpy(Head, D.GetData(), sizeof Head); if (Head[0] != SAVE_MARK || (Head[1] < 1 || Head[1] > SAVE_VERSION) || Head[2] != FCrc::MemCrc32(D.GetData() + 12, D.Num() - 12)) return false;
@@ -94,10 +104,13 @@ static bool Unpack(const TArray<uint8>& D, FSaved& G, const FObj& Data, const FD
 	for (const auto& V : S.Vars) if (!Between(V.Key, 0, 0x7FFF) || !Between(V.Value, -ROM_WORD, ROM_WORD)) return Bad(__LINE__);
 	const auto Item = [&](int I) { return Dex.Items.IsValidIndex(I) && Dex.Goods.IsValidIndex(I) && Dex.ItemSaid.IsValidIndex(I); };
 	for (const auto& V : S.Bag) if (!Item(V.Key) || !Between(V.Value, 0, MAX_int32 / 2)) return Bad(__LINE__);
-	for (const FMon& M : S.Party)
+	TArray<const FMon*> Owned; for (const FMon& M : S.Party) Owned.Add(&M); for (const auto& P : S.Stored) Owned.Add(&P.Value);
+	if (!Between(S.BoxShown, 0, BOXES - 1)) return Bad(__LINE__);
+	for (const FMon* Each : Owned)
 	{
+		const FMon& M = *Each;
 		if (M.Index <= 0 || !Dex.Kinds.IsValidIndex(M.Index) || !Between(M.Level, 1, 100) || !Between(M.Nature, 0, 24) || !Dex.Natures.IsValidIndex(M.Nature) ||
-			!Dex.Abilities.IsValidIndex(M.Ability) || !Dex.AbilitySaid.IsValidIndex(M.Ability) || !Item(M.Item) || !Between(M.Gender, 0, 2) ||
+			!Dex.Abilities.IsValidIndex(M.Ability) || !Dex.AbilitySaid.IsValidIndex(M.Ability) || !Item(M.Item) || !Between(M.Gender, 0, 2) || !Between(M.Friend, -1, 255) || M.Steps < 0 ||
 			!Between((int)M.Status, 0, (int)EStatus::Poisoned) || !Between(M.Sleep, M.Status == EStatus::Asleep ? 1 : -1, 4) ||
 			(M.Status == EStatus::Asleep ? !Between(M.SleepFirst, M.Sleep, 4) : M.SleepFirst != 0)) return Bad(__LINE__);
 		int EV = 0; for (int i = 0; i < 6; i++) { if (!Between(M.IV[i], 0, 31) || !Between(M.EV[i], 0, 255)) return Bad(__LINE__); EV += M.EV[i]; }
@@ -196,8 +209,7 @@ ESaveResult ARemasterGame::WriteSave(bool bApproved)
 	FSaved G; G.Story = Story; G.Zone = Zone; G.At = Hero.At; G.Facing = Hero.Facing; G.Played = Played; G.Tune = FieldTune; G.Placed = Placed;
 	for (const FFigure& F : People) G.People.Add({ F.Id, F.Sprite, F.Facing, F.Home, F.At, F.Start, F.bScenePerson, F.Quad->IsVisible(), F.bLocked, F.bStill });
 	for (const FTrigger& T : Waiting) G.Waiting.Add(T.VisitId);
-	TArray<uint8> Body, D; { FMemoryWriter Out(Body); All(Out, G, SAVE_VERSION, Dex.Items.Num()); }
-	const uint32 Head[] = { SAVE_MARK, SAVE_VERSION, FCrc::MemCrc32(Body.GetData(), Body.Num()) }; D.Append((const uint8*)Head, sizeof Head); D.Append(Body);
+	const TArray<uint8> D = Pack(G, Dex.Items.Num());
 
 	const FString Id = FGuid::NewGuid().ToString(), New = Path + TEXT(".new-") + Id, Previous = Path + TEXT(".previous-") + Id;
 	if (!StageBytes(New, D)) return ESaveResult::Failed;
@@ -276,6 +288,7 @@ void ARemasterGame::Question(EAsk What, const FString& Text, const TArray<FStrin
 void ARemasterGame::Answered()
 {
 	const EAsk Was = Asked; Asked = EAsk::No;
+	if (Was == EAsk::Box) return AnswerBoxes();
 	if (Was == EAsk::Shop || Was == EAsk::Trade) return AnswerShop(Was);
 	if (Was == EAsk::Quit) { if (Chosen == 0) UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); else { bMenu = true; Row = MenuAt; } }
 	else if (Was == EAsk::Save || Was == EAsk::Over)
@@ -360,10 +373,11 @@ void ARemasterGame::PlayScreen()
 	const auto Way = [&](const TCHAR* Name) { return Pressed(FName(FString(TEXT("Gamepad_DPad_")) + Name), Name, FName(FString(TEXT("Gamepad_LeftStick_")) + Name)) ? 1 : 0; };
 	const int Across = Way(TEXT("Right")) - Way(TEXT("Left")), Along = Way(TEXT("Down")) - Way(TEXT("Up")), Side = (Pressed(TEXT("Gamepad_RightShoulder"), TEXT("PageDown")) ? 1 : 0) - (Pressed(TEXT("Gamepad_LeftShoulder"), TEXT("PageUp")) ? 1 : 0), Num = Team().Num();
 	if (OnShow == EScreen::Shop) return PlayShop(Along, Across);
+	if (OnShow == EScreen::Boxes) return PlayBoxes(Along, Across, Side);
 	if (OnShow == EScreen::Save) return Turn(EScreen::None); // its question is answered and its message read
 	if (OnShow == EScreen::Party)
 	{
-		if (bDone) { bDone = false; Using = 0; return Turn(EScreen::Bag); }
+		if (bDone) { bDone = false; if (Using == 50) Evolve(Cursor); Using = 0; return Turn(EScreen::Bag); }
 		const int Vertical = Along + (Pressed(TEXT("S"), NAME_None) ? 1 : 0) - (Pressed(TEXT("W"), NAME_None) ? 1 : 0);
 		if (Num) Cursor = FMath::Clamp(Cursor + FMath::Sign(Vertical), 0, Num - 1);
 		if (Cancel()) { if (Lifted >= 0) Lifted = -1; else if (Using) { Using = 0; Turn(EScreen::Bag); } else Turn(EScreen::None); return; }
@@ -387,6 +401,7 @@ void ARemasterGame::PlayScreen()
 			const int Old = M.Item; M.Item = Using; Left--; Say({ Dex.Name(M) + TEXT(" was given\nthe ") + Dex.Items[Using] + TEXT(" to hold.") });
 			if (Old) { Story.Bag.FindOrAdd(Old)++; Pages.Add(TEXT("The ") + Dex.Items[Old] + TEXT(" went back\ninto the Bag.")); }
 		}
+		else if (Dex.Ripe(M, Story.Party, false, Using)) { Left--; bDone = true; return Evolve(Cursor, Using); }
 		else
 		{
 			const FSaid Did = Dex.Use(Using, M, &CandyLessons); if (Did.IsEmpty()) return Say({ TEXT("It won't have any effect.") });
@@ -398,8 +413,8 @@ void ARemasterGame::PlayScreen()
 	{
 		if (Across) { Leaf = FMath::Clamp(Leaf + Across, 0, 2); Reading = 0; }
 		if (Side || (Along && Leaf < 2)) { Cursor = (Cursor + (Side ? Side : Along) + Num) % Num; Reading = 0; }
-		else if (Along) Reading = FMath::Clamp(Reading + Along, 0, FMath::Max(0, Story.Party[Cursor].Moves.Num() - 1));
-		if (Cancel()) Turn(EScreen::Party);
+		else if (Along) Reading = FMath::Clamp(Reading + Along, 0, FMath::Max(0, Team()[Cursor].Moves.Num() - 1));
+		if (Cancel()) { if (BoxMode >= 0) LookedAt(); else Turn(EScreen::Party); }
 	}
 	else
 	{
@@ -603,6 +618,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 
 	if (G.Lesson) return DrawLesson(G, S);
 	if (G.OnShow == EScreen::Shop) return DrawShop(G, S, X0, Y0);
+	if (G.OnShow == EScreen::Boxes) return DrawBoxes(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Save)
 	{
 		DrawRect(FLinearColor(0, 0, 0, 0.45f), 0, 0, W, H); Panel(X(120), Y(22), 240, 158, S, FIntVector4(12, 12, 12, 12), Dark, Rim); Panel(X(130), Y(29), 84, 22, S, Cut, Hex(TEXT("1E6CB8")), Hex(TEXT("58A8F0"))); Mid(TEXT("SAVE"), 172, 32);

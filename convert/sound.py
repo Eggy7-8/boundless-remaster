@@ -7,7 +7,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent; OUT = ROOT / 'extracted' / 'sound'; sys.path.insert(0, str(ROOT / 'notes' / 'chatgpt' / 'sound'))
 import sound as S
 FORMS = {p['first_form'] + k: i for i, p in enumerate(json.loads((ROOT / 'extracted/data/pokemon.json').read_text('utf8'))) if p and p['name'] and p['first_form'] for k in range(p['form_count'] - 1)}      # shortcut: other forms cry as the first form does
-MUSIC = [1008, 1088, 1237, 1128, 1130, 1132, 1133, 1146, 1148, 1149, 1150]        # Professor Juniper's, two the opening's scripts ask for, wild, trainer, Gym Leader, rival, low HP, won against a wild one, against a trainer, against a Leader. 0 is the title's stream
+MUSIC = [1008, 1010, 1088, 1237, 1128, 1130, 1132, 1133, 1146, 1148, 1149, 1150]        # Professor Juniper's, evolving, two the opening's scripts ask for, wild, trainer, Gym Leader, rival, low HP, won against a wild one, against a trainer, against a Leader. 0 is the title's stream
 archive = None
 def start(rom): global archive; archive = S.Archive.from_rom(Path(rom))
 
@@ -30,7 +30,7 @@ def cached(job, loops):
 def make(job):
     kind, n = job; loop = None
     if kind == 'cry':
-        sample = archive.sample(FORMS.get(n, n) if FORMS.get(n, n) < 650 else n + 1580, 0); pcm = np.asarray(sample.pcm, float).reshape(-1)*.35     # as loud as the archive's own sequence for them
+        first = FORMS.get(n, n); sample = archive.sample(first if first < 650 else first + 1580, 0); pcm = np.asarray(sample.pcm, float).reshape(-1)*.35     # as loud as the archive's own sequence for them
         at = np.arange(int(len(pcm)*S.RATE/sample.rate))*sample.rate/S.RATE; pcm = np.interp(at, np.arange(len(pcm)), pcm); pcm = np.stack([pcm, pcm], 1)
     elif n == 0:
         stream = S.Stream(archive.file(archive.streams[0])); pcm = np.asarray(stream.decode(), float)*.45; loop = (stream.loop or 0, stream.frames); assert stream.rate == S.RATE and pcm.shape[1] == 2

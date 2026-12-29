@@ -6,7 +6,7 @@ using FSaid = TArray<FString>; // a message's pages, with {w0}, {w1} for names a
 enum { HP, ATTACK, DEFENSE, SPATTACK, SPDEFENSE, SPEED, ACCURACY, EVASION }; // as the ROM's moves number the stats
 enum class EStatus : uint8 { Well, Paralyzed, Asleep, Frozen, Burned, Poisoned }; // as its moves number them
 
-struct FKind { FString Name; int Stats[6], Evs[6], Types[2], Abilities[3], Held[3], Catch, Exp, Growth, Gender, Weight; TArray<TPair<int, int>> Learns; }; // move, level
+struct FKind { FString Name; int Stats[6], Evs[6], Types[2], Abilities[3], Held[3], Catch, Exp, Growth, Gender, Weight, Friend; TArray<TPair<int, int>> Learns; struct FInto { int How, Of, To; }; TArray<FInto> Evolves; }; // move, level; Friend: friendship at first; Evolves: Evolve.cpp
 struct FMove
 {
 	FString Name; int Type, Quality, Category, Power, Accuracy, PP, Priority, Condition, Chance, CritStage, Flinch, Drain, Heal, Target, MinHits, MaxHits, Flags, Effect, MinTurns, MaxTurns;
@@ -20,6 +20,7 @@ struct FMon
 {
 	int Index = 0, Level = 1, Exp = 0, Now = 0, Nature = 0, Ability = 0, Item = 0, Sleep = 0, SleepFirst = 0, Gender = 0; // Now: its HP; Gender: 0 male, 1 female, 2 neither
 	int IV[6] = {}, EV[6] = {}; EStatus Status = EStatus::Well; TArray<FSlot> Moves;
+	int Friend = -1, Steps = 0; // friendship, -1: as its kind's at first; Steps: walked in the party since it was caught or evolved
 };
 
 struct FTrainer { FString Name, Kind; int Look = 0, AI = 0, Money = 0, Act = 0, Gift = 0; TArray<TArray<int>> Team; }; // Team: number, level, IV, gender, ability, item, moves, as battle.py writes them
@@ -50,6 +51,12 @@ struct FDex
 	static int Staged(int Value, int Stage, int Base = 2) { return Value * (Base + FMath::Max(Stage, 0)) / (Base + FMath::Max(-Stage, 0)); }
 	static int Award(int Pool, int Loser, int Winner);
 	static int Hold(int Most, int Now, int Catch, int Ball, EStatus Status); // each of three draws below 65536 must be under this
+	// friendship and evolving: Evolve.cpp
+	int Fond(const FMon& M) const { return M.Friend < 0 ? Kinds[M.Index].Friend : M.Friend; }
+	void Befriend(FMon& M, int Low, int Middle, int High) const; // by how fond it is already: below 100, below 200, above
+	const FKind::FInto* Ripe(const FMon& M, const TArray<FMon>& Party, bool bNight, int Stone = 0) const; // what it evolves into, if it does; Stone: used on it, else after a new level
+	void Evolve(FMon& M, FKind::FInto By, TArray<int>& Lessons) const;
+	bool CheckEvolving() const;
 	bool Check() const; // known examples, and thousands of battles played at random
 private:
 	friend class FBattle;
@@ -69,6 +76,7 @@ public:
 	void Throw(int Ball); bool UseItem(int Item, int Member, int& Left); void Switch(int To); void Run(); // To: -1 keeps the one that is out, when bOffers
 	FMon& Mon(int Who) { return Who ? Wild : Party[Active]; }
 	bool Usable() { return Mon(0).Moves.ContainsByPredicate([](const FSlot& S) { return S.PP > 0; }); }
+	bool bDemo = false; // Bianca's lesson: the other one is never knocked out, and their Ball holds
 	TArray<FShow> Shows; int Active = 0; bool bMustSwitch = false, bOffers = false; EEnd End = EEnd::No; FMon Wild; int Trainer = 0; TArray<FMon> Others; // bOffers: before the trainer's next one comes; Wild: also the trainer's that is out; Others: the trainer's still to come
 private:
 	friend struct FDex;

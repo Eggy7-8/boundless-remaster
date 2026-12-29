@@ -28,15 +28,15 @@
    "learning moves",
    "shop",
    "day and night",
-   "Running Shoes"
+   "Running Shoes",
+   "PC boxes",
+   "evolving"
   ],
   "todo": [
-   "PC boxes",
    "Pokedex",
    "trainer card",
    "options",
    "Town Map",
-   "evolving",
    "TMs",
    "key items and Bicycle",
    "nicknames",
@@ -66,11 +66,10 @@
    "starter choice",
    "battle stages by place",
    "weather",
-   "water"
-  ],
-  "todo": [
+   "water",
    "Bianca's lesson"
-  ]
+  ],
+  "todo": []
  },
  "counts": {
   "zones": [
@@ -78,7 +77,7 @@
    880
   ],
   "pokemon": [
-   122,
+   188,
    1372
   ],
   "moves": [

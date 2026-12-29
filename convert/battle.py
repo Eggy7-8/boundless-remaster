@@ -16,17 +16,21 @@ from PIL import Image
 OUT = Path(__file__).parent.parent / 'extracted'
 GRASS = 437                     # Route 19, next to Aspertia, which has no tall grass of its own
 STARTERS = [495, 498, 501]
+DEMO = [506, 509]               # Bianca's lesson: whom they send out and whom they meet, as the game's code makes them (levels 5 and 2)
+TEACHER = 1000                  # their back picture's place among the faces, where no trainer class is
 BALL = 110                      # a ball lying on the ground, among the people's pictures
 rom = Rom(sys.argv[1]); banks = rom.narc('a/0/0/2'); pictures = rom.narc('a/0/0/4')
 load = lambda name: json.loads((OUT / 'data' / (name + '.json')).read_text('utf8'))
 pokemon, moves, encounters, names = load('pokemon'), load('moves'), load('encounters'), load('names')
 
+sys.path.insert(0, str(OUT.parent / 'notes' / 'gemini' / 'pictures')); import pictures as P; read = P.Pictures(sys.argv[1])     # Gemini found the tables of Boundless's own
 def index(species, form): return pokemon[species]['first_form'] + form - 1 if form else species
+forms = {index(s, f): first for s, f, first, *_ in struct.iter_unpack('<7H', read.code[P._seg_off(P.ADDR_FORM_TABLE):][:14*P.FORM_COUNT])}
 def files(i):
-    """Where a Pokemon's 20 picture files begin. Boundless's own come after some odd files, and its other forms after those."""
+    """Where a Pokemon's 20 picture files begin. Boundless's own come after some odd files; its other forms are in a table of its code."""
     if i < 650: return i*20
     if 710 <= i < 1222: return (i + 43)*20 + 5
-    if i >= 1222: return (i - 93)*20 + 5
+    if i in forms: return forms[i]
     raise ValueError('no pictures of %d' % i)
 
 PARTS = [(0, 0, 8, 8), (8, 0, 4, 8), (0, 8, 8, 4), (8, 8, 4, 4)]     # a still picture is kept as four pieces: tiles across, down, wide, high
@@ -84,6 +88,13 @@ both = {k: T[18][i:i + 3] for k, i in dict(fainted=0, unaffected=210, avoided=21
     confused=345, confusion=348, snapped=351, already_confused=354, no_confusion=357, identified=369, bind_hurt=372, bind_free=375,
     seeded=607, seed_hurt=610, focus=616, spite=641, drowsy=667, cannot_switch=875, crash=902, snapped_berry=932, ooze=457, endured=514, hung_on=1007, blew_away=782,
     cured_numb=279, cured_burn=264, cured_poison=246).items()}     # the player's, the wild one's, a trainer's
+# the PC's and Bianca's own words
+box, ball = [pages(v) for v in text(banks[14])], [pages(v) for v in text(banks[23])]
+said.update({k: box[i] for k, i in dict(release=2, released=3, byebye=4, full=5, last=6, goon=11, boxfull=12, deposit=38, withdraw=39, move=40).items()})
+said.update({k: pages(text(banks[13])[i]) for k, i in dict(do_summary=74, do_release=77, do_withdraw=78, do_deposit=79, do_cancel=80, do_move=81).items()})
+said.update({'box%d' % i: pages(text(banks[13])[6 + i]) for i in range(24)})
+moved = [pages(v) for v in text(banks[441])]; said.update(to_someone=moved[177], to_amanita=moved[178], demo_tip=ball[0], demo_throw=ball[1])
+assert said['box0'] == ['BOX 1'] and said['box23'] == ['BOX 24'] and said['demo_throw'] == ['Bianca used\na Pok\u00e9 Ball!'] and said['last'][0].startswith("That's your last") and said['do_deposit'] == ['DEPOSIT']
 # The binding message is chosen by move number. Messages with two battlers distinguish both sides.
 bind = {20: [804, 806, 808], 35: [811, 813, 815], 128: [818, 820, 822], 250: [824, 825, 826],
         83: [827, 828, 829], 463: [830, 831, 832], 328: [833, 834, 835]}
@@ -114,7 +125,9 @@ ORDER = ('hp', 'attack', 'defense', 'special_attack', 'special_defense', 'speed'
 name = {i: p['name'] for i, p in enumerate(pokemon) if p}
 for i, p in enumerate(pokemon):
     if p and p['name'] and p['first_form']: name.update({p['first_form'] + k: p['name'] for k in range(p['form_count'] - 1) if not name.get(p['first_form'] + k)})
-data = dict(pokemon=[p and dict(name=name[i], stats=[p['stats'][k] for k in ORDER], evs=[p['ev_yields'][k] for k in ORDER], types=p['types'], catch=p['catch_rate'], exp=p['base_exp'], growth=p['growth'], weight=p['weight'],
+own = {pokemon[s]['first_form'] + k: (s, k + 1) for s, p in enumerate(pokemon) if p and p['name'] and p['first_form'] for k in range(p['form_count'] - 1)}       # whose form a number past the last name is
+def into(i, e): s, f = own.get(i, (i, 0)); f = f if e['form'] < 0 else e['form']; return index(e['species'], f if f < pokemon[e['species']]['form_count'] else 0)
+data = dict(pokemon=[p and dict(name=name[i], friend=p['friendship'], evolves=[[e['method'], e['param'], into(i, e)] for e in p['evolves']], stats=[p['stats'][k] for k in ORDER], evs=[p['ev_yields'][k] for k in ORDER], types=p['types'], catch=p['catch_rate'], exp=p['base_exp'], growth=p['growth'], weight=p['weight'],
                         gender=p['gender_ratio'], abilities=p['abilities'], held=p['held_items'], learns=[[l['move'], l['level']] for l in p['learns']]) for i, p in enumerate(pokemon)],
             moves=[dict({k: m[k] for k in KEEP}, stats=[[s['stat'], s['stages'], s['chance']] for s in m['stat_changes'] if s['stat']]) for m in moves],
             growth=[list(struct.unpack('<101I', f)) for f in rom.narc('a/0/1/7')], chart=names['chart'], types=names['types'], abilities=names['abilities'], items=names['items'],
@@ -137,14 +150,24 @@ data.update(trainers=trainers, speech=speech)
 assert speech[180][1][0].startswith('I guess it was I') and trainers[180]['kind'] == 'Youngster' and said['norun'][0].startswith('No!') and all(len(v) == 3 and v[2] for v in both.values())
 FOES = sorted(set(game['foes']) | {p['script'] - 3000 for s in mine.values() for p in s['people'] if 3000 <= p['script'] < 5000})      # those of the story, and those who stand on the way
 
+said.update({k: pages(text(banks[364])[i]) for k, i in dict(evolving=0, unevolved=1, evolved=2).items()})
+assert said['evolving'] == ['What?\n{w0} is evolving!'] and said['unevolved'] == ['Huh? {w0}\nstopped evolving!'] and said['evolved'] == ['Congratulations! Your {w0}\nevolved into {w1}!']
+assert data['pokemon'][1323]['evolves'] == [[4, 20, 1324]] and data['pokemon'][502]['evolves'][1] == [44, 108, 1377] and data['pokemon'][723]['evolves'] == [[32, 25, 724], [33, 25, 1416]]      # Galar's Zigzagoon stays Galar's; Samurott of Hisui; Lycanroc by day and at night
+
 # what is well known must come out right
 assert said['appeared'] == ['A wild {w0} appeared!'] and used[33] == [['{w0} used\nTackle!'], ['The wild {w0} used\nTackle!'], ["The foe's {w0} used\nTackle!"]] and stats['down1'][1][1] == ["The wild {w0}'s Defense\nfell!"]
 assert 'Exp. Points' in said['exp'][0]
 assert 'severely' in stats['down3'][0][0][0] and "won't" in stats['top'][6][0][0] and len(grass) == 12 and all(name[g[0]] and 0 < g[1] <= g[2] < 10 for g in grass)
 assert len({g[100] for g in data['growth']}) >= 6 and data['growth'][0][100] == 1000000 and sum(p is not None for p in data['pokemon']) == 1546
 
+assert not [i for i, p in enumerate(data['pokemon']) if p for e in p['evolves'] if p['growth'] != data['pokemon'][e[2]]['growth']]      # so their Exp. Points stay as they are
+def grown(some):
+    """These Pokemon, and all they can evolve into."""
+    new = some
+    while new: new = {e[2] for i in new for e in data['pokemon'][i]['evolves']} - some; some = some | new
+    return some
 shutil.rmtree(OUT / 'mons', ignore_errors=True); (OUT / 'mons').mkdir(); (OUT / 'battle').mkdir(exist_ok=True); data['pictures'] = {}
-for i in sorted({g[0] for w in wild.values() for g in w['slots']} | set(STARTERS) | {m[0] for t in FOES for m in trainers[t]['team']} | {225}):      # 225: Delibird, for the shop
+for i in sorted(grown({g[0] for w in wild.values() for g in w['slots']} | set(STARTERS)) | set(DEMO) | {m[0] for t in FOES for m in trainers[t]['team']} | {225}):      # 225: Delibird, for the shop
     sides = []
     for back in (0, 1):
         try: shown = moving(i, back)
@@ -158,7 +181,7 @@ for i in sorted({g[0] for w in wild.values() for g in w['slots']} | set(STARTERS
         for k, im in enumerate(strip): sheet.paste(im, (k*w, 0))
         sheet.save(OUT / 'mons' / ('%d%s.png' % (i, 'fb'[back]))); box = strip[0].getbbox(); kept = still(i, back).getbbox()
         low = max(im.getbbox()[3] for im in strip if im.getbbox())
-        assert abs((box[2] - box[0]) - (kept[2] - kept[0])) < 14 and abs((box[3] - box[1]) - (kept[3] - kept[1])) < 14, (i, box, kept)      # as big as its still picture
+        assert kept[2] - kept[0] == 96 or abs((box[2] - box[0]) - (kept[2] - kept[0])) < 14 and abs((box[3] - box[1]) - (kept[3] - kept[1])) < 14, (i, box, kept)      # as big as its still picture, if that had room for all of it
         sides.append(dict(size=[w, h], box=[*box[:3], low], frames=len(strip), steps=steps))
     data['pictures'][i] = sides      # box: left, top, right, bottom of what is drawn at first: its feet stand on the ground
 actors = rom.narc('a/0/4/7')[0]; at = next(p for p in range(4, len(actors), 28) if U16(actors, p) == BALL); t = Textures(rom.narc('a/0/4/8')[U16(actors, at + 16)])
@@ -167,7 +190,7 @@ def small(g, palette, w, h):
     g = lz(g); p = g.find(b'RAHC') + 8; tiles = g[p + struct.unpack_from('<I', g, p + 20)[0]:]; im = Image.new('RGBA', (w, h))
     for k in range(w*h): im.putpixel((k//64 % (w//8)*8 + k % 8, k//(w*8)*8 + k % 64//8), palette[tiles[k//2] >> 4*(k & 1) & 15])
     return im
-sys.path.insert(0, str(OUT.parent / 'notes' / 'gemini' / 'pictures')); import pictures as P; read = P.Pictures(sys.argv[1]); art = rom.narc('a/0/2/5')     # Gemini found the tables of Boundless's own
+art = rom.narc('a/0/2/5')
 sheet = Image.new('RGBA', (1024, len(goods)//32*32 + 32))
 for i in range(len(goods)): g, c = read.item(i); sheet.paste(small(art[g], inks(lz(art[c])), 32, 32), (i % 32*32, i//32*32))
 sheet.save(OUT / 'ui' / 'items.png')
@@ -184,8 +207,9 @@ for look in sorted({trainers[t]['look'] for t in FOES}):
     w, h = strip[0].size; sheet = Image.new('RGBA', (w*len(strip), h)); boxes = [im.getbbox() for im in strip]; assert all(boxes) and w*len(strip) <= 16384, look
     for k, im in enumerate(strip): sheet.paste(im, (k*w, 0))
     sheet.save(OUT / 'mons' / ('t%d.png' % look)); data['faces'][look] = dict(size=[w, h], box=[*boxes[0][:3], max(b[3] for b in boxes)], frames=len(strip), steps=steps)
-f = rom.narc('a/0/7/2')[:8]; strip = []; steps = []     # the player's throw, seen from behind: class 0
-for im, t in render([b'', b'', f[1], b'', *f[2:6], f[6], *[b'']*9, f[7], b''], 'front', act=1)[0]: strip.append(im); steps += [len(strip) - 1, t]
-w, h = strip[0].size; sheet = Image.new('RGBA', (w*len(strip), h)); [sheet.paste(im, (k*w, 0)) for k, im in enumerate(strip)]; sheet.save(OUT / 'mons' / 't0.png'); data['faces'][0] = dict(size=[w, h], box=strip[0].getbbox(), frames=len(strip), steps=steps)
+for key, group in ((0, 0), (TEACHER, 6)):      # the throws seen from behind: the player's, and Bianca's for the lesson
+    f = rom.narc('a/0/7/2')[group*8:group*8 + 8]; strip = []; steps = []
+    for im, t in render([b'', b'', f[1], b'', *f[2:6], f[6], *[b'']*9, f[7], b''], 'front', act=1)[0]: strip.append(im); steps += [len(strip) - 1, t]
+    w, h = strip[0].size; sheet = Image.new('RGBA', (w*len(strip), h)); [sheet.paste(im, (k*w, 0)) for k, im in enumerate(strip)]; sheet.save(OUT / 'mons' / ('t%d.png' % key)); data['faces'][key] = dict(size=[w, h], box=strip[0].getbbox(), frames=len(strip), steps=steps)
 (OUT / 'battle' / 'battle.json').write_text(json.dumps(data, ensure_ascii=False), 'utf8')
 print(len(data['pictures']), 'Pokemon with pictures;', ', '.join('%s %d-%d' % (name[a], b, c) for a, b, c in grass), '; ball', im.size)

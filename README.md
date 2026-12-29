@@ -4,7 +4,7 @@
 
 An HD-2D remaster of Pokemon Boundless Black 2 in Unreal Engine 5.9. Private hobby project, in work.
 
-![23% done](notes/progress.svg)
+![25% done](notes/progress.svg)
 
 100% is the full game, from the first scene to what comes after the League.
 
@@ -13,9 +13,9 @@ An HD-2D remaster of Pokemon Boundless Black 2 in Unreal Engine 5.9. Private hob
 | Story | 25% | `██░░░░░░░░░░░░░░░░░░` 9% | 1 of 11 parts of the story |
 | Places | 25% | `░░░░░░░░░░░░░░░░░░░░` 2% | 22 of 880 zones |
 | Battle rules | 15% | `█████░░░░░░░░░░░░░░░` 24% | 341 of 758, 12 of 326 moves and abilities |
-| Pokemon | 10% | `██░░░░░░░░░░░░░░░░░░` 9% | 122 of 1372 with their moving pictures |
-| Menus and systems | 15% | `████████░░░░░░░░░░░░` 42% | 11 of 26 systems |
-| Look and scenes | 10% | `███████████████████░` 94% | 17 of 18 scenes and effects |
+| Pokemon | 10% | `███░░░░░░░░░░░░░░░░░` 14% | 188 of 1372 with their moving pictures |
+| Menus and systems | 15% | `██████████░░░░░░░░░░` 50% | 13 of 26 systems |
+| Look and scenes | 10% | `████████████████████` 100% | 18 of 18 scenes and effects |
 
 Now playable: from a new game in Aspertia City to the first badge and Route 20.
 
@@ -48,12 +48,12 @@ Now playable: from a new game in Aspertia City to the first badge and Route 20.
 - [x] shop
 - [x] day and night
 - [x] Running Shoes
-- [ ] PC boxes
+- [x] PC boxes
+- [x] evolving
 - [ ] Pokedex
 - [ ] trainer card
 - [ ] options
 - [ ] Town Map
-- [ ] evolving
 - [ ] TMs
 - [ ] key items and Bicycle
 - [ ] nicknames
@@ -83,7 +83,7 @@ Now playable: from a new game in Aspertia City to the first badge and Route 20.
 - [x] battle stages by place
 - [x] weather
 - [x] water
-- [ ] Bianca's lesson
+- [x] Bianca's lesson
 
 </details>
 

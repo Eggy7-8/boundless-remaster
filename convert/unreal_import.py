@@ -36,7 +36,8 @@ def master(name, blend, sprite=False, field=None):
         for n in ('UV', 'Frame', 'Frames', 'Flip'): i = u.CustomInput(); i.set_editor_property('input_name', n); ins.append(i)
         c.set_editor_property('inputs', ins); join(new(u.MaterialExpressionTextureCoordinate, -1200, 0), '', c, 'UV')
         for i, (n, v) in enumerate((('Frame', 0), ('Frames', 1), ('Flip', 0))): join(scalar(n, v, -1200, 100 + i*100), '', c, n)
-        join(c, '', tex, 'UVs'); base, out = tex, 'RGB'
+        join(c, '', tex, 'UVs'); base, out = new(u.MaterialExpressionLinearInterpolate, -350, 0), ''; ink = new(u.MaterialExpressionConstant3Vector, -600, 200); ink.set_editor_property('constant', u.LinearColor(0.30, 0.58, 0.60))
+        join(tex, 'RGB', base, 'A'); join(ink, '', base, 'B'); join(scalar('Pale', 0, -600, 280), '', base, 'Alpha')      # Pale: how much of it is only its shape, as while evolving
     else:
         base = new(u.MaterialExpressionMultiply, -300, 0); join(tex, 'RGB', base, 'A'); join(new(u.MaterialExpressionVertexColor, -600, 300), '', base, 'B'); out = ''
     if field:

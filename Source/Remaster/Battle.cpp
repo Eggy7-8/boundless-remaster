@@ -26,13 +26,14 @@ TArray<FSaid> Pair(const FList& From) { TArray<FSaid> R; for (const auto& V : Fr
 bool FDex::Load(const FString& Path)
 {
 	FString Text; TSharedPtr<FJsonObject> D; if (!FFileHelper::LoadFileToString(Text, *Path) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), D)) return false;
-	if (!D->GetObjectField(TEXT("both"))->HasField(TEXT("bind0"))) { UE_LOG(LogBattle, Error, TEXT("Regenerate battle.json with convert/battle.py")); return false; }
+	if (!D->GetObjectField(TEXT("both"))->HasField(TEXT("bind0")) || !D->GetObjectField(TEXT("said"))->HasField(TEXT("evolved"))) { UE_LOG(LogBattle, Error, TEXT("Regenerate battle.json with convert/battle.py")); return false; }
 	for (const auto& V : D->GetArrayField(TEXT("pokemon")))
 	{
 		FKind& K = Kinds.AddDefaulted_GetRef(); if (V->IsNull()) continue;
 		const auto& O = V->AsObject(); const auto N = [&](const TCHAR* Key) { return O->GetIntegerField(Key); }; K.Name = O->GetStringField(TEXT("name"));
 		Ints(O->GetArrayField(TEXT("stats")), K.Stats, 6); Ints(O->GetArrayField(TEXT("evs")), K.Evs, 6); Ints(O->GetArrayField(TEXT("types")), K.Types, 2); Ints(O->GetArrayField(TEXT("abilities")), K.Abilities, 3); Ints(O->GetArrayField(TEXT("held")), K.Held, 3);
-		K.Catch = N(TEXT("catch")); K.Exp = N(TEXT("exp")); K.Growth = N(TEXT("growth")); K.Gender = N(TEXT("gender")); K.Weight = N(TEXT("weight"));
+		K.Catch = N(TEXT("catch")); K.Exp = N(TEXT("exp")); K.Growth = N(TEXT("growth")); K.Gender = N(TEXT("gender")); K.Weight = N(TEXT("weight")); K.Friend = N(TEXT("friend"));
+		for (const auto& E : O->GetArrayField(TEXT("evolves"))) { int By[3]; Ints(E->AsArray(), By, 3); K.Evolves.Add({ By[0], By[1], By[2] }); }
 		for (const auto& L : O->GetArrayField(TEXT("learns"))) K.Learns.Add({ (int)L->AsArray()[0]->AsNumber(), (int)L->AsArray()[1]->AsNumber() });
 	}
 	for (const auto& V : D->GetArrayField(TEXT("moves")))
@@ -224,7 +225,7 @@ void FBattle::Clear(int Who)
 	Vol[Who] = {}; Unbind(!Who, false); FMemory::Memzero(Stage[Who]); bFlinched[Who] = bLight[Who] = false;
 }
 
-void FBattle::Hurt(int Who, int By) { FMon& M = Mon(Who); M.Now = FMath::Max(0, M.Now - By); Shows.Add({ EShow::Hp, Who, M.Now }); }
+void FBattle::Hurt(int Who, int By) { FMon& M = Mon(Who); if (bDemo && Who) By = FMath::Min(By, M.Now - 1); M.Now = FMath::Max(0, M.Now - By); Shows.Add({ EShow::Hp, Who, M.Now }); }
 void FBattle::Restore(int Who, int By) { FMon& M = Mon(Who); M.Now = FMath::Min(Dex.Most(M), M.Now + By); Shows.Add({ EShow::Hp, Who, M.Now }); }
 void FBattle::Ill(int Who, EStatus S) { FMon& M = Mon(Who); M.Status = S; if (S != EStatus::Asleep) M.Sleep = M.SleepFirst = 0; Shows.Add({ EShow::Status, Who, (int)S }); }
 
@@ -562,7 +563,7 @@ void FBattle::Eat(int Who)
 
 bool FBattle::Fallen()
 {
-	for (int Who : { 1, 0 }) if (Mon(Who).Now <= 0) { Shows.Add({ EShow::Faint, Who }); Both(TEXT("fainted"), Who); }
+	for (int Who : { 1, 0 }) if (Mon(Who).Now <= 0) { if (!Who) { const bool bFar = Wild.Level >= Mon(0).Level + 30; Dex.Befriend(Mon(0), bFar ? -5 : -1, bFar ? -5 : -1, bFar ? -10 : -1); } Shows.Add({ EShow::Faint, Who }); Both(TEXT("fainted"), Who); }
 	if (Wild.Now > 0 && Mon(0).Now > 0) return false;
 	for (int Who : { 0, 1 }) if (Mon(Who).Now <= 0) Clear(Who);
 	bFlinched[0] = bFlinched[1] = false; if (Wild.Now <= 0) Reward();
@@ -645,7 +646,7 @@ FSaid FDex::Learn(FMon& M, int Move, int Forget) const
 
 FSaid FDex::Grow(FMon& M, TArray<int>& Lessons) const
 {
-	const FKind& K = Kinds[M.Index]; const int Before = Most(M); M.Level++; M.Now += Most(M) - Before;
+	const FKind& K = Kinds[M.Index]; const int Before = Most(M); M.Level++; M.Now += Most(M) - Before; Befriend(M, 5, 4, 3);
 	for (const auto& L : K.Learns) if (L.Value == M.Level) Lessons.Add(L.Key);
 	return WithNames(Said[TEXT("grew")], { K.Name, FString::FromInt(M.Level) });
 }
@@ -689,8 +690,8 @@ bool FBattle::UseItem(int Item, int Member, int& Left)
 
 void FBattle::Throw(int Ball)
 {
-	Shows.Reset(); if (Trainer) return Say(Dex.Said[TEXT("blocked")]); const FString& Name = Dex.Items[Ball]; Say({ FString::Printf(TEXT("%s threw a %s!"), *Dex.Player, *Name) });
-	const int Hold = Name == TEXT("Master Ball") ? 65536 : FDex::Hold(Dex.Most(Wild), Wild.Now, Dex.Kinds[Wild.Index].Catch, Name == TEXT("Ultra Ball") ? 8192 : Name == TEXT("Great Ball") ? 6144 : 4096, Wild.Status);
+	Shows.Reset(); if (Trainer) return Say(Dex.Said[TEXT("blocked")]); const FString& Name = Dex.Items[Ball]; if (bDemo) { Say(Dex.Said[TEXT("demo_tip")]); Say(Dex.Said[TEXT("demo_throw")]); } else Say({ FString::Printf(TEXT("%s threw a %s!"), *Dex.Player, *Name) });
+	const int Hold = bDemo || Name == TEXT("Master Ball") ? 65536 : FDex::Hold(Dex.Most(Wild), Wild.Now, Dex.Kinds[Wild.Index].Catch, Name == TEXT("Ultra Ball") ? 8192 : Name == TEXT("Great Ball") ? 6144 : 4096, Wild.Status);
 	int Good = 0; while (Good < 3 && Below(65536) < Hold) Good++;
 	Shows.Add({ EShow::Ball, 1, Good, Good == 3 });
 	if (Good == 3) { End = EEnd::Caught; Shows.Add({ EShow::Caught }); return Say(Dex.Said[TEXT("caught")], { Dex.Name(Wild) }); }
@@ -836,6 +837,15 @@ bool FDex::Check() const
 		B.Throw(1); Is(TEXT("caught event follows the ball"), B.End == FBattle::EEnd::Caught && B.Shows.Num() == 4 && B.Shows[0].What == EShow::Say && B.Shows[1].What == EShow::Ball && B.Shows[2].What == EShow::Caught && B.Shows[3].What == EShow::Say, 1);
 	}
 	{
+		int Right = 0; for (int Seed = 0; Seed < 40; Seed++) // Bianca's lesson always ends the same way: hurt, never knocked out, caught
+		{
+			FRandomStream Draw(Seed); TArray<FMon> P = { Make(506, 5, Draw) }; FBattle B(*this, P, Make(509, 2, Draw), Seed); B.bDemo = true;
+			B.Fight(P[0].Moves.IndexOfByPredicate([&](const FSlot& S) { return Moves[S.Move].Category != 0; }));
+			const bool bStands = B.Wild.Now > 0 && B.End == FBattle::EEnd::No; B.Throw(4); Right += bStands && B.End == FBattle::EEnd::Caught && P.Num() == 1 && P[0].Now > 0;
+		}
+		Is(TEXT("catching lesson"), Right, 40);
+	}
+	{
 		int Raised = 0; for (int Seed = 0; Seed < 40; Seed++) // AncientPower raises all five or none
 		{
 			FMon A = M, B = M; Heal(A); Heal(B); A.Ability = B.Ability = A.Item = B.Item = 0; A.Moves = { { 246, 5 } }; B.Moves = { { 33, 35 } }; TArray<FMon> P = { A }; FBattle T(*this, P, B, Seed); T.Fight(0);
@@ -843,6 +853,7 @@ bool FDex::Check() const
 		}
 		Is(TEXT("AncientPower"), Raised > 0 && Raised < 100 && Raised % 5 == 0, 1);
 	}
+	Is(TEXT("evolving"), CheckEvolving(), 1);
 	FRandomStream Luck(1); int Ends[5] = {}, Beat[2] = {}, Turns = 0, Skipped = 0; TSet<int> Met;
 	for (int Round = 0; Round < 5000 && !Bad; Round++)
 	{
@@ -865,7 +876,7 @@ bool FDex::Check() const
 	{
 		int Who = 0; do Who = Luck.RandHelper(Trainers.Num()); while (!Shown(Who));
 		TArray<FMon> Party; for (int i = Luck.RandRange(1, 4); i > 0; i--) Party.Add(Make(Starters[Luck.RandHelper(3)], Luck.RandRange(6, 14), Luck));
-		FBattle B(*this, Party, Who, Round); int Turn = 0, Came = 0; const auto Look = [&] { for (const FShow& S : B.Shows) { Came += S.What == EShow::Come && S.Who; for (const FString& P : S.Pages) if (P.Contains(TEXT("{w")) || P.Contains(TEXT("wild ")) || P.IsEmpty()) { Bad++; UE_LOG(LogBattle, Error, TEXT("check: message %s"), *P); } } }; Look();
+		FBattle B(*this, Party, Who, Round); int Turn = 0, Came = 0; const auto Look = [&] { for (const FShow& S : B.Shows) { Came += S.What == EShow::Come && S.Who; for (const FString& P : S.Pages) if (P.Contains(TEXT("{w")) || P.Contains(TEXT("wild "), ESearchCase::CaseSensitive) || P.IsEmpty()) { Bad++; UE_LOG(LogBattle, Error, TEXT("check: message %s"), *P); } } }; Look();
 		while (B.End == FBattle::EEnd::No && ++Turn < 900)
 		{
 			const int Other = Party.IndexOfByPredicate([&](const FMon& P) { return P.Now > 0 && &P != &B.Mon(0); }); TArray<int> Can; for (int i = 0; i < B.Mon(0).Moves.Num(); i++) if (B.Mon(0).Moves[i].PP > 0) Can.Add(i);

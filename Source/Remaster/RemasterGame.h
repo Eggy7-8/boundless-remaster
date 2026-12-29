@@ -40,8 +40,8 @@ enum class EWeather : uint8 { Clear, Rain, Fog, Leaves, Petals, Snow, Count };
 struct FSpark { FVector At, Go; float Left, Life, Size, Fall; FLinearColor Ink; int Kind; }; // Kind: 0 a square, 1 dust, 2 a thin ray, 3 a spike of a burst; Size in cm
 enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer }; // Offer: change before the trainer's next one comes?
 struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
-enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop };
-enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit, Shop, Trade }; // what the question on the screen is about
+enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop, Boxes };
+enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit, Shop, Trade, Box }; // what the question on the screen is about
 enum { DO_FIGHT = 21, DO_NEW = 23, DO_PARTY = 26, DO_BAG, DO_RESUME, DO_SAVE, DO_BUTTONS, DO_QUIT = 32 }; // the menu's rows, by their icon
 struct FSavedPerson
 {
@@ -59,6 +59,10 @@ struct FSaveFileState
 	bool operator==(const FSaveFileState& R) const { return bKnown && R.bKnown && bPresent == R.bPresent && FMemory::Memcmp(Stamp, R.Stamp, sizeof Stamp) == 0 && Bytes == R.Bytes; }
 };
 enum class ESaveResult { Failed, Written, Other, Unreadable };
+// the saved game's bytes, and back: Menus.cpp. Unpack refuses what breaks a rule
+constexpr uint32 SAVE_VERSION = 7;
+TArray<uint8> Pack(FSaved& G, int Items, uint32 Version = SAVE_VERSION);
+bool Unpack(const TArray<uint8>& Bytes, FSaved& G, const FObj& Data, const FDex& Dex);
 struct FDoor { int To, Door, Way, X, Z, W, H; };
 struct FSign { FIntPoint At; int Script; };
 struct FTrigger { int Script, Value, Var, X, Z, W, H; int VisitId = INDEX_NONE; };
@@ -92,6 +96,8 @@ public:
 	// the menus: Menus.cpp. Cursor: in the party; Lifted: being moved there; InList, Top: in the Bag; Using: the item for whom is being chosen
 	EScreen OnShow = EScreen::None; float Wipe = 1; int Cursor = 0, Lifted = -1, Leaf = 0, Reading = 0, Pocket = 0, InList = 0, Top = 0, Using = 0; bool bGive = false;
 	FStory Story; int Zone = 0; double Played = 0;
+	// the PC's boxes: Boxes.cpp. BoxMode: -1 closed, else 0 deposit, 1 withdraw, 2 move; BoxAt: the cursor's place, -1 on the box's name; BoxHeld: the one being moved
+	int BoxMode = -1, BoxAt = 0, BoxHeld = -1; FString BoxSaid(const TCHAR* What) const; TArray<FString> Hints, OfferHints; // Hints: of the story's question, what each row is for
 	TArray<int> Goods(int FromPocket = INDEX_NONE) const; // in this pocket
 	const TMap<int, int>& Bag() const;
 
@@ -130,6 +136,8 @@ private:
 	void Seek(); void Open(); void Close(); void Play(float Seconds); void Show(const FShow& S); void Choose(); void Stand(float Seconds); void Aim();
 	TArray<FMon>& Team() { return Lent.Num() ? Lent : Story.Party; }
 	TArray<int> CandyLessons;
+	bool bDemo = false; int Thrower = 0; void Demonstrate(); void Teach(); // Bianca's lesson: Demo.cpp. Thrower: whose back stands at the left, in Dex.Faces
+	TArray<int> BoxActs; void OpenBoxes(int Mode); void PlayBoxes(int Along, int Across, int Side); void AnswerBoxes(); void LookAt(); void LookedAt(); static void CheckBoxes(const FObj& Data, const FDex& Dex);
 	void StartLesson(int Member, int Move); void PlayLesson();
 	void FinishChoice(); void BattleMessage(const FSaid& What);
 	void MovePause(const TArray<FCell>& Cells, FIntPoint Direction);
@@ -195,6 +203,8 @@ private:
 	bool Pressed(FName A, FName B, FName C = NAME_None) const;
 	void SwapButtons();
 	UPROPERTY() TObjectPtr<USpeaker> Speaker; int FieldTune = -1; float SoundLeft = 0, Bumped = 0; bool bWon = false; TArray<uint8> Recorded; bool bRecords = false; // FieldTune: what plays here outside battles; SoundLeft: seconds of the last sound a script waits for; Recorded: -Record writes what would be heard
+	TSharedPtr<struct FEvolve> Evolving; TArray<int> Levels; // Evolve.cpp; Levels: the party's before a battle
+	void Evolve(int Member, int Stone = 0); void Ripen(); void Stroll(); void PlayEvolve(float Seconds); bool AimEvolve(); void EndEvolve(); // Ripen: after a battle; Stroll: a step was walked
 	bool Choosing() const; void Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was); uint32 Spot() const { return HashCombine(HashCombine(Row + Cursor * 64, Pocket + InList * 8), Leaf + Reading * 8 + (int)Board * 64 + ShopRow * 997 + ShopPocket * 7993 + ShopCount * 65537); }
 	FSaved Saved; bool bSaved = false, bSavedFromBackup = false, bDone = false; EAsk Asked = EAsk::No; int MenuAt = 0;
 	FSaveFileState SaveSource, OwnSave, OwnBackup, AskedSave, AskedBackup; // identities of the files read, written or offered for replacement
@@ -229,13 +239,14 @@ private:
 	void DrawFight(const ARemasterGame& G, int S);
 	void DrawTitle(const ARemasterGame& G, int S);
 	bool DrawFieldSpark(const FSpark& P, FVector At, float Cm, float Rest, FLinearColor Ink, int S); void DrawWeather(const ARemasterGame& G, int S); void DrawBoot(const ARemasterGame& G); void DrawSparks(const ARemasterGame& G, int S); void DrawParade(const ARemasterGame& G, int S); void DrawVersus(const ARemasterGame& G, int S); void DrawClosing(float Part); void DrawPlace(const ARemasterGame& G, int S);
-	void DrawMoveShow(const ARemasterGame& G);
+	void DrawMoveShow(const ARemasterGame& G); bool DrawEvolve(const ARemasterGame& G, int S);
 	void Trainer(const ARemasterGame& G, int Look, float X, float FeetY, int Big, float Time, int Rows = 999);
 	void DrawScreen(const ARemasterGame& G);
 	void DrawPause(const ARemasterGame& G, float Alpha);
 	double PauseSince = 0, PauseSeen = -9; // when the pause menu came up, and when it was last drawn
 	void DrawParty(const ARemasterGame& G, int S, float X, float Y, int Selected, const FString& Prompt, bool bCanBack = true);
 	void DrawShop(const ARemasterGame& G, int S, float X0, float Y0);
+	void DrawBoxes(const ARemasterGame& G, int S, float X0, float Y0);
 	void DrawChoices(const ARemasterGame& G, const TArray<FString>& Choices, int Selected, int S, float Top, float Bottom, FLinearColor Accent);
 	void Front(const FString& Name, const TCHAR* Folder, FIntRect Frame, FIntRect Box, float X, float FeetY, int Big, int S, int MaxW, int MaxH);
 	void Front(const FDex& Dex, const FMon& M, float X, float FeetY, int S, int MaxW, int MaxH, float Time);

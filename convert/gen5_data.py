@@ -46,6 +46,13 @@ def parse_learnset(data: bytes) -> dict:
     return dict(entries=rows)
 
 
+def parse_evolutions(data: bytes) -> list:
+    """a/0/1/9: seven of kind, number, species. Form: -1 keeps the one it has; Boundless names others in the upper bits, one too high."""
+    _size(data, 42)
+    rows = [unpack_from("<HHH", data, i) for i in range(0, 42, 6)]
+    return [dict(method=m, param=p, species=s & 2047, form=(s >> 11)-1) for m, p, s in rows if m and s]
+
+
 def parse_move(data: bytes) -> dict:
     """CONFIRMED a/0/2/1 https://github.com/fuddlesworth/pokebw2/blob/main/tools/data/move_data.py"""
     layout = Struct("<6BbBH6BHbbB3B3b3B2sI")

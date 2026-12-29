@@ -1,0 +1,700 @@
+diff --git a/Source/Remaster/Battle.cpp b/Source/Remaster/Battle.cpp
+index f4d9564..890b085 100644
+--- a/Source/Remaster/Battle.cpp
++++ b/Source/Remaster/Battle.cpp
+@@ -26,13 +26,14 @@ TArray<FSaid> Pair(const FList& From) { TArray<FSaid> R; for (const auto& V : Fr
+ bool FDex::Load(const FString& Path)
+ {
+ 	FString Text; TSharedPtr<FJsonObject> D; if (!FFileHelper::LoadFileToString(Text, *Path) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), D)) return false;
+-	if (!D->GetObjectField(TEXT("both"))->HasField(TEXT("bind0"))) { UE_LOG(LogBattle, Error, TEXT("Regenerate battle.json with convert/battle.py")); return false; }
++	if (!D->GetObjectField(TEXT("both"))->HasField(TEXT("bind0")) || !D->GetObjectField(TEXT("said"))->HasField(TEXT("evolved"))) { UE_LOG(LogBattle, Error, TEXT("Regenerate battle.json with convert/battle.py")); return false; }
+ 	for (const auto& V : D->GetArrayField(TEXT("pokemon")))
+ 	{
+ 		FKind& K = Kinds.AddDefaulted_GetRef(); if (V->IsNull()) continue;
+ 		const auto& O = V->AsObject(); const auto N = [&](const TCHAR* Key) { return O->GetIntegerField(Key); }; K.Name = O->GetStringField(TEXT("name"));
+ 		Ints(O->GetArrayField(TEXT("stats")), K.Stats, 6); Ints(O->GetArrayField(TEXT("evs")), K.Evs, 6); Ints(O->GetArrayField(TEXT("types")), K.Types, 2); Ints(O->GetArrayField(TEXT("abilities")), K.Abilities, 3); Ints(O->GetArrayField(TEXT("held")), K.Held, 3);
+-		K.Catch = N(TEXT("catch")); K.Exp = N(TEXT("exp")); K.Growth = N(TEXT("growth")); K.Gender = N(TEXT("gender")); K.Weight = N(TEXT("weight"));
++		K.Catch = N(TEXT("catch")); K.Exp = N(TEXT("exp")); K.Growth = N(TEXT("growth")); K.Gender = N(TEXT("gender")); K.Weight = N(TEXT("weight")); K.Friend = N(TEXT("friend"));
++		for (const auto& E : O->GetArrayField(TEXT("evolves"))) { int By[3]; Ints(E->AsArray(), By, 3); K.Evolves.Add({ By[0], By[1], By[2] }); }
+ 		for (const auto& L : O->GetArrayField(TEXT("learns"))) K.Learns.Add({ (int)L->AsArray()[0]->AsNumber(), (int)L->AsArray()[1]->AsNumber() });
+ 	}
+ 	for (const auto& V : D->GetArrayField(TEXT("moves")))
+@@ -562,7 +563,7 @@ void FBattle::Eat(int Who)
+ 
+ bool FBattle::Fallen()
+ {
+-	for (int Who : { 1, 0 }) if (Mon(Who).Now <= 0) { Shows.Add({ EShow::Faint, Who }); Both(TEXT("fainted"), Who); }
++	for (int Who : { 1, 0 }) if (Mon(Who).Now <= 0) { if (!Who) { const bool bFar = Wild.Level >= Mon(0).Level + 30; Dex.Befriend(Mon(0), bFar ? -5 : -1, bFar ? -5 : -1, bFar ? -10 : -1); } Shows.Add({ EShow::Faint, Who }); Both(TEXT("fainted"), Who); }
+ 	if (Wild.Now > 0 && Mon(0).Now > 0) return false;
+ 	for (int Who : { 0, 1 }) if (Mon(Who).Now <= 0) Clear(Who);
+ 	bFlinched[0] = bFlinched[1] = false; if (Wild.Now <= 0) Reward();
+@@ -645,7 +646,7 @@ FSaid FDex::Learn(FMon& M, int Move, int Forget) const
+ 
+ FSaid FDex::Grow(FMon& M, TArray<int>& Lessons) const
+ {
+-	const FKind& K = Kinds[M.Index]; const int Before = Most(M); M.Level++; M.Now += Most(M) - Before;
++	const FKind& K = Kinds[M.Index]; const int Before = Most(M); M.Level++; M.Now += Most(M) - Before; Befriend(M, 5, 4, 3);
+ 	for (const auto& L : K.Learns) if (L.Value == M.Level) Lessons.Add(L.Key);
+ 	return WithNames(Said[TEXT("grew")], { K.Name, FString::FromInt(M.Level) });
+ }
+@@ -843,6 +844,7 @@ bool FDex::Check() const
+ 		}
+ 		Is(TEXT("AncientPower"), Raised > 0 && Raised < 100 && Raised % 5 == 0, 1);
+ 	}
++	Is(TEXT("evolving"), CheckEvolving(), 1);
+ 	FRandomStream Luck(1); int Ends[5] = {}, Beat[2] = {}, Turns = 0, Skipped = 0; TSet<int> Met;
+ 	for (int Round = 0; Round < 5000 && !Bad; Round++)
+ 	{
+@@ -865,7 +867,7 @@ bool FDex::Check() const
+ 	{
+ 		int Who = 0; do Who = Luck.RandHelper(Trainers.Num()); while (!Shown(Who));
+ 		TArray<FMon> Party; for (int i = Luck.RandRange(1, 4); i > 0; i--) Party.Add(Make(Starters[Luck.RandHelper(3)], Luck.RandRange(6, 14), Luck));
+-		FBattle B(*this, Party, Who, Round); int Turn = 0, Came = 0; const auto Look = [&] { for (const FShow& S : B.Shows) { Came += S.What == EShow::Come && S.Who; for (const FString& P : S.Pages) if (P.Contains(TEXT("{w")) || P.Contains(TEXT("wild ")) || P.IsEmpty()) { Bad++; UE_LOG(LogBattle, Error, TEXT("check: message %s"), *P); } } }; Look();
++		FBattle B(*this, Party, Who, Round); int Turn = 0, Came = 0; const auto Look = [&] { for (const FShow& S : B.Shows) { Came += S.What == EShow::Come && S.Who; for (const FString& P : S.Pages) if (P.Contains(TEXT("{w")) || P.Contains(TEXT("wild "), ESearchCase::CaseSensitive) || P.IsEmpty()) { Bad++; UE_LOG(LogBattle, Error, TEXT("check: message %s"), *P); } } }; Look();
+ 		while (B.End == FBattle::EEnd::No && ++Turn < 900)
+ 		{
+ 			const int Other = Party.IndexOfByPredicate([&](const FMon& P) { return P.Now > 0 && &P != &B.Mon(0); }); TArray<int> Can; for (int i = 0; i < B.Mon(0).Moves.Num(); i++) if (B.Mon(0).Moves[i].PP > 0) Can.Add(i);
+diff --git a/Source/Remaster/Battle.h b/Source/Remaster/Battle.h
+index c9e3aa1..027ee30 100644
+--- a/Source/Remaster/Battle.h
++++ b/Source/Remaster/Battle.h
+@@ -6,7 +6,7 @@ using FSaid = TArray<FString>; // a message's pages, with {w0}, {w1} for names a
+ enum { HP, ATTACK, DEFENSE, SPATTACK, SPDEFENSE, SPEED, ACCURACY, EVASION }; // as the ROM's moves number the stats
+ enum class EStatus : uint8 { Well, Paralyzed, Asleep, Frozen, Burned, Poisoned }; // as its moves number them
+ 
+-struct FKind { FString Name; int Stats[6], Evs[6], Types[2], Abilities[3], Held[3], Catch, Exp, Growth, Gender, Weight; TArray<TPair<int, int>> Learns; }; // move, level
++struct FKind { FString Name; int Stats[6], Evs[6], Types[2], Abilities[3], Held[3], Catch, Exp, Growth, Gender, Weight, Friend; TArray<TPair<int, int>> Learns; struct FInto { int How, Of, To; }; TArray<FInto> Evolves; }; // move, level; Friend: friendship at first; Evolves: Evolve.cpp
+ struct FMove
+ {
+ 	FString Name; int Type, Quality, Category, Power, Accuracy, PP, Priority, Condition, Chance, CritStage, Flinch, Drain, Heal, Target, MinHits, MaxHits, Flags, Effect, MinTurns, MaxTurns;
+@@ -20,6 +20,7 @@ struct FMon
+ {
+ 	int Index = 0, Level = 1, Exp = 0, Now = 0, Nature = 0, Ability = 0, Item = 0, Sleep = 0, SleepFirst = 0, Gender = 0; // Now: its HP; Gender: 0 male, 1 female, 2 neither
+ 	int IV[6] = {}, EV[6] = {}; EStatus Status = EStatus::Well; TArray<FSlot> Moves;
++	int Friend = -1, Steps = 0; // friendship, -1: as its kind's at first; Steps: walked in the party since it was caught or evolved
+ };
+ 
+ struct FTrainer { FString Name, Kind; int Look = 0, AI = 0, Money = 0, Act = 0, Gift = 0; TArray<TArray<int>> Team; }; // Team: number, level, IV, gender, ability, item, moves, as battle.py writes them
+@@ -50,6 +51,12 @@ struct FDex
+ 	static int Staged(int Value, int Stage, int Base = 2) { return Value * (Base + FMath::Max(Stage, 0)) / (Base + FMath::Max(-Stage, 0)); }
+ 	static int Award(int Pool, int Loser, int Winner);
+ 	static int Hold(int Most, int Now, int Catch, int Ball, EStatus Status); // each of three draws below 65536 must be under this
++	// friendship and evolving: Evolve.cpp
++	int Fond(const FMon& M) const { return M.Friend < 0 ? Kinds[M.Index].Friend : M.Friend; }
++	void Befriend(FMon& M, int Low, int Middle, int High) const; // by how fond it is already: below 100, below 200, above
++	const FKind::FInto* Ripe(const FMon& M, const TArray<FMon>& Party, bool bNight, int Stone = 0) const; // what it evolves into, if it does; Stone: used on it, else after a new level
++	void Evolve(FMon& M, FKind::FInto By, TArray<int>& Lessons) const;
++	bool CheckEvolving() const;
+ 	bool Check() const; // known examples, and thousands of battles played at random
+ private:
+ 	friend class FBattle;
+diff --git a/Source/Remaster/BattleScreen.cpp b/Source/Remaster/BattleScreen.cpp
+index 35b1edf..503f872 100644
+--- a/Source/Remaster/BattleScreen.cpp
++++ b/Source/Remaster/BattleScreen.cpp
+@@ -54,6 +54,8 @@ UStaticMeshComponent* ARemasterGame::Figure(const FString& Name)
+ 	if (!Name.IsEmpty()) C->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Boundless/materials/MI_mon_%s.MI_mon_%s"), *Name, *Name))); C->RegisterComponent(); return C;
+ }
+ 
++const TCHAR* StandFor(int Zone) { const EBattleStage Kind = StageFor(Zone); return Kind == EBattleStage::Street ? TEXT("stand_street") : Kind == EBattleStage::Gym ? TEXT("stand_gym") : TEXT("stand"); } // the ground under a Pokemon there
++
+ void ARemasterGame::Clearing() // the battle's own stage; the zone's waits, hidden
+ {
+ 	FieldLook = Camera->PostProcessSettings; Field = Stage; Field->SetActorHiddenInGame(true); if (Day) Day->SetActorHiddenInGame(true); Stage = GetWorld()->SpawnActor<AActor>(); Stage->SetRootComponent(NewObject<USceneComponent>(Stage, TEXT("Root"))); Stage->GetRootComponent()->RegisterComponent();
+@@ -100,8 +102,9 @@ void ARemasterGame::Wake() // after a lost battle, where they were healed last
+ void ARemasterGame::Open()
+ {
+ 	Dex.Player = Story.Name; const int Seed = Luck.RandHelper(1 << 30); Fight = Foe ? MakeUnique<FBattle>(Dex, Team(), Foe, Seed) : MakeUnique<FBattle>(Dex, Team(), bMet ? Met : Dex.Meet(Luck, Zone), Seed); bMet = false;
++	Levels.Reset(); for (const FMon& M : Story.Party) Levels.Add(M.Level);
+ 	Clearing(); // shortcut: also in caves, rooms and on beaches; when the story gets to one
+-	const EBattleStage Kind = StageFor(Zone); const TCHAR* Stand = Kind == EBattleStage::Street ? TEXT("stand_street") : Kind == EBattleStage::Gym ? TEXT("stand_gym") : TEXT("stand");
++	const TCHAR* Stand = StandFor(Zone);
+ 	for (int Who = 0; Who < 2; Who++) { FFighter& F = Fighters[Who]; F = FFighter(); F.Earth = Figure(Stand); F.Earth->SetRelativeLocationAndRotation(Spot(Who, 2) - FVector(0, 20, 0), FRotator::ZeroRotator); F.Earth->SetRelativeScale3D(Who ? FVector(3.1f, 3.1f, 1) : FVector(3.5f, 3.5f, 1)); F.Earth->SetCastShadow(false); F.Earth->SetVisibility(true); }
+ 	Face = nullptr; if (Foe && Dex.Faces.Contains(Dex.Trainers[Foe].Look)) { const int Look = Dex.Trainers[Foe].Look; Face = Figure(FString::Printf(TEXT("t%d"), Look)); Face->CreateDynamicMaterialInstance(0)->SetScalarParameterValue(TEXT("Frames"), Dex.Faces[Look][0].Frames); FaceAt = FaceTo = 1; FaceTime = 0; }
+ 	Me = nullptr; if (Dex.Faces.Contains(0)) { Me = Figure(TEXT("t0")); Me->CreateDynamicMaterialInstance(0)->SetScalarParameterValue(TEXT("Frames"), Dex.Faces[0][0].Frames); } MeAt = MeTo = 0; MeTime = -1;
+@@ -118,6 +121,7 @@ void ARemasterGame::Close()
+ 	if (Fight->End == FBattle::EEnd::Caught && !Lent.Num() && Story.Party.Num() < 6) { Story.Party.Add(Fight->Wild); }
+ 	bWon = Fight->End == FBattle::EEnd::Won; if (Fight->End == FBattle::EEnd::Lost && !Foe && !Lent.Num()) Wake(); // against a trainer the story goes on first
+ 	const FMon& M = Team()[0]; UE_LOG(LogRemasterBattle, Display, TEXT("battle over: %s; first is %s, level %d, %d of %d HP; %d in the party, %d balls"), Ends[(int)Fight->End], *Dex.Name(M), M.Level, M.Now, Dex.Most(M), Story.Party.Num(), Story.Bag.FindRef(4));
++	Ripen();
+ 	for (FFighter& F : Fighters) { if (F.Quad) F.Quad->DestroyComponent(); F.Earth->DestroyComponent(); F = FFighter(); }
+ 	Speaker->Music(FieldTune, true);
+ 	Stage->Destroy(); Stage = Field; Field = nullptr; Stage->SetActorHiddenInGame(false); if (Day) Day->SetActorHiddenInGame(false); Above = nullptr; SunScale = SkyScale = 1; LitFor = -1; Camera->PostProcessSettings = FieldLook; Ball = Face = Me = nullptr; Sparks.Reset(); Parade = Versus = -1; Fight.Reset(); Foe = 0; Lent.Reset(); Pages.Reset(); Board = EBoard::None;
+diff --git a/Source/Remaster/Evolve.cpp b/Source/Remaster/Evolve.cpp
+new file mode 100644
+index 0000000..8222e80
+--- /dev/null
++++ b/Source/Remaster/Evolve.cpp
+@@ -0,0 +1,253 @@
++// Evolving: the rules, with the ROM's own table (convert/data.py), and the scene in the battle's clearing.
++// The kinds and the numbers of friendship are Black 2's: github.com/fuddlesworth/pokebw2, src/pml/pml_evolution_check.c and pml_pokemon_friendship.c.
++// Boundless's own, from 32 on, are told by a man in its bank 395 of texts, which convert/data.py compares.
++#include "RemasterGame.h"
++#include "Camera/CameraComponent.h"
++#include "Components/DirectionalLightComponent.h"
++#include "Components/PointLightComponent.h"
++#include "Components/SkyLightComponent.h"
++#include "Components/StaticMeshComponent.h"
++#include "Engine/Canvas.h"
++#include "Engine/World.h"
++#include "Materials/MaterialInstanceDynamic.h"
++
++DEFINE_LOG_CATEGORY_STATIC(LogRemasterEvolve, Log, All);
++float HourNow(); const TCHAR* StandFor(int Zone);
++
++// ---- the rules ----
++
++static constexpr int SOOTHE_BELL = 218, EVERSTONE = 229;
++static int Fate(const FMon& M) { int N = M.Nature; for (int V : M.IV) N += V; return N; } // shortcut: stands for the ROM's random number of each Pokemon, which ours don't have; when something else needs it as well
++
++void FDex::Befriend(FMon& M, int Low, int Middle, int High) const
++{
++	const int Is = Fond(M); int By = Is < 100 ? Low : Is < 200 ? Middle : High; if (By > 0 && M.Item == SOOTHE_BELL) By = By * 3 / 2;
++	M.Friend = FMath::Clamp(Is + By, 0, 255);
++}
++
++const FKind::FInto* FDex::Ripe(const FMon& M, const TArray<FMon>& Party, bool bNight, int Stone) const
++{
++	if (!Stone && M.Item == EVERSTONE) return nullptr;
++	return Kinds[M.Index].Evolves.FindByPredicate([&](const FKind::FInto& E)
++	{
++		if (Stone) return E.Of == Stone && (E.How == 8 || E.How == 44 || (E.How == 17 && M.Gender == 0) || (E.How == 18 && M.Gender == 1));
++		const bool bGrown = M.Level >= E.Of; const int Type = E.Of >> 8, Low = E.Of & 255; // two in one number: type and level (34), friendship and type (42)
++		switch (E.How)
++		{
++		case 1: return Fond(M) >= 220;
++		case 4: return bGrown;
++		case 12: return bGrown && Fate(M) % 10 < 5;
++		case 13: return bGrown && Fate(M) % 10 >= 5;
++		case 19: return !bNight && M.Item == E.Of;
++		case 20: return bNight && M.Item == E.Of;
++		case 21: return M.Moves.ContainsByPredicate([&](const FSlot& S) { return S.Move == E.Of; });
++		case 23: return bGrown && M.Gender == 0;
++		case 24: return bGrown && M.Gender == 1;
++		case 32: return bGrown && !bNight;
++		case 33: return bGrown && bNight;
++		case 34: return M.Level >= Low && Party.ContainsByPredicate([&](const FMon& P) { const int (&T)[2] = Kinds[P.Index].Types; return T[0] == Type || T[1] == Type; });
++		case 36: return !bNight && Fond(M) >= E.Of;
++		case 37: return bNight && Fond(M) >= E.Of;
++		case 38: return M.Steps >= E.Of;
++		case 39: return Fond(M) >= E.Of;
++		case 42: return Fond(M) >= Type && M.Moves.ContainsByPredicate([&](const FSlot& S) { return Moves[S.Move].Type == Low; });
++		default: return false; // not made: notes/helpers/evolving/README.md
++		}
++	});
++}
++
++void FDex::Evolve(FMon& M, FKind::FInto By, TArray<int>& Lessons) const
++{
++	const int (&Old)[3] = Kinds[M.Index].Abilities, (&New)[3] = Kinds[By.To].Abilities; const int Before = Most(M);
++	const int Slot = M.Ability == Old[0] ? (Old[0] == Old[1] || !Old[1] ? Fate(M) & 1 : 0) : M.Ability == Old[2] ? 2 : M.Ability == Old[1]; // both the same: which one it has does not show until now
++	M.Friend = Fond(M); M.Index = By.To; M.Ability = New[Slot] ? New[Slot] : New[0]; M.Steps = 0; if (M.Now > 0) M.Now = FMath::Max(1, M.Now + Most(M) - Before);
++	if (By.How == 19 || By.How == 20) M.Item = 0; // used up
++	for (const auto& L : Kinds[By.To].Learns) if (!L.Value || L.Value == M.Level) Lessons.AddUnique(L.Key); // level 0: taught by evolving
++}
++
++bool FDex::CheckEvolving() const
++{
++	int Bad = 0; const auto Is = [&](const TCHAR* What, bool bGood) { if (!bGood) { Bad++; UE_LOG(LogRemasterEvolve, Error, TEXT("check: %s"), What); } };
++	const auto Into = [&](FMon M, bool bNight = false, int Stone = 0, int With = 0) { TArray<FMon> P = { M }; if (With) P.Add(FMon{ With }); const auto* E = Ripe(M, P, bNight, Stone); return E ? E->To : 0; };
++	const auto Own = [](int Index, int Level) { FMon M; M.Index = Index; M.Level = Level; return M; };
++	FMon M = Own(495, 16); Is(TEXT("Snivy at 16 and 17"), !Into(M) && Into(Own(495, 17)) == 496 && Into(Own(495, 40)) == 496); M.Level = 17; M.Item = EVERSTONE; Is(TEXT("Everstone"), !Into(M));
++	M = Own(133, 20); M.Item = EVERSTONE; Is(TEXT("stones, Everstone or not"), Into(M, false, 82) == 136 && Into(M, true, 740) == 471 && !Into(M, false, 80)); M.Item = 0; Is(TEXT("Eevee just so"), !Into(M));
++	M.Friend = 159; Is(TEXT("nearly fond"), !Into(M)); M.Friend = 160; Is(TEXT("fond by day and at night"), Into(M) == 196 && Into(M, true) == 197);
++	const int Fairy = Moves.IndexOfByPredicate([&](const FMove& V) { return V.Type == 17 && V.Name.Len(); }); M.Moves = { { Fairy, 1 } }; Is(TEXT("Sylveon"), Into(M) == 923 && Into(M, true) == 923);
++	Is(TEXT("day and night"), Into(Own(723, 25)) == 724 && Into(Own(723, 25), true) == 1416); Is(TEXT("in Dark company"), !Into(Own(719, 32)) && !Into(Own(719, 31), false, 0, 509) && Into(Own(719, 32), false, 0, 509) == 720);
++	M = Own(731, 50); M.Steps = 999; Is(TEXT("999 steps"), !Into(M)); M.Steps++; Is(TEXT("1,000 steps"), Into(M) == 732);
++	M = Own(265, 7); const int One = Into(M); M.Nature = 5; Is(TEXT("Wurmple's two ways"), One == 266 && Into(M) == 268);
++	M = Own(281, 20); Is(TEXT("Dawn Stone by sex"), Into(M, false, 109) == 475); M.Gender = 1; Is(TEXT("Dawn Stone by sex"), !Into(M, false, 109));
++	M = Own(207, 30); M.Item = 327; Is(TEXT("held at night"), !Into(M) && Into(M, true) == 472); M = Own(108, 30); M.Moves = { { 205, 5 } }; Is(TEXT("knows Rollout"), Into(M) == 463);
++	M = Own(495, 17); for (int& V : M.IV) V = 20; M.Exp = Growth[Kinds[495].Growth][17]; M.Ability = Kinds[495].Abilities[2]; M.Moves = { { 33, 3 } }; M.Item = 17; const int Full = Most(M); M.Now = Full - 7; M.Friend = 99; Befriend(M, 5, 4, 3); M.Item = SOOTHE_BELL; Befriend(M, 5, 4, 3); const FMon Was = M; TArray<int> Lessons; Evolve(M, *Ripe(M, {}, false), Lessons);
++	Is(TEXT("friendship"), M.Friend == 110); Is(TEXT("evolved"), M.Index == 496 && M.Now == Most(M) - 7 && Most(M) > Full && M.Ability == Kinds[496].Abilities[2] && M.Exp == Was.Exp && M.Level == 17 && M.Moves.Num() == 1 && M.Item == SOOTHE_BELL);
++	M = Own(498, 17); M.Ability = Kinds[498].Abilities[0]; Lessons.Reset(); Evolve(M, *Ripe(M, {}, false), Lessons); int Taught = 0; for (const auto& L : Kinds[499].Learns) Taught += !L.Value || L.Value == 17; Is(TEXT("fainted stays so, and Pignite's lessons"), M.Now == 0 && M.Ability && Taught > 0 && Lessons.Num() == Taught);
++	int Shown = 0; for (const auto& P : Wild) for (const FMeet& S : P.Value.Slots) for (const auto& E : Kinds[S.Index].Evolves) { Shown++; Is(TEXT("a picture of what the wild ones become"), Pictures.Contains(E.To)); } Is(TEXT("wild ones evolve"), Shown > 30);
++	UE_LOG(LogRemasterEvolve, Display, TEXT("evolving check: %d wrong"), Bad); return !Bad;
++}
++
++// ---- when ----
++
++static bool Night() // Black 2's hours of each season; a season is a month long
++{
++	const int Dawn[] = { 5, 4, 6, 7 }, Dark[] = { 20, 21, 20, 19 }, Season = (FDateTime::Now().GetMonth() - 1) % 4; const float At = HourNow(); return At < Dawn[Season] || At >= Dark[Season];
++}
++
++enum class EStep : uint8 { Closing, Words, Change, Shown, Lessons, Stopped, Leaving };
++struct FEvolve
++{
++	TArray<TPair<int, int>> Queue; int Member = 0, Stone = 0; // who, and the stone used on them
++	EStep Step = EStep::Closing; float Time = 0, Clock = 0, Pale = 0, Dim = 0, Flash = 0, Spray = 0, Tall = 0; bool bStage = false, bNew = false, bCut = true; // Pale: how much only a shape is seen; Dim: of the light around; Tall: cm of the bigger one
++	FKind::FInto Into; FString Name; TArray<int> Lessons; int Kinds[2] = {}; UStaticMeshComponent* Quads[2] = {}; UMaterialInstanceDynamic* Looks[2] = {}; UPointLightComponent* Glow = nullptr; float Sun = 0, Sky = 0, Heaven = 0; FVector At; float Down = 4;
++	void Go(EStep To) { Step = To; Time = 0; }
++	bool Past(float T, float Seconds) const { return Time >= T && Time - Seconds < T; }
++	// 0 the old shape, 1 the new one: to and fro, faster and faster
++	float Way() const { const float U = FMath::Clamp((Time - GATHER) / (BURST - GATHER), 0.f, 1.f); return bNew ? 1 : 0.5f - 0.5f * FMath::Cos(2 * PI * (1.5f * U + 6 * U * U * U)); }
++	static constexpr float GATHER = 2, BURST = 9;
++};
++enum { TUNE_EVOLVE = 1010, JINGLE_EVOLVED = 1305, SE_GATHER = 2011, SE_LIGHT = 2012, SE_BEAT = 2013, SE_CLOSE = 2014, SE_BURST = 2015 };
++static const FLinearColor AQUA(0.10f, 0.42f, 0.46f), MIST(0.42f, 0.66f, 0.66f);
++
++void ARemasterGame::Evolve(int Member, int Stone)
++{
++	if (!Dex.Ripe(Story.Party[Member], Story.Party, Night(), Stone)) return;
++	if (!Evolving) Evolving = MakeShared<FEvolve>();
++	Evolving->Queue.Add({ Member, Stone });
++}
++
++void ARemasterGame::Ripen() // as in Black 2 after a battle won, left or ended by a catch, but not after a lost one
++{
++	if (Lent.Num() || Fight->End == FBattle::EEnd::Lost) return;
++	for (int i = 0; i < Levels.Num(); i++) if (Story.Party[i].Level > Levels[i]) Evolve(i);
++}
++
++void ARemasterGame::Stroll()
++{
++	for (FMon& M : Story.Party) if (++M.Steps % 128 == 0 && FMath::RandBool()) Dex.Befriend(M, 2, 2, 1);
++}
++
++// ---- the scene ----
++
++void ARemasterGame::EndEvolve()
++{
++	Stage->Destroy(); Stage = Field; Field = nullptr; Stage->SetActorHiddenInGame(false); if (Day) Day->SetActorHiddenInGame(false); Hero.Quad->SetHiddenInGame(false); for (FFigure& F : People) F.Quad->SetHiddenInGame(false);
++	Above = nullptr; SunScale = SkyScale = 1; LitFor = -1; Camera->PostProcessSettings = FieldLook; Sparks.Reset(); Jolt = 0; Pages.Reset(); Speaker->Music(FieldTune, true); Evolving.Reset(); Fade = 1;
++}
++
++void ARemasterGame::PlayEvolve(float Seconds)
++{
++	const TSharedPtr<FEvolve> Kept = Evolving; FEvolve& E = *Kept; E.Time += Seconds; E.Clock += Seconds;
++	const bool bDark = E.Step == EStep::Closing || E.Step == EStep::Leaving; Fade = FMath::FInterpConstantTo(Fade, bDark ? 1 : 0, Seconds, bDark ? 4 : 2);
++	if (E.Step == EStep::Closing)
++	{
++		if (Fade < 1) return;
++		const FKind::FInto* To = nullptr; while (E.Queue.Num() && !To) { E.Member = E.Queue[0].Key; E.Stone = E.Queue[0].Value; E.Queue.RemoveAt(0); To = Dex.Ripe(Story.Party[E.Member], Story.Party, Night(), E.Stone); } // the ones before them count as they are by now
++		if (!To) { if (E.bStage) EndEvolve(); else Evolving.Reset(); return; }
++		if (!E.bStage)
++		{
++			Speaker->Music(-1, false, 0.3f); Clearing(); E.bStage = true; Sparks.Reset(); E.Sun = Stage->FindComponentByClass<UDirectionalLightComponent>()->Intensity; E.Sky = Stage->FindComponentByClass<USkyLightComponent>()->Intensity; if (Above) Above->GetScalarParameterValue(TEXT("Glow"), E.Heaven);
++			UStaticMeshComponent* Earth = Figure(StandFor(Zone)); Hero.Quad->SetHiddenInGame(true); for (FFigure& F : People) F.Quad->SetHiddenInGame(true); Earth->SetRelativeLocationAndRotation(Spot(1, 2) - FVector(0, 20, 0), FRotator::ZeroRotator); Earth->SetRelativeScale3D(FVector(3.6f, 3.4f, 1)); Earth->SetCastShadow(false); Earth->SetVisibility(true);
++			E.Glow = NewObject<UPointLightComponent>(Stage); E.Glow->SetMobility(EComponentMobility::Movable); E.Glow->SetupAttachment(Stage->GetRootComponent()); E.Glow->SetIntensityUnits(ELightUnits::Unitless); E.Glow->SetIntensity(0); E.Glow->SetAttenuationRadius(900); E.Glow->SetLightColor(FLinearColor(0.35f, 0.85f, 0.9f)); E.Glow->SetCastShadows(false); E.Glow->RegisterComponent();
++		}
++		const FMon& M = Story.Party[E.Member]; E.Into = *To; E.Name = Dex.Name(M); E.Kinds[0] = M.Index; E.Kinds[1] = To->To; E.bNew = false; E.bCut = true; E.Pale = E.Dim = E.Flash = E.Tall = 0; E.Lessons.Reset();
++		for (int i = 0; i < 2; i++)
++		{
++			if (E.Quads[i]) E.Quads[i]->DestroyComponent();
++			const auto* Q = Dex.Pictures.Find(E.Kinds[i]); E.Quads[i] = Figure(Q ? FString::Printf(TEXT("%df"), E.Kinds[i]) : FString()); E.Looks[i] = Q ? E.Quads[i]->CreateDynamicMaterialInstance(0) : nullptr;
++			if (Q) { E.Looks[i]->SetScalarParameterValue(TEXT("Frames"), (*Q)[0].Frames); E.Tall = FMath::Max(E.Tall, (*Q)[0].Box.Height() * 5.f); }
++		}
++		E.Glow->SetRelativeLocation(Spot(1, E.Tall * 0.45f) + FVector(0, 130, 0)); E.Go(EStep::Words);
++		UE_LOG(LogRemasterEvolve, Display, TEXT("%s, level %d, evolves into %s"), *E.Name, M.Level, *Dex.Kinds[E.Into.To].Name);
++	}
++
++	// the two shapes, the light and what flies
++	const auto Near = [&](float& V, float To, float Long) { V = FMath::FInterpConstantTo(V, To, Seconds, 1 / Long); };
++	const bool bChange = E.Step == EStep::Change; Near(E.Pale, bChange, bChange ? 1.5f : 1.1f); Near(E.Dim, bChange, bChange ? 1.8f : 1.4f); Near(E.Flash, 0, 0.55f);
++	const float Way = bChange ? E.Way() : E.bNew, Full = FMath::SmoothStep(0.f, 1.f, E.Pale); const int On = Way > 0.5f; const FVector Middle = Spot(1, E.Tall * 0.45f);
++	const bool bDim = Night(); // a little light of its own then, or it is lost before the trees
++	for (int i = 0; i < 2; i++)
++	{
++		const auto* Both = Dex.Pictures.Find(E.Kinds[i]); if (!Both) continue;
++		const FDex::FPicture& Q = (*Both)[0]; const float High = Q.Box.Height(), Other = Dex.Pictures.Contains(E.Kinds[!i]) ? Dex.Pictures[E.Kinds[!i]][0].Box.Height() : High;
++		const float Size = 5 * FMath::Lerp(1.f, FMath::Lerp(High, Other, i ? 1 - Way : Way) / High, bChange ? 1.f : 0.f) * (1 + 0.05f * Full * FMath::Sin(E.Clock * 5)), Up = Size / FMath::Cos(FMath::DegreesToRadians(E.Down)); // the shapes meet at one height
++		FVector P = Spot(1, (Q.Box.Max.Y - Q.Size.Y / 2.f) * Up); P.X -= ((Q.Box.Min.X + Q.Box.Max.X) / 2.f - Q.Size.X / 2.f) * Size;
++		E.Quads[i]->SetRelativeTransform(FTransform(FRotationMatrix::MakeFromXZ(FVector(1, 0, 0), FVector(0, 1, 0)).ToQuat(), P, FVector(Q.Size.X * Size, Q.Size.Y * Up, 100) / 100)); E.Quads[i]->SetVisibility(i == On);
++		E.Looks[i]->SetScalarParameterValue(TEXT("Frame"), Q.At(E.Clock * 60 * (1 - 0.6f * Full))); E.Looks[i]->SetScalarParameterValue(TEXT("Pale"), Full); E.Looks[i]->SetScalarParameterValue(TEXT("Glow"), FMath::Max(Full * 0.3f, bDim ? 0.14f : 0.f));
++	}
++	Stage->FindComponentByClass<UDirectionalLightComponent>()->SetIntensity(E.Sun * (1 - 0.86f * E.Dim)); Stage->FindComponentByClass<USkyLightComponent>()->SetIntensity(E.Sky * (1 - 0.72f * E.Dim)); if (Above) Above->SetScalarParameterValue(TEXT("Glow"), E.Heaven * (1 - 0.8f * E.Dim));
++	E.Glow->SetIntensity(800 * Full * (1 + 0.15f * FMath::Sin(E.Clock * 7)) + 1200 * E.Flash);
++	if (bChange && E.Time < E.BURST - 0.4f) for (E.Spray += Seconds * FMath::Lerp(45.f, 130.f, E.Time / E.BURST); E.Spray >= 1; E.Spray--) // drawn in from all around, turning
++	{
++		const float A = FMath::FRand() * 2 * PI, Far = FMath::FRandRange(0.8f, 1.5f) * FMath::Max(E.Tall * 0.75f, 190.f), Life = FMath::FRandRange(0.7f, 1.05f); const FVector Out(FMath::Cos(A), 0, FMath::Sin(A)), Turn(-Out.Z, 0, Out.X); FVector From = Middle + Out * Far + FVector(0, FMath::FRandRange(-60.f, 90.f), 0); From.Z = FMath::Max(From.Z, 8.);
++		Sparks.Add({ From, (Middle - From) * 1.45f + Turn * Far * 0.75f, Life, Life, FMath::FRandRange(7.f, 15.f), 0, FMath::RandBool() ? AQUA * 1.6f : MIST, FMath::RandHelper(7) ? 0 : 2 });
++	}
++
++	// what is said, and what comes next
++	if (Pages.Num())
++	{
++		Opened = FMath::Min(1.f, Opened + Seconds * 8); Shown += Seconds * (Running() ? 160 : 55); if (!Confirm() && !Cancel()) return;
++		if (Shown < Letters(Pages[Page])) Shown = 9999; else if (Page + 1 < Pages.Num()) { Page++; Shown = 0; } else Pages.Reset();
++		return;
++	}
++	if (Lesson) return PlayLesson();
++	const auto Tell = [&](const TCHAR* What) { FSaid P = Dex.Said[What]; for (FString& S : P) { S.ReplaceInline(TEXT("{w0}"), *E.Name); S.ReplaceInline(TEXT("{w1}"), *Dex.Kinds[E.Into.To].Name); UE_LOG(LogRemasterEvolve, Display, TEXT("  %s"), *S.Replace(TEXT("\n"), TEXT(" "))); } Say(P); };
++	const auto Scatter = [&](int Count, float Pace, float Fall) { for (int i = 0; i < Count; i++) { const float A = FMath::FRand() * 2 * PI, Life = FMath::FRandRange(0.5f, 1.1f); const FVector Out(FMath::Cos(A), 0.15f, FMath::Sin(A)); Sparks.Add({ Middle + Out * E.Tall * 0.25f, Out * Pace * FMath::FRandRange(0.4f, 1.3f), Life, Life, FMath::FRandRange(7.f, 17.f), Fall, i % 3 ? MIST : AQUA * 1.6f, 0 }); } };
++	switch (E.Step)
++	{
++	case EStep::Words: if (E.Past(0.7f, Seconds)) { Speaker->Cry(E.Kinds[0]); Tell(TEXT("evolving")); } else if (E.Time > 0.7f) { E.Go(EStep::Change); Speaker->Music(TUNE_EVOLVE, false, 0.05f); Speaker->Play(SE_GATHER); } break;
++	case EStep::Change:
++		if (Cancel() && !E.Stone && E.Time > 0.3f && E.Time < E.BURST - 0.4f) { E.Go(EStep::Stopped); Speaker->Music(-1, false, 0.4f); Speaker->Play(SE_NO); Scatter(26, 170, 160); break; }
++		if (E.Past(1.6f, Seconds)) Speaker->Play(SE_LIGHT);
++		for (float T : { 5.8f, 6.7f, 7.5f }) if (E.Past(T, Seconds)) Speaker->Play(SE_BEAT);
++		if (E.Past(E.BURST - 0.9f, Seconds)) Speaker->Play(SE_CLOSE);
++		if (E.Time < E.BURST) break;
++		Dex.Evolve(Story.Party[E.Member], E.Into, E.Lessons); E.bNew = true; E.Flash = 1; E.Go(EStep::Shown); Jolt = 0.8f; Speaker->Play(SE_BURST); Speaker->Music(-1, false, 0.6f); Sparks.Reset(); Scatter(54, 420, 90);
++		for (int i = 0; i < 14; i++) { const float A = 2 * PI * (i + FMath::FRand() * 0.6f) / 14; Sparks.Add({ Middle, FVector(FMath::Cos(A), 0, FMath::Sin(A)) * FMath::Max(E.Tall * 3.2f, 900.f), 0.5f, 0.5f, 5, 0, MIST, 2 }); }
++		break;
++	case EStep::Shown: if (E.Past(1.1f, Seconds)) Speaker->Cry(E.Kinds[1]); if (E.Past(2.4f, Seconds)) { Speaker->Play(JINGLE_EVOLVED, true); Tell(TEXT("evolved")); } else if (E.Time > 2.4f) E.Go(EStep::Lessons); break;
++	case EStep::Stopped: if (E.Past(1.2f, Seconds)) Tell(TEXT("unevolved")); else if (E.Time > 1.2f) E.Go(E.Queue.Num() ? EStep::Closing : EStep::Leaving); break;
++	case EStep::Lessons: if (E.Lessons.Num()) { const int Move = E.Lessons[0]; E.Lessons.RemoveAt(0); StartLesson(E.Member, Move); } else E.Go(E.Queue.Num() ? EStep::Closing : EStep::Leaving); break;
++	case EStep::Leaving: if (Fade >= 1) EndEvolve(); break;
++	default: break;
++	}
++}
++
++bool ARemasterGame::AimEvolve()
++{
++	if (!Evolving || !Evolving->bStage) return false;
++	FEvolve& E = *Evolving; const float Seconds = FMath::Min(GetWorld()->GetDeltaSeconds(), 0.1f); const bool bChange = E.Step == EStep::Change, bAfter = E.Step == EStep::Shown || E.Step == EStep::Lessons;
++	// Near: the Pokemon's share of the picture's height; the camera closes in while it changes, starts back at the burst and stays a little to the side
++	const float Part = bChange ? E.Time / E.BURST : 0, Near = bChange ? FMath::Lerp(0.40f, 0.49f, FMath::SmoothStep(0.f, 1.f, Part)) : bAfter ? 0.45f : 0.42f, Away = FMath::Clamp(E.Tall / Near / 0.6306f, 520.f, 1500.f);
++	const float Side = bChange ? FMath::Lerp(-0.16f, 0.13f, Part) : bAfter ? 0.10f + 0.02f * FMath::Sin(E.Clock * 0.4f) : -0.16f; const FVector Middle = Spot(1, E.Tall * 0.48f);
++	const FVector To = Middle + FVector(Side * Away, Away, Away * 0.035f + FMath::Sin(E.Clock * 0.5f) * 6);
++	E.At = E.bCut ? To : FMath::VInterpTo(E.At, To, Seconds, bAfter ? 5 : 2.2f); E.bCut = false; const FVector From = E.At - Middle;
++	const FVector Shake = FVector(FMath::Sin(E.Clock * 71), 0, FMath::Sin(E.Clock * 93)) * 13 * Jolt * Jolt;
++	Frame(E.At + Shake, E.Down = FMath::RadiansToDegrees(FMath::Atan2(From.Z, From.Y)), From.Y, 8, FMath::RadiansToDegrees(FMath::Atan2(From.X, From.Y))); return true;
++}
++
++bool ARemasterHUD::DrawEvolve(const ARemasterGame& G, int S)
++{
++	if (!G.Evolving || !G.Evolving->bStage) return false;
++	const FEvolve& E = *G.Evolving; const float W = Canvas->SizeX, H = Canvas->SizeY; DrawSparks(G, S);
++	if (E.Flash > 0) DrawRect(FLinearColor(0.30f, 0.52f, 0.54f, 0.62f * FMath::Square(E.Flash)), 0, 0, W, H);
++	const float In = FMath::SmoothStep(0.f, 1.f, FMath::Max(E.Dim, E.Pale)); // black strips, the lower one tilted, close in while it changes
++	if (In > 0) for (const bool bLow : { false, true })
++	{
++		const float High = FMath::RoundToFloat(H * 0.105f * In), Lean = bLow ? -0.02f : 0.012f; FMatrix Shear = FMatrix::Identity; Shear.M[0][1] = Lean; Shear.M[3][1] = -Lean * W / 2; Canvas->Canvas->PushRelativeTransform(Shear);
++		const float Y = bLow ? H - High : -H * 0.1f; DrawRect(AQUA, 0, bLow ? Y - 2 * S : Y, W, (bLow ? H * 0.2f : High + H * 0.1f) + 2 * S); DrawRect(FLinearColor(0.008f, 0.009f, 0.012f), 0, Y, W, bLow ? H * 0.2f : High + H * 0.1f); Canvas->Canvas->PopTransform();
++	}
++	if ((E.Step == EStep::Shown && E.Time > 1) || E.Step == EStep::Lessons) // the name of what it is now, as that of a place
++	{
++		const FKind& K = G.Dex.Kinds[E.Kinds[1]]; const float T = E.Step == EStep::Lessons ? 9 : E.Time - 1, Come = 1 - FMath::Cube(1 - FMath::Clamp(T / 0.45f, 0.f, 1.f)); const int Types = K.Types[0] == K.Types[1] ? 1 : 2, Long = Wide(K.Name) * 2 + 40 + Types * 19; const float X = -(1 - Come) * (Long + 30) * S, Y = 26 * S;
++		Slant(X - 20 * S, Y + 4 * S, (Long + 26) * S, 30, S, 10, AQUA); Slant(X - 20 * S, Y, (Long + 20) * S, 30, S, 10, FLinearColor(0.008f, 0.009f, 0.012f));
++		Write(K.Name, X + 14 * S, Y + S, 2 * S, int(FMath::Max(0.f, T - 0.15f) * 40), 1, true); for (int i = 0; i < Types; i++) Icon(K.Types[i], X + (Long - 22 - (Types - 1 - i) * 19) * S, Y + 7 * S, S);
++	}
++	if (G.Pages.Num())
++	{
++		const float A = 1 - FMath::Square(1 - G.Opened), Bw = 280 * S, Bh = 52 * S, X = FMath::RoundToFloat((W - Bw) / 2), Y = FMath::RoundToFloat(H - Bh - 10 * S + (1 - A) * 14 * S); const FString& Text = G.Pages[G.Page];
++		Box(X, Y, Bw, Bh, S, A); Write(Text, X + 16 * S, Y + 10 * S, S, (int)G.Shown, A); if (G.Shown >= Text.Len()) Write(TEXT("\u25BC"), X + Bw - 22 * S, Y + Bh - 20 * S + FMath::RoundToFloat(FMath::Sin(E.Clock * 7)) * S, S, 1, A);
++	}
++	else if (G.Lesson) DrawLesson(G, S);
++	if (G.Fade > 0) DrawRect(FLinearColor(0, 0, 0, FMath::Min(1.f, G.Fade)), 0, 0, W, H);
++	return true;
++}
+diff --git a/Source/Remaster/Menus.cpp b/Source/Remaster/Menus.cpp
+index 2422bd1..15e730b 100644
+--- a/Source/Remaster/Menus.cpp
++++ b/Source/Remaster/Menus.cpp
+@@ -20,7 +20,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogRemasterMenu, Log, All);
+ 
+ // ---- the saved game ----
+ 
+-static constexpr uint32 SAVE_MARK = 0x584C4442, SAVE_VERSION = 5; // "BDLX"
++static constexpr uint32 SAVE_MARK = 0x584C4442, SAVE_VERSION = 6; // "BDLX"
+ static constexpr int MAX_SAVE = 1024 * 1024, ROM_WORD = 0xFFFF, PEOPLE = 255;
+ 
+ static bool Between(int N, int Low, int High) { return N >= Low && N <= High; }
+@@ -58,6 +58,7 @@ static void PartyMon(FArchive& Ar, FMon& M, uint32 Version)
+ 	Ar << M.Index << M.Level << M.Exp << M.Now << M.Nature << M.Ability << M.Item << M.Sleep << M.Gender; for (int& V : M.IV) Ar << V; for (int& V : M.EV) Ar << V;
+ 	uint8 Status = (uint8)M.Status; Ar << Status; M.Status = (EStatus)Status; Array(Ar, M.Moves, 4, 8);
+ 	if (Version >= 4) Ar << M.SleepFirst; else M.SleepFirst = M.Status == EStatus::Asleep ? M.Sleep : 0;
++	if (Version >= 6) Ar << M.Friend << M.Steps;
+ }
+ static FArchive& operator<<(FArchive& Ar, FSavedPerson& P)
+ {
+@@ -68,7 +69,7 @@ static void All(FArchive& Ar, FSaved& G, uint32 Version, int Items)
+ 	FStory& S = G.Story; Ar << G.Zone << G.At.X << G.At.Y << G.Facing << G.Played;
+ 	// UE's v1/v2 containers wrote an int32 count followed by elements (key then value for a map).
+ 	Numbers(Ar, S.Flags); Numbers(Ar, S.Beaten); Numbers(Ar, S.Badges); Entries(Ar, S.Vars, ROM_WORD + 1, 8); Entries(Ar, S.Bag, Items, 8);
+-	Ar << S.Money << S.Difficulty; const int N = Count(Ar, S.Party.Num(), 6, Version >= 4 ? 93 : 89); if (Ar.IsLoading()) S.Party.SetNum(N);
++	Ar << S.Money << S.Difficulty; const int N = Count(Ar, S.Party.Num(), 6, Version >= 6 ? 101 : Version >= 4 ? 93 : 89); if (Ar.IsLoading()) S.Party.SetNum(N);
+ 	for (FMon& M : S.Party) { if (Ar.IsError()) break; PartyMon(Ar, M, Version); }
+ 	Ar << S.Friend.bOn << S.Friend.bMoves << S.Friend.Sprite << S.Friend.Script; if (Version > 1) Ar << S.RestZone << S.RestAt.X << S.RestAt.Y;
+ 	if (Version >= 5) { TArray<int> Letters; for (const TCHAR L : S.Name) Letters.Add(L); Array(Ar, Letters, 7, 4); if (Ar.IsLoading() && Letters.Num()) { S.Name.Reset(); for (const int L : Letters) S.Name.AppendChar(TCHAR(L)); } } // before that everyone was Nate
+@@ -97,7 +98,7 @@ static bool Unpack(const TArray<uint8>& D, FSaved& G, const FObj& Data, const FD
+ 	for (const FMon& M : S.Party)
+ 	{
+ 		if (M.Index <= 0 || !Dex.Kinds.IsValidIndex(M.Index) || !Between(M.Level, 1, 100) || !Between(M.Nature, 0, 24) || !Dex.Natures.IsValidIndex(M.Nature) ||
+-			!Dex.Abilities.IsValidIndex(M.Ability) || !Dex.AbilitySaid.IsValidIndex(M.Ability) || !Item(M.Item) || !Between(M.Gender, 0, 2) ||
++			!Dex.Abilities.IsValidIndex(M.Ability) || !Dex.AbilitySaid.IsValidIndex(M.Ability) || !Item(M.Item) || !Between(M.Gender, 0, 2) || !Between(M.Friend, -1, 255) || M.Steps < 0 ||
+ 			!Between((int)M.Status, 0, (int)EStatus::Poisoned) || !Between(M.Sleep, M.Status == EStatus::Asleep ? 1 : -1, 4) ||
+ 			(M.Status == EStatus::Asleep ? !Between(M.SleepFirst, M.Sleep, 4) : M.SleepFirst != 0)) return Bad(__LINE__);
+ 		int EV = 0; for (int i = 0; i < 6; i++) { if (!Between(M.IV[i], 0, 31) || !Between(M.EV[i], 0, 255)) return Bad(__LINE__); EV += M.EV[i]; }
+@@ -363,7 +364,7 @@ void ARemasterGame::PlayScreen()
+ 	if (OnShow == EScreen::Save) return Turn(EScreen::None); // its question is answered and its message read
+ 	if (OnShow == EScreen::Party)
+ 	{
+-		if (bDone) { bDone = false; Using = 0; return Turn(EScreen::Bag); }
++		if (bDone) { bDone = false; if (Using == 50) Evolve(Cursor); Using = 0; return Turn(EScreen::Bag); }
+ 		const int Vertical = Along + (Pressed(TEXT("S"), NAME_None) ? 1 : 0) - (Pressed(TEXT("W"), NAME_None) ? 1 : 0);
+ 		if (Num) Cursor = FMath::Clamp(Cursor + FMath::Sign(Vertical), 0, Num - 1);
+ 		if (Cancel()) { if (Lifted >= 0) Lifted = -1; else if (Using) { Using = 0; Turn(EScreen::Bag); } else Turn(EScreen::None); return; }
+@@ -387,6 +388,7 @@ void ARemasterGame::PlayScreen()
+ 			const int Old = M.Item; M.Item = Using; Left--; Say({ Dex.Name(M) + TEXT(" was given\nthe ") + Dex.Items[Using] + TEXT(" to hold.") });
+ 			if (Old) { Story.Bag.FindOrAdd(Old)++; Pages.Add(TEXT("The ") + Dex.Items[Old] + TEXT(" went back\ninto the Bag.")); }
+ 		}
++		else if (Dex.Ripe(M, Story.Party, false, Using)) { Left--; bDone = true; return Evolve(Cursor, Using); }
+ 		else
+ 		{
+ 			const FSaid Did = Dex.Use(Using, M, &CandyLessons); if (Did.IsEmpty()) return Say({ TEXT("It won't have any effect.") });
+diff --git a/Source/Remaster/RemasterGame.cpp b/Source/Remaster/RemasterGame.cpp
+index 9fa0a7a..0ca3f66 100644
+--- a/Source/Remaster/RemasterGame.cpp
++++ b/Source/Remaster/RemasterGame.cpp
+@@ -362,7 +362,7 @@ static const FHour Hours[] = {
+ 	{ 6.5f, { 1, 0.70f, 0.55f }, 1.7f, { 0.80f, 0.78f, 1 }, 1.7f }, { 9, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f }, { 16.5f, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f },
+ 	{ 18.5f, { 1, 0.50f, 0.24f }, 2.6f, { 0.72f, 0.62f, 1 }, 1.4f }, { 20, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 24, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f } };
+ 
+-static float HourNow() { static float Set = -1; static const bool bSet = FParse::Value(FCommandLine::Get(), TEXT("-Hour="), Set); const FDateTime Now = FDateTime::Now(); return bSet ? Set : Now.GetHour() + Now.GetMinute() / 60.f; } // -Hour: for tests
++float HourNow() { static float Set = -1; static const bool bSet = FParse::Value(FCommandLine::Get(), TEXT("-Hour="), Set); const FDateTime Now = FDateTime::Now(); return bSet ? Set : Now.GetHour() + Now.GetMinute() / 60.f; } // -Hour: for tests
+ 
+ void ARemasterGame::Daylight()
+ {
+@@ -493,6 +493,7 @@ FString ARemasterGame::Named(const FString& Text) const
+ bool ARemasterGame::Choosing() const // a cursor is on the screen
+ {
+ 	const bool bRead = Pages.Num() && Shown < Letters(Pages[Page]);
++	if (Evolving) return Lesson && !Pages.Num();
+ 	return !Turning && Going < 0 && (Fight ? Board != EBoard::None && !Pages.Num() : bMenu || (bTitle && bAsked) || (Rows.Num() && !bRead) || (OnShow != EScreen::None && OnShow != EScreen::Save && !Pages.Num()));
+ }
+ 
+@@ -569,7 +570,7 @@ void ARemasterGame::Walk(float Seconds)
+ 	{
+ 		Hero.Moving -= Seconds * Hero.Speed;
+ 		if (Hero.Moving > 0) return Pose(Hero, Hero.Speed > WALK);
+-		Hero.Steps++; StepWeather(Hero); if (Stepped() || Seen() || Rustle()) { Hero.Moving = Held = 0; Hero.From = Hero.At; return Pose(Hero, false); } // what is left over goes into the next step, so that a run stays even
++		Hero.Steps++; Stroll(); StepWeather(Hero); if (Stepped() || Seen() || Rustle()) { Hero.Moving = Held = 0; Hero.From = Hero.At; return Pose(Hero, false); } // what is left over goes into the next step, so that a run stays even
+ 	}
+ 	const int Way = Wanted();
+ 	if (Way < 0) { Hero.Moving = Held = 0; return Pose(Hero, false); }
+@@ -609,6 +610,7 @@ void ARemasterGame::Look(float Seconds)
+ {
+ 	if (Staging) return Staging->Look(Seconds);
+ 	if (Fight) return Aim();
++	if (AimEvolve()) return;
+ 	if (bTitle) return Frame(FVector(0, 640, 200), 4, 690, 9);
+ 	FVector At = Place(Hero); const FVector2D Goal = bAway ? Watched : FVector2D(At) / TILE;
+ 	const float High = bAway ? WatchedHigh : At.Z / TILE;
+@@ -640,7 +642,7 @@ void ARemasterGame::Tick(float Seconds)
+ {
+ 	Super::Tick(Seconds); if (!Stage) return;
+ 	if ((bOutside || Fight) && !bTitle && !Staging && FMath::Abs(HourNow() - LitFor) > 0.015f) Daylight(); // once a minute
+-	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); if (!bTitle && !Staging) Weather(Seconds); SoundLeft -= Seconds; if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);
++	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); if (!bTitle && !Staging && !Evolving) Weather(Seconds); SoundLeft -= Seconds; if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);
+ 	const bool bChoosing = Choosing(), bReading = Pages.Num() && !Fight && !bChoosing, bOpen = bMenu || bAsked; const uint32 Was = Spot() + Page * 7919 + Pages.Num();
+ 	ON_SCOPE_EXIT { Ring(bChoosing, bReading, bOpen, Was); };
+ 	MenuOpen = FMath::Clamp(MenuOpen + (bMenu || (bTitle && bAsked) ? Seconds : -Seconds) * 8, 0.f, 1.f);
+@@ -648,6 +650,7 @@ void ARemasterGame::Tick(float Seconds)
+ 	if (Going >= 0) { Fade += Seconds * 5; if (Fade >= 1.2f) { const int To = Going; Going = -1; Load(To, Arrive, ArriveFacing); Fade = 1; } Look(Seconds); return; }
+ 	if (Turning == 1 && Versus >= 0 && Versus < 2.2f) { Versus += Seconds; Look(Seconds); return; }
+ 	if (Turning) { Fade += Seconds * (Turning == 1 && Versus < 0 ? 1.8f : 4); if (Fade >= 1.1f) { Turning > 2 ? Resume() : Turning > 1 ? NewGame() : Turning > 0 ? Open() : Close(); Turning = 0; Fade = 1; } Look(Seconds); return; }
++	if (Evolving) { PlayEvolve(Seconds); return Look(Seconds); }
+ 	Fade = FMath::FInterpConstantTo(Fade, FadeTo, Seconds, 3);
+ 	if (Fight) { Play(Seconds); return Look(Seconds); }
+ 	if (bTitle) { PlayTitle(Seconds); return Look(Seconds); }
+@@ -840,6 +843,7 @@ void ARemasterHUD::DrawHUD()
+ {
+ 	Super::DrawHUD(); const ARemasterGame* G = GetWorld()->GetAuthGameMode<ARemasterGame>(); if (!G) return;
+ 	const float W = Canvas->SizeX, H = Canvas->SizeY; const int S = FMath::Max(1, FMath::RoundToInt(H / 288)); const auto Ease = [](float T) { return 1 - FMath::Square(1 - T); };
++	if (DrawEvolve(*G, S)) return;
+ 	if (!G->bTitle && !G->Staging) DrawWeather(*G, S);
+ 	if (G->Fight) DrawFight(*G, S);
+ 	if (G->bTitle) DrawTitle(*G, S);
+diff --git a/Source/Remaster/RemasterGame.h b/Source/Remaster/RemasterGame.h
+index 06c523f..8e56e83 100644
+--- a/Source/Remaster/RemasterGame.h
++++ b/Source/Remaster/RemasterGame.h
+@@ -195,6 +195,8 @@ private:
+ 	bool Pressed(FName A, FName B, FName C = NAME_None) const;
+ 	void SwapButtons();
+ 	UPROPERTY() TObjectPtr<USpeaker> Speaker; int FieldTune = -1; float SoundLeft = 0, Bumped = 0; bool bWon = false; TArray<uint8> Recorded; bool bRecords = false; // FieldTune: what plays here outside battles; SoundLeft: seconds of the last sound a script waits for; Recorded: -Record writes what would be heard
++	TSharedPtr<struct FEvolve> Evolving; TArray<int> Levels; // Evolve.cpp; Levels: the party's before a battle
++	void Evolve(int Member, int Stone = 0); void Ripen(); void Stroll(); void PlayEvolve(float Seconds); bool AimEvolve(); void EndEvolve(); // Ripen: after a battle; Stroll: a step was walked
+ 	bool Choosing() const; void Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was); uint32 Spot() const { return HashCombine(HashCombine(Row + Cursor * 64, Pocket + InList * 8), Leaf + Reading * 8 + (int)Board * 64 + ShopRow * 997 + ShopPocket * 7993 + ShopCount * 65537); }
+ 	FSaved Saved; bool bSaved = false, bSavedFromBackup = false, bDone = false; EAsk Asked = EAsk::No; int MenuAt = 0;
+ 	FSaveFileState SaveSource, OwnSave, OwnBackup, AskedSave, AskedBackup; // identities of the files read, written or offered for replacement
+@@ -229,7 +231,7 @@ private:
+ 	void DrawFight(const ARemasterGame& G, int S);
+ 	void DrawTitle(const ARemasterGame& G, int S);
+ 	bool DrawFieldSpark(const FSpark& P, FVector At, float Cm, float Rest, FLinearColor Ink, int S); void DrawWeather(const ARemasterGame& G, int S); void DrawSparks(const ARemasterGame& G, int S); void DrawParade(const ARemasterGame& G, int S); void DrawVersus(const ARemasterGame& G, int S); void DrawClosing(float Part); void DrawPlace(const ARemasterGame& G, int S);
+-	void DrawMoveShow(const ARemasterGame& G);
++	void DrawMoveShow(const ARemasterGame& G); bool DrawEvolve(const ARemasterGame& G, int S);
+ 	void Trainer(const ARemasterGame& G, int Look, float X, float FeetY, int Big, float Time, int Rows = 999);
+ 	void DrawScreen(const ARemasterGame& G);
+ 	void DrawPause(const ARemasterGame& G, float Alpha);
+diff --git a/convert/battle.py b/convert/battle.py
+index d90d1fc..23d26fd 100644
+--- a/convert/battle.py
++++ b/convert/battle.py
+@@ -21,12 +21,14 @@ rom = Rom(sys.argv[1]); banks = rom.narc('a/0/0/2'); pictures = rom.narc('a/0/0/
+ load = lambda name: json.loads((OUT / 'data' / (name + '.json')).read_text('utf8'))
+ pokemon, moves, encounters, names = load('pokemon'), load('moves'), load('encounters'), load('names')
+ 
++sys.path.insert(0, str(OUT.parent / 'notes' / 'gemini' / 'pictures')); import pictures as P; read = P.Pictures(sys.argv[1])     # Gemini found the tables of Boundless's own
+ def index(species, form): return pokemon[species]['first_form'] + form - 1 if form else species
++forms = {index(s, f): first for s, f, first, *_ in struct.iter_unpack('<7H', read.code[P._seg_off(P.ADDR_FORM_TABLE):][:14*P.FORM_COUNT])}
+ def files(i):
+-    """Where a Pokemon's 20 picture files begin. Boundless's own come after some odd files, and its other forms after those."""
++    """Where a Pokemon's 20 picture files begin. Boundless's own come after some odd files; its other forms are in a table of its code."""
+     if i < 650: return i*20
+     if 710 <= i < 1222: return (i + 43)*20 + 5
+-    if i >= 1222: return (i - 93)*20 + 5
++    if i in forms: return forms[i]
+     raise ValueError('no pictures of %d' % i)
+ 
+ PARTS = [(0, 0, 8, 8), (8, 0, 4, 8), (0, 8, 8, 4), (8, 8, 4, 4)]     # a still picture is kept as four pieces: tiles across, down, wide, high
+@@ -114,7 +116,9 @@ ORDER = ('hp', 'attack', 'defense', 'special_attack', 'special_defense', 'speed'
+ name = {i: p['name'] for i, p in enumerate(pokemon) if p}
+ for i, p in enumerate(pokemon):
+     if p and p['name'] and p['first_form']: name.update({p['first_form'] + k: p['name'] for k in range(p['form_count'] - 1) if not name.get(p['first_form'] + k)})
+-data = dict(pokemon=[p and dict(name=name[i], stats=[p['stats'][k] for k in ORDER], evs=[p['ev_yields'][k] for k in ORDER], types=p['types'], catch=p['catch_rate'], exp=p['base_exp'], growth=p['growth'], weight=p['weight'],
++own = {pokemon[s]['first_form'] + k: (s, k + 1) for s, p in enumerate(pokemon) if p and p['name'] and p['first_form'] for k in range(p['form_count'] - 1)}       # whose form a number past the last name is
++def into(i, e): s, f = own.get(i, (i, 0)); f = f if e['form'] < 0 else e['form']; return index(e['species'], f if f < pokemon[e['species']]['form_count'] else 0)
++data = dict(pokemon=[p and dict(name=name[i], friend=p['friendship'], evolves=[[e['method'], e['param'], into(i, e)] for e in p['evolves']], stats=[p['stats'][k] for k in ORDER], evs=[p['ev_yields'][k] for k in ORDER], types=p['types'], catch=p['catch_rate'], exp=p['base_exp'], growth=p['growth'], weight=p['weight'],
+                         gender=p['gender_ratio'], abilities=p['abilities'], held=p['held_items'], learns=[[l['move'], l['level']] for l in p['learns']]) for i, p in enumerate(pokemon)],
+             moves=[dict({k: m[k] for k in KEEP}, stats=[[s['stat'], s['stages'], s['chance']] for s in m['stat_changes'] if s['stat']]) for m in moves],
+             growth=[list(struct.unpack('<101I', f)) for f in rom.narc('a/0/1/7')], chart=names['chart'], types=names['types'], abilities=names['abilities'], items=names['items'],
+@@ -137,14 +141,24 @@ data.update(trainers=trainers, speech=speech)
+ assert speech[180][1][0].startswith('I guess it was I') and trainers[180]['kind'] == 'Youngster' and said['norun'][0].startswith('No!') and all(len(v) == 3 and v[2] for v in both.values())
+ FOES = sorted(set(game['foes']) | {p['script'] - 3000 for s in mine.values() for p in s['people'] if 3000 <= p['script'] < 5000})      # those of the story, and those who stand on the way
+ 
++said.update({k: pages(text(banks[364])[i]) for k, i in dict(evolving=0, unevolved=1, evolved=2).items()})
++assert said['evolving'] == ['What?\n{w0} is evolving!'] and said['unevolved'] == ['Huh? {w0}\nstopped evolving!'] and said['evolved'] == ['Congratulations! Your {w0}\nevolved into {w1}!']
++assert data['pokemon'][1323]['evolves'] == [[4, 20, 1324]] and data['pokemon'][502]['evolves'][1] == [44, 108, 1377] and data['pokemon'][723]['evolves'] == [[32, 25, 724], [33, 25, 1416]]      # Galar's Zigzagoon stays Galar's; Samurott of Hisui; Lycanroc by day and at night
++
+ # what is well known must come out right
+ assert said['appeared'] == ['A wild {w0} appeared!'] and used[33] == [['{w0} used\nTackle!'], ['The wild {w0} used\nTackle!'], ["The foe's {w0} used\nTackle!"]] and stats['down1'][1][1] == ["The wild {w0}'s Defense\nfell!"]
+ assert 'Exp. Points' in said['exp'][0]
+ assert 'severely' in stats['down3'][0][0][0] and "won't" in stats['top'][6][0][0] and len(grass) == 12 and all(name[g[0]] and 0 < g[1] <= g[2] < 10 for g in grass)
+ assert len({g[100] for g in data['growth']}) >= 6 and data['growth'][0][100] == 1000000 and sum(p is not None for p in data['pokemon']) == 1546
+ 
++assert not [i for i, p in enumerate(data['pokemon']) if p for e in p['evolves'] if p['growth'] != data['pokemon'][e[2]]['growth']]      # so their Exp. Points stay as they are
++def grown(some):
++    """These Pokemon, and all they can evolve into."""
++    new = some
++    while new: new = {e[2] for i in new for e in data['pokemon'][i]['evolves']} - some; some = some | new
++    return some
+ shutil.rmtree(OUT / 'mons', ignore_errors=True); (OUT / 'mons').mkdir(); (OUT / 'battle').mkdir(exist_ok=True); data['pictures'] = {}
+-for i in sorted({g[0] for w in wild.values() for g in w['slots']} | set(STARTERS) | {m[0] for t in FOES for m in trainers[t]['team']} | {225}):      # 225: Delibird, for the shop
++for i in sorted(grown({g[0] for w in wild.values() for g in w['slots']} | set(STARTERS)) | {m[0] for t in FOES for m in trainers[t]['team']} | {225}):      # 225: Delibird, for the shop
+     sides = []
+     for back in (0, 1):
+         try: shown = moving(i, back)
+@@ -158,7 +172,7 @@ for i in sorted({g[0] for w in wild.values() for g in w['slots']} | set(STARTERS
+         for k, im in enumerate(strip): sheet.paste(im, (k*w, 0))
+         sheet.save(OUT / 'mons' / ('%d%s.png' % (i, 'fb'[back]))); box = strip[0].getbbox(); kept = still(i, back).getbbox()
+         low = max(im.getbbox()[3] for im in strip if im.getbbox())
+-        assert abs((box[2] - box[0]) - (kept[2] - kept[0])) < 14 and abs((box[3] - box[1]) - (kept[3] - kept[1])) < 14, (i, box, kept)      # as big as its still picture
++        assert kept[2] - kept[0] == 96 or abs((box[2] - box[0]) - (kept[2] - kept[0])) < 14 and abs((box[3] - box[1]) - (kept[3] - kept[1])) < 14, (i, box, kept)      # as big as its still picture, if that had room for all of it
+         sides.append(dict(size=[w, h], box=[*box[:3], low], frames=len(strip), steps=steps))
+     data['pictures'][i] = sides      # box: left, top, right, bottom of what is drawn at first: its feet stand on the ground
+ actors = rom.narc('a/0/4/7')[0]; at = next(p for p in range(4, len(actors), 28) if U16(actors, p) == BALL); t = Textures(rom.narc('a/0/4/8')[U16(actors, at + 16)])
+@@ -167,7 +181,7 @@ def small(g, palette, w, h):
+     g = lz(g); p = g.find(b'RAHC') + 8; tiles = g[p + struct.unpack_from('<I', g, p + 20)[0]:]; im = Image.new('RGBA', (w, h))
+     for k in range(w*h): im.putpixel((k//64 % (w//8)*8 + k % 8, k//(w*8)*8 + k % 64//8), palette[tiles[k//2] >> 4*(k & 1) & 15])
+     return im
+-sys.path.insert(0, str(OUT.parent / 'notes' / 'gemini' / 'pictures')); import pictures as P; read = P.Pictures(sys.argv[1]); art = rom.narc('a/0/2/5')     # Gemini found the tables of Boundless's own
++art = rom.narc('a/0/2/5')
+ sheet = Image.new('RGBA', (1024, len(goods)//32*32 + 32))
+ for i in range(len(goods)): g, c = read.item(i); sheet.paste(small(art[g], inks(lz(art[c])), 32, 32), (i % 32*32, i//32*32))
+ sheet.save(OUT / 'ui' / 'items.png')
+diff --git a/convert/data.py b/convert/data.py
+index c177b6b..c3bbaf4 100644
+--- a/convert/data.py
++++ b/convert/data.py
+@@ -5,10 +5,10 @@
+ pokemon.json, moves.json and trainers.json: lists, by the game's own numbers (past the last name come other forms); null where there is none.
+ encounters.json: by the number a zone has for them. names.json: items, abilities, types, natures and trainer classes, by number;
+ and chart, how strong an attack type (row) is on another (column): 0, 2 half, 4 plain, 8 double."""
+-import json, struct, sys
++import json, re, struct, sys
+ from pathlib import Path
+ sys.path.insert(0, str(Path(__file__).parent))
+-from nds import Rom, blz, text
++from nds import Rom, blz, pages, text
+ import gen5_data as g
+ 
+ OUT = Path(__file__).parent.parent / 'extracted' / 'data'
+@@ -21,8 +21,8 @@ others = dict(items=names(64), abilities=names(374), types=names(398), natures=n
+ code, _, _, size = struct.unpack_from('<4I', rom.d, 0x20); code = blz(rom.d[code:code + size]); n = len(others['types'])
+ where = code.find(bytes([4, 4, 4, 4, 4, 2, 4, 0, 2] + [4]*9)); others['chart'] = [list(code[where + i*n:where + i*n + n]) for i in range(n)]    # found by its first row, Normal's
+ NOT_ONE = 709          # its place in the list of Pokemon holds another table
+-pokemon = [None if i == NOT_ONE else dict(name=at(species, i), **g.parse_personal(p), learns=g.parse_learnset(l)['entries'])
+-           for i, (p, l) in enumerate(zip(rom.narc('a/0/1/6'), rom.narc('a/0/1/8'), strict=True))]
++pokemon = [None if i == NOT_ONE else dict(name=at(species, i), **g.parse_personal(p), learns=g.parse_learnset(l)['entries'], evolves=g.parse_evolutions(e))
++           for i, (p, l, e) in enumerate(zip(rom.narc('a/0/1/6'), rom.narc('a/0/1/8'), rom.narc('a/0/1/9'), strict=True))]
+ moves = [dict(name=n, **g.parse_move(d)) for n, d in zip(move_names, rom.narc('a/0/2/1'), strict=True)]
+ teams = rom.narc('a/0/9/2')       # after the trainers' own come 57 lists of natures, IVs and EVs; whose they are is not known yet
+ trainers = [None]
+@@ -43,6 +43,19 @@ for m in (m for t in trainers[1:] for m in t['party']):
+     assert real(m['species']) and m['level'] and m.get('item', 0) < len(others['items']) and max(m.get('moves', [0])) < len(moves), m
+ for s in (s for e in encounters for v in e.values() for k in v['groups'].values() for s in k['slots']): assert (not s['species'] or real(s['species'])) and s['min_level'] <= s['max_level'] <= 100, s
+ 
++# evolving: well-known lines, and every plain sentence of the man in Boundless who tells how a Pokemon evolves
++grows = lambda name: [(e['method'], e['param'], species[e['species']], e['form']) for e in pokemon[species.index(name)]['evolves']]
++assert grows('Bulbasaur') == [(4, 16, 'Ivysaur', -1)] and grows('Dewott') == [(4, 36, 'Samurott', -1), (44, 108, 'Samurott', 1)] and grows('Swadloon') == [(1, 0, 'Leavanny', -1)] and grows('Pawmo') == [(38, 1000, 'Pawmot', -1)]
++kinds = {(e['method'], e['param']) for p in pokemon if p for e in p['evolves']}; item = {n: i for i, n in reversed(list(enumerate(others['items'])))}; told = set()
++for s in (' '.join(' '.join(pages(v)).split()) for v in text(banks[395])[65:]):
++    for ask, kind in ((r'at Lv\. (\d+)\.', 4), (r'at Lv\. (\d+) during the day', 32), (r'at Lv\. (\d+) at night', 33), (r'at Lv\. (\d+) while it is raining', 35), (r'at Lv\. (\d+) if it is \u2640', 24), (r'walk (1,000) steps', 38), (r'use an? ([^.]*?) on it\.', 8)):
++        for v in re.findall(ask, s):
++            k = item[v] if kind == 8 else int(v.replace(',', '')); told.add((kind, k)); assert (kind, k) in kinds or kind == 8 and (44, k) in kinds, (s, kind, k)
++    for v in re.findall(r'at Lv\. (\d+) with a Dark-type', s): assert (34, others['types'].index('Dark') << 8 | int(v)) in kinds, s
++assert len(told) > 60, len(told)
++real_form = lambda e: real(e['species']) and e['form'] < pokemon[e['species']]['form_count']
++assert all(real_form(e) for p in pokemon if p for e in p['evolves'])
++
+ assert trainers[156]['name'] == 'Cheren' and trainers[169]['name'] == 'Seymour'
+ 
+ OUT.mkdir(parents=True, exist_ok=True)
+diff --git a/convert/gen5_data.py b/convert/gen5_data.py
+index 2f923e8..db66762 100644
+--- a/convert/gen5_data.py
++++ b/convert/gen5_data.py
+@@ -46,6 +46,13 @@ def parse_learnset(data: bytes) -> dict:
+     return dict(entries=rows)
+ 
+ 
++def parse_evolutions(data: bytes) -> list:
++    """a/0/1/9: seven of kind, number, species. Form: -1 keeps the one it has; Boundless names others in the upper bits, one too high."""
++    _size(data, 42)
++    rows = [unpack_from("<HHH", data, i) for i in range(0, 42, 6)]
++    return [dict(method=m, param=p, species=s & 2047, form=(s >> 11)-1) for m, p, s in rows if m and s]
++
++
+ def parse_move(data: bytes) -> dict:
+     """CONFIRMED a/0/2/1 https://github.com/fuddlesworth/pokebw2/blob/main/tools/data/move_data.py"""
+     layout = Struct("<6BbBH6BHbbB3B3b3B2sI")
+diff --git a/convert/sound.py b/convert/sound.py
+index 6e3cd1c..db0bbd6 100644
+--- a/convert/sound.py
++++ b/convert/sound.py
+@@ -7,7 +7,7 @@ import numpy as np
+ ROOT = Path(__file__).resolve().parent.parent; OUT = ROOT / 'extracted' / 'sound'; sys.path.insert(0, str(ROOT / 'notes' / 'chatgpt' / 'sound'))
+ import sound as S
+ FORMS = {p['first_form'] + k: i for i, p in enumerate(json.loads((ROOT / 'extracted/data/pokemon.json').read_text('utf8'))) if p and p['name'] and p['first_form'] for k in range(p['form_count'] - 1)}      # shortcut: other forms cry as the first form does
+-MUSIC = [1008, 1088, 1237, 1128, 1130, 1132, 1133, 1146, 1148, 1149, 1150]        # Professor Juniper's, two the opening's scripts ask for, wild, trainer, Gym Leader, rival, low HP, won against a wild one, against a trainer, against a Leader. 0 is the title's stream
++MUSIC = [1008, 1010, 1088, 1237, 1128, 1130, 1132, 1133, 1146, 1148, 1149, 1150]        # Professor Juniper's, evolving, two the opening's scripts ask for, wild, trainer, Gym Leader, rival, low HP, won against a wild one, against a trainer, against a Leader. 0 is the title's stream
+ archive = None
+ def start(rom): global archive; archive = S.Archive.from_rom(Path(rom))
+ 
+@@ -30,7 +30,7 @@ def cached(job, loops):
+ def make(job):
+     kind, n = job; loop = None
+     if kind == 'cry':
+-        sample = archive.sample(FORMS.get(n, n) if FORMS.get(n, n) < 650 else n + 1580, 0); pcm = np.asarray(sample.pcm, float).reshape(-1)*.35     # as loud as the archive's own sequence for them
++        first = FORMS.get(n, n); sample = archive.sample(first if first < 650 else first + 1580, 0); pcm = np.asarray(sample.pcm, float).reshape(-1)*.35     # as loud as the archive's own sequence for them
+         at = np.arange(int(len(pcm)*S.RATE/sample.rate))*sample.rate/S.RATE; pcm = np.interp(at, np.arange(len(pcm)), pcm); pcm = np.stack([pcm, pcm], 1)
+     elif n == 0:
+         stream = S.Stream(archive.file(archive.streams[0])); pcm = np.asarray(stream.decode(), float)*.45; loop = (stream.loop or 0, stream.frames); assert stream.rate == S.RATE and pcm.shape[1] == 2
+diff --git a/convert/unreal_import.py b/convert/unreal_import.py
+index 7713287..85f807d 100644
+--- a/convert/unreal_import.py
++++ b/convert/unreal_import.py
+@@ -36,7 +36,8 @@ def master(name, blend, sprite=False, field=None):
+         for n in ('UV', 'Frame', 'Frames', 'Flip'): i = u.CustomInput(); i.set_editor_property('input_name', n); ins.append(i)
+         c.set_editor_property('inputs', ins); join(new(u.MaterialExpressionTextureCoordinate, -1200, 0), '', c, 'UV')
+         for i, (n, v) in enumerate((('Frame', 0), ('Frames', 1), ('Flip', 0))): join(scalar(n, v, -1200, 100 + i*100), '', c, n)
+-        join(c, '', tex, 'UVs'); base, out = tex, 'RGB'
++        join(c, '', tex, 'UVs'); base, out = new(u.MaterialExpressionLinearInterpolate, -350, 0), ''; ink = new(u.MaterialExpressionConstant3Vector, -600, 200); ink.set_editor_property('constant', u.LinearColor(0.30, 0.58, 0.60))
++        join(tex, 'RGB', base, 'A'); join(ink, '', base, 'B'); join(scalar('Pale', 0, -600, 280), '', base, 'Alpha')      # Pale: how much of it is only its shape, as while evolving
+     else:
+         base = new(u.MaterialExpressionMultiply, -300, 0); join(tex, 'RGB', base, 'A'); join(new(u.MaterialExpressionVertexColor, -600, 300), '', base, 'B'); out = ''
+     if field:

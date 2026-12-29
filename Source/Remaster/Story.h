@@ -5,10 +5,18 @@
 
 class ARemasterGame; class FJsonObject;
 
+constexpr int BOXES = 24, BOX_SIZE = 30, PARTY = 10000; // a place for a Pokemon: box * BOX_SIZE + slot, or PARTY + its place in the party
+
 // What the story remembers
 struct FStory
 {
 	TSet<int> Flags, Beaten, Badges; TMap<int, int> Vars, Bag; int Money = 0, Difficulty = 1; FString Name = TEXT("Nate");
+	TMap<int, FMon> Stored; int BoxShown = 0; // the PC's boxes, by place; BoxShown: the one last looked at
+	// Boxes.cpp
+	const FMon* At(int Place) const; int FreePlace() const; // the first free place, from the shown box on; -1: every box is full
+	int Keep(const FDex& Dex, const FMon& M); // a new one: to the party, else a box. Its place, or -1 if there is none
+	bool Shift(const FDex& Dex, int From, int To); // moves or swaps; refused if no Pokemon that can fight would be left
+	bool Release(int Place);
 	TArray<FMon> Party; int RestZone = 428; FIntPoint RestAt = FIntPoint(13, 5); // Rest: where they were healed last, and wake up after a lost battle
 	struct { bool bOn = false, bMoves = true; int Sprite = 0, Script = 0; } Friend; // who walks behind the player
 };
@@ -25,7 +33,7 @@ public:
 	bool On() const { return bOn; }
 private:
 	struct FPlace { int File = 0, Text = 0, At = 0; TArray<int> Back; };
-	enum class EWait { No, Time, Message, Choice, Walk, Fade, Zone, Camera, Sound, Battle, Shop };
+	enum class EWait { No, Time, Message, Choice, Walk, Fade, Zone, Camera, Sound, Battle, Shop, Boxes };
 	ARemasterGame& Game; bool bNow = false, bOn = false; EWait Wait = EWait::No; float Left = 0;
 	TArray<FPlace> Places; TArray<int> Stack; TMap<int, int> Local; TMap<int, FString> Words; int X = 0, Y = 0, Person = -1, Next = 0, Answer = 0;
 	bool Find(int Script, FPlace& Out) const;

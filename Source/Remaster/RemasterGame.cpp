@@ -78,6 +78,7 @@ void ARemasterGame::BeginPlay()
 	}
 	Read(TEXT("shop.json"), ShopData);
 	if (FParse::Param(FCommandLine::Get(), TEXT("ShopCheck"))) { Data.Reset(); CheckShop(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
+	if (FParse::Param(FCommandLine::Get(), TEXT("BoxCheck"))) { const FObj Scenes = Data; Data.Reset(); CheckBoxes(Scenes, Dex); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	Speaker = NewObject<USpeaker>(this);
 	if (FParse::Param(FCommandLine::Get(), TEXT("BattleCheck"))) { Data.Reset(); Dex.Check(); CheckMoveShows(); CheckWeather(); Speaker->Check(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	bRecords = FParse::Param(FCommandLine::Get(), TEXT("Record")); Speaker->Begin(this);
@@ -313,7 +314,7 @@ void ARemasterGame::Act(FFigure& F, float Seconds)
 
 void ARemasterGame::Ask(const TArray<FString>& What, const TArray<int>& Answers, int First, int IfCancelled)
 {
-	Rows = What; Values = Answers; Row = FMath::Clamp(First, 0, What.Num() - 1); OnCancel = IfCancelled; MenuOpen = 0;
+	Hints.Reset(); Rows = What; Values = Answers; Row = FMath::Clamp(First, 0, What.Num() - 1); OnCancel = IfCancelled; MenuOpen = 0;
 }
 
 bool ARemasterGame::Stepped()
@@ -363,7 +364,7 @@ static const FHour Hours[] = {
 	{ 6.5f, { 1, 0.70f, 0.55f }, 1.7f, { 0.80f, 0.78f, 1 }, 1.7f }, { 9, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f }, { 16.5f, { 1, 0.93f, 0.8f }, 2.6f, { 1, 1, 1 }, 1.6f },
 	{ 18.5f, { 1, 0.50f, 0.24f }, 2.6f, { 0.72f, 0.62f, 1 }, 1.4f }, { 20, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f }, { 24, { 0.42f, 0.58f, 1 }, 0.75f, { 0.30f, 0.48f, 1 }, 2.2f } };
 
-static float HourNow() { static float Set = -1; static const bool bSet = FParse::Value(FCommandLine::Get(), TEXT("-Hour="), Set); const FDateTime Now = FDateTime::Now(); return bSet ? Set : Now.GetHour() + Now.GetMinute() / 60.f; } // -Hour: for tests
+float HourNow() { static float Set = -1; static const bool bSet = FParse::Value(FCommandLine::Get(), TEXT("-Hour="), Set); const FDateTime Now = FDateTime::Now(); return bSet ? Set : Now.GetHour() + Now.GetMinute() / 60.f; } // -Hour: for tests
 
 void ARemasterGame::Daylight()
 {
@@ -494,6 +495,7 @@ FString ARemasterGame::Named(const FString& Text) const
 bool ARemasterGame::Choosing() const // a cursor is on the screen
 {
 	const bool bRead = Pages.Num() && Shown < Letters(Pages[Page]);
+	if (Evolving) return Lesson && !Pages.Num();
 	return !Turning && Going < 0 && (Fight ? Board != EBoard::None && !Pages.Num() : bMenu || (bTitle && bAsked) || (Rows.Num() && !bRead) || (OnShow != EScreen::None && OnShow != EScreen::Save && !Pages.Num()));
 }
 
@@ -518,6 +520,7 @@ void ARemasterGame::Say(const TArray<FString>& What) { if (What.Num()) { Pages =
 void ARemasterGame::Talk()
 {
 	const FIntPoint T = Hero.At + STEP[Hero.Facing], Behind = T + STEP[Hero.Facing];
+	if (Ground(T) == 'P') { Begin(10090); return; } // the PC: a tile, not a person or a sign
 	for (const FFigure& F : People) if (F.At == T && F.Script) { Begin(F.Script, F.Id); return; }
 	for (const FSign& S : Signs) if (S.At == T) { Begin(S.Script); return; }
 	// shortcut: over any blocked tile of a room, where the game asks if it is a counter; if someone ever talks through a wall
@@ -570,7 +573,7 @@ void ARemasterGame::Walk(float Seconds)
 	{
 		Hero.Moving -= Seconds * Hero.Speed;
 		if (Hero.Moving > 0) return Pose(Hero, Hero.Speed > WALK);
-		Hero.Steps++; StepWeather(Hero); if (Stepped() || Seen() || Rustle()) { Hero.Moving = Held = 0; Hero.From = Hero.At; return Pose(Hero, false); } // what is left over goes into the next step, so that a run stays even
+		Hero.Steps++; Stroll(); StepWeather(Hero); if (Stepped() || Seen() || Rustle()) { Hero.Moving = Held = 0; Hero.From = Hero.At; return Pose(Hero, false); } // what is left over goes into the next step, so that a run stays even
 	}
 	const int Way = Wanted();
 	if (Way < 0) { Hero.Moving = Held = 0; return Pose(Hero, false); }
@@ -610,6 +613,7 @@ void ARemasterGame::Look(float Seconds)
 {
 	if (Staging) return Staging->Look(Seconds);
 	if (Fight) return Aim();
+	if (AimEvolve()) return;
 	if (bTitle) return Frame(FVector(0, 640, 200), 4, 690, 9);
 	FVector At = Place(Hero); const FVector2D Goal = bAway ? Watched : FVector2D(At) / TILE;
 	const float High = bAway ? WatchedHigh : At.Z / TILE;
@@ -642,7 +646,7 @@ void ARemasterGame::Tick(float Seconds)
 	Super::Tick(Seconds); if (Boot >= 0) { Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); return PlayBoot(Seconds); }
 	if (!Stage) return;
 	if ((bOutside || Fight) && !bTitle && !Staging && FMath::Abs(HourNow() - LitFor) > 0.015f) Daylight(); // once a minute
-	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); if (!bTitle && !Staging) Weather(Seconds); SoundLeft -= Seconds; if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);
+	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); if (!bTitle && !Staging && !Evolving) Weather(Seconds); SoundLeft -= Seconds; if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);
 	const bool bChoosing = Choosing(), bReading = Pages.Num() && !Fight && !bChoosing, bOpen = bMenu || bAsked; const uint32 Was = Spot() + Page * 7919 + Pages.Num();
 	ON_SCOPE_EXIT { Ring(bChoosing, bReading, bOpen, Was); };
 	MenuOpen = FMath::Clamp(MenuOpen + (bMenu || (bTitle && bAsked) ? Seconds : -Seconds) * 8, 0.f, 1.f);
@@ -650,6 +654,7 @@ void ARemasterGame::Tick(float Seconds)
 	if (Going >= 0) { Fade += Seconds * 5; if (Fade >= 1.2f) { const int To = Going; Going = -1; Load(To, Arrive, ArriveFacing); Fade = 1; } Look(Seconds); return; }
 	if (Turning == 1 && Versus >= 0 && Versus < 2.2f) { Versus += Seconds; Look(Seconds); return; }
 	if (Turning) { Fade += Seconds * (Turning == 1 && Versus < 0 ? 1.8f : 4); if (Fade >= 1.1f) { Turning > 2 ? Resume() : Turning > 1 ? NewGame() : Turning > 0 ? Open() : Close(); Turning = 0; Fade = 1; } Look(Seconds); return; }
+	if (Evolving) { PlayEvolve(Seconds); return Look(Seconds); }
 	Fade = FMath::FInterpConstantTo(Fade, FadeTo, Seconds, 3);
 	if (Fight) { Play(Seconds); return Look(Seconds); }
 	if (bTitle) { PlayTitle(Seconds); return Look(Seconds); }
@@ -843,6 +848,7 @@ void ARemasterHUD::DrawHUD()
 	Super::DrawHUD(); const ARemasterGame* G = GetWorld()->GetAuthGameMode<ARemasterGame>(); if (!G) return;
 	const float W = Canvas->SizeX, H = Canvas->SizeY; const int S = FMath::Max(1, FMath::RoundToInt(H / 288)); const auto Ease = [](float T) { return 1 - FMath::Square(1 - T); };
 	if (G->Boot >= 0) return DrawBoot(*G);
+	if (DrawEvolve(*G, S)) return;
 	if (!G->bTitle && !G->Staging) DrawWeather(*G, S);
 	if (G->Fight) DrawFight(*G, S);
 	if (G->bTitle) DrawTitle(*G, S);
@@ -864,13 +870,17 @@ void ARemasterHUD::DrawHUD()
 		const FString Text = G->Named(G->Pages[G->Page]); Box(X, Y, Bw, Bh, S, A); Write(Text, X + 16 * S, Y + 10 * S, S, (int)G->Shown, A);
 		if (G->Shown >= Text.Len() && !G->Rows.Num()) Write(TEXT("\u25BC"), X + Bw - 22 * S, Y + Bh - 20 * S + FMath::RoundToFloat(FMath::Sin(GetWorld()->GetTimeSeconds() * 7)) * S, S, 1, A);
 	}
+	if (G->Rows.Num() && !G->Pages.Num() && G->Hints.IsValidIndex(G->Row) && !G->Hints[G->Row].IsEmpty())
+	{
+		const float Bw = 280 * S, Bh = 52 * S, X = FMath::RoundToFloat((W - Bw) / 2), Y = H - Bh - 10 * S; Box(X, Y, Bw, Bh, S, 1); Write(G->Named(G->Hints[G->Row]), X + 16 * S, Y + 10 * S, S, 999, 1);
+	}
 	if (G->Rows.Num() && (!G->Pages.Num() || G->Shown >= G->Letters(G->Pages[G->Page])))
 	{
 		const int Ui = FMath::Max(1, FMath::FloorToInt(FMath::Min(W / 480, H / 270)));
 		const float Y = FMath::FloorToFloat((H - 270 * Ui) / 2);
-		const FLinearColor Accent = FLinearColor(FColor::FromHex(G->OnShow == EScreen::Party ? TEXT("9DDACD") : G->OnShow == EScreen::Shop ? TEXT("2A918F") : G->OnShow == EScreen::Bag ? TEXT("E0A81E") : TEXT("9FC5F2")));
+		const FLinearColor Accent = FLinearColor(FColor::FromHex(G->OnShow == EScreen::Party || G->OnShow == EScreen::Boxes ? TEXT("9DDACD") : G->OnShow == EScreen::Shop ? TEXT("2A918F") : G->OnShow == EScreen::Bag ? TEXT("E0A81E") : TEXT("9FC5F2")));
 		const float Top = G->OnShow == EScreen::Party ? Y + 126 * Ui : bHigh && G->Pages.Num() ? 66 * S : Y + 47 * Ui;
-		const float Bottom = G->Pages.Num() && !bHigh ? H - 66 * S : Y + 235 * Ui;
+		const float Bottom = (G->Pages.Num() && !bHigh) || G->Hints.Num() ? H - 66 * S : Y + 235 * Ui;
 		DrawChoices(*G, G->Rows, G->Row, Ui, Top, Bottom, Accent);
 	}
 	if (G->bMenu || (G->MenuOpen > 0 && G->OnShow == EScreen::None && !G->Rows.Num() && !G->Pages.Num()))

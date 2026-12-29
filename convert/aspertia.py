@@ -116,9 +116,10 @@ class Bundle:
             out += [dict(p, door=True) for p in s.place(door, x + at[0]/UNIT, y + at[1]/UNIT, z + at[2]/UNIT, yaw, area_tex)]
         return out
 
+PC = 214      # the tile the game's own code answers with script 10090, the PC (overlay 36's table of tiles)
 GROUND = {4: '"', 61: '~', 63: '~'}; LEDGES = {114: '>', 115: '<', 117: 'v'}
 def piece(file, zone, ox, oz, seen=None):
-    """A 32x32-tile map piece whose first tile is at (ox, oz): its models and its tiles (# blocked, . free, " tall grass, ~ water, > < v ledges to jump down; height)."""
+    """A 32x32-tile map piece whose first tile is at (ox, oz): its models and its tiles (# blocked, P the PC, . free, " tall grass, ~ water, > < v ledges to jump down; height)."""
     props, tex, outdoor = area(zone); T = Textures(N['sets'][tex]); T.tag = 't%d' % tex; B = Bundle(props, outdoor)
     other = area(seen or zone)[1]; S = Textures(N['sets'][other]); S.tag = 't%d' % other      # where two zones meet, a piece also uses the other one's
     model, ground, *_, placed = sections(N['land'][file]); cx, cz = ox + 16, oz + 16
@@ -130,7 +131,7 @@ def piece(file, zone, ox, oz, seen=None):
         if n in B.info: models += B.place(n, cx + x, y, cz - z, yaw, T)    # north is plus here, unlike everywhere else
         else: print('  prop', n, 'is not in bundle', B.tag)
     w, h = struct.unpack_from('<HH', ground); splits = 4 + w*h*8; tiles = []
-    what = lambda kind: LEDGES.get(kind & 0xFFFF) or ('#' if kind >> 16 & 1 else GROUND.get(kind & 0xFFFF, '.'))
+    what = lambda kind: 'P' if kind & 0xFFFF == PC else LEDGES.get(kind & 0xFFFF) or ('#' if kind >> 16 & 1 else GROUND.get(kind & 0xFFFF, '.'))
     for i in range(w*h):
         sh, off, kind = struct.unpack_from('<HHI', ground, 4 + i*8); x = (i % w)*16 + 8 - w*8; z = (i//w)*16 + 8 - h*8
         if sh & 3 == 2: s0, s1, o0, o1 = struct.unpack_from('<4H', ground, splits + off*8); sh = s1 << 2; off = o1    # the half at the middle

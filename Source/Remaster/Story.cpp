@@ -74,6 +74,7 @@ bool FRunner::Ready(float Seconds)
 	case EWait::Sound: return Game.SoundLeft <= 0;
 	case EWait::Battle: return !Game.Fight && !Game.Turning;
 	case EWait::Shop: return Game.OnShow != EScreen::Shop;
+	case EWait::Boxes: return Game.BoxMode < 0;
 	default: return true;
 	}
 }
@@ -189,9 +190,9 @@ void FRunner::Step()
 	case 0x49: return Message(A[0], A[2]);                   // other words in Black 2 than in White 2
 	case 0x36: case 0x39: case 0x3E: case 0x3F: case 0x44: if (Game.bHold) { Game.bHold = false; Game.Pages.Reset(); } return;
 	case 0x47: Game.Ask({ TEXT("Yes"), TEXT("No") }, { 0, 1 }, 0, 1); Answer = A[0]; Wait = EWait::Choice; return;
-	case 0xAD: case 0xAE: case 0xB2: Game.Offer.Reset(); Game.Values.Reset(); Game.Row = A[2]; Game.OnCancel = A[3] & 1 ? CANCELLED : -1; Answer = A[4]; return;
-	case 0xAF: { const TArray<FString> T = Pages(P.Text, A[0]); Game.Offer.Add(T.Num() ? T[0] : FString()); Game.Values.Add(A[2]); return; }
-	case 0xB0: case 0xB1: if (Game.Offer.Num()) { Game.Ask(TArray<FString>(Game.Offer), TArray<int>(Game.Values), Game.Row, Game.OnCancel); Wait = EWait::Choice; } return;
+	case 0xAD: case 0xAE: case 0xB2: Game.Offer.Reset(); Game.OfferHints.Reset(); Game.Values.Reset(); Game.Row = A[2]; Game.OnCancel = A[3] & 1 ? CANCELLED : -1; Answer = A[4]; return;
+	case 0xAF: { const TArray<FString> T = Pages(P.Text, A[0]); Game.Offer.Add(T.Num() ? T[0] : FString()); Game.OfferHints.Add(A[1] == 0xFFFF ? FString() : FString::Join(Pages(P.Text, A[1]), TEXT("\n"))); Game.Values.Add(A[2]); return; }
+	case 0xB0: case 0xB1: if (Game.Offer.Num()) { Game.Ask(TArray<FString>(Game.Offer), TArray<int>(Game.Values), Game.Row, Game.OnCancel); Game.Hints = Game.OfferHints; Wait = EWait::Choice; } return;
 	case 0x153: Answer = A[0]; Wait = EWait::Choice; if ((Game.Staging = FStaging::Starters(Game)).IsValid()) return;
 		Game.Say({ TEXT("Which Pok\u00E9mon do you choose?") }); Game.bHold = true; Game.Ask({ Name(TEXT("species"), 495), Name(TEXT("species"), 498), Name(TEXT("species"), 501) }, { 0, 1, 2 }, 0, -1); Answer = A[0]; Wait = EWait::Choice; return;
 	// names put into the text
@@ -250,7 +251,7 @@ void FRunner::Step()
 	case 0x101: Var(A[0]) = S.Party.IsValidIndex(A[1]) && S.Party[A[1]].Now == Game.Dex.Most(S.Party[A[1]]); return;
 	case 0x24E: Var(A[0]) = S.Party.IsValidIndex(A[1]) && !S.Party[A[1]].Moves.ContainsByPredicate([&](const FSlot& M) { return M.PP < Game.Dex.Moves[M.Move].PP; }); return;
 	case 0x104: for (FMon& M : S.Party) Game.Dex.Heal(M); if (!Game.bOutside) { S.RestZone = Game.Zone; S.RestAt = Game.Hero.At; } return;
-	case 0x10C: if (S.Party.Num() < 6) S.Party.Add(Game.Dex.Make(A[1], A[3], Game.Luck)); Var(A[0]) = 1; UE_LOG(LogStory, Display, TEXT("%s joins, level %d"), *Name(TEXT("species"), A[1]), A[3]); return;
+	case 0x10C: S.Keep(Game.Dex, Game.Dex.Make(A[1], A[3], Game.Luck)); Var(A[0]) = 1; UE_LOG(LogStory, Display, TEXT("%s joins, level %d"), *Name(TEXT("species"), A[1]), A[3]); return;
 	case 0x105: case 0x10D: case 0x110: Var(A[0]) = 0; return;    // shortcut: no nickname, always the first Pokemon and the first nature; when Pokemon are real
 	case 0x184: S.Difficulty = A[0] > 2 ? 1 : A[0]; return;
 	case 0x2AF: Var(A[0]) = S.Difficulty; return;
@@ -272,6 +273,12 @@ void FRunner::Step()
 		if (bTrainer) Game.Foe = A[0]; else { Game.Met = Game.Dex.Make(A[0], A[1], Game.Luck); Game.bMet = true; }
 		Game.Seek(); Wait = EWait::Battle; return;
 	}
+	// Bianca's catching lesson, and the PC's boxes (0 deposit, 1 withdraw, 2 move; 3 items and 4 the Battle Box are not made)
+	case 0x179: if (bNow) return; Game.Demonstrate(); Wait = EWait::Battle; return;
+	case 0x14F:
+		Var(A[0]) = 0; if (bNow) return;                          // 0: back to the PC's menu afterwards
+		if (A[1] > 2) { Game.Say({ TEXT("(This is not made yet.)") }); Wait = EWait::Message; return; }
+		Game.OpenBoxes(A[1]); Wait = EWait::Boxes; return;
 	case 0x8D: case 0x177: Var(A[0]) = Game.bWon; return;
 	case 0x8C: Game.Wake(); return End();
 	case 0x84: Var(A[0]) = Game.Who(Person) ? Game.Who(Person)->Script - 3000 : 0; return;
