@@ -85,22 +85,33 @@ int FDex::Stat(const FMon& M, int S) const
 	return (X + 5) * (bUp == bDown ? 100 : bUp ? 110 : 90) / 100;
 }
 
-void FDex::Heal(FMon& M) const { M.Now = Most(M); M.Status = EStatus::Well; M.Sleep = 0; for (FSlot& S : M.Moves) S.PP = Moves[S.Move].PP; }
-
-FString FDex::Use(int Item, FMon& M) const
+static FSaid WithNames(FSaid Pages, const TArray<FString>& Names)
 {
-	if (!Goods.IsValidIndex(Item)) return FString();
-	const FGood& G = Goods[Item]; if ((M.Now <= 0) != (G.bRevive != 0)) return FString();
+	for (FString& Page : Pages) for (int i = 0; i < Names.Num(); i++) Page.ReplaceInline(*FString::Printf(TEXT("{w%d}"), i), *Names[i]);
+	return Pages;
+}
+
+void FDex::Heal(FMon& M) const { M.Now = Most(M); M.Status = EStatus::Well; M.Sleep = M.SleepFirst = 0; for (FSlot& S : M.Moves) S.PP = Moves[S.Move].PP; }
+
+FSaid FDex::Use(int Item, FMon& M) const
+{
+	if (!Goods.IsValidIndex(Item) || Item == 887) return {};
+	if (Item == 50)
+	{
+		if (M.Level >= 100) return {};
+		M.Exp = Growth[Kinds[M.Index].Growth][M.Level + 1]; return Grow(M);
+	}
+	const FGood& G = Goods[Item]; if ((G.Pocket != 1 && G.Pocket != 3) || (G.bRevive && !G.Heal) || (M.Now <= 0) != (G.bRevive != 0)) return {};
 	const int Full = Most(M), Was = M.Now, By = G.Heal == 255 ? Full : G.Heal == 254 ? Full / 2 : G.Heal == 253 ? Full / 4 : G.Heal; const int Bits[] = { 0, 0x10, 1, 8, 4, 2 }; // of the statuses, as the items number them
-	const bool bCured = G.bRevive || (G.Cure & Bits[(int)M.Status]); if (By) M.Now = FMath::Min(Full, Was + FMath::Max(1, By)); if (bCured) { M.Status = EStatus::Well; M.Sleep = 0; }
-	if (G.bRevive) return Name(M) + TEXT(" recovered\nfrom fainting!");
-	if (M.Now > Was) return FString::Printf(TEXT("%s's HP was restored\nby %d point(s)."), *Name(M), M.Now - Was);
-	if (bCured) return Name(M) + TEXT(" is healthy again!");
+	const bool bCured = G.bRevive || (G.Cure & Bits[(int)M.Status]); if (By) M.Now = FMath::Min(Full, Was + FMath::Max(1, By)); if (bCured) { M.Status = EStatus::Well; M.Sleep = M.SleepFirst = 0; }
+	if (G.bRevive) return { Name(M) + TEXT(" recovered\nfrom fainting!") };
+	if (M.Now > Was) return { FString::Printf(TEXT("%s's HP was restored\nby %d point(s)."), *Name(M), M.Now - Was) };
+	if (bCured) return { Name(M) + TEXT(" is healthy again!") };
 	TArray<FSlot*> Low; for (FSlot& S : M.Moves) if (G.PP && S.PP < Moves[S.Move].PP) Low.Add(&S);
-	if (!Low.Num()) return FString();
+	if (!Low.Num()) return {};
 	if (!G.bAll) { FSlot* Least = Low[0]; for (FSlot* S : Low) if (S->PP < Least->PP) Least = S; Low = { Least }; } // shortcut: the emptiest move, where the game asks which; when Ethers are common enough to matter
 	for (FSlot* S : Low) S->PP = FMath::Min(Moves[S->Move].PP, S->PP + G.PP);
-	return Name(M) + TEXT("'s PP was restored.");
+	return { Name(M) + TEXT("'s PP was restored.") };
 }
 
 FMon FDex::Make(int Index, int Level, FRandomStream& Luck) const
@@ -187,7 +198,7 @@ void FBattle::Next() // the trainer's next one comes
 
 void FBattle::Say(const FSaid& What, const TArray<FString>& Names)
 {
-	FShow& S = Shows.Add_GetRef({ EShow::Say }); S.Pages = What; for (FString& Page : S.Pages) for (int i = 0; i < Names.Num(); i++) Page.ReplaceInline(*FString::Printf(TEXT("{w%d}"), i), *Names[i]);
+	Shows.Add({ EShow::Say, 0, 0, 0, WithNames(What, Names) });
 }
 
 void FBattle::Enter(int To)
@@ -202,7 +213,7 @@ void FBattle::Clear(int Who)
 
 void FBattle::Hurt(int Who, int By) { FMon& M = Mon(Who); M.Now = FMath::Max(0, M.Now - By); Shows.Add({ EShow::Hp, Who, M.Now }); }
 void FBattle::Restore(int Who, int By) { FMon& M = Mon(Who); M.Now = FMath::Min(Dex.Most(M), M.Now + By); Shows.Add({ EShow::Hp, Who, M.Now }); }
-void FBattle::Ill(int Who, EStatus S) { Mon(Who).Status = S; Shows.Add({ EShow::Status, Who, (int)S }); }
+void FBattle::Ill(int Who, EStatus S) { FMon& M = Mon(Who); M.Status = S; if (S != EStatus::Asleep) M.Sleep = M.SleepFirst = 0; Shows.Add({ EShow::Status, Who, (int)S }); }
 
 int FBattle::Pace(int Who)
 {
@@ -395,7 +406,7 @@ void FBattle::Execute(int Who, int Number)
 		{
 			if (P.Status == EStatus::Well) return;
 			const TCHAR* Words[] = { TEXT(""), TEXT("cured_numb"), TEXT("woke"), TEXT("thawed"), TEXT("cured_burn"), TEXT("cured_poison") };
-			const EStatus Was = P.Status; P.Sleep = 0; if (bActive) Ill(Who, EStatus::Well); else P.Status = EStatus::Well;
+			const EStatus Was = P.Status; P.Sleep = P.SleepFirst = 0; if (bActive) Ill(Who, EStatus::Well); else P.Status = EStatus::Well;
 			Say(Dex.Both[Words[(int)Was]][Side(Who)], { Dex.Name(P) });
 		};
 		Cure(M, true); for (FMon& P : Who ? Others : Party) if (&P != &M) Cure(P, false); return;
@@ -466,7 +477,7 @@ void FBattle::Strike(int Who, const FMove& V, int Number)
 		if (Below(100) < V.Flinch) bFlinched[Foe] = true;
 	}
 	if (V.Quality == 7) for (const auto& C : V.Changes) if (!C.Chance || Below(100) < C.Chance) Change(Who, C.Stat, C.Stages, false, false);
-	if (V.Drain < 0 || bStruggle) { Hurt(Who, FMath::Max(1, bStruggle ? Dex.Most(M) / 4 : All * -V.Drain / 100)); Both(TEXT("recoil"), Who); if (M.Now > 0) Eat(Who); }
+	if (V.Drain < 0 || bStruggle) { Hurt(Who, FMath::Max(1, bStruggle ? (Dex.Most(M) + 2) / 4 : All * -V.Drain / 100)); Both(TEXT("recoil"), Who); if (M.Now > 0) Eat(Who); }
 }
 
 bool FBattle::CanConfuse(int Who) { return !Vol[Who].Confused && (Broken(Who) || !Has(Who, TEXT("Own Tempo"))); }
@@ -517,7 +528,7 @@ bool FBattle::Afflict(int Who, int Condition, bool bSay, bool bIgnoreAbility)
 	if (M.Status != EStatus::Well || M.Now <= 0 || S == EStatus::Well) return false;
 	if (S == EStatus::Burned ? Is(TEXT("Fire")) : S == EStatus::Frozen ? Is(TEXT("Ice")) : S == EStatus::Poisoned && (Is(TEXT("Poison")) || Is(TEXT("Steel")))) return false;
 	if (!bIgnoreAbility && ((S == EStatus::Paralyzed && Has(Who, TEXT("Limber"))) || (S == EStatus::Asleep && (Has(Who, TEXT("Vital Spirit")) || Has(Who, TEXT("Insomnia")))))) return false;
-	if (S == EStatus::Asleep) M.Sleep = Luck.RandRange(2, 4);
+	if (S == EStatus::Asleep) M.Sleep = M.SleepFirst = Luck.RandRange(2, 4);
 	const TCHAR* Names[] = { TEXT(""), TEXT("paralyzed"), TEXT("asleep"), TEXT("frozen"), TEXT("burned"), TEXT("poisoned") }; Ill(Who, S); Both(Names[Condition], Who); return true;
 }
 
@@ -605,6 +616,19 @@ void FBattle::Reward()
 	const int Pool = Dex.Kinds[Wild.Index].Exp * Wild.Level / 5 * (Trainer ? 3 : 2) / 2; for (int i : Who) Gain(i, FDex::Award(FMath::Max(1, Pool / Who.Num()), Wild.Level, Party[i].Level));
 }
 
+FSaid FDex::Grow(FMon& M) const
+{
+	const FKind& K = Kinds[M.Index]; const int Before = Most(M); M.Level++; M.Now += Most(M) - Before;
+	FSaid Pages = WithNames(Said[TEXT("grew")], { K.Name, FString::FromInt(M.Level) });
+	for (const auto& L : K.Learns) if (L.Value == M.Level && !M.Moves.ContainsByPredicate([&](const FSlot& S) { return S.Move == L.Key; }))
+	{
+		// shortcut: a fifth move is not learned, until there is a screen to choose which one to forget
+		if (M.Moves.Num() == 4) Pages.Add(FString::Printf(TEXT("(%s can't learn %s yet:\nit knows four moves.)"), *K.Name, *Moves[L.Key].Name));
+		else { M.Moves.Add({ L.Key, Moves[L.Key].PP }); Pages.Append(WithNames(Both[TEXT("learned")][0], { K.Name, Moves[L.Key].Name })); }
+	}
+	return Pages;
+}
+
 void FBattle::Gain(int Member, int Exp)
 {
 	FMon& M = Party[Member]; const FKind& K = Dex.Kinds[M.Index]; const TArray<int>& Needs = Dex.Growth[K.Growth]; if (M.Level >= 100) return;
@@ -613,14 +637,8 @@ void FBattle::Gain(int Member, int Exp)
 	M.Now = FMath::Min(M.Now, Dex.Most(M)); M.Exp = FMath::Min(M.Exp + Exp, Needs[100]); Say(Dex.Said[TEXT("exp")], { K.Name, FString::FromInt(Exp) });
 	while (M.Level < 100 && M.Exp >= Needs[M.Level + 1])
 	{
-		const int Before = Dex.Most(M); M.Level++; M.Now += Dex.Most(M) - Before; if (Member == Active) { Shows.Add({ EShow::Exp, 0, Needs[M.Level] }); Shows.Add({ EShow::Level, 0, M.Level, 0, {}, M }); }
-		Say(Dex.Said[TEXT("grew")], { K.Name, FString::FromInt(M.Level) });
-		for (const auto& L : K.Learns) if (L.Value == M.Level && !M.Moves.ContainsByPredicate([&](const FSlot& S) { return S.Move == L.Key; }))
-		{
-			// shortcut: a fifth move is not learned, until there is a screen to choose which one to forget
-			if (M.Moves.Num() == 4) Say({ FString::Printf(TEXT("(%s can't learn %s yet:\nit knows four moves.)"), *K.Name, *Dex.Moves[L.Key].Name) });
-			else { M.Moves.Add({ L.Key, Dex.Moves[L.Key].PP }); Say(Dex.Both[TEXT("learned")][0], { K.Name, Dex.Moves[L.Key].Name }); }
-		}
+		const FSaid Pages = Dex.Grow(M); if (Member == Active) { Shows.Add({ EShow::Exp, 0, Needs[M.Level] }); Shows.Add({ EShow::Level, 0, M.Level, 0, {}, M }); }
+		Say(Pages);
 	}
 	if (Member == Active) Shows.Add({ EShow::Exp, 0, M.Exp });
 }
@@ -631,7 +649,7 @@ void FBattle::Throw(int Ball)
 	const int Hold = Name == TEXT("Master Ball") ? 65536 : FDex::Hold(Dex.Most(Wild), Wild.Now, Dex.Kinds[Wild.Index].Catch, Name == TEXT("Ultra Ball") ? 8192 : Name == TEXT("Great Ball") ? 6144 : 4096, Wild.Status);
 	int Good = 0; while (Good < 3 && Below(65536) < Hold) Good++;
 	Shows.Add({ EShow::Ball, 1, Good, Good == 3 });
-	if (Good == 3) { End = EEnd::Caught; return Say(Dex.Said[TEXT("caught")], { Dex.Name(Wild) }); }
+	if (Good == 3) { End = EEnd::Caught; Shows.Add({ EShow::Caught }); return Say(Dex.Said[TEXT("caught")], { Dex.Name(Wild) }); }
 	Say(Dex.Said[FString::Printf(TEXT("shake%d"), Good)]); Use(1, Picks()); if (!Fallen()) After();
 }
 
@@ -639,7 +657,8 @@ void FBattle::Switch(int To)
 {
 	Shows.Reset(); if (To >= 0 && Vol[0].Bound && !bMustSwitch && !bOffers && !Holds(0, SHED_SHELL)) return Both(TEXT("cannot_switch"), 0);
 	const bool bFell = bMustSwitch, bOffered = bOffers; bMustSwitch = bOffers = false; if (To < 0) return Next();
-	if (!bFell) { Say(Dex.Said[TEXT("back")], { Dex.Name(Mon(0)) }); Shows.Add({ EShow::Leave, 0 }); if (Has(0, TEXT("Natural Cure"))) Mon(0).Status = EStatus::Well; }
+	if (!bFell) { Say(Dex.Said[TEXT("back")], { Dex.Name(Mon(0)) }); Shows.Add({ EShow::Leave, 0 }); if (Has(0, TEXT("Natural Cure"))) { Mon(0).Status = EStatus::Well; Mon(0).Sleep = Mon(0).SleepFirst = 0; } }
+	if (Mon(0).Status == EStatus::Asleep) Mon(0).Sleep = Mon(0).SleepFirst;
 	Enter(To); if (Wild.Now <= 0) return Next();
 	if (!bFell && !bOffered) { Use(1, Picks()); if (!Fallen()) After(); }
 }
@@ -718,9 +737,24 @@ bool FDex::Check() const
 	}
 
 	{
-		FMon P = M; P.Moves = { { 33, 3 }, { 45, 20 } }; P.Now = 207; const auto Uses = [&](const TCHAR* What, int Item, bool bWorks, int Now) { Is(What, Use(Item, P).Len() > 0, bWorks); Is(What, P.Now, Now); };
+		FMon P = M; P.Moves = { { 33, 3 }, { 45, 20 } }; P.Now = 207; const auto Uses = [&](const TCHAR* What, int Item, bool bWorks, int Now) { Is(What, Use(Item, P).Num() > 0, bWorks); Is(What, P.Now, Now); };
 		Uses(TEXT("Potion when well"), 17, false, 207); P.Now = 157; Uses(TEXT("Potion"), 17, true, 177); Uses(TEXT("Max Potion"), 24, true, 207); P.Status = EStatus::Burned; Uses(TEXT("Antidote on a burn"), 18, false, 207); Uses(TEXT("Burn Heal"), 19, true, 207); Is(TEXT("burn"), (int)P.Status, 0);
 		P.Now = 0; Uses(TEXT("Potion when fainted"), 17, false, 0); Uses(TEXT("Revive"), 28, true, 103); Uses(TEXT("Revive when well"), 28, false, 103); Uses(TEXT("Poke Ball"), 4, false, 103); Uses(TEXT("Ether"), 38, true, 103); Is(TEXT("Ether"), P.Moves[0].PP, 13); Is(TEXT("Ether on one"), P.Moves[1].PP, 20);
+		P.Status = EStatus::Poisoned; Uses(TEXT("Poke Ball when poisoned"), 4, false, 103); Is(TEXT("Poke Ball leaves poison"), P.Status == EStatus::Poisoned, 1);
+		P.Now = 0; Uses(TEXT("Inf. Rare Candy when fainted"), 887, false, 0); Is(TEXT("Inf. Rare Candy leaves level"), P.Level, 50);
+		const TArray<int>& Needs = Growth[Kinds[P.Index].Growth]; P.Exp = Needs[50]; const bool bGrew = Use(50, P).Num() > 0;
+		Is(TEXT("Rare Candy levels up and restores the HP gained"), bGrew && P.Level == 51 && P.Exp == Needs[51] && P.Now == Most(P) - 207 && P.Status == EStatus::Poisoned, 1);
+		P.Level = 100; P.Exp = Needs[100]; Uses(TEXT("Rare Candy at level cap"), 50, false, P.Now);
+	}
+	{
+		FMon A = M; Heal(A); A.Ability = A.Item = 0; A.Moves = { { 150, 10 } }; TArray<FMon> P = { A, A }; FBattle B(*this, P, A, 23);
+		B.Afflict(0, (int)EStatus::Asleep, true); const int First = P[0].SleepFirst; B.Use(0, 0);
+		const bool bSlept = First >= 2 && First <= 4 && P[0].Sleep == First - 1; B.Switch(1); B.Switch(0);
+		Is(TEXT("switching restores the first sleep duration"), bSlept && P[0].Status == EStatus::Asleep && P[0].Sleep == First, 1);
+		for (int i = 0; i < First; i++) B.Use(0, 0);
+		Is(TEXT("waking clears both sleep counters"), P[0].Status == EStatus::Well && !P[0].Sleep && !P[0].SleepFirst, 1);
+		B.Strike(0, Moves[STRUGGLE], STRUGGLE); Is(TEXT("Struggle rounds recoil up from 51.75"), P[0].Now, 155);
+		B.Throw(1); Is(TEXT("caught event follows the ball"), B.End == FBattle::EEnd::Caught && B.Shows.Num() == 4 && B.Shows[0].What == EShow::Say && B.Shows[1].What == EShow::Ball && B.Shows[2].What == EShow::Caught && B.Shows[3].What == EShow::Say, 1);
 	}
 	{
 		int Raised = 0; for (int Seed = 0; Seed < 40; Seed++) // AncientPower raises all five or none

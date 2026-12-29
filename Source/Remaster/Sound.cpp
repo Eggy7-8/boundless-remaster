@@ -16,14 +16,14 @@ void USpeaker::Begin(AActor* Owner)
 	for (const auto& P : D->GetObjectField(TEXT("loops"))->Values) { const auto& V = P.Value->AsArray(); Loops.Add(FCString::Atoi(*FString(P.Key)), { (int)V[0]->AsNumber(), (int)V[1]->AsNumber() }); }
 	for (const auto& P : D->GetObjectField(TEXT("moves"))->Values) Moves.Add(FCString::Atoi(*FString(P.Key)), (int)P.Value->AsNumber());
 	SetSampleRate(RATE); NumChannels = 2; Duration = INDEFINITELY_LOOPING_DURATION; bLooping = true; SoundGroup = SOUNDGROUP_Music;
-	Voice = UGameplayStatics::SpawnSound2D(Owner, this, 1, 1, 0, nullptr, false, false);
+	Voice = UGameplayStatics::SpawnSound2D(Owner, this, 1, 1, 0, nullptr, false, true);
 }
 
-void USpeaker::End() { if (Voice) Voice->Stop(); Voice = nullptr; }
+void USpeaker::End() { if (IsValid(Voice.Get())) Voice->Stop(); Voice = nullptr; }
 
 USpeaker::FHeld USpeaker::Get(const FString& Name, bool bKeep)
 {
-	if (const FHeld* K = Kept.Find(Name)) return *K;
+	if (bKeep) if (const FHeld* K = Kept.Find(Name)) return *K;
 	TArray<uint8> File; FHeld C; const FString Path = FPaths::ProjectDir() / TEXT("extracted/sound") / Name + TEXT(".wav");
 	if (FFileHelper::LoadFileToArray(File, *Path, FILEREAD_Silent) && File.Num() > 48) { C = MakeShared<FClip, ESPMode::ThreadSafe>(); C->Data.SetNumUninitialized((File.Num() - 44) / 4 * 2); FMemory::Memcpy(C->Data.GetData(), File.GetData() + 44, C->Data.Num() * 2); } // convert/sound.py writes a plain 44 byte head
 	else if (Loops.Num()) UE_LOG(LogRemasterSound, Warning, TEXT("no sound %s"), *Name);
@@ -55,11 +55,15 @@ float USpeaker::Cry(int Index) { UE_LOG(LogRemasterSound, Verbose, TEXT("cry %d"
 
 int32 USpeaker::OnGeneratePCMAudio(TArray<uint8>& Out, int32 Samples) // on the audio thread
 {
-	const int Frames = Samples / 2; const int Start = Out.Num(); Out.AddZeroed(Frames * 4); int16* To = (int16*)(Out.GetData() + Start); FScopeLock Hold(&Lock); Made += Frames;
+	const int Frames = Samples / 2; const int Start = Out.Num(); Out.AddZeroed(Frames * 4); int16* To = (int16*)(Out.GetData() + Start); FScopeLock Hold(&Lock); Made.fetch_add(Frames, std::memory_order_relaxed);
 	for (int i = 0; i < Frames; i++)
 	{
 		float L = 0, R = 0; const auto Take = [&](FVoice& V, float Gain) { const int16* D = V.Clip->Data.GetData() + V.At * 2; L += D[0] * Gain; R += D[1] * Gain; V.At++; };
-		if (Jingle.Clip) { Take(Jingle, 1); if (Jingle.At >= Jingle.Clip->Frames()) { Jingle = FVoice(); if (Goal > 0) { Volume = 0; Step = 1 / (0.5f * RATE); } } }
+		if (Jingle.Clip)
+		{
+			if (Goal == 0) { Now = Next; Next = FVoice(); Goal = 1; }
+			Take(Jingle, 1); if (Jingle.At >= Jingle.Clip->Frames()) { Jingle = FVoice(); Volume = 0; Step = 1 / (0.5f * RATE); }
+		}
 		else
 		{
 			Volume = Volume < Goal ? FMath::Min(Goal, Volume + Step) : FMath::Max(Goal, Volume - Step);
@@ -75,9 +79,16 @@ int32 USpeaker::OnGeneratePCMAudio(TArray<uint8>& Out, int32 Samples) // on the 
 bool USpeaker::Check()
 {
 	const auto Ramp = [](int From, int Count) { FHeld C = MakeShared<FClip, ESPMode::ThreadSafe>(); for (int i = 0; i < Count; i++) { C->Data.Add(From + i); C->Data.Add(-From - i); } return C; };
-	Now.Id = 5; Now.Clip = Ramp(100, 12); Now.Clip->From = 4; Now.Clip->To = 10; Volume = Goal = Step = 1; Add(Ramp(1000, 2), false); TArray<uint8> Out; OnGeneratePCMAudio(Out, 40);
+	{ FScopeLock Hold(&Lock); Now.Id = 5; Now.Clip = Ramp(100, 12); Now.Clip->From = 4; Now.Clip->To = 10; Volume = Goal = Step = 1; } Add(Ramp(1000, 2), false); TArray<uint8> Out; OnGeneratePCMAudio(Out, 40);
 	const int Want[] = { 1100, 1102, 102, 103, 104, 105, 106, 107, 108, 109, 104, 105, 106, 107, 108, 109, 104, 105, 106, 107 }; const int16* Got = (const int16*)Out.GetData(); int Bad = 0;
 	for (int i = 0; i < 20; i++) Bad += Got[i * 2] != Want[i] || Got[i * 2 + 1] != -Want[i];
-	Out.Reset(); Add(Ramp(500, 3), true); OnGeneratePCMAudio(Out, 6); Got = (const int16*)Out.GetData(); Bad += Got[0] != 500 || Got[4] != 502 || Now.At != 8; // the tune stood still
-	Now = FVoice(); Volume = Goal = 1; UE_LOG(LogRemasterSound, Display, TEXT("sound check: %d wrong"), Bad); return !Bad;
+	Out.Reset(); Add(Ramp(500, 3), true); OnGeneratePCMAudio(Out, 6); Got = (const int16*)Out.GetData(); {
+		FScopeLock Hold(&Lock); Bad += Got[0] != 500 || Got[4] != 502 || Now.At != 8;
+		Next.Id = 6; Next.Clip = Ramp(16000, 12); Volume = 1; Goal = 0; Step = 1 / (0.4f * RATE);
+	}
+	Out.Reset(); Add(Ramp(600, 3), true); OnGeneratePCMAudio(Out, 10); Got = (const int16*)Out.GetData();
+	{
+		FScopeLock Hold(&Lock); Bad += Got[4] != 602 || Got[6] != 0 || Got[8] != 1 || Now.Id != 6 || Now.At != 2 || Next.Clip.IsValid();
+		Now = FVoice(); Volume = Goal = 1;
+	} UE_LOG(LogRemasterSound, Display, TEXT("sound check: %d wrong"), Bad); return !Bad;
 }

@@ -190,7 +190,8 @@ void FRunner::Step()
 	case 0x4C: Words.Add(A[0], TEXT("Nate")); return;
 	case 0x290: Words.Add(A[0], TEXT("Hugh")); return;
 	case 0x4D: case 0x4E: case 0x4F: Words.Add(A[0], Name(TEXT("items"), A[1])); return;
-	case 0x50: case 0x51: Words.Add(A[0], Name(TEXT("moves"), A[1])); return;
+	case 0x50: { int Move = 0; Game.Tale->GetObjectField(TEXT("tms"))->TryGetNumberField(FString::FromInt(A[1]), Move); Words.Add(A[0], Name(TEXT("moves"), Move)); return; } // of a TM
+	case 0x51: Words.Add(A[0], Name(TEXT("moves"), A[1])); return;
 	case 0x52: Words.Add(A[0], TEXT("Bag")); return;
 	case 0x53: case 0x54: Words.Add(A[0], S.Party.IsValidIndex(A[1]) ? Game.Dex.Name(S.Party[A[1]]) : TEXT("Pok\u00E9mon")); return;
 	case 0x57: case 0x58: Words.Add(A[0], Name(TEXT("species"), A[1])); return;
@@ -209,7 +210,7 @@ void FRunner::Step()
 	case 0x6E: Var(A[0]) = Game.Hero.Facing; return;
 	case 0x6D: if (FFigure* F = Game.Who(A[0])) { F->At = F->From = F->Start = FIntPoint(A[1], A[3]) - Zero; F->Facing = F->Home = A[4] & 3; F->Moving = 0; Game.Pose(*F, false); } return;
 	case 0x7B: if (FFigure* F = Game.Who(A[0])) { F->From = F->At; F->At = F->Start = FIntPoint(A[1], A[3]) - Zero; F->Speed = 30.f / 16; F->Moving = 1; F->Hop = F->HopFor = 16 / 30.f; } return;
-	case 0x1D9: Game.Placed.Add(A[0], { FIntPoint(A[1], A[3]) - Zero, A[4] & 3 }); return;
+	case 0x1D9: Game.Placed.Add(A[0], { FIntPoint(A[2], A[4]) - Zero, A[1] & 3 }); return; // who, facing, x, height, z
 	case 0x69: Game.Appear(A[3], A[4], FIntPoint(A[0], A[1]) - Zero, A[2] & 3); return;
 	case 0x6B: Game.Appear(A[0]); return;
 	case 0x6C: Game.Vanish(A[0]); return;

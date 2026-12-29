@@ -7,7 +7,7 @@ materials.json (how each texture is drawn), game/scenes.json and game/story.json
 import base64, json, re, shutil, struct, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-from nds import Rom, narc, overlays, pages, text
+from nds import Rom, blz, narc, overlays, pages, text
 from nitro import Model, Textures, U16, U32, block, glb
 from PIL import Image, ImageDraw
 
@@ -57,7 +57,7 @@ def save_model(name, data, outdoor, *banks):
             if a == {0}: continue                       # another season's flowers or snow
         else: im = Image.new('RGBA', (8, 8), M['diffuse'] + (255,))
         if M['alpha'] < 31: kind = 'glass'
-        if M['tex'] and 'kage' in M['tex']: continue       # painted shadows: the new game casts real ones
+        if M['tex'] and ('kage' in M['tex'] or 'light_hikari' in M['tex']): continue       # painted shadows and glow of lamps: the new game has real light
         wrap = M['wrap']; key += '_%d%s' % (wrap, kind[0])
         im.save(OUT / 'textures' / (key + '.png'))
         materials[key] = dict(kind=kind, sides=M['cull'], alpha=M['alpha']/31 if M['alpha'] else 1, wrap=[('clamp', 'mirror' if wrap >> 2 + i & 1 else 'wrap')[wrap >> i & 1] for i in (0, 1)],
@@ -100,6 +100,11 @@ def piece(file, zone, ox, oz, seen=None):
         if sh & 3 == 1: tiles.append((what(kind), 0)); continue
         n = slope(sh >> 2); tiles.append((what(kind), round(-(offset(off) + n[0]*x - n[2]*z)/n[1]/UNIT, 4)))
     return models, w, h, tiles
+
+def machines():
+    """item -> move of every TM and HM, from the game's own code."""
+    at, _, _, size = struct.unpack_from('<4I', rom.d, 0x20); d = blz(rom.d[at:at + size]); p = d.find(struct.pack('<4H', 468, 337, 473, 347)); assert p > 0, 'no table of TMs'
+    return dict(zip([*range(328, 426), 618, 619, 620], struct.unpack_from('<101H', d, p)))     # TM01 to 92, the HMs, TM93 to 95
 
 COMMANDS = json.loads((Path(__file__).parent / 'commands.json').read_text('utf8'))
 SIZE = dict(B=1, H=2, I=4, A=2, V=2)
@@ -209,7 +214,8 @@ if __name__ == '__main__':
             t = scenes[str(b['to'])]; free = lambda q, x, y: 0 <= x < q['w'] and 0 <= y < q['h'] and q['blocked'][y][x] in '."'; dx, dz = s['x0'] - t['x0'], s['z0'] - t['z0']
             n = sum(free(s, x, y) and free(t, x + a + dx, y + c + dz) for y in range(s['h']) for x in range(s['w']) for a, c in ((1, 0), (-1, 0), (0, 1), (0, -1)) if not (0 <= x + a < s['w'] and 0 <= y + c < s['h'])); print(z, '->', b['to'], n, 'tiles wide')
     shared = COMMANDS['shared']; files = {s['script'] for s in scenes.values()} | {g[2] for g in shared}; texts = {s['text'] for s in scenes.values()} | {g[3] for g in shared}
-    story = dict(commands=COMMANDS['commands'], shared=shared, scripts={f: base64.b64encode(N['scripts'][f]).decode() for f in files}, texts={t: [pages(v) for v in text(N['story'][t])] for t in texts},
+    tms = machines(); assert tms[410] == 526 and tms[420] == 15 and tms[620] == 555      # Work Up, Cut, Snarl
+    story = dict(tms=tms, commands=COMMANDS['commands'], shared=shared, scripts={f: base64.b64encode(N['scripts'][f]).decode() for f in files}, texts={t: [pages(v) for v in text(N['story'][t])] for t in texts},
                  names={k: [''.join(chr(c) for c in v if c < 0xF000) for v in text(rom.narc('a/0/0/2')[bank])] for k, bank in dict(species=90, items=64, natures=27, classes=383, moves=403).items()})
     (OUT / 'materials.json').write_text(json.dumps(materials, indent=1)); (OUT / 'game' / 'story.json').write_text(json.dumps(story, ensure_ascii=False), 'utf8'); (OUT / 'game' / 'scenes.json').write_text(json.dumps(dict(hero=HERO, tunes=sorted(tunes), foes=sorted(foes), font=font(rom.narc('a/0/2/3')[0]), sprites=sprites, scenes=scenes), ensure_ascii=False), 'utf8')
     for z, s in scenes.items(): print(z, s['w'], 'x', s['h'], len(s['models']), 'models', len(s['people']), 'people', len(s['signs']), 'signs', len(s['doors']), 'doors')

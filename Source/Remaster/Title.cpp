@@ -32,7 +32,7 @@ void ARemasterGame::Title()
 	const FVector Far(0, -1700, 0); Put(TEXT("kyurem"), Size(TEXT("kyurem")), 5.2f, Far); { const auto L = Put(TEXT("kyuremlit"), Size(TEXT("kyuremlit")), 5.2f, Far + FVector(0, 3, 0)); Lit = L.Value; L.Key->SetCastShadow(false); }
 	Put(TEXT("nate"), Size(TEXT("nate")), 1.6f, FVector(0, 205, -34));
 	const struct { const TCHAR* Name; float X, Y; } Team[] = { { TEXT("Tepig"), -140, -50 }, { TEXT("Rockruff"), -245, 40 }, { TEXT("Oshawott"), 130, -60 }, { TEXT("Snivy"), 215, 60 }, { TEXT("Pawmi"), 300, -90 } };
-	for (const auto& T : Team) for (const auto& P : Dex.Pictures) if (Dex.Kinds[P.Key].Name == T.Name)
+	for (const auto& T : Team) for (const auto& P : Dex.Pictures) if (P.Value.IsValidIndex(1) && Dex.Kinds[P.Key].Name == T.Name)
 	{
 		const FDex::FPicture& Q = P.Value[1]; constexpr float Cm = 2.2f; const auto G = Put(*FString::Printf(TEXT("%db"), P.Key), FVector2D(Q.Size), Cm, FVector(T.X - ((Q.Box.Min.X + Q.Box.Max.X) / 2.f - Q.Size.X / 2.f) * Cm, T.Y, (Q.Box.Max.Y - Q.Size.Y) * Cm));
 		G.Value->SetScalarParameterValue(TEXT("Frames"), Q.Frames); Guests.Add({ P.Key, G.Value }); break;
@@ -50,7 +50,7 @@ void ARemasterGame::Title()
 void ARemasterGame::PlayTitle(float Seconds)
 {
 	TitleTime += Seconds; Lit->SetScalarParameterValue(TEXT("Glow"), 5 + 2.5f * FMath::Sin(TitleTime * 1.7f));
-	for (int i = 0; i < Guests.Num(); i++) Guests[i].Look->SetScalarParameterValue(TEXT("Frame"), Dex.Pictures[Guests[i].Kind][1].At(TitleTime * 60 + i * 37));
+	for (int i = 0; i < Guests.Num(); i++) if (const auto* Pair = Dex.Pictures.Find(Guests[i].Kind); Pair && Pair->IsValidIndex(1)) Guests[i].Look->SetScalarParameterValue(TEXT("Frame"), (*Pair)[1].At(TitleTime * 60 + i * 37));
 	if (!bAsked) { if (Confirm() || Pressed(TEXT("Gamepad_Special_Right"), TEXT("SpaceBar"))) { bAsked = true; Row = 0; } return; }
 	const int Last = MenuRows().Num();
 	if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up"))) Row = (Row + Last - 1) % Last;

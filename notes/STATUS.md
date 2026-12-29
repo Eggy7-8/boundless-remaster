@@ -1,5 +1,16 @@
 # Where it stands (28 Dec 2026)
 
+## 28 December 2026, night: the ranch, the Gym, the first badge
+
+- Played scene by scene without a window, each started at its point of the story (not yet in one go from a new game): the ranch (Hugh, the owner, Herdier, Team Plasma), Alder afterwards, Shauna, Tierno and Trevor in the school, the Gym's court with both Trainers and Cheren, Bianca with the C-Gear, the hiker and Cheren with Hugh on Route 20.
+- `convert/aspertia.py` collects the trainers the scripts call (`foes`), `battle.py` makes their pictures. Boundless's block B2ST has two kinds of pictures: 5 is LZ, 6 is deflate against a first picture that lies before them.
+- TM names come from the table in the game's code (`tms` in story.json).
+- Command 0x1D9 is who, facing, x, height, z. Read wrongly before: people stood elsewhere, and saving was refused after such scenes. A refused save now logs the line of the rule it breaks.
+- ChatGPT's patches are in: about 20 moves with confusion and binding (`notes/chatgpt/moves`), and review findings 5 to 13 (`notes/chatgpt/fixes`). Saves are version 4. Rare Candy works. No old save (version 1 to 3) was there to try.
+- The Gym Leader's tune is 1132; that 1150 is the one for beating a Leader is inferred from the order of the names.
+- With other programs filling the graphics card's memory, three tests at once take over 100 seconds: run them one by one at 960x540.
+- Left out: Professor Juniper's call on the Xtransceiver (black, then goes on), the badge's own animation, shops, items in battle, a fifth move, evolving, using TMs.
+
 ## 28 December 2026, evening: battle scenery, light, music
 
 - Battles have a stage of their own (`convert/clearing.py`, drawn by `convert/clearing_art.py` after the rules in `notes/ART.md`); the painted city is gone. Smaller leaning plates, both teams' balls, the trainer stays in sight, new buttons.

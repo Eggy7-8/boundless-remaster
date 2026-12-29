@@ -2,10 +2,11 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Sound/SoundWaveProcedural.h"
+#include <atomic>
 #include "Sound.generated.h"
 
 // The ROM's numbers. A tune of -1 is silence, 0 the title's
-enum { TUNE_TITLE = 0, TUNE_WILD = 1128, TUNE_TRAINER = 1130, TUNE_RIVAL = 1133, TUNE_PINCH = 1146, TUNE_WON = 1148, TUNE_BEAT = 1149, JINGLE_LEVEL = 1301, JINGLE_CAUGHT = 1304, SE_PAGE = 1351, SE_MOVE = 1352, SE_YES = 1356, SE_NO = 1361, SE_OPEN = 1364, SE_SAVE = 1368, SE_BUMP = 1370,
+enum { TUNE_TITLE = 0, TUNE_WILD = 1128, TUNE_TRAINER = 1130, TUNE_LEADER = 1132, TUNE_RIVAL = 1133, TUNE_PINCH = 1146, TUNE_WON = 1148, TUNE_BEAT = 1149, TUNE_BEAT_LEADER = 1150, JINGLE_LEVEL = 1301, JINGLE_CAUGHT = 1304, SE_PAGE = 1351, SE_MOVE = 1352, SE_YES = 1356, SE_NO = 1361, SE_OPEN = 1364, SE_SAVE = 1368, SE_BUMP = 1370,
 	SE_STRONG = 1379, SE_HIT = 1380, SE_WEAK = 1381, SE_THROW = 1382, SE_INTO = 1383, SE_OUT = 1384, SE_FLEE = 1386, SE_SHAKE = 1387, SE_FAINT = 1388, SE_HEAL = 1391, SE_DOOR = 1669, SE_DOOR_SHUT = 1670 };
 
 UCLASS()
@@ -21,7 +22,7 @@ public:
 	float Move(int Move) { const int* Id = Moves.Find(Move); return Id ? Play(*Id) : 0; }
 	virtual int32 OnGeneratePCMAudio(TArray<uint8>& Out, int32 Samples) override;
 	bool Check(); // that a loop has no gap and a jingle holds the tune
-	int64 Made = 0; // frames, so far
+	std::atomic<int64> Made{0}; // frames, so far
 private:
 	UPROPERTY() TObjectPtr<class UAudioComponent> Voice; // held, or the garbage collector ends the sound after a minute
 	struct FClip { TArray<int16> Data; int From = 0, To = 0; int Frames() const { return Data.Num() / 2; } }; using FHeld = TSharedPtr<FClip, ESPMode::ThreadSafe>; // From, To: the loop

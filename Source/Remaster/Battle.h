@@ -18,7 +18,7 @@ struct FSlot { int Move = 0, PP = 0; };
 // One Pokemon somebody has
 struct FMon
 {
-	int Index = 0, Level = 1, Exp = 0, Now = 0, Nature = 0, Ability = 0, Item = 0, Sleep = 0, Gender = 0; // Now: its HP; Gender: 0 male, 1 female, 2 neither
+	int Index = 0, Level = 1, Exp = 0, Now = 0, Nature = 0, Ability = 0, Item = 0, Sleep = 0, SleepFirst = 0, Gender = 0; // Now: its HP; Gender: 0 male, 1 female, 2 neither
 	int IV[6] = {}, EV[6] = {}; EStatus Status = EStatus::Well; TArray<FSlot> Moves;
 };
 
@@ -39,7 +39,7 @@ struct FDex
 	int Stat(const FMon& M, int Which) const;
 	int Most(const FMon& M) const { return Stat(M, HP); }
 	void Heal(FMon& M) const;
-	FString Use(int Item, FMon& M) const; // out of the Bag; says what it did, or nothing when it did nothing
+	FSaid Use(int Item, FMon& M) const; // out of the Bag; says what it did, or nothing when it did nothing
 	const FString& Name(const FMon& M) const { return Kinds[M.Index].Name; }
 	int Against(int Type, const FMon& M, bool bSeen = false) const; // 16 is plain
 	static int Damage(int Level, int Power, int Attack, int Defense, bool bCritical, int Roll, bool bOwnType, int Effect, bool bBurned);
@@ -47,9 +47,12 @@ struct FDex
 	static int Award(int Pool, int Loser, int Winner);
 	static int Hold(int Most, int Now, int Catch, int Ball, EStatus Status); // each of three draws below 65536 must be under this
 	bool Check() const; // known examples, and thousands of battles played at random
+private:
+	friend class FBattle;
+	FSaid Grow(FMon& M) const;
 };
 
-enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Exp, Level, Stat, Beaten }; // Beaten: the trainer, who comes back into the picture
+enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Caught, Exp, Level, Stat, Beaten }; // Beaten: the trainer, who comes back into the picture
 struct FShow { EShow What; int Who = 0, A = 0, B = 0; FSaid Pages; FMon Mon; int Move = 0; }; // Who: 0 the player's, 1 the other one; A of a Hit: how well it works, 16 is plain; Move: of an Act; Mon: as it was then, for Come and Level
 
 class FBattle

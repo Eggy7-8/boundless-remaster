@@ -20,7 +20,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogRemasterMenu, Log, All);
 
 // ---- the saved game ----
 
-static constexpr uint32 SAVE_MARK = 0x584C4442, SAVE_VERSION = 3; // "BDLX"
+static constexpr uint32 SAVE_MARK = 0x584C4442, SAVE_VERSION = 4; // "BDLX"
 static constexpr int MAX_SAVE = 1024 * 1024, ROM_WORD = 0xFFFF, PEOPLE = 255;
 
 static bool Between(int N, int Low, int High) { return N >= Low && N <= High; }
@@ -53,10 +53,11 @@ template<class T> static void Entries(FArchive& Ar, TMap<int, T>& M, int Limit, 
 	}
 }
 static FArchive& operator<<(FArchive& Ar, FSlot& S) { return Ar << S.Move << S.PP; }
-static FArchive& operator<<(FArchive& Ar, FMon& M)
+static void PartyMon(FArchive& Ar, FMon& M, uint32 Version)
 {
 	Ar << M.Index << M.Level << M.Exp << M.Now << M.Nature << M.Ability << M.Item << M.Sleep << M.Gender; for (int& V : M.IV) Ar << V; for (int& V : M.EV) Ar << V;
-	uint8 Status = (uint8)M.Status; Ar << Status; M.Status = (EStatus)Status; Array(Ar, M.Moves, 4, 8); return Ar;
+	uint8 Status = (uint8)M.Status; Ar << Status; M.Status = (EStatus)Status; Array(Ar, M.Moves, 4, 8);
+	if (Version >= 4) Ar << M.SleepFirst; else M.SleepFirst = M.Status == EStatus::Asleep ? M.Sleep : 0;
 }
 static FArchive& operator<<(FArchive& Ar, FSavedPerson& P)
 {
@@ -67,16 +68,18 @@ static void All(FArchive& Ar, FSaved& G, uint32 Version, int Items)
 	FStory& S = G.Story; Ar << G.Zone << G.At.X << G.At.Y << G.Facing << G.Played;
 	// UE's v1/v2 containers wrote an int32 count followed by elements (key then value for a map).
 	Numbers(Ar, S.Flags); Numbers(Ar, S.Beaten); Numbers(Ar, S.Badges); Entries(Ar, S.Vars, ROM_WORD + 1, 8); Entries(Ar, S.Bag, Items, 8);
-	Ar << S.Money << S.Difficulty; Array(Ar, S.Party, 6, 89);
+	Ar << S.Money << S.Difficulty; const int N = Count(Ar, S.Party.Num(), 6, Version >= 4 ? 93 : 89); if (Ar.IsLoading()) S.Party.SetNum(N);
+	for (FMon& M : S.Party) { if (Ar.IsError()) break; PartyMon(Ar, M, Version); }
 	Ar << S.Friend.bOn << S.Friend.bMoves << S.Friend.Sprite << S.Friend.Script; if (Version > 1) Ar << S.RestZone << S.RestAt.X << S.RestAt.Y;
 	G.bVisit = Version >= 3;
 	if (G.bVisit) { Ar << G.Tune; Array(Ar, G.People, PEOPLE, 48); Array(Ar, G.Waiting, ROM_WORD + 1, 4); Entries(Ar, G.Placed, PEOPLE, 16); }
 }
+static bool Bad(int Line) { UE_LOG(LogRemasterMenu, Warning, TEXT("a save breaks the rule in line %d"), Line); return false; }
 static bool Unpack(const TArray<uint8>& D, FSaved& G, const FObj& Data, const FDex& Dex)
 {
 	if (D.Num() < 12 || D.Num() > MAX_SAVE) return false;
 	uint32 Head[3]; FMemory::Memcpy(Head, D.GetData(), sizeof Head); if (Head[0] != SAVE_MARK || (Head[1] < 1 || Head[1] > SAVE_VERSION) || Head[2] != FCrc::MemCrc32(D.GetData() + 12, D.Num() - 12)) return false;
-	FMemoryReader In(D); In.Seek(12); All(In, G, Head[1], Dex.Items.Num()); if (In.IsError() || In.Tell() != D.Num()) return false;
+	FMemoryReader In(D); In.Seek(12); All(In, G, Head[1], Dex.Items.Num()); if (In.IsError() || In.Tell() != D.Num()) return Bad(__LINE__);
 
 	const FObj Scenes = Data->GetObjectField(TEXT("scenes")), Sprites = Data->GetObjectField(TEXT("sprites")); const FObj *Here, *Rest;
 	const auto TileIn = [](const FObj& Scene, FIntPoint T, int Edge = 0) { return Between(T.X, -Edge, Scene->GetIntegerField(TEXT("w")) - 1 + Edge) && Between(T.Y, -Edge, Scene->GetIntegerField(TEXT("h")) - 1 + Edge); };
@@ -85,34 +88,35 @@ static bool Unpack(const TArray<uint8>& D, FSaved& G, const FObj& Data, const FD
 	FStory& S = G.Story;
 	if (!Scenes->TryGetObjectField(FString::FromInt(G.Zone), Here) || !TileIn(*Here, G.At) || !Facing(G.Facing) ||
 		!Scenes->TryGetObjectField(FString::FromInt(S.RestZone), Rest) || !TileIn(*Rest, S.RestAt) ||
-		!FMath::IsFinite(G.Played) || G.Played < 0 || G.Played > double(MAX_int32) || !Between(S.Difficulty, 0, 2) || !Between(S.Money, 0, MAX_int32 / 2)) return false;
-	if (!Between(S.Friend.Script, 0, ROM_WORD) || !Between(S.Friend.Sprite, 0, ROM_WORD) || (S.Friend.bOn && !Sprite(S.Friend.Sprite)) || (G.bVisit && !Between(G.Tune, -1, ROM_WORD))) return false;
-	for (const auto& V : S.Vars) if (!Between(V.Key, 0, 0x7FFF) || !Between(V.Value, -ROM_WORD, ROM_WORD)) return false;
+		!FMath::IsFinite(G.Played) || G.Played < 0 || G.Played > double(MAX_int32) || !Between(S.Difficulty, 0, 2) || !Between(S.Money, 0, MAX_int32 / 2)) return Bad(__LINE__);
+	if (!Between(S.Friend.Script, 0, ROM_WORD) || !Between(S.Friend.Sprite, 0, ROM_WORD) || (S.Friend.bOn && !Sprite(S.Friend.Sprite)) || (G.bVisit && !Between(G.Tune, -1, ROM_WORD))) return Bad(__LINE__);
+	for (const auto& V : S.Vars) if (!Between(V.Key, 0, 0x7FFF) || !Between(V.Value, -ROM_WORD, ROM_WORD)) return Bad(__LINE__);
 	const auto Item = [&](int I) { return Dex.Items.IsValidIndex(I) && Dex.Goods.IsValidIndex(I) && Dex.ItemSaid.IsValidIndex(I); };
-	for (const auto& V : S.Bag) if (!Item(V.Key) || !Between(V.Value, 0, MAX_int32 / 2)) return false;
+	for (const auto& V : S.Bag) if (!Item(V.Key) || !Between(V.Value, 0, MAX_int32 / 2)) return Bad(__LINE__);
 	for (const FMon& M : S.Party)
 	{
 		if (M.Index <= 0 || !Dex.Kinds.IsValidIndex(M.Index) || !Between(M.Level, 1, 100) || !Between(M.Nature, 0, 24) || !Dex.Natures.IsValidIndex(M.Nature) ||
 			!Dex.Abilities.IsValidIndex(M.Ability) || !Dex.AbilitySaid.IsValidIndex(M.Ability) || !Item(M.Item) || !Between(M.Gender, 0, 2) ||
-			!Between((int)M.Status, 0, (int)EStatus::Poisoned) || !Between(M.Sleep, M.Status == EStatus::Asleep ? 1 : -1, 4)) return false;
-		int EV = 0; for (int i = 0; i < 6; i++) { if (!Between(M.IV[i], 0, 31) || !Between(M.EV[i], 0, 255)) return false; EV += M.EV[i]; }
-		const FKind& Kind = Dex.Kinds[M.Index]; if (Kind.Name.IsEmpty()) return false;
-		const int Growth = Kind.Growth; if (!Dex.Growth.IsValidIndex(Growth) || !Dex.Growth[Growth].IsValidIndex(100)) return false;
-		const auto& Needs = Dex.Growth[Growth]; if (EV > 510 || !Between(M.Exp, Needs[M.Level], M.Level < 100 ? Needs[M.Level + 1] - 1 : Needs[100]) || !Between(M.Now, 0, Dex.Most(M))) return false;
+			!Between((int)M.Status, 0, (int)EStatus::Poisoned) || !Between(M.Sleep, M.Status == EStatus::Asleep ? 1 : -1, 4) ||
+			(M.Status == EStatus::Asleep ? !Between(M.SleepFirst, M.Sleep, 4) : M.SleepFirst != 0)) return Bad(__LINE__);
+		int EV = 0; for (int i = 0; i < 6; i++) { if (!Between(M.IV[i], 0, 31) || !Between(M.EV[i], 0, 255)) return Bad(__LINE__); EV += M.EV[i]; }
+		const FKind& Kind = Dex.Kinds[M.Index]; if (Kind.Name.IsEmpty()) return Bad(__LINE__);
+		const int Growth = Kind.Growth; if (!Dex.Growth.IsValidIndex(Growth) || !Dex.Growth[Growth].IsValidIndex(100)) return Bad(__LINE__);
+		const auto& Needs = Dex.Growth[Growth]; if (EV > 510 || !Between(M.Exp, Needs[M.Level], M.Level < 100 ? Needs[M.Level + 1] - 1 : Needs[100]) || !Between(M.Now, 0, Dex.Most(M))) return Bad(__LINE__);
 		for (const FSlot& V : M.Moves)
-			if (V.Move <= 0 || !Dex.Moves.IsValidIndex(V.Move) || !Dex.Used.IsValidIndex(V.Move) || Dex.Used[V.Move].Num() < 2 || !Dex.MoveSaid.IsValidIndex(V.Move) || !Between(V.PP, 0, Dex.Moves[V.Move].PP)) return false;
+			if (V.Move <= 0 || !Dex.Moves.IsValidIndex(V.Move) || !Dex.Used.IsValidIndex(V.Move) || Dex.Used[V.Move].Num() < 2 || !Dex.MoveSaid.IsValidIndex(V.Move) || !Between(V.PP, 0, Dex.Moves[V.Move].PP)) return Bad(__LINE__);
 	}
 
 	int Last = -1; const int Triggers = (*Here)->GetArrayField(TEXT("when")).Num();
-	for (int Id : G.Waiting) { if (Id <= Last || Id >= Triggers) return false; Last = Id; }
-	for (const auto& P : G.Placed) if (!Between(P.Key, 0, 253) || !TileIn(*Here, P.Value.Key, 32) || !Facing(P.Value.Value)) return false;
+	for (int Id : G.Waiting) { if (Id <= Last || Id >= Triggers) return Bad(__LINE__); Last = Id; }
+	for (const auto& P : G.Placed) if (!Between(P.Key, 0, 253) || !TileIn(*Here, P.Value.Key, 32) || !Facing(P.Value.Value)) return Bad(__LINE__);
 	TSet<int> Seen;
 	for (const FSavedPerson& P : G.People)
 	{
-		if (!Between(P.Id, 0, 254) || Seen.Contains(P.Id) || !Sprite(P.Sprite) || !TileIn(*Here, P.At, 32) || !TileIn(*Here, P.Start, 32) || !Facing(P.Facing) || !Facing(P.Home)) return false;
+		if (!Between(P.Id, 0, 254) || Seen.Contains(P.Id) || !Sprite(P.Sprite) || !TileIn(*Here, P.At, 32) || !TileIn(*Here, P.Start, 32) || !Facing(P.Facing) || !Facing(P.Home)) return Bad(__LINE__);
 		Seen.Add(P.Id);
-		if (P.Id == 254 && (P.bScenePerson || P.Sprite != S.Friend.Sprite)) return false;
-		if (P.bScenePerson && !(*Here)->GetArrayField(TEXT("people")).ContainsByPredicate([&](const auto& V) { const FObj O = V->AsObject(); return O->GetIntegerField(TEXT("id")) == P.Id && O->GetIntegerField(TEXT("sprite")) == P.Sprite; })) return false;
+		if (P.Id == 254 && (P.bScenePerson || P.Sprite != S.Friend.Sprite)) return Bad(__LINE__);
+		if (P.bScenePerson && !(*Here)->GetArrayField(TEXT("people")).ContainsByPredicate([&](const auto& V) { const FObj O = V->AsObject(); return O->GetIntegerField(TEXT("id")) == P.Id && O->GetIntegerField(TEXT("sprite")) == P.Sprite; })) return Bad(__LINE__);
 	}
 	return true;
 }
@@ -325,8 +329,8 @@ void ARemasterGame::PlayScreen()
 		}
 		else
 		{
-			const FString Did = Dex.Use(Using, M); if (Did.IsEmpty()) return Say({ TEXT("It won't have any effect.") });
-			Left--; Say({ Did });
+			const FSaid Did = Dex.Use(Using, M); if (Did.IsEmpty()) return Say({ TEXT("It won't have any effect.") });
+			Left--; Say(Did);
 		}
 		UE_LOG(LogRemasterMenu, Display, TEXT("%s: %s"), *Dex.Items[Using], *Pages[0].Replace(TEXT("\n"), TEXT(" "))); bDone = true;
 	}
