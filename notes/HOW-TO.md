@@ -11,7 +11,7 @@ Double-click `Play.bat` in the project folder. Turn the PS5 controller on first 
 | Menu, with "Quit to desktop" | Options | Escape |
 | Choose an answer | D-pad or left stick, then cross | arrows, then Z |
 
-It opens on the title screen: cross, then "Continue" or "New game". Save in the menu (Options). Trainer battles count as won for now.
+It opens on the title screen: cross, then "Continue" or "New game". Save in the menu (Options). Trainer battles are real; after a lost one you wake up where you were last healed indoors (at first, your own room).
 
 The save is `saves\boundless.sav`; the one before it is `boundless.sav.bak`, which is taken by itself when the newer one is damaged. Copy both to keep them safe.
 

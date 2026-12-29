@@ -75,15 +75,19 @@ def patch():
 
 T = {b: [pages(v) for v in text(banks[b])] for b in (16, 18, 19)}
 said = {k: T[19][i] for k, i in dict(appeared=1, go=11, back=26, hits=32, lost=57, grew=60, shake0=61, shake1=62, shake2=63, shake3=64, caught=65, dex=66,
-    what=69, failed=71, away=72, stuck=73, exp=42, strong=78, weak=79, critical=81, empty=82).items()}
-both = {k: [T[18][i], T[18][i + 1]] for k, i in dict(fainted=0, unaffected=210, avoided=213, poisoned=234, burned=255, burn=261, paralyzed=273, numb=276, frozen=288, ice=291, thawed=294,
-    asleep=306, sleeping=309, woke=312, flinched=363, recoil=378, learned=688, drained=899, berry=908, restored=387, kept2=204, kept6=207).items()}     # the player's, the wild one's
-both['hurt'] = next([T[18][i], T[18][i + 1]] for i, m in enumerate(T[18]) if m and 'hurt' in m[0] and 'poison' in m[0])
-stats = {k: [[T[18][i + s*3], T[18][i + s*3 + 1]] for s in range(7)] for k, i in dict(up1=27, up2=48, up3=69, down1=90, down2=111, down3=132, top=153, bottom=174).items()}
-used = [[T[16][m*3], T[16][m*3 + 1]] for m in range(len(moves))]
+    what=69, failed=71, away=72, stuck=73, exp=42, strong=78, weak=79, critical=81, empty=82,
+    challenged=7, sent=14, next=20, defeated=44, lostto=46, out=54, panic=55, paid=56, won=58, blocked=67, norun=76).items()}
+both = {k: T[18][i:i + 3] for k, i in dict(fainted=0, unaffected=210, avoided=213, poisoned=234, burned=255, burn=261, paralyzed=273, numb=276, frozen=288, ice=291, thawed=294,
+    asleep=306, sleeping=309, woke=312, flinched=363, recoil=378, learned=688, drained=899, berry=908, restored=387, kept2=204, kept6=207).items()}     # the player's, the wild one's, a trainer's
+both['hurt'] = next(T[18][i:i + 3] for i, m in enumerate(T[18]) if m and 'hurt' in m[0] and 'poison' in m[0])
+stats = {k: [T[18][i + s*3:i + s*3 + 3] for s in range(7)] for k, i in dict(up1=27, up2=48, up3=69, down1=90, down2=111, down3=132, top=153, bottom=174).items()}
+used = [T[16][m*3:m*3 + 3] for m in range(len(moves))]
 
-number = struct.unpack_from('<H', rom.narc('a/0/1/2')[0], GRASS*48 + 20)[0] & 0x1FFF
-grass = [[index(s['species'], s['form']), s['min_level'], s['max_level']] for s in next(iter(encounters[number].values()))['groups']['grass']['slots']]
+zones = rom.narc('a/0/1/2')[0]; mine = json.loads((OUT / 'game' / 'scenes.json').read_text('utf8'))['scenes']; wild = {}      # by zone: how many of 100 steps in tall grass meet one, and the twelve that can be met
+for z in map(int, mine):
+    number = struct.unpack_from('<H', zones, z*48 + 20)[0] & 0x1FFF; group = number < len(encounters) and next(iter(encounters[number].values()))['groups']['grass']
+    if group and group['slots'][0]['species']: wild[z] = dict(rate=group['rate'], slots=[[index(s['species'], s['form']), s['min_level'], s['max_level']] for s in group['slots']])
+grass = wild[GRASS]['slots']
 KEEP = ('name', 'type', 'quality', 'category', 'power', 'accuracy', 'pp', 'priority', 'condition', 'chance', 'min_turns', 'max_turns', 'crit_stage', 'flinch', 'drain', 'heal', 'target', 'min_hits', 'max_hits', 'flags')
 ORDER = ('hp', 'attack', 'defense', 'special_attack', 'special_defense', 'speed')     # as the moves' stat numbers go
 name = {i: p['name'] for i, p in enumerate(pokemon) if p}
@@ -93,25 +97,37 @@ data = dict(pokemon=[p and dict(name=name[i], stats=[p['stats'][k] for k in ORDE
                         gender=p['gender_ratio'], abilities=p['abilities'], held=p['held_items'], learns=[[l['move'], l['level']] for l in p['learns']]) for i, p in enumerate(pokemon)],
             moves=[dict({k: m[k] for k in KEEP}, stats=[[s['stat'], s['stages'], s['chance']] for s in m['stat_changes'] if s['stat']]) for m in moves],
             growth=[list(struct.unpack('<101I', f)) for f in rom.narc('a/0/1/7')], chart=names['chart'], types=names['types'], abilities=names['abilities'], items=names['items'],
-            grass=grass, starters=STARTERS, said=said, both=both, stats=stats, used=used)
+            wild=wild, starters=STARTERS, said=said, both=both, stats=stats, used=used)
 # for the menus. An item: pocket (0 items, 1 medicine, 2 TMs, 3 berries, 4 key), price, HP (255 all, 254 half, 253 a quarter), PP (127 all), PP of every move, what it cures, wakes the fainted
 goods = [[struct.unpack_from('<H', r, 8)[0] >> 7 & 15, struct.unpack_from('<H', r)[0]*10, r[29], r[30], r[21] >> 1 & 1, r[16], r[17] & 1] for r in rom.narc('a/0/2/4')]
 lines = lambda bank: [' '.join(' '.join(pages(v)).split()) for v in text(banks[bank])]
-zones = rom.narc('a/0/1/2')[0]; places = lines(109); mine = json.loads((OUT / 'game' / 'scenes.json').read_text('utf8'))['scenes']
+places = lines(109)
 data.update(goods=goods, itemsaid=lines(63), movesaid=lines(402), abilitysaid=lines(375), natures=names['natures'], places={z: places[zones[int(z)*48 + 26]] for z in mine})
 assert goods[17] == [1, 300, 20, 0, 0, 0, 0] and goods[18][5] == 2 and goods[28][2::4] == [254, 1] and goods[4][0] == 0 and goods[155][:3] == [3, 20, 10] and goods[450][0] == 4 and data['places']['427'] == 'Aspertia City'
 
+# the trainers: class, name, what they are clever at, money, what they do when beaten (1 heal, 2 give a gift), and of each Pokemon: number, level, IV, gender (1, 2: given), ability (1 to 3: given), item, moves. speech: by trainer, what is said when (0 before, 1 beaten, 2 afterwards)
+clean = lambda s: s.replace('\u2486\u2487', 'Pok\u00e9mon')
+trainers = [t and dict(name='Hugh' if t['name'] == 'Rival' else t['name'], kind=clean(names['classes'][t['trainer_class']]), look=t['trainer_class'], ai=t['ai_flags'], money=t['money'], act=t['heals'] == 1 or (t['reward'] and 2), gift=t['reward'],
+    team=[[index(m['species'], m['form']), m['level'], m['difficulty']*31//255, m['gender'], m['ability'], m.get('item', 0), *(v for v in m.get('moves', []) if v)] for m in t['party']]) for t in load('trainers')]
+speech = {}
+for m, (who, when) in zip(text(banks[381]), struct.iter_unpack('<HH', rom.narc('a/0/8/9')[0])): speech.setdefault(who, {}).setdefault(when, pages(m))
+data.update(trainers=trainers, speech=speech)
+assert speech[180][1][0].startswith('I guess it was I') and trainers[180]['kind'] == 'Youngster' and said['norun'][0].startswith('No!') and all(len(v) == 3 and v[2] for v in both.values())
+FOES = [166, 167, 168, 169, 170, 747, 748, 749, 750] + sorted({p['script'] - 3000 for s in mine.values() for p in s['people'] if 3000 <= p['script'] < 5000})      # those of the story, and those who stand on the way
+
 # what is well known must come out right
-assert said['appeared'] == ['A wild {w0} appeared!'] and used[33] == [['{w0} used\nTackle!'], ['The wild {w0} used\nTackle!']] and stats['down1'][1][1] == ["The wild {w0}'s Defense\nfell!"]
+assert said['appeared'] == ['A wild {w0} appeared!'] and used[33] == [['{w0} used\nTackle!'], ['The wild {w0} used\nTackle!'], ["The foe's {w0} used\nTackle!"]] and stats['down1'][1][1] == ["The wild {w0}'s Defense\nfell!"]
 assert 'Exp. Points' in said['exp'][0]
 assert 'severely' in stats['down3'][0][0][0] and "won't" in stats['top'][6][0][0] and len(grass) == 12 and all(name[g[0]] and 0 < g[1] <= g[2] < 10 for g in grass)
 assert len({g[100] for g in data['growth']}) >= 6 and data['growth'][0][100] == 1000000 and sum(p is not None for p in data['pokemon']) == 1546
 
 shutil.rmtree(OUT / 'mons', ignore_errors=True); (OUT / 'mons').mkdir(); (OUT / 'battle').mkdir(exist_ok=True); data['pictures'] = {}
-for i in sorted({g[0] for g in grass} | set(STARTERS)):
+for i in sorted({g[0] for w in wild.values() for g in w['slots']} | set(STARTERS) | {m[0] for t in FOES for m in trainers[t]['team']}):
     sides = []
     for back in (0, 1):
-        shown = moving(i, back); strip = []; steps = []
+        try: shown = moving(i, back)
+        except ValueError as wrong: print('  %s %d stands still from the %s: %s' % (name[i], i, ('front', 'back')[back], wrong)); shown = [[still(i, back), 60]]
+        strip = []; steps = []
         for im, t in shown:
             if im not in strip: strip.append(im)
             steps += [strip.index(im), t]
@@ -129,16 +145,22 @@ def small(g, palette, w, h):
     g = lz(g); p = g.find(b'RAHC') + 8; tiles = g[p + struct.unpack_from('<I', g, p + 20)[0]:]; im = Image.new('RGBA', (w, h))
     for k in range(w*h): im.putpixel((k//64 % (w//8)*8 + k % 8, k//(w*8)*8 + k % 64//8), palette[tiles[k//2] >> 4*(k & 1) & 15])
     return im
-code = blz(rom.d[struct.unpack_from('<I', rom.d, 0x20)[0]:][:struct.unpack_from('<I', rom.d, 0x2C)[0]]); art = rom.narc('a/0/2/5'); table = struct.unpack_from('<1278H', code, 0x8CD50)     # of each item: picture, colours
-assert table[:4] == (1021, 1022, 2, 3)
-sheet = Image.new('RGBA', (1024, 640))      # shortcut: Boundless's own items (from 639 on) have no picture, until its own table is found
-for i in range(639): sheet.paste(small(art[table[i*2]], inks(lz(art[table[i*2 + 1]])), 32, 32), (i % 32*32, i//32*32))
+sys.path.insert(0, str(OUT.parent / 'notes' / 'gemini' / 'pictures')); import pictures as P; read = P.Pictures(sys.argv[1]); art = rom.narc('a/0/2/5')     # Gemini found the tables of Boundless's own
+sheet = Image.new('RGBA', (1024, len(goods)//32*32 + 32))
+for i in range(len(goods)): g, c = read.item(i); sheet.paste(small(art[g], inks(lz(art[c])), 32, 32), (i % 32*32, i//32*32))
 sheet.save(OUT / 'ui' / 'items.png')
 minis = rom.narc('a/0/0/7'); c = lz(minis[0]); at = c.find(b'TTLP') + 24; colours = []
 for n in range(3): colours.append([(0, 0, 0, 0)] + [tuple((v >> s & 31)*255//31 for s in (0, 5, 10)) + (255,) for v in struct.unpack_from('<15H', c, at + n*32 + 2)])
-# file, colours of Boundless's own and of the regional forms, found by eye. shortcut: add a row for each new one, until its own table is found
-OWN = {713: (1516, 0), 716: (1522, 1), 719: (1528, 1), 721: (1532, 1), 723: (1536, 2), 725: (1540, 2), 730: (1550, 0), 733: (1556, 1), 1309: (2436, 2), 1323: (2464, 0)}
 for i in data['pictures']:
-    k, p = OWN[i] if i > 649 else (8 + i*2, code[0x8C54C + i] & 15); small(minis[k], colours[p], 32, 64).save(OUT / 'ui' / ('mini%d.png' % i))
+    k, p = read.icon(i); small(minis[k], colours[p], 32, 64).save(OUT / 'ui' / ('mini%d.png' % i))
+data['faces'] = {}       # the trainers', by their class
+for look in sorted({trainers[t]['look'] for t in FOES}):
+    shown = read.trainer(look); strip = []; steps = []
+    for im, t in shown:
+        if im not in strip: strip.append(im)
+        steps += [strip.index(im), t]
+    w, h = strip[0].size; sheet = Image.new('RGBA', (w*len(strip), h)); boxes = [im.getbbox() for im in strip]; assert all(boxes) and w*len(strip) <= 16384, look
+    for k, im in enumerate(strip): sheet.paste(im, (k*w, 0))
+    sheet.save(OUT / 'mons' / ('t%d.png' % look)); data['faces'][look] = dict(size=[w, h], box=[*boxes[0][:3], max(b[3] for b in boxes)], frames=len(strip), steps=steps)
 (OUT / 'battle' / 'battle.json').write_text(json.dumps(data, ensure_ascii=False), 'utf8')
 print(len(data['pictures']), 'Pokemon with pictures;', ', '.join('%s %d-%d' % (name[a], b, c) for a, b, c in grass), '; ball', im.size)

@@ -43,6 +43,8 @@ for m in (m for t in trainers[1:] for m in t['party']):
     assert real(m['species']) and m['level'] and m.get('item', 0) < len(others['items']) and max(m.get('moves', [0])) < len(moves), m
 for s in (s for e in encounters for v in e.values() for k in v['groups'].values() for s in k['slots']): assert (not s['species'] or real(s['species'])) and s['min_level'] <= s['max_level'] <= 100, s
 
+assert trainers[156]['name'] == 'Cheren' and trainers[169]['name'] == 'Seymour'
+
 OUT.mkdir(parents=True, exist_ok=True)
 for name, what in dict(pokemon=pokemon, moves=moves, trainers=trainers, encounters=encounters, names=others).items(): (OUT / (name + '.json')).write_text(json.dumps(what, ensure_ascii=False), 'utf8')
 print(len(pokemon) - 1, 'Pokemon and forms', len(moves), 'moves', len(trainers) - 1, 'trainers', len(encounters), 'encounter tables')

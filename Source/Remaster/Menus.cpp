@@ -17,7 +17,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogRemasterMenu, Log, All);
 
 // ---- the saved game ----
 
-static constexpr uint32 SAVE_MARK = 0x584C4442, SAVE_VERSION = 1; // "BDLX"; the version goes up when what follows changes, and older ones must then still be read
+static constexpr uint32 SAVE_MARK = 0x584C4442, SAVE_VERSION = 2; // "BDLX"; the version goes up when what follows changes, and older ones must then still be read
 
 static FArchive& operator<<(FArchive& Ar, FSlot& S) { return Ar << S.Move << S.PP; }
 static FArchive& operator<<(FArchive& Ar, FMon& M)
@@ -25,16 +25,16 @@ static FArchive& operator<<(FArchive& Ar, FMon& M)
 	Ar << M.Index << M.Level << M.Exp << M.Now << M.Nature << M.Ability << M.Item << M.Sleep << M.Gender; for (int& V : M.IV) Ar << V; for (int& V : M.EV) Ar << V;
 	uint8 Status = (uint8)M.Status; Ar << Status; M.Status = (EStatus)Status; return Ar << M.Moves;
 }
-static void All(FArchive& Ar, FSaved& G)
+static void All(FArchive& Ar, FSaved& G, uint32 Version = SAVE_VERSION)
 {
 	FStory& S = G.Story; Ar << G.Zone << G.At.X << G.At.Y << G.Facing << G.Played << S.Flags << S.Beaten << S.Badges << S.Vars << S.Bag << S.Money << S.Difficulty << S.Party;
-	Ar << S.Friend.bOn << S.Friend.bMoves << S.Friend.Sprite << S.Friend.Script;
+	Ar << S.Friend.bOn << S.Friend.bMoves << S.Friend.Sprite << S.Friend.Script; if (Version > 1) Ar << S.RestZone << S.RestAt.X << S.RestAt.Y;
 }
 static bool Unpack(const FString& Path, FSaved& Out)
 {
 	TArray<uint8> D; if (!FFileHelper::LoadFileToArray(D, *Path, FILEREAD_Silent) || D.Num() < 12) return false;
-	uint32 Head[3]; FMemory::Memcpy(Head, D.GetData(), 12); if (Head[0] != SAVE_MARK || Head[1] != SAVE_VERSION || Head[2] != FCrc::MemCrc32(D.GetData() + 12, D.Num() - 12)) return false;
-	D.RemoveAt(0, 12); FMemoryReader In(D); All(In, Out); return !In.IsError();
+	uint32 Head[3]; FMemory::Memcpy(Head, D.GetData(), 12); if (Head[0] != SAVE_MARK || Head[1] < 1 || Head[1] > SAVE_VERSION || Head[2] != FCrc::MemCrc32(D.GetData() + 12, D.Num() - 12)) return false;
+	D.RemoveAt(0, 12); FMemoryReader In(D); All(In, Out, Head[1]); return !In.IsError();
 }
 static FString Hours(double Seconds) { return FString::Printf(TEXT("%d:%02d"), int(Seconds / 3600), int(Seconds / 60) % 60); }
 
@@ -259,7 +259,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 		const TCHAR* Pockets[] = { TEXT("Items"), TEXT("Medicine"), TEXT("TMs"), TEXT("Berries"), TEXT("Key Items") }; const FLinearColor Gold = Hex(TEXT("E0A81E"));
 		Back(TEXT("2E2A1C"), TEXT("0C0B08"), TEXT("E0A81E")); Head(TEXT("BAG"), TEXT("B8860E")); Picture(TEXT("pockets"), TEXT("ui"), FIntRect(G.Pocket * 24, 0, G.Pocket * 24 + 24, 24), X(134), Y(4), S); Ends(FString::Printf(TEXT("$%d"), G.Story.Money), 468, 9);
 		for (int i = 0; i < 5; i++) { const bool bOn = i == G.Pocket; Panel(X(8 + i * 93), Y(36), 92, 21, S, Small, bOn ? Hex(TEXT("8A6610")) : Dark, bOn ? White : Rim); Mid(Pockets[i], 54 + i * 93, 38, true, bOn ? 1 : 0.6f); }
-		const TArray<int> L = G.Goods(); const auto Item = [&](int I, float Px, float Py, int Size) { if (I < 639) Picture(TEXT("items"), TEXT("ui"), FIntRect(0, 0, 32, 32) + FIntPoint(I % 32 * 32, I / 32 * 32), X(Px), Y(Py), Size); };
+		const TArray<int> L = G.Goods(); const auto Item = [&](int I, float Px, float Py, int Size) { Picture(TEXT("items"), TEXT("ui"), FIntRect(0, 0, 32, 32) + FIntPoint(I % 32 * 32, I / 32 * 32), X(Px), Y(Py), Size); };
 		for (int i = 0; i < 8 && L.IsValidIndex(G.Top + i); i++)
 		{
 			const int I = L[G.Top + i], Py = 61 + i * 43 / 2; const bool bOn = G.Top + i == G.InList; Panel(X(8), Y(Py), 270, 20, S, FIntVector4(2, 5, 2, 5), bOn ? Hex(TEXT("6A5010")) : Dark, bOn ? White : Rim);

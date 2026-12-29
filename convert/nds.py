@@ -44,9 +44,9 @@ def text(d):
         o, c, _ = struct.unpack_from('<IHH', d, at + 4 + i*8); v = list(struct.unpack_from('<%dH' % c, d, at + o)); k = v[-1] ^ 0xFFFF
         for j in reversed(range(c)): v[j] ^= k; k = (k >> 3 | k << 13) & 0xFFFF
         v = v[:-1]
-        if v[:1] == [0xF100]:           # packed: 9 bits a letter, 15 bits used of each number
-            bits = sum(w << 15*j for j, w in enumerate(v[1:])); v = []
-            while (c := bits & 0x1FF) not in (0, 0x1FF): v.append(c); bits >>= 9
+        if v[:1] == [0xF100]:           # packed: 9 bits a letter
+            bits = sum(w << 16*j for j, w in enumerate(v[1:])); v = [bits >> 9*j & 0x1FF for j in range((len(v) - 1)*16//9)]
+            v = v[:next((j for j, c in enumerate(v) if c in (0, 0x1FF)), None)]
         out.append(v)
     return out
 

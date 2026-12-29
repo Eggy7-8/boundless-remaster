@@ -72,6 +72,7 @@ bool FRunner::Ready(float Seconds)
 	case EWait::Fade: return FMath::IsNearlyEqual(Game.Fade, Game.FadeTo, 0.01f);
 	case EWait::Zone: return Game.Going < 0;
 	case EWait::Sound: return Game.SoundLeft <= 0;
+	case EWait::Battle: return !Game.Fight && !Game.Turning;
 	default: return true;
 	}
 }
@@ -207,6 +208,8 @@ void FRunner::Step()
 	case 0x68: Var(A[0]) = Game.Hero.At.X + Zero.X; Var(A[1]) = Game.Hero.At.Y + Zero.Y; return;
 	case 0x6E: Var(A[0]) = Game.Hero.Facing; return;
 	case 0x6D: if (FFigure* F = Game.Who(A[0])) { F->At = F->From = F->Start = FIntPoint(A[1], A[3]) - Zero; F->Facing = F->Home = A[4] & 3; F->Moving = 0; Game.Pose(*F, false); } return;
+	case 0x7B: if (FFigure* F = Game.Who(A[0])) { F->From = F->At; F->At = F->Start = FIntPoint(A[1], A[3]) - Zero; F->Speed = 30.f / 16; F->Moving = 1; F->Hop = F->HopFor = 16 / 30.f; } return;
+	case 0x1D9: Game.Placed.Add(A[0], { FIntPoint(A[1], A[3]) - Zero, A[4] & 3 }); return;
 	case 0x69: Game.Appear(A[3], A[4], FIntPoint(A[0], A[1]) - Zero, A[2] & 3); return;
 	case 0x6B: Game.Appear(A[0]); return;
 	case 0x6C: Game.Vanish(A[0]); return;
@@ -235,12 +238,11 @@ void FRunner::Step()
 	case 0xD5: Var(A[0]) = S.Badges.Contains(A[1]); return;
 	case 0xD6: S.Badges.Add(A[0]); return;
 	case 0x103: Var(A[0]) = S.Party.Num(); return;
-	case 0x104: for (FMon& M : S.Party) Game.Dex.Heal(M); return;
+	case 0x104: for (FMon& M : S.Party) Game.Dex.Heal(M); if (!Game.bOutside) { S.RestZone = Game.Zone; S.RestAt = Game.Hero.At; } return;
 	case 0x10C: if (S.Party.Num() < 6) S.Party.Add(Game.Dex.Make(A[1], A[3], Game.Luck)); Var(A[0]) = 1; UE_LOG(LogStory, Display, TEXT("%s joins, level %d"), *Name(TEXT("species"), A[1]), A[3]); return;
 	case 0x105: case 0x10D: case 0x110: Var(A[0]) = 0; return;    // shortcut: no nickname, always the first Pokemon and the first nature; when Pokemon are real
 	case 0x184: S.Difficulty = A[0] > 2 ? 1 : A[0]; return;
 	case 0x2AF: Var(A[0]) = S.Difficulty; return;
-	// shortcut: every battle counts as won, until there are battles
 	// sounds: tunes, effects, jingles, cries
 	case 0x98: case 0x235: Game.Speaker->Music(Game.FieldTune = A[0]); return;
 	case 0x9F: Game.Speaker->Music(A[0]); return;
@@ -251,8 +253,23 @@ void FRunner::Step()
 	case 0xA9: Game.SoundLeft = Game.Speaker->Play(A[0], true); return;
 	case 0xAB: case 0x23A: Game.SoundLeft = Game.Speaker->Cry(A[0]); return;
 	case 0xA8: case 0xAA: case 0xAC: Wait = EWait::Sound; return;
-	case 0x85: Game.Say({ TEXT("(Battles are not made yet.\nThis one counts as won.)") }); Wait = EWait::Message; return;
-	case 0x8D: Var(A[0]) = 1; return;
+	// battles. shortcut: one trainer at a time, A[1] being a second one; when the first pair of them comes
+	case 0x85: case 0x174:
+	{
+		const bool bCan = S.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; }), bTrainer = Op == 0x85;
+		if (!bCan || !(bTrainer ? Game.Dex.Shown(A[0]) : Game.Dex.Pictures.Contains(A[0]))) { Game.bWon = true; Game.Say({ TEXT("(This battle is not made yet.\nIt counts as won.)") }); Wait = EWait::Message; return; }
+		if (bTrainer) Game.Foe = A[0]; else { Game.Met = Game.Dex.Make(A[0], A[1], Game.Luck); Game.bMet = true; }
+		Game.Seek(); Wait = EWait::Battle; return;
+	}
+	case 0x8D: case 0x177: Var(A[0]) = Game.bWon; return;
+	case 0x8C: Game.Wake(); return End();
+	case 0x84: Var(A[0]) = Game.Who(Person) ? Game.Who(Person)->Script - 3000 : 0; return;
+	case 0x87: if (const auto* T = Game.Dex.Speech.Find(A[0])) if (const FSaid* What = T->Find(A[1])) { Game.Say(*What); Wait = EWait::Message; UE_LOG(LogStory, Display, TEXT("trainer %d says: %s"), A[0], *(*What)[0].Replace(TEXT("\n"), TEXT(" "))); } return;
+	case 0x88: Var(A[0]) = 0; Var(A[1]) = 2; Var(A[2]) = 3; return; // which of their messages: before, afterwards, with too few Pokemon
+	case 0x8A: Var(A[1]) = 0; return; // shortcut: always one against one
+	case 0x92: Var(A[1]) = Game.Dex.Trainers.IsValidIndex(A[0]) ? Game.Dex.Trainers[A[0]].Act : 0; return;
+	case 0x93: Var(A[1]) = Game.Dex.Trainers.IsValidIndex(A[0]) ? Game.Dex.Trainers[A[0]].Gift : 0; return;
+	case 0xBB: Var(A[1]) = Game.Dex.Goods.IsValidIndex(A[0]) ? Game.Dex.Goods[A[0]].Pocket : 0; return;
 	case 0x149: Game.Say({ TEXT("(The shop is not made yet.)") }); Wait = EWait::Message; return;
 	case 0x95: S.Beaten.Add(A[0]); return;
 	case 0x96: S.Beaten.Remove(A[0]); return;

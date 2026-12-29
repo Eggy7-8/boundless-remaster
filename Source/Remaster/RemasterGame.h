@@ -23,6 +23,7 @@ struct FFigure
 	FVector2D Size = FVector2D(2, 2); // in tiles
 	TArray<TPair<int, int>> Queue; float Pause = 0, Hop = 0, HopFor = 0; bool bLocked = false, bStill = false; TCHAR Bubble = 0; float BubbleLeft = 0; // what a script makes them do: movement code, times
 	bool Busy() const { return Moving > 0 || Pause > 0 || Queue.Num(); }
+	int Sight = 0; // of a trainer, in tiles
 	TArray<int> Ways; bool bWalks = false; FIntPoint Start = FIntPoint::ZeroValue, Area = FIntPoint::ZeroValue; float Wait = 1; // turns or walks by itself
 	UStaticMeshComponent* Quad = nullptr; UMaterialInstanceDynamic* Look = nullptr;
 };
@@ -33,7 +34,7 @@ struct FFighter
 	float Size = 0, SizeTo = 0, Sunk = 0, SunkTo = 0, Act = 0, Hurt = 0; int Type = 0, Category = 0, Effect = -1; float EffectTime = 0; // Effect: row of notes/gemini/effects/effects.json; Act, Hurt: what is left of a move, of a blow
 	UStaticMeshComponent* Quad = nullptr; UStaticMeshComponent* Earth = nullptr; UMaterialInstanceDynamic* Look = nullptr; float Time = 0; // Earth: the patch it stands on
 };
-enum class EBoard : uint8 { None, Commands, Moves, Balls, Party };
+enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer }; // Offer: change before the trainer's next one comes?
 struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
 enum class EScreen : uint8 { None, Party, Summary, Bag, Save };
 enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit }; // what the question on the screen is about
@@ -74,7 +75,7 @@ public:
 	FStory Story; int Zone = 0; double Played = 0;
 	TArray<int> Goods() const; // in this pocket
 
-	// a wild battle: BattleScreen.cpp
+	// a battle: BattleScreen.cpp
 	FDex Dex; TUniquePtr<FBattle> Fight; FFighter Fighters[2]; EBoard Board = EBoard::None;
 	TArray<FCell> Cells() const; // what can be chosen, two in a row
 	const TArray<FMon>& Mine() const { return Lent.Num() ? Lent : Story.Party; }
@@ -82,8 +83,11 @@ public:
 	struct FLine { FString Text; int Whose = -1; }; TArray<FLine> Log; // what was said, the last one at the end; Whose: whose move it is
 
 private:
-	FRandomStream Luck; TArray<FMon> Lent; TMap<int, int> LentBag; bool bLending = false; int Turning = 0, Showing = 0, Picked[5] = {}; // Lent: for a player without a Pokemon; Turning: 1 into a battle, -1 out of it
+	FRandomStream Luck; TArray<FMon> Lent; TMap<int, int> LentBag; bool bLending = false; int Turning = 0, Showing = 0, Picked[6] = {}; // Lent: for a player without a Pokemon; Turning: 1 into a battle, -1 out of it
 	float Beat = 0, Rest = 0, Clock = 0, BallTime = -1; int BallShakes = 0; bool bBallHolds = false; UStaticMeshComponent* Ball = nullptr; UStaticMeshComponent* Clouds = nullptr;
+	int Foe = 0, Spotter = -1; FMon Met; bool bMet = false; // Foe: the trainer to fight, or 0; Met: a Pokemon the story wants met; Spotter: the trainer who has seen the player and comes
+	UStaticMeshComponent* Face = nullptr; float FaceAt = 0, FaceTo = 0, FaceTime = 0; // the trainer's picture: 0 in its place, 1 out of sight
+	bool Seen(); int Tune() const; void Settle(); void Wake();
 	void Seek(); void Open(); void Close(); void Play(float Seconds); void Show(const FShow& S); void Choose(); void Stand(float Seconds); void Aim();
 	TArray<FMon>& Team() { return Lent.Num() ? Lent : Story.Party; }
 	void Clear(bool bClear);
@@ -93,21 +97,24 @@ private:
 
 	UPROPERTY() TObjectPtr<UStaticMesh> Plane;
 	UPROPERTY() TObjectPtr<AActor> Stage;
+	UPROPERTY() TObjectPtr<AActor> Field; // the zone's own stage, while a battle has the city's
 	UPROPERTY() TObjectPtr<AActor> Eye;
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	TSharedPtr<FJsonObject> Data;
 	int Width = 0, Depth = 0; FBox2D Room; bool bOutside = true;
 	FIntPoint Origin; int ScriptFile = 0, TextFile = 0; // the zone's first tile and files, as the ROM numbers them
-	TArray<FString> Blocked; TArray<TArray<float>> Heights; TArray<FFigure> People; TArray<FSign> Signs; TArray<FDoor> Doors; TArray<FTrigger> Triggers, Waiting;
+	TArray<FString> Blocked; TArray<TArray<float>> Heights; TArray<FFigure> People; TArray<FSign> Signs; TArray<FDoor> Doors; TArray<FTrigger> Triggers, Waiting; TMap<int, TPair<FIntPoint, int>> Placed; // Placed: where the story puts people before they appear
 	FFigure Hero; float Held = 0, CameraHeight = 0; int Going = -1; FIntPoint Arrive; int ArriveFacing = SOUTH;
 
-	void Load(int NewZone, FIntPoint At, int Facing);
+	void Build(const FObj& S); void Load(int NewZone, FIntPoint At, int Facing);
 	void Light();
 	void Dress(FFigure& F, int Sprite);
 	void Pose(FFigure& F, bool bRunning);
 	FVector Place(const FFigure& F) const;
 	float Height(FIntPoint T) const;
-	bool Free(FIntPoint T) const;
+	bool Free(FIntPoint T) const; TCHAR Ground(FIntPoint T) const { return Blocked.IsValidIndex(T.Y) && Blocked[T.Y].IsValidIndex(T.X) ? Blocked[T.Y][T.X] : '#'; } // as aspertia.py writes it
+	static bool Open(TCHAR On) { return On == '.' || On == '"'; }
+	struct FBeside { int To, X, Z; }; TArray<FBeside> Beside; bool Cross(FIntPoint T); bool Leap(FIntPoint T); bool Rustle(); // Beside: 32 tiles of the next zone, walked into without a door
 	bool Enter(FIntPoint T);
 	void Say(const TArray<FString>& What);
 	void Talk();

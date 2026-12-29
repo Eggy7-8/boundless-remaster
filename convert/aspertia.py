@@ -1,4 +1,4 @@
-"""Reads Aspertia City and its rooms out of the Boundless ROM into extracted/ (never into git).
+"""Reads Aspertia City, Route 19 to Floccesy Ranch and their rooms out of the Boundless ROM into extracted/ (never into git).
 
     python aspertia.py ROM
 
@@ -13,7 +13,8 @@ from PIL import Image, ImageDraw
 
 OUT = Path(__file__).parent.parent / 'extracted'
 CITY, CENTER = 427, 435
-ROOMS = [428, 429, 430, 431, 432, 433, 434, CENTER, 436, 489, 438]    # homes, Center, school, Gym, gate
+ROOMS = [428, 429, 430, 431, 432, 433, 434, CENTER, 436, 489, 438,    # homes, Center, school, Gym, gate
+         437, 439, 440, 441, 442, 443, 446, 444, 445, 614]          # Route 19, Floccesy Town, its rooms, Route 20, the ranch's gate, the ranch, Pledge Grove
 HERO = 231
 SEE = [(1, 21), (2, 21), (3, 21), (3, 20)]      # pieces of the world only seen from the city
 BACKDROPS = (442, 443)                           # the lookout's painted night sky and clouds, for a scene of the DS: here they would stand in the land
@@ -32,6 +33,7 @@ def height_tables():
     raise SystemExit('ground height tables not found in this ROM')
 slope, offset = height_tables()
 
+ALL = [CITY, *ROOMS]
 def header(zone): return struct.unpack_from('<24H', N['zones'][0], zone*48)
 def area(zone):
     a = header(zone)[1]; props, tex = struct.unpack_from('<HH', areas, a*10); return props, tex, areas[a*10 + 6] == 1
@@ -78,26 +80,30 @@ class Bundle:
             out += [dict(p, door=True) for p in s.place(door, x + at[0]/UNIT, y + at[1]/UNIT, z + at[2]/UNIT, yaw, area_tex)]
         return out
 
-def piece(file, zone, ox, oz):
-    """A 32x32-tile map piece whose first tile is at (ox, oz): its models and its tiles (blocked, height)."""
+GROUND = {4: '"', 61: '~', 63: '~'}; LEDGES = {114: '>', 115: '<', 117: 'v'}
+def piece(file, zone, ox, oz, seen=None):
+    """A 32x32-tile map piece whose first tile is at (ox, oz): its models and its tiles (# blocked, . free, " tall grass, ~ water, > < v ledges to jump down; height)."""
     props, tex, outdoor = area(zone); T = Textures(N['sets'][tex]); T.tag = 't%d' % tex; B = Bundle(props, outdoor)
+    other = area(seen or zone)[1]; S = Textures(N['sets'][other]); S.tag = 't%d' % other      # where two zones meet, a piece also uses the other one's
     model, ground, *_, placed = sections(N['land'][file]); cx, cz = ox + 16, oz + 16
-    models = [dict(mesh=save_model('map%d' % file, model, outdoor, T, B.tex), at=[cx, 0, cz], yaw=0)]
+    models = [dict(mesh=save_model('map%d' % file, model, outdoor, T, S, B.tex), at=[cx, 0, cz], yaw=0)]
     for i in range(U32(placed, 0)):
         x, y, z = (v/4096/UNIT for v in struct.unpack_from('<3i', placed, 4 + i*16)); yaw = U16(placed, 16 + i*16)*360/65536; n = struct.unpack_from('>H', placed, 18 + i*16)[0]
         if outdoor and n in BACKDROPS: continue
         if n in B.info: models += B.place(n, cx + x, y, cz - z, yaw, T)    # north is plus here, unlike everywhere else
         else: print('  prop', n, 'is not in bundle', B.tag)
     w, h = struct.unpack_from('<HH', ground); splits = 4 + w*h*8; tiles = []
+    what = lambda kind: LEDGES.get(kind & 0xFFFF) or ('#' if kind >> 16 & 1 else GROUND.get(kind & 0xFFFF, '.'))
     for i in range(w*h):
         sh, off, kind = struct.unpack_from('<HHI', ground, 4 + i*8); x = (i % w)*16 + 8 - w*8; z = (i//w)*16 + 8 - h*8
         if sh & 3 == 2: s0, s1, o0, o1 = struct.unpack_from('<4H', ground, splits + off*8); sh = s1 << 2; off = o1    # the half at the middle
-        if sh & 3 == 1: tiles.append((kind >> 16 & 1, 0)); continue
-        n = slope(sh >> 2); tiles.append((kind >> 16 & 1, round(-(offset(off) + n[0]*x - n[2]*z)/n[1]/UNIT, 4)))
+        if sh & 3 == 1: tiles.append((what(kind), 0)); continue
+        n = slope(sh >> 2); tiles.append((what(kind), round(-(offset(off) + n[0]*x - n[2]*z)/n[1]/UNIT, 4)))
     return models, w, h, tiles
 
 COMMANDS = json.loads((Path(__file__).parent / 'commands.json').read_text('utf8'))
 SIZE = dict(B=1, H=2, I=4, A=2, V=2)
+tunes = set()       # that the scripts ask for
 def follow(d):
     """Checks that a script file can be read to every end, and returns the looks of the people it makes appear."""
     todo = []; p = 0; seen = set(); looks = set()
@@ -109,6 +115,7 @@ def follow(d):
             if str(op) not in COMMANDS['commands']: print('  unknown command', op, 'at', hex(p)); break
             q = p + 2 + sum(SIZE[c] for c in COMMANDS['commands'][str(op)][1]); assert q <= len(d), hex(p)
             if op in (0x04, 0x1E, 0x1F, 0x20): todo.append(q + U32(d, q - 4) & 0xFFFFFFFF)
+            if op in (0x98, 0x9F, 0x235) and U16(d, p + 2) < 0x4000: tunes.add(U16(d, p + 2))
             if op == 0x69: looks.add(U16(d, p + 10))
             if op in (0x02, 0x05, 0x1D, 0x1E): break
             p = q
@@ -152,15 +159,17 @@ def font(d):
         else: chars.update({U16(d, q + 2 + i*4): U16(d, q + 4 + i*4) for i in range(U16(d, q))})
     return dict(cell=[cw, ch], chars={str(c): [i, d[g + i*size], d[g + i*size + 2]] for c, i in chars.items() if i < n})
 
-WAYS = {2: '0123', 3: '0123', 4: '01', 5: '23', 6: '02', 7: '03', 8: '12', 9: '13', 10: '012', 11: '013', 12: '023', 13: '123', 45: '01', 46: '23'}   # movement code -> where they turn at random (up down left right); 3 to 5 also walk
+WAYS = {2: '0123', 3: '0123', 4: '01', 5: '23', 6: '02', 7: '03', 8: '12', 9: '13', 10: '012', 11: '013', 12: '023', 13: '123', 45: '01', 46: '23', 39: '01', 40: '23', 42: '0123'}   # the last three are guesses. movement code -> where they turn at random (up down left right); 3 to 5 and the guesses also walk
 
 def scene(zone, more=()):
     H = header(zone); m = N['matrix'][H[2]]; zoned, mw, mh = struct.unpack_from('<IHH', m); cells = struct.unpack_from('<%dI' % (mw*mh), m, 8)
     owner = struct.unpack_from('<%dI' % (mw*mh), m, 8 + 4*mw*mh) if zoned else [zone]*(mw*mh)
     mine = [(i % mw, i//mw) for i in range(mw*mh) if owner[i] == zone and cells[i] != 0xFFFFFFFF]
     x0, z0 = min(c[0] for c in mine)*32, min(c[1] for c in mine)*32; models = []; grid = {}
+    if zoned and zone != CITY: more = [(cx, cz) for cz in range(mh) for cx in range(mw) if (cx, cz) not in mine and cells[cz*mw + cx] != 0xFFFFFFFF and any(abs(cx - a) < 2 and abs(cz - b) < 2 for a, b in mine)]
+    beside = [dict(to=owner[cz*mw + cx], x=cx*32 - x0, z=cz*32 - z0) for cx, cz in more if zone != CITY and owner[cz*mw + cx] in ALL and any(abs(cx - a) + abs(cz - b) == 1 for a, b in mine)]    # walked into without a door
     for cx, cz in mine + list(more):
-        ms, w, h, tiles = piece(cells[cz*mw + cx], zone, cx*32 - x0, cz*32 - z0); models += ms
+        ms, w, h, tiles = piece(cells[cz*mw + cx], owner[cz*mw + cx] if owner[cz*mw + cx] < len(N['zones'][0])//48 else zone, cx*32 - x0, cz*32 - z0, zone); models += ms
         if (cx, cz) in mine: grid.update({(cx*32 - x0 + i % w, cz*32 - z0 + i//w): t for i, t in enumerate(tiles)})
     if zone == CITY:    # nothing lies east and west of it: the woods at its edge go on as in a mirror. A piece reaches 8 tiles past its 32
         models += [dict(m, at=[edge*2 - m['at'][0], *m['at'][1:]], mirror=1) for m in models if m['mesh'] in ['map%d' % cells[cz*mw + cx] for cx, cz in mine] for edge in (-8, 40)]
@@ -173,7 +182,7 @@ def scene(zone, more=()):
     for i in range(b):
         v = struct.unpack_from('<18H', e, p); p += 36
         if sprite(v[1]) is None: print('  person', v[0], 'has no looks of their own'); continue
-        people.append(dict(id=v[0], sprite=v[1], x=v[14] - x0, z=v[15] - z0, facing=v[6], ways=[int(w) for w in WAYS.get(v[2], '')], walks=v[2] in (3, 4, 5), area=[99 if r == 0xFFFF else r for r in v[10:12]],
+        people.append(dict(id=v[0], sprite=v[1], x=v[14] - x0, z=v[15] - z0, facing=v[6], ways=[int(w) for w in WAYS.get(v[2], '')], walks=v[2] in (3, 4, 5, 39, 40, 42), sight=v[7] if v[3] else 0, area=[99 if r == 0xFFFF else r for r in v[10:12]],
                            script=v[5], hidden=v[4]))       # not there while the story has the flag "hidden" set
     for i in range(c):
         v = struct.unpack_from('<4H3H3H', e, p); p += 20
@@ -181,8 +190,8 @@ def scene(zone, more=()):
                            x=v[4]//16 - x0, z=v[6]//16 - z0, w=v[7], h=v[8]))
     triggers = [dict(script=v[0], value=v[1], var=v[2], x=v[5] - x0, z=v[6] - z0, w=v[7], h=v[8]) for v in (struct.unpack_from('<11H', e, p + i*22) for i in range(d))]
     for look in follow(N['scripts'][H[3]]): sprite(look)
-    get = lambda x, z: grid.get((x, z), (1, 0))
-    return dict(zone=zone, x0=x0, z0=z0, script=H[3], text=H[5], triggers=triggers, **at_times(N['scripts'][H[4]]), outside=area(zone)[2], music=H[6], w=W, h=D, blocked=[''.join('#' if get(x, z)[0] else '.' for x in range(W)) for z in range(D)],
+    get = lambda x, z: grid.get((x, z), ('#', 0))
+    return dict(zone=zone, beside=beside, x0=x0, z0=z0, script=H[3], text=H[5], triggers=triggers, **at_times(N['scripts'][H[4]]), outside=area(zone)[2], music=H[6], w=W, h=D, blocked=[''.join(get(x, z)[0] for x in range(W)) for z in range(D)],
                 height=[[get(x, z)[1] for x in range(W)] for z in range(D)], models=models, people=people, signs=signs, doors=doors)
 
 if __name__ == '__main__':
@@ -194,9 +203,13 @@ if __name__ == '__main__':
     door = scenes[str(CITY)]['doors'][5]; assert door['to'] == CENTER and scenes[str(CENTER)]['doors'][0]['to'] == CITY
     city = scenes[str(CITY)]; own = [m['at'] for m in city['models'] if m.get('door')]    # doors stand where they are walked into (the school's has no model)
     assert sum(any(abs(x - q['x']) < 1.6 and abs(z - q['z'] - .5) < 1.1 for x, _, z in own) for q in city['doors']) == 5
+    for z, s in scenes.items():     # where one zone can be left for the next on foot
+        for b in s['beside']:
+            t = scenes[str(b['to'])]; free = lambda q, x, y: 0 <= x < q['w'] and 0 <= y < q['h'] and q['blocked'][y][x] in '."'; dx, dz = s['x0'] - t['x0'], s['z0'] - t['z0']
+            n = sum(free(s, x, y) and free(t, x + a + dx, y + c + dz) for y in range(s['h']) for x in range(s['w']) for a, c in ((1, 0), (-1, 0), (0, 1), (0, -1)) if not (0 <= x + a < s['w'] and 0 <= y + c < s['h'])); print(z, '->', b['to'], n, 'tiles wide')
     shared = COMMANDS['shared']; files = {s['script'] for s in scenes.values()} | {g[2] for g in shared}; texts = {s['text'] for s in scenes.values()} | {g[3] for g in shared}
     story = dict(commands=COMMANDS['commands'], shared=shared, scripts={f: base64.b64encode(N['scripts'][f]).decode() for f in files}, texts={t: [pages(v) for v in text(N['story'][t])] for t in texts},
                  names={k: [''.join(chr(c) for c in v if c < 0xF000) for v in text(rom.narc('a/0/0/2')[bank])] for k, bank in dict(species=90, items=64, natures=27, classes=383, moves=403).items()})
-    (OUT / 'materials.json').write_text(json.dumps(materials, indent=1)); (OUT / 'game' / 'story.json').write_text(json.dumps(story, ensure_ascii=False), 'utf8'); (OUT / 'game' / 'scenes.json').write_text(json.dumps(dict(hero=HERO, font=font(rom.narc('a/0/2/3')[0]), sprites=sprites, scenes=scenes), ensure_ascii=False), 'utf8')
+    (OUT / 'materials.json').write_text(json.dumps(materials, indent=1)); (OUT / 'game' / 'story.json').write_text(json.dumps(story, ensure_ascii=False), 'utf8'); (OUT / 'game' / 'scenes.json').write_text(json.dumps(dict(hero=HERO, tunes=sorted(tunes), font=font(rom.narc('a/0/2/3')[0]), sprites=sprites, scenes=scenes), ensure_ascii=False), 'utf8')
     for z, s in scenes.items(): print(z, s['w'], 'x', s['h'], len(s['models']), 'models', len(s['people']), 'people', len(s['signs']), 'signs', len(s['doors']), 'doors')
     print(len(done), 'meshes', len(materials), 'materials', len(sprites), 'sprites')

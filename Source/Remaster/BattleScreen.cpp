@@ -1,4 +1,4 @@
-// The wild battle on the screen: plays what the rules in Battle.cpp leave to show, on the grass by the city's northern pond.
+// A battle on the screen: plays what the rules in Battle.cpp leave to show, on the grass by the city's northern pond.
 #include "RemasterGame.h"
 #include "Camera/CameraComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -8,6 +8,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRemasterBattle, Log, All);
 
@@ -56,28 +57,50 @@ void ARemasterGame::Seek() // out of the menu; and again when the question of a 
 		TArray<FString> Names = { TEXT("Not now") }; TArray<int> Numbers = { 0 }; for (int K : Dex.Starters) { Names.Insert(Dex.Kinds[K].Name, Names.Num() - 1); Numbers.Insert(K, Numbers.Num() - 1); }
 		Say({ TEXT("Nate has no Pok\u00E9mon yet.\nBorrow one for this battle?") }); Ask(Names, Numbers, 0, 0); bLending = true; return;
 	}
-	Turning = 1; bWon = false; Speaker->Music(TUNE_WILD, false, 0);
+	FParse::Value(FCommandLine::Get(), TEXT("-Foe="), Foe); // for tests
+	Turning = 1; bWon = false; Speaker->Music(Tune(), false, 0);
+}
+
+int ARemasterGame::Tune() const { return !Foe ? TUNE_WILD : Dex.Trainers[Foe].Name == TEXT("Hugh") ? TUNE_RIVAL : TUNE_TRAINER; }
+
+void ARemasterGame::Settle() // the money of a battle that is over; still to be said
+{
+	const auto Tell = [&](const TCHAR* What, int Sum) { FSaid P = Dex.Said[What]; for (FString& S : P) { S.ReplaceInline(TEXT("{w0}"), TEXT("Nate")); S.ReplaceInline(TEXT("{w1}"), *FString::FromInt(Sum)); } Fight->Shows.Add({ EShow::Say, 0, 0, 0, P }); };
+	if (Fight->End == FBattle::EEnd::Won && Foe) { const FTrainer& T = Dex.Trainers[Foe]; const int Sum = T.Money * 4 * T.Team.Last()[1]; Story.Money += Sum; Tell(TEXT("won"), Sum); }
+	if (Fight->End != FBattle::EEnd::Lost || Lent.Num()) return;
+	const int By[] = { 8, 16, 24, 36, 48, 64, 80, 100, 120 }; int Level = 1; for (const FMon& M : Story.Party) Level = FMath::Max(Level, M.Level);
+	const int Sum = FMath::Min(Story.Money, Level * By[FMath::Min(8, Story.Badges.Num())]); Story.Money -= Sum; Tell(Foe ? TEXT("paid") : TEXT("panic"), Sum); Tell(TEXT("lost"), 0);
+}
+
+void ARemasterGame::Wake() // after a lost battle, where they were healed last
+{
+	for (FMon& M : Story.Party) Dex.Heal(M);
+	Going = Story.RestZone; Arrive = Story.RestAt; ArriveFacing = SOUTH;
 }
 
 void ARemasterGame::Open()
 {
-	Fight = MakeUnique<FBattle>(Dex, Team(), Dex.Meet(Luck), Luck.RandHelper(1 << 30));
+	const int Seed = Luck.RandHelper(1 << 30); Fight = Foe ? MakeUnique<FBattle>(Dex, Team(), Foe, Seed) : MakeUnique<FBattle>(Dex, Team(), bMet ? Met : Dex.Meet(Luck, Zone), Seed); bMet = false;
+	// shortcut: always the city's pond; when battles get scenery of their own
+	if (Zone != 427) { Field = Stage; Field->SetActorHiddenInGame(true); Build(Data->GetObjectField(TEXT("scenes"))->GetObjectField(TEXT("427"))); TGuardValue<bool> Outdoors(bOutside, true); Light(); }
 	for (int Who = 0; Who < 2; Who++) { FFighter& F = Fighters[Who]; F = FFighter(); F.Earth = Figure(TEXT("stand")); F.Earth->SetRelativeLocationAndRotation(Spot(Who, 2) - FVector(0, 20, 0), FRotator::ZeroRotator); F.Earth->SetRelativeScale3D(Who ? FVector(3.1f, 3.1f, 1) : FVector(3.5f, 3.5f, 1)); F.Earth->SetCastShadow(false); F.Earth->SetVisibility(true); }
+	Face = nullptr; if (Foe && Dex.Faces.Contains(Dex.Trainers[Foe].Look)) { const int Look = Dex.Trainers[Foe].Look; Face = Figure(FString::Printf(TEXT("t%d"), Look)); Face->CreateDynamicMaterialInstance(0)->SetScalarParameterValue(TEXT("Frames"), Dex.Faces[Look][0].Frames); FaceAt = 1; FaceTo = FaceTime = 0; }
 	Ball = Figure(TEXT("ball")); BallTime = -1; Board = EBoard::None; Showing = 0; Beat = 0.5f; Rest = 0; FMemory::Memzero(Picked); Pages.Reset(); Log.Reset();
 	Hero.Quad->SetHiddenInGame(true); for (FFigure& F : People) F.Quad->SetHiddenInGame(true);
 	Clear(true);
-	UE_LOG(LogRemasterBattle, Display, TEXT("wild %s, level %d, %d HP, against %s, level %d"), *Dex.Name(Fight->Wild), Fight->Wild.Level, Fight->Wild.Now, *Dex.Name(Fight->Mon(0)), Fight->Mon(0).Level);
+	UE_LOG(LogRemasterBattle, Display, TEXT("%s %s, level %d, %d HP, against %s, level %d"), Foe ? *Dex.Trainers[Foe].Name : TEXT("wild"), *Dex.Name(Fight->Wild), Fight->Wild.Level, Fight->Wild.Now, *Dex.Name(Fight->Mon(0)), Fight->Mon(0).Level);
 }
 
 void ARemasterGame::Close()
 {
 	const TCHAR* Ends[] = { TEXT("no"), TEXT("won"), TEXT("lost"), TEXT("away"), TEXT("caught") };
 	if (Fight->End == FBattle::EEnd::Caught && !Lent.Num() && Story.Party.Num() < 6) { Story.Party.Add(Fight->Wild); }
-	if (Fight->End == FBattle::EEnd::Lost) for (FMon& M : Team()) Dex.Heal(M); // shortcut: healed where the player stands; the game goes back to the last Center
+	bWon = Fight->End == FBattle::EEnd::Won; if (Fight->End == FBattle::EEnd::Lost && !Foe && !Lent.Num()) Wake(); // against a trainer the story goes on first
 	const FMon& M = Team()[0]; UE_LOG(LogRemasterBattle, Display, TEXT("battle over: %s; first is %s, level %d, %d of %d HP; %d in the party, %d balls"), Ends[(int)Fight->End], *Dex.Name(M), M.Level, M.Now, Dex.Most(M), Story.Party.Num(), Story.Bag.FindRef(4));
 	for (FFighter& F : Fighters) { if (F.Quad) F.Quad->DestroyComponent(); F.Earth->DestroyComponent(); F = FFighter(); }
 	Speaker->Music(FieldTune, true);
-	Clear(false); Ball->DestroyComponent(); Ball = nullptr; Fight.Reset(); Lent.Reset(); Pages.Reset(); Board = EBoard::None;
+	Clear(false); if (Field) { Stage->Destroy(); Stage = Field; Field = nullptr; Stage->SetActorHiddenInGame(false); Ball = nullptr; Face = nullptr; }
+	if (Ball) Ball->DestroyComponent(); Ball = nullptr; if (Face) Face->DestroyComponent(); Face = nullptr; Fight.Reset(); Foe = 0; Lent.Reset(); Pages.Reset(); Board = EBoard::None;
 	Hero.Quad->SetHiddenInGame(false); for (FFigure& F : People) F.Quad->SetHiddenInGame(false);
 }
 
@@ -86,7 +109,7 @@ void ARemasterGame::Close()
 void ARemasterGame::Play(float Seconds)
 {
 	Clock += Seconds; Stand(Seconds); const FFighter& Own = Fighters[0];
-	if (bWon) Speaker->Music(TUNE_WON); else if (Own.Quad && Own.Mon.Now > 0 && Own.Hp * 5 <= Dex.Most(Own.Mon)) Speaker->Music(TUNE_PINCH, false, 0.1f); else Speaker->Music(TUNE_WILD, true, 0.1f);
+	if (bWon) Speaker->Music(Foe ? TUNE_BEAT : TUNE_WON); else if (Own.Quad && Own.Mon.Now > 0 && Own.Hp * 5 <= Dex.Most(Own.Mon)) Speaker->Music(TUNE_PINCH, false, 0.1f); else Speaker->Music(Tune(), true, 0.1f);
 	if (Pages.Num())
 	{
 		const bool bAll = Shown >= Letters(Pages[Page]), bPress = Confirm() || Cancel(); Shown = bPress ? 9999 : Shown + Seconds * 55; if (!bAll) return;
@@ -97,7 +120,7 @@ void ARemasterGame::Play(float Seconds)
 	Beat -= Seconds; while (Beat <= 0 && !Pages.Num() && Showing < Fight->Shows.Num()) Show(Fight->Shows[Showing++]);
 	if (Beat > 0 || Pages.Num()) return;
 	if (Fight->End != FBattle::EEnd::No) { Turning = -1; return; }
-	if (Board == EBoard::None) { Board = Fight->bMustSwitch ? EBoard::Party : EBoard::Commands; Row = FMath::Max(0, Cells().IndexOfByPredicate([](const FCell& C) { return !C.bOff; })); return; }
+	if (Board == EBoard::None) { Board = Fight->bMustSwitch ? EBoard::Party : Fight->bOffers ? EBoard::Offer : EBoard::Commands; Row = FMath::Max(0, Cells().IndexOfByPredicate([](const FCell& C) { return !C.bOff; })); return; }
 	Choose();
 }
 
@@ -109,17 +132,19 @@ void ARemasterGame::Show(const FShow& S)
 	case EShow::Say: if (Fight->End == FBattle::EEnd::Away) Speaker->Play(SE_FLEE); if (Fight->End == FBattle::EEnd::Caught && !bWon) { bWon = true; Speaker->Play(JINGLE_CAUGHT, true); }
 	{ const FShow* Then = Showing < Fight->Shows.Num() ? &Fight->Shows[Showing] : nullptr; Say(S.Pages); Rest = 0; Log.Add({ Pages[0], Then && Then->What == EShow::Act ? Then->Who : -1 }); } for (const FString& P : S.Pages) UE_LOG(LogRemasterBattle, Display, TEXT("  %s"), *P.Replace(TEXT("\n"), TEXT(" "))); break;
 	case EShow::Come:
-		if (!S.Who) Speaker->Play(SE_OUT);
+		if (S.Who) FaceTo = 1;
+		if (!S.Who || Foe) Speaker->Play(SE_OUT);
 		Speaker->Cry(S.Mon.Index);
-		F.Mon = S.Mon; F.Hp = S.Mon.Now; F.Exp = F.ExpTo = Part(S.Mon.Exp); F.Size = S.Who; F.SizeTo = 1; F.Sunk = F.SunkTo = 0; if (F.Quad) F.Quad->DestroyComponent();
-		F.Quad = Figure(FString::Printf(TEXT("%d%s"), F.Mon.Index, S.Who ? TEXT("f") : TEXT("b"))); F.Look = F.Quad->CreateDynamicMaterialInstance(0); F.Look->SetScalarParameterValue(TEXT("Frames"), Dex.Pictures[F.Mon.Index][1 - S.Who].Frames); Beat = S.Who ? 0.1f : 0.4f; break;
+		F.Mon = S.Mon; F.Hp = S.Mon.Now; F.Exp = F.ExpTo = Part(S.Mon.Exp); F.Size = S.Who && !Foe; F.SizeTo = 1; F.Effect = -1; F.Sunk = F.SunkTo = 0; if (F.Quad) F.Quad->DestroyComponent();
+		F.Quad = Figure(FString::Printf(TEXT("%d%s"), F.Mon.Index, S.Who ? TEXT("f") : TEXT("b"))); F.Look = F.Quad->CreateDynamicMaterialInstance(0); F.Look->SetScalarParameterValue(TEXT("Frames"), Dex.Pictures[F.Mon.Index][1 - S.Who].Frames); Beat = F.Size ? 0.1f : 0.4f; break;
+	case EShow::Beaten: FaceTo = 0; Beat = 0.4f; break;
 	case EShow::Leave: F.SizeTo = 0; Beat = 0.35f; break;
 	case EShow::Act: Speaker->Move(S.Move); F.Act = 1; F.Type = S.A; F.Category = S.B; Beat = S.B == 2 ? 0.5f : 0.3f; break;
 	case EShow::Hit: Speaker->Play(S.A > 16 ? SE_STRONG : S.A < 16 ? SE_WEAK : SE_HIT); F.Hurt = 1; Shine(Fighters[!S.Who].Type); Beat = 0.35f; break;
 	case EShow::Stat: Shine(S.A ? 20 : 21); Beat = 0.35f; break;
 	case EShow::Hp: if (S.A > F.Mon.Now) { Shine(19); Speaker->Play(SE_HEAL); } Beat = 0.25f + FMath::Abs(F.Hp - S.A) / Dex.Most(F.Mon) / 1.5f; F.Mon.Now = S.A; break;
 	case EShow::Status: F.Mon.Status = (EStatus)S.A; break;
-	case EShow::Faint: Speaker->Play(SE_FAINT); bWon |= S.Who == 1; F.SunkTo = 1; Beat = 0.5f; break;
+	case EShow::Faint: Speaker->Play(SE_FAINT); bWon |= S.Who == 1 && Fight->End == FBattle::EEnd::Won; F.SunkTo = 1; Beat = 0.5f; break;
 	case EShow::Ball: Speaker->Play(SE_THROW); BallTime = 0; BallShakes = S.A; bBallHolds = S.B != 0; Beat = FLY + CLOSE + SHAKE * S.A + 0.4f; break;
 	case EShow::Exp: F.ExpTo = Part(S.A); Beat = 0.2f + FMath::Abs(F.ExpTo - F.Exp) * 0.7f; break;
 	case EShow::Level: Speaker->Play(JINGLE_LEVEL, true); F.Mon = S.Mon; F.Hp = S.Mon.Now; F.Exp = F.ExpTo = 0; break;
@@ -139,6 +164,13 @@ void ARemasterGame::Stand(float Seconds)
 		const float Drop = FMath::Clamp((BallTime - FLY) / CLOSE, 0.f, 1.f), Side = 9 * PIXEL;
 		const FVector P = FMath::Lerp(Spot(0, 150), Spot(1, 90), T) + FVector(Tilt * 12, 0, FMath::Sin(PI * T) * 130 - Drop * Drop * (90 - Side / 2)) + FVector(0, 12, 0);
 		Ball->SetRelativeTransform(FTransform(Upright(T < 1 ? -T * 4 * PI : Tilt), P, FVector(Side, Side, 100) / 100)); Ball->SetVisibility(bBallHolds || Shaken < Whole);
+	}
+	if (Face)
+	{
+		To(FaceAt, FaceTo, 2.5f); FaceTime += Seconds * 60; const FDex::FPicture& Q = Dex.Faces[Dex.Trainers[Foe].Look][0]; const float Tall = PIXEL / FMath::Cos(FMath::DegreesToRadians(LOW)); // moves once, then stands
+		Cast<UMaterialInstanceDynamic>(Face->GetMaterial(0))->SetScalarParameterValue(TEXT("Frame"), Q.At(FMath::Min(FaceTime, Q.Long - 1.f)));
+		FVector P = Spot(1, (Q.Box.Max.Y - Q.Size.Y / 2.f) * Tall); P.X += FaceAt * FaceAt * 900 - ((Q.Box.Min.X + Q.Box.Max.X) / 2.f - Q.Size.X / 2.f) * PIXEL;
+		Face->SetRelativeTransform(FTransform(Upright(), P, FVector(Q.Size.X * PIXEL, Q.Size.Y * Tall, 100) / 100)); Face->SetVisibility(FaceAt < 0.99f);
 	}
 	for (int Who = 0; Who < 2; Who++)
 	{
@@ -179,6 +211,7 @@ TArray<FCell> ARemasterGame::Cells() const
 		R.Add({ M.Name, FString::Printf(TEXT("PP %d/%d"), L.PP, M.PP), M.Type, E == 16 ? TEXT("") : E == 0 ? TEXT("No effect") : E > 16 ? TEXT("Super") : TEXT("Resisted"), L.PP <= 0 });
 	}
 	if (Board == EBoard::Balls) for (const auto& I : Lent.Num() ? LentBag : Story.Bag) if (I.Key >= 1 && I.Key <= 4 && I.Value > 0) R.Add({ Dex.Items[I.Key], FString::Printf(TEXT("x%d"), I.Value), I.Key }); // Type: which ball
+	if (Board == EBoard::Offer) R = { { TEXT("Yes") }, { TEXT("No") } };
 	if (Board == EBoard::Party) for (int i = 0; i < Mine().Num(); i++) { const FMon& M = Mine()[i]; R.Add({ Dex.Name(M), FString::Printf(TEXT("Lv.%d  %d/%d"), M.Level, M.Now, Dex.Most(M)), -1, TEXT(""), M.Now <= 0 || i == Fight->Active }); }
 	return R;
 }
@@ -191,25 +224,28 @@ void ARemasterGame::Choose()
 	if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down"))) Try(Row + Down);
 	if (Pressed(TEXT("Gamepad_DPad_Left"), TEXT("Left"), TEXT("Gamepad_LeftStick_Left")) && bGrid && Row % 2) Try(Row - 1);
 	if (Pressed(TEXT("Gamepad_DPad_Right"), TEXT("Right"), TEXT("Gamepad_LeftStick_Right")) && bGrid && Row % 2 == 0) Try(Row + 1);
-	if (Cancel()) { if (Board != EBoard::Commands && !Fight->bMustSwitch) Go(EBoard::Commands); return; }
-	if (!Confirm()) return;
+	const bool bKeeps = Board == EBoard::Offer && (Cancel() || (Confirm() && Row == 1));
+	if (Cancel() && !bKeeps) { if (Board != EBoard::Commands && !Fight->bMustSwitch) Go(Fight->bOffers ? EBoard::Offer : EBoard::Commands); return; }
+	if (!Confirm() && !bKeeps) return;
 	const auto Tell = [&](const FSaid& What) { Say(What); Rest = 0; Log.Add({ What[0] }); };
 	switch (Board)
 	{
 	case EBoard::Commands:
 		if (Row == 0) { if (Fight->Usable()) return Go(EBoard::Moves); Fight->Fight(-1); }
+		else if (Foe && Row > 1) return Tell(Dex.Said[Row == 2 ? TEXT("blocked") : TEXT("norun")]); // shortcut: nothing but balls can be used out of the Bag yet
 		else if (Row == 2) { Go(EBoard::Balls); if (!Cells().Num()) { Go(EBoard::Commands); Tell({ TEXT("There are no Pok\u00E9 Balls in the Bag.") }); } return; }
 		else if (Row == 1) return Go(EBoard::Party);
 		else Fight->Run();
 		break;
 	case EBoard::Moves: if (All[Row].bOff) return Tell(Dex.Said[TEXT("empty")]); Fight->Fight(Row); break;
 	case EBoard::Balls: { const int Kind = All[Row].Type; (Lent.Num() ? LentBag : Story.Bag)[Kind]--; Fight->Throw(Kind); break; }
+	case EBoard::Offer: if (!bKeeps) return Go(EBoard::Party); Fight->Switch(-1); break;
 	case EBoard::Party:
 		if (All[Row].bOff) return Tell({ Row == Fight->Active && Fight->Mon(0).Now > 0 ? All[Row].Text + TEXT(" is already\nin battle!") : All[Row].Text + TEXT(" has no energy\nleft to battle!") });
 		Fight->Switch(Row); Picked[(int)EBoard::Moves] = 0; break;
 	default: break;
 	}
-	Picked[(int)Board] = Row; Picked[(int)EBoard::Commands] = 0; Board = EBoard::None; Showing = 0; Beat = 0;
+	Picked[(int)Board] = Row; Picked[(int)EBoard::Commands] = 0; Board = EBoard::None; Showing = 0; Beat = 0; Settle();
 	if (Fight->End == FBattle::EEnd::Caught && (Lent.Num() || Story.Party.Num() >= 6))
 		Fight->Shows.Add({ EShow::Say, 0, 0, 0, { Lent.Num() ? TEXT("(Practice with a borrowed Pok\u00E9mon:\nnothing is kept.)") : TEXT("(The party is full, and there is\nno PC yet: it was let go.)") } });
 }
@@ -268,9 +304,9 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 		return;
 	}
 	const TArray<FCell> Cells = G.Cells();
-	if (G.Board == EBoard::Balls || G.Board == EBoard::Party)
+	if (G.Board == EBoard::Balls || G.Board == EBoard::Party || G.Board == EBoard::Offer)
 	{
-		const int Wide1 = 190; return List(Right - Wide1 * S, Low - (28 + Cells.Num() * 21) * S, Wide1, S, G.Board == EBoard::Balls ? TEXT("Bag") : G.Fight->bMustSwitch ? TEXT("Which Pok\u00E9mon is next?") : TEXT("Pok\u00E9mon"), Cells, G.Row, 1);
+		const int Wide1 = 190; return List(Right - Wide1 * S, Low - (28 + Cells.Num() * 21) * S, Wide1, S, G.Board == EBoard::Offer ? TEXT("Will you switch your Pok\u00E9mon?") : G.Board == EBoard::Balls ? TEXT("Bag") : G.Fight->bMustSwitch ? TEXT("Which Pok\u00E9mon is next?") : TEXT("Pok\u00E9mon"), Cells, G.Row, 1);
 	}
 	const bool bMoves = G.Board == EBoard::Moves; const int Bw = bMoves ? 112 : 114, Bh = bMoves ? 36 : 28, Gap = 6, Cut = 12; const float X0 = Right - (2 * Bw + Gap) * S, Y0 = Low - (2 * Bh + Gap) * S;
 	const TCHAR* Faces[] = { TEXT("D8203A"), TEXT("2A8A3A"), TEXT("D8852A"), TEXT("2F57BE") }; const float Pulse = 0.75f + 0.25f * FMath::Sin(GetWorld()->GetTimeSeconds() * 6);
