@@ -7,13 +7,12 @@
 
 static constexpr int MAP_WIDE = 256, MAP_HIGH = 168;
 static constexpr float PAST_LEFT = 48, PAST_TOP = 40, SHEET_WIDE = 360, SHEET_HIGH = 248, WORLD_WIDE = 1646, WORLD_HIGH = 1280; // PAST: how much more land the picture has than the ROM's map; both as in map_art.py
+static const FBox2D Lands(FVector2D(20, 105), FVector2D(1430, 1280)); // the part of the world's picture that has any land
 enum { AT_X, AT_Y, REACH, FROM_X, FROM_Y, TO_X, TO_Y, SHOWN_BY, NAME, SAID, THERE, LIFT }; // a place, as options.py writes it
 
 static const struct FRegion { const TCHAR* Name; float X, Y, Reach; } Regions[] = { // on the world's map; the first is the one that can be played
-	{ TEXT("Unova"), 422, 738, 110 }, { TEXT("Kanto"), 1100, 955, 75 }, { TEXT("Johto"), 925, 950, 75 }, { TEXT("Hoenn"), 680, 945, 75 }, { TEXT("Sinnoh"), 1245, 500, 90 }, { TEXT("Kalos"), 385, 465, 95 }, { TEXT("Alola"), 660, 1160, 95 }, { TEXT("Galar"), 165, 235, 85 }, { TEXT("Paldea"), 195, 748, 85 },
-	{ TEXT("Isle of Armor"), 325, 313, 50 }, { TEXT("Crown Tundra"), 165, 545, 60 }, { TEXT("Ransei"), 620, 165, 110 }, { TEXT("Fiore"), 1155, 290, 80 }, { TEXT("Almia"), 1385, 270, 80 }, { TEXT("Oblivia"), 1005, 465, 70 }, { TEXT("Ryme City"), 1070, 350, 40 }, { TEXT("Pokelantis"), 820, 335, 45 },
-	{ TEXT("TCG Islands"), 1510, 450, 60 }, { TEXT("Lental"), 1450, 595, 60 }, { TEXT("Holon"), 850, 630, 60 }, { TEXT("Orre"), 710, 800, 85 }, { TEXT("Pasio"), 945, 775, 60 }, { TEXT("Tokyo City"), 1063, 680, 45 }, { TEXT("Milote Town"), 1124, 818, 45 }, { TEXT("Ferrum"), 1275, 735, 55 },
-	{ TEXT("White City"), 243, 612, 38 }, { TEXT("Carmonte Island"), 600, 612, 45 }, { TEXT("Guyana"), 105, 862, 42 }, { TEXT("Faraway Island"), 245, 918, 45 }, { TEXT("Decolore"), 415, 1010, 65 }, { TEXT("Orange Islands"), 915, 1160, 90 }, { TEXT("Sevii Islands"), 1165, 1105, 75 }, { TEXT("Pokémon Island"), 1300, 905, 60 } };
+	{ TEXT("Unova"), 422, 738, 110 }, { TEXT("Kanto"), 1100, 950, 85 }, { TEXT("Johto"), 925, 945, 85 }, { TEXT("Hoenn"), 700, 950, 95 }, { TEXT("Sinnoh"), 1250, 500, 110 }, { TEXT("Kalos"), 400, 480, 110 }, { TEXT("Alola"), 670, 1160, 110 }, { TEXT("Galar"), 165, 300, 120 }, { TEXT("Paldea"), 195, 748, 90 },
+	{ TEXT("Orre"), 710, 770, 105 }, { TEXT("Isle of Armor"), 325, 313, 50 }, { TEXT("Crown Tundra"), 165, 545, 75 }, { TEXT("Sevii Islands"), 1140, 1120, 85 }, { TEXT("Faraway Island"), 235, 930, 70 } };
 static FVector2D Worldly(FVector2D P) { return { 322 + P.X * 0.8, 662 + P.Y * 1.09 }; } // where a spot of Unova's map lies in the world's
 
 const TArray<TSharedPtr<FJsonValue>>* ARemasterGame::MapPlace(int I) const // nothing for one that the story still hides
@@ -44,7 +43,7 @@ void ARemasterGame::PlayMap()
 	double Near = MAX_dbl; const int Was = Cursor; Cursor = -1; const auto Try = [&](int I, FVector2D At, FVector2D Spot, double Reach) { if (const double Far = FVector2D::Distance(At, Spot); Far <= Reach && Far < Near) { Near = Far; Cursor = I; } };
 	if (bWorld)
 	{
-		WorldAt += Way * Seconds * 480; WorldAt.X = FMath::Clamp(WorldAt.X, 0., WORLD_WIDE - 1.); WorldAt.Y = FMath::Clamp(WorldAt.Y, 0., WORLD_HIGH - 1.);
+		WorldAt += Way * Seconds * 480; WorldAt.X = FMath::Clamp(WorldAt.X, Lands.Min.X, Lands.Max.X); WorldAt.Y = FMath::Clamp(WorldAt.Y, Lands.Min.Y, Lands.Max.Y);
 		for (int i = 0; i < UE_ARRAY_COUNT(Regions); i++) Try(i, WorldAt, FVector2D(Regions[i].X, Regions[i].Y), Regions[i].Reach);
 		return;
 	}
@@ -68,10 +67,10 @@ void ARemasterHUD::DrawMap(const ARemasterGame& G, int S, float X0, float Y0)
 	if (!Sheets[0] || !Sheets[1]) return;
 
 	// one camera for both maps: from Unova's scale to the whole world's
-	const float Out = FMath::SmoothStep(0.f, 1.f, G.MapOut), Near = 2.f * S, Whole = FMath::Max(High / WORLD_HIGH, (W - (CARD + 20) * S) * 0.72f / WORLD_WIDE), Scale = FMath::Exp(FMath::Lerp(FMath::Loge(Near / 0.93f), FMath::Loge(Whole), Out)), Mine = Scale * 0.93f; // Scale: of the world's pixels, Mine: of Unova's
+	const float Out = FMath::SmoothStep(0.f, 1.f, G.MapOut), Near = 2.f * S, Whole = FMath::Max<float>(High / Lands.GetSize().Y, (W - (CARD + 20) * S) * 0.72f / Lands.GetSize().X), Scale = FMath::Exp(FMath::Lerp(FMath::Loge(Near / 0.93f), FMath::Loge(Whole), Out)), Mine = Scale * 0.93f; // Scale: of the world's pixels, Mine: of Unova's
 	const auto Within = [](double V, double From, double To) { return From > To ? (From + To) / 2 : FMath::Clamp(V, From, To); };
 	const FVector2D Half = FVector2D(W, High) / 2 / Near, Eye(Within(G.MapEye.X, Half.X - PAST_LEFT, SHEET_WIDE - PAST_LEFT - Half.X + CARD * S / Near), Within(G.MapEye.Y, Half.Y - PAST_TOP, SHEET_HIGH - PAST_TOP - Half.Y));
-	const FVector2D Room = FVector2D(W, High) / 2 / Whole, Far(Within(G.WorldAt.X, Room.X, WORLD_WIDE - Room.X) + CARD * S * 0.4f / Whole, Within(G.WorldAt.Y, Room.Y, WORLD_HIGH - Room.Y)), Look = FMath::Lerp(Worldly(Eye), Far, Out);
+	const FVector2D Room = FVector2D(W, High) / 2 / Whole, Far(Within(G.WorldAt.X, Lands.Min.X + Room.X, Lands.Max.X - Room.X) + CARD * S * 0.4f / Whole, Within(G.WorldAt.Y, Lands.Min.Y + Room.Y, Lands.Max.Y - Room.Y)), Look = FMath::Lerp(Worldly(Eye), Far, Out);
 	const auto Lay = [&](UMaterialInterface* Sheet, FVector2D At, float Big, float Wide, float Tall) { const FVector2D From = At - FVector2D(W, High) / 2 / Big; DrawMaterial(Sheet, 0, Top, W, High, From.X / Wide, From.Y / Tall, W / Big / Wide, High / Big / Tall); };
 	const float Clear = 1 - FMath::SmoothStep(0.12f, 0.5f, Out); const FVector2D Back = Eye + (Look - Worldly(Eye)) / 0.93;
 	if (Clear < 1) Lay(Sheets[1], Look, Scale, WORLD_WIDE, WORLD_HIGH);
@@ -118,7 +117,7 @@ void ARemasterHUD::DrawMap(const ARemasterGame& G, int S, float X0, float Y0)
 		Aim(Of(G.WorldAt), G.Cursor >= 0);
 		if (G.Cursor >= 0)
 		{
-			Name = Regions[G.Cursor].Name; bLocked = G.Cursor > 0; Said.Add(bLocked ? TEXT("This region is still locked. Become Unova's Champion to travel on.") : TEXT("Your journey is here.")); // shortcut: Unova is the only region there is; whoever adds the second one also saves which are open
+			Name = Regions[G.Cursor].Name; bLocked = G.Cursor > 0; Said.Add(bLocked ? TEXT("Coming soon! This region is still in development.") : TEXT("Your journey is here.")); // shortcut: Unova is the only region there is; whoever adds the second one also saves which are open, and by whom: its Champion may travel on
 			if (!bLocked) There.Add(FString::Printf(TEXT("Badges: %d of 8"), G.Story.Badges.Num()));
 		}
 	}

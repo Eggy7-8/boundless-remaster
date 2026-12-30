@@ -200,6 +200,14 @@ def unova(land_picture, places):
 Z = 2                                       # texels to a pixel of the user's picture
 OURS = [(299,628),(330,634),(396,622),(455,622),(500,634),(520,650),(532,690),(540,730),(520,770),(530,800),(522,835),(400,845),(300,850),(296,740)]      # around Unova
 
+KEPT = [OURS,                               # the main games' regions with their islands, and Orre; every other land on the picture is taken away
+    [(60,140),(255,140),(285,215),(250,260),(248,470),(235,625),(110,625),(60,420)], [(252,276),(331,276),(331,352),(252,352)],                                              # Galar and Crown Tundra, Isle of Armor
+    [(238,470),(255,420),(350,335),(480,335),(515,415),(548,452),(528,520),(515,565),(535,630),(300,634),(302,560)], [(108,668),(283,668),(280,832),(108,832)],             # Kalos, Paldea
+    [(598,760),(622,700),(690,662),(748,622),(800,655),(826,705),(806,770),(812,840),(770,893),(700,890),(640,862),(606,812)],                                               # Orre
+    [(596,884),(700,884),(790,915),(858,915),(868,1012),(596,1016)], [(862,905),(905,876),(985,872),(1060,858),(1130,868),(1180,850),(1212,880),(1206,1012),(870,1030)],       # Hoenn, Johto and Kanto
+    [(1138,385),(1385,385),(1385,480),(1330,560),(1262,606),(1215,596),(1138,570)], [(526,1040),(720,1040),(825,1160),(825,1262),(526,1262)],                                 # Sinnoh, Alola
+    [(1074,1034),(1204,1034),(1204,1206),(1074,1206)], [(168,856),(275,880),(280,1034),(215,1034),(168,925)]]                                                                 # the Sevii Islands, Faraway Island
+
 def world(picture):
     p = np.asarray(picture.convert('RGB')).astype(int); r, g, b = p[..., 0], p[..., 1], p[..., 2]; H, W = r.shape
     tone = lambda *c: np.any([np.abs(p - np.array([int(v[i:i+2], 16) for i in (0, 2, 4)])).max(-1) <= 5 for v in c], 0)
@@ -214,6 +222,9 @@ def world(picture):
         for k in range(1, 6):
             m = (q == k).astype(np.float32); n = sum(m[1 + y:H + 1 + y, 1 + x:W + 1 + x] for y in (-1, 0, 1) for x in (-1, 0, 1)); best = np.where(n > most, k, best); most = np.maximum(most, n)
         kind = np.where(kind == 0, best, kind)
+    keep = Image.new('L', (W, H)); d = ImageDraw.Draw(keep); warp = np.random.default_rng(4)
+    for k in KEPT: d.polygon(k, 255)
+    v, u = np.mgrid[0:H, 0:W]; keep = np.asarray(keep)[np.clip(v + noise(warp, (H, W), 44)*16, 0, H - 1).astype(int), np.clip(u + noise(warp, (H, W), 44)*16, 0, W - 1).astype(int)] > 0; kind[~keep] = 1       # cut along a coast, not a ruler
     size = (W*Z, H*Z); up = lambda m, soft=1.2: blur(grow(m.astype(np.float32), size), soft*Z); rng = np.random.default_rng(8); shape = size[::-1]; rag = noise(rng, shape, 26, 4)
     land = up(kind != 1, .8) + 0.10*rag > .5; snow = up(kind == 5, 2); brown = up(kind == 3, 3); sand = up(kind == 4, 2); far = noise(rng, shape, 170, 5)
     inner = np.clip(up(kind != 1, 9)*2 - 1.1, 0, 1); hill = np.clip(snow*0.8 + brown*np.clip(far*2.4 + .35, 0, 1) + np.clip(far*3 - 1.0, 0, .8)*(sand < .3), 0, 1)*inner

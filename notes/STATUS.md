@@ -4,6 +4,7 @@
 
 - The user's plan: every main Pokemon region in this style. At the start the player chooses a region; its Champion may travel on to any other, in any order. For now only Unova.
 - Town Map (`TownMap.cpp`, `convert/map_art.py`, `convert/map_import.py`): Unova as a landscape, triangle zooms out to the world after the user's picture, every region but Unova grey and locked.
+- On the world: only the nine main regions with their islands, and Orre (the user plans to adapt Colosseum and XD). Side games' lands are cut away by `KEPT` in `map_art.py`; the others say "Coming soon".
 - Not made: choosing a region at New game, saving which regions are open, travelling. Unova alone is lit, inside the world's picture itself; a second region needs a mask for each.
 - Not run since: the whole `unreal_import.py`, which now also calls `map_import.py`.
 
