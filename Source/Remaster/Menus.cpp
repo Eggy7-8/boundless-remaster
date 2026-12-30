@@ -438,14 +438,29 @@ void ARemasterGame::StartLesson(int Member, int Move)
 		if (Fight) BattleMessage(Learned); else Say(Learned);
 		return;
 	}
-	Student = Member; Lesson = Move; LessonRow = 0;
+	bLessonAsk = bReplace = false; Student = Member; Lesson = Move; LessonRow = 0;
 }
 
 void ARemasterGame::PlayLesson()
 {
 	FMon& M = Team()[Student]; const int Last = M.Moves.Num();
-	if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up"))) LessonRow = (LessonRow + Last) % (Last + 1);
-	if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down"))) LessonRow = (LessonRow + 1) % (Last + 1);
+	if (bLessonAsk)
+	{
+		if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up")) ||
+			Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down"))) { bReplace = !bReplace; return; }
+		if (!Cancel() && !Confirm()) return;
+		bLessonAsk = false;
+		if (Cancel() || !bReplace) return;
+	}
+	else
+	{
+		if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up"))) LessonRow = (LessonRow + Last) % (Last + 1);
+		if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down"))) LessonRow = (LessonRow + 1) % (Last + 1);
+		if (Confirm() && !Cancel() && LessonRow < Last && !Dex.KeepsMove(M.Moves[LessonRow].Move))
+		{
+			bLessonAsk = true; bReplace = false; return;
+		}
+	}
 	const bool bSkip = Cancel() || (Confirm() && LessonRow == Last);
 	if (!Confirm() && !bSkip) return;
 	const bool bLocked = !bSkip && Dex.KeepsMove(M.Moves[LessonRow].Move);
@@ -707,9 +722,52 @@ void ARemasterHUD::Picture(const FString& Name, const TCHAR* Folder, FIntRect Pa
 
 void ARemasterHUD::DrawLesson(const ARemasterGame& G, int S)
 {
+	S=FMath::Max(1,FMath::Min(Canvas->SizeX/466,Canvas->SizeY/256));
 	const TArray<FCell> Cells = G.LessonCells(); const int W = 316;
+	if (G.bLessonAsk)
+	{
+		const FString Ask = FString::Printf(TEXT("Replace %s with %s?"), *Cells[G.LessonRow].Text, *Cells.Last().Text);
+		const TArray<FCell> Choices = { { TEXT("Go back") }, { TEXT("Replace move") } };
+		List((Canvas->SizeX - W * S) / 2, (Canvas->SizeY - 98 * S) / 2, W, S, Ask, Choices, G.bReplace ? 1 : 0, 1, false);
+		return;
+	}
 	const FString Prompt = FString::Printf(TEXT("Which move should %s forget?"), *G.Dex.Name(G.Mine()[G.Student]));
-	List((Canvas->SizeX - W * S) / 2, (Canvas->SizeY - 168 * S) / 2, W, S, Prompt, Cells, G.LessonRow, 1);
+	const TCHAR* Tints[] = { TEXT("A8A77A"), TEXT("C22E28"), TEXT("A98FF3"), TEXT("A33EA1"), TEXT("E2BF65"), TEXT("B6A136"), TEXT("A6B91A"), TEXT("735797"), TEXT("B7B7CE"),
+	TEXT("EE8130"), TEXT("6390F0"), TEXT("7AC74C"), TEXT("F7D02C"), TEXT("F95587"), TEXT("96D9D6"), TEXT("6F35FC"), TEXT("705746"), TEXT("D685AD") };
+	const float L=(Canvas->SizeX-466*S)/2, Top=(Canvas->SizeY-256*S)/2;
+	const auto TextAt=[&](FString Words,int U,int V){ Write(Words,L+U*S,Top+V*S,S,999,1,true); };
+	const auto BoxAt=[&](int U,int V,int Width,int Height,FLinearColor Fill,FLinearColor Edge){
+		Panel(L+U*S,Top+V*S,Width,Height,S,FIntVector4(3,8,3,8),Fill,Edge);
+	};
+	const FLinearColor Aqua=Hex(TEXT("50EADA")), Ink=Hex(TEXT("101722"));
+	BoxAt(0,0,466,256,Ink,Aqua); TextAt(Prompt,12,6);
+	const FMon& StudentMon=G.Mine()[G.Student];
+	for(int i=0;i<5;++i)
+	{
+		const int Id=i==4 ? G.Lesson : StudentMon.Moves[i].Move;
+		const FMove& V=G.Dex.Moves[Id];
+		const FLinearColor Hue=Hex(Tints[V.Type]);
+		const bool On=i==G.LessonRow;
+		const int R=28+44*i;
+		BoxAt(On?12:6,R,178,40,FMath::Lerp(Ink,Hue,On?.57f:.27f),On?FLinearColor::White:Hue);
+		Icon(V.Type,L+19*S,Top+(R+4)*S,S);
+		TextAt(i==4?FString(TEXT("Keep current moves")):V.Name,40,R+3);
+		TextAt(G.Dex.Types[V.Type],20,R+20);
+		TextAt(i==4?FString(TEXT("Skip")):Cells[i].Note,104,R+20);
+		if(i!=4 && !On) continue;
+		const int Y=i==4?140:28;
+		BoxAt(196,Y,264,108,Hex(TEXT("1F2938")),Hue);
+		BoxAt(196,Y,264,22,FMath::Lerp(Ink,Hue,.49f),Hue);
+		TextAt((i==4?TEXT("New   "):TEXT("Known   "))+V.Name,204,Y+3);
+		TextAt(FString::Printf(TEXT("PP %d"),V.PP),403,Y+3);
+		const TCHAR* Sorts[]={TEXT("Status"),TEXT("Physical"),TEXT("Special")};
+		TextAt(Sorts[V.Category],204,Y+24);
+		TextAt(TEXT("Power ")+(V.Power>1?FString::FromInt(V.Power):FString(V.Power?TEXT("Var"):TEXT("--"))),276,Y+24);
+		TextAt(TEXT("Acc ")+(V.Accuracy>0&&V.Accuracy<=100?FString::FromInt(V.Accuracy)+TEXT("%"):FString(TEXT("--"))),374,Y+24);
+		const auto Lines=Fold(G.Dex.MoveSaid[Id],246);
+		for(int k=0;k<Lines.Num()&&k<4;++k) TextAt(Lines[k],204,Y+42+k*15);
+	}
+	if(G.LessonRow==4) TextAt(TEXT("No move will be replaced."),207,74);
 }
 
 

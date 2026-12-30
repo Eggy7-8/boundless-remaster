@@ -333,6 +333,8 @@ def scene(zone, more=()):
                 height=[[get(x, z)[1] for x in range(W)] for z in range(D)], models=models, people=people, signs=signs, doors=doors)
 
 if __name__ == '__main__':
+    import avatars
+    avatars.export(sys.argv[1])
     for d in ('meshes', 'textures', 'sprites', 'ui', 'game'): shutil.rmtree(OUT / d, ignore_errors=True); (OUT / d).mkdir(parents=True)
     scenes = {str(CITY): scene(CITY, SEE), **{str(z): scene(z) for z in ROOMS}}
     for s in (HERO, CYCLING, SURFING, FISHING, SMASH): sprite(s)

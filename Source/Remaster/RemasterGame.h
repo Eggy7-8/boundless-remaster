@@ -33,6 +33,9 @@ struct FFigure
 // A Pokemon in battle, as it is shown: the rules are already further
 struct FFighter
 {
+	float ExpStart = 0, ExpTime = 0, ExpDuration = 0;
+	float Impact = 0, Recovery = 0, Promotion = 0;
+	bool bCriticalTag = false;
 	FMon Mon; float Hp = 0, Exp = 0, ExpTo = 0; // what the bars show
 	float Size = 0, SizeTo = 0, Sunk = 0, SunkTo = 0, Act = 0, Hurt = 0; int Category = 0, Effect = -1, Shape = 0; int Seen() const { return Shape ? Shape : Mon.Index; } float EffectTime = 0; // Effect: row of notes/gemini/effects/effects.json; Act, Hurt: what is left of a move, of a blow
 	UStaticMeshComponent* Quad = nullptr; UStaticMeshComponent* Earth = nullptr; UMaterialInstanceDynamic* Look = nullptr; float Time = 0; // Earth: the patch it stands on
@@ -126,9 +129,12 @@ public:
 	int FieldSprite() const; int FieldMusic() const; void DressHero(); void Dismount();
 	const TMap<int, int>& Bag() const;
 
-	// Options.cpp, TownMap.cpp and Nickname.cpp; Extra: extracted/game/options.json. MapAt: the cursor on the Town Map, in its pixels, Cursor the place under it
+	// Options.cpp, TownMap.cpp and Nickname.cpp; Extra: extracted/game/options.json. MapAt: the cursor on the Town Map, in the ROM's map's pixels, Cursor the place under it; bWorld: all regions are shown, WorldAt the cursor there; MapOut: 0 Unova to 1 the world; MapEye: what the middle of the screen shows
+	TArray<FString> Avatars;
+	int Avatar = 0;
+	UTexture2D* AvatarArt(int Sprite) const;
 	struct FOptions { int Speed = 1, Music = 10, Sounds = 10; bool bScenes = true, bSet = false, bWindow = false; } Options;
-	FObj Extra; EScreen MapBack = EScreen::None; FVector2D MapAt = FVector2D::ZeroVector; FNameBoard Namer; int NamingAt = -1; // NamingAt: who in the party, -1 the one just caught
+	FObj Extra; EScreen MapBack = EScreen::None; FVector2D MapAt = FVector2D::ZeroVector, WorldAt = FVector2D::ZeroVector, MapEye = FVector2D::ZeroVector; bool bWorld = false; float MapOut = 0; FNameBoard Namer; int NamingAt = -1; // NamingAt: who in the party, -1 the one just caught
 	FString Word(const TCHAR* Key) const; const TArray<TSharedPtr<FJsonValue>>* MapPlace(int I) const; int MapHere() const;
 
 	// The clerk keeps the field script waiting while the counter is open.
@@ -140,6 +146,7 @@ public:
 	TArray<int> ShopGoods() const;
 	int ShopPrice(int Item) const;
 	bool ConfirmingTrade() const { return Asked == EAsk::Trade; }
+	bool bLessonAsk = false, bReplace = false;
 	int Lesson = 0, Student = 0, LessonRow = 0;
 	TArray<FCell> LessonCells() const;
 
@@ -156,7 +163,8 @@ public:
 	struct FLine { FString Text; int Whose = -1; }; TArray<FLine> Log; // what was said, the last one at the end; Whose: whose move it is
 
 private:
-	TArray<FSpark> Sparks; FVector Eyepoint; float LensDown = 6, LensYaw = 0, Jolt = 0, ShotLeft = 0, Parade = -1, Versus = -1; int ShotAt = 0; bool bCut = true; // the battle's camera: ShotAt whom it looks at for ShotLeft seconds; bCut: jumps instead of gliding. Parade: the trainer before the stripes; Versus: the band before it
+	TArray<FSpark> Sparks; FVector Eyepoint; float FocusAge = 0, WildEntry = 0; int FocusKey = -1, LastPrompt = -1; float PromptAge = 0; FString TalkName;
+	float LensDown = 6, LensYaw = 0, Jolt = 0, ShotLeft = 0, Parade = -1, Versus = -1; int ShotAt = 0; bool bCut = true; // the battle's camera: ShotAt whom it looks at for ShotLeft seconds; bCut: jumps instead of gliding. Parade: the trainer before the stripes; Versus: the band before it
 	UStaticMeshComponent* Me[2] = {}; float MeAt[2] = {}, MeTo[2] = {}, MeTime[2] = { -1, -1 }; // the player, and the trainer beside, throwing
 	struct FMoveCue { int Number = INDEX_NONE, Who = 0; float At = 0, Long = 0; int Whom = 1; };
 	FMoveCue MoveShow;
@@ -201,6 +209,7 @@ private:
 	static void ZoneAssets(const FObj& Scene, const FObj& Sprites, TArray<FSoftObjectPath>& Paths);
 	TSharedPtr<struct FStreamableHandle> TravelSeason; bool bTravelSeasonRequested = false;
 	void BattleAssets(TArray<FSoftObjectPath>& Paths) const;
+	TMap<int,TPair<FIntPoint,int>> ValleyPoses;
 	void Build(const FObj& S); void Load(int NewZone, FIntPoint At, int Facing, const FSaved* Visit = nullptr);
 	void ReadWeather(const FObj& S); void Weather(float Seconds); void WeatherLight(const AActor* On, float Sun, float Sky);
 	void StepWeather(const FFigure& F); void WeatherScript(int Code); void CheckWeather();
@@ -223,7 +232,16 @@ private:
 	bool UseRod(int Item); void TickFishing(float Seconds);
 	void UpdateSurfVisuals(float Seconds); void UpdateWaterEffects(float Seconds);
 	void PlayCutFx(); void PlayCutIn(int PartyIdx); void SpawnWaterTests(); void CheckWater();
-	struct FHealFxState { bool bOn = false; int Count = 0; float Time = 0, Dur = 2.4f; FVector At = FVector::ZeroVector; } HealFx;
+	struct FHealFxState { bool bOn = false; int Count = 0; float Time = 0, Dur = 2.4f; FVector At = FVector::ZeroVector;
+		TWeakObjectPtr<class UProceduralMeshComponent> Rig;
+		TWeakObjectPtr<UStaticMeshComponent> Portraits[6], Machine;
+		TWeakObjectPtr<class UPointLightComponent> Glow;
+		TWeakObjectPtr<UMaterialInterface> OriginalScreen;
+		int ScreenSlot = -1;
+		int Members[6] = {};
+	} HealFx;
+	void FilmHealing();
+	void EndHealing();
 	float PlayHealFx(int Count, int PersonId);
 	TWeakObjectPtr<class UMaterialParameterCollection> Wind;
 	FRandomStream WeatherLuck{1729};
@@ -273,7 +291,7 @@ private:
 	bool Down(FName A, FName B, FName C = NAME_None) const;
 	bool Pressed(FName A, FName B, FName C = NAME_None) const;
 	void SwapButtons();
-	UPROPERTY() TObjectPtr<USpeaker> Speaker; int FieldTune = -1; float SoundLeft = 0, Bumped = 0; bool bWon = false; TArray<uint8> Recorded; bool bRecords = false; // FieldTune: what plays here outside battles; SoundLeft: seconds of the last sound a script waits for; Recorded: -Record writes what would be heard
+	UPROPERTY() TObjectPtr<USpeaker> Speaker; int FieldTune = -1; float SoundLeft = 0, Bumped = 0; bool bWon = false, bTook = false; TArray<uint8> Recorded; bool bRecords = false; // FieldTune: what plays here outside battles; SoundLeft: seconds of the last sound a script waits for; Recorded: -Record writes what would be heard
 	TSharedPtr<struct FEvolve> Evolving; TArray<int> Levels; // Evolve.cpp; Levels: the party's before a battle
 	void Evolve(int Member, int Stone = 0); void Ripen(); void Stroll(); void PlayEvolve(float Seconds); bool AimEvolve(); void EndEvolve(); // Ripen: after a battle; Stroll: a step was walked
 	bool Choosing() const; void Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was); uint32 Spot() const { return HashCombine(HashCombine(Row + Cursor * 64, Pocket + InList * 8), Leaf + Reading * 8 + (int)Board * 64 + ShopRow * 997 + ShopPocket * 7993 + ShopCount * 65537 + DexAt * 31 + DexList * 8191 + CardPick * 127); }
@@ -315,7 +333,7 @@ private:
 	void Plate(const ARemasterGame& G, int Who, int S);
 	void DrawFight(const ARemasterGame& G, int S);
 	void DrawTitle(const ARemasterGame& G, int S);
-	bool DrawFieldSpark(const FSpark& P, FVector At, float Cm, float Rest, FLinearColor Ink, int S); void DrawHealFx(const ARemasterGame& G, int S); void DrawWeather(const ARemasterGame& G, int S); void DrawBoot(const ARemasterGame& G); void DrawSparks(const ARemasterGame& G, int S); void DrawParade(const ARemasterGame& G, int S); void DrawVersus(const ARemasterGame& G, int S); void DrawClosing(float Part); void DrawPlace(const ARemasterGame& G, int S); void DrawSeason(const ARemasterGame& G, int S);
+	bool DrawFieldSpark(const FSpark& P, FVector At, float Cm, float Rest, FLinearColor Ink, int S); void DrawWeather(const ARemasterGame& G, int S); void DrawBoot(const ARemasterGame& G); void DrawSparks(const ARemasterGame& G, int S); void DrawParade(const ARemasterGame& G, int S); void DrawVersus(const ARemasterGame& G, int S); void DrawClosing(float Part); void DrawPlace(const ARemasterGame& G, int S); void DrawSeason(const ARemasterGame& G, int S);
 	void DrawMoveShow(const ARemasterGame& G); bool DrawEvolve(const ARemasterGame& G, int S);
 	void Trainer(const ARemasterGame& G, int Look, float X, float FeetY, int Big, float Time, int Rows = 999);
 	void DrawScreen(const ARemasterGame& G);
@@ -323,7 +341,7 @@ private:
 	double PauseSince = 0, PauseSeen = -9; // when the pause menu came up, and when it was last drawn
 	void DrawParty(const ARemasterGame& G, int S, float X, float Y, int Selected, const FString& Prompt, bool bCanBack = true);
 	void DrawShop(const ARemasterGame& G, int S, float X0, float Y0);
-	void DrawSheet(int S, float X0, float Y0, const FString& Title, int Sign, const FString& Help); void DrawOptions(const ARemasterGame& G, int S, float X0, float Y0); void DrawMap(const ARemasterGame& G, int S, float X0, float Y0); void DrawNaming(const ARemasterGame& G, int S, float X0, float Y0);
+	void DrawSheet(int S, float X0, float Y0, const FString& Title, int Sign, const FString& Help); void DrawLock(float X, float Y, int S, FLinearColor Ink); void DrawOptions(const ARemasterGame& G, int S, float X0, float Y0); void DrawMap(const ARemasterGame& G, int S, float X0, float Y0); void DrawNaming(const ARemasterGame& G, int S, float X0, float Y0);
 	void DrawBoxes(const ARemasterGame& G, int S, float X0, float Y0);
 	void DrawTech(int S, float X0, float Y0, int Sign, const FString& Title, const FString& Help); void DrawDex(const ARemasterGame& G, int S, float X0, float Y0); void DrawCard(const ARemasterGame& G, int S, float X0, float Y0);
 	void DrawChoices(const ARemasterGame& G, const TArray<FString>& Choices, int Selected, int S, float Top, float Bottom, FLinearColor Accent);
@@ -339,5 +357,5 @@ private:
 	int Wide(const FString& Text) const;
 	void Write(const FString& Text, float X, float Y, int Scale, int Count, float Alpha, bool bLight = false);
 	UTexture2D* Art(const TCHAR* Name, const TCHAR* Folder = TEXT("ui"));
-	UPROPERTY() TMap<FName, TObjectPtr<UTexture2D>> Arts;
+	UPROPERTY() TMap<FName, TObjectPtr<UTexture2D>> Arts; UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Sheets[2]; // the maps of Unova and of the world: TownMap.cpp
 };

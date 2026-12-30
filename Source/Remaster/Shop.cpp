@@ -229,9 +229,57 @@ void ARemasterHUD::DrawShop(const ARemasterGame& G, int S, float X0, float Y0)
 		{
 			const float Hop = bDid && bSold && Act < 0.8f ? FMath::Abs(FMath::Sin(Act * PI / 0.4f)) * (G.ShopAct == 1 ? 12 : 6) : 0;
 			const float Shake = bDid && !bSold && Act < 0.5f ? FMath::Sin(Act * 38) * 5 * (1 - Act * 2) : 0;
-			const int F = Bird->At(Now * (bDid && bSold ? 150 : 60));
-			Front(FString::Printf(TEXT("%df"), DELIBIRD), TEXT("mons"), FIntRect(F * Bird->Size.X, 0, (F + 1) * Bird->Size.X, Bird->Size.Y), Bird->Box,
-				X(112 + Shake - 90 * (1 - In)), Y(179 - Hop), S * 3, S, 175, 156);
+			// Front-facing shop portrait. Draw on a coarse pixel grid with independent flippers and eyes.
+			const float Cx = X(110 + Shake - 100*(1-In)), Cy = Y(104 - Hop + 1.4f*FMath::Sin(Now*3));
+			const float Dot = 2*S;
+			const FLinearColor Snow = Ink(TEXT("FFF9F6")), Shade = Ink(TEXT("D4CED5")), Red = Ink(TEXT("E63749")),
+				Ruby = Ink(TEXT("AB233D")), Gold = Ink(TEXT("FDC745")), Black = Ink(TEXT("22212E"));
+			auto Span = [&](int A, int B, int Row, FLinearColor Color)
+			{
+				DrawRect(Color,Cx+A*Dot,Cy+Row*Dot,(B-A+1)*Dot,Dot);
+			};
+			auto Oval = [&](int U, int V, int Rx, int Ry, FLinearColor Color)
+			{
+				for (int J=-Ry; J<=Ry; ++J)
+				{
+					const int Radius = FMath::RoundToInt(Rx*FMath::Sqrt(FMath::Max(0.f,1.f-FMath::Square(float(J)/Ry))));
+					Span(U-Radius,U+Radius,V+J,Color);
+				}
+			};
+			Oval(0,22,26,25,Black); Oval(0,22,25,24,Ruby); Oval(0,20,24,22,Red);
+			const int Wave = FMath::RoundToInt(4*FMath::Sin(Now*3.8) + Hop*0.5f);
+			for (int Side : {-1,1}) for (int Pass=1; Pass>=0; --Pass) for (int J=0; J<25; ++J)
+			{
+				const int V = 15 - J*(Side < 0 ? 28+Wave : -8)/24;
+				const int U = Side*(16+J), R = 1 + FMath::RoundToInt(6*FMath::Sin(J*PI/25));
+				Oval(U,V,R+Pass,R+Pass,Pass ? Black : Side < 0 ? Red : Ruby);
+			}
+			Oval(0,23,17,22,Shade); Oval(-1,22,16,21,Snow);
+			Oval(0,-6,22,22,Black); Oval(0,-6,21,21,Red);
+			Oval(0,0,22,19,Shade); Oval(0,-2,22,19,Snow);
+			for (int Side : {-1,1})
+			{
+				for (int J=0; J<26; ++J)
+				{
+					const int Outer = 23 + J/3 + (J%9)/2, Inner = J;
+					Span(Side<0 ? -Outer : Inner, Side<0 ? -Inner : Outer, -13-J, Snow);
+				}
+				const int EyeX = Side*10;
+				if (FMath::Fmod(Now,3.7) < 0.15) Span(EyeX-5,EyeX+5,-6,Black);
+				else
+				{
+					Oval(EyeX,-7,7,8,Black); Oval(EyeX,-7,5,6,Snow);
+					Oval(EyeX-Side*2,-6,3,5,Black); Oval(EyeX-Side*2-1,-8,1,2,Snow);
+				}
+			}
+			const int Mouth = bDid && bSold ? 11 : 7;
+			for (int J=0; J<=Mouth; ++J)
+			{
+				const int R = 7 - J*6/Mouth;
+				Span(-R,R,J,Black); Span(1-R,R-1,J,Gold);
+				if (R>2) Span(2-R,R-2,J,Ink(TEXT("B82C50")));
+			}
+			Oval(0,-2,6,4,Gold); Oval(-2,-3,2,1,Ink(TEXT("FFF19A")));
 			if (bDid && G.ShopAct == 1) for (int k = 0; k < 9; k++) // sparks
 			{
 				const float Turn = k * 0.7f + 0.2f, Far = 52 + Act * 46 + (k % 3) * 9, Px = 112 + FMath::Cos(Turn) * Far, Py = 100 - FMath::Sin(Turn) * Far * 0.8f, A = FMath::Max(0.f, 1 - Act);

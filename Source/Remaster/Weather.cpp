@@ -106,6 +106,15 @@ void ARemasterGame::Weather(float Seconds)
 	}
 
 	bool bBent = false;
+	if (bOutside && !Fight && Hero.Quad)
+	{
+		const TCHAR Tile = Ground(Hero.At);
+		if (Tile == '"' || Tile == ':')
+		{
+			// Keep the actual grass geometry parted while standing. Three slots carry the wake.
+			PressGrass[3] = { Feet(), 0.47f };
+		}
+	}
 	for (FPressGrass& P : PressGrass) { P.Left = FMath::Max(0.f, P.Left - Seconds); bBent |= P.Left > 0; }
 	const float OldWet = Wetness;
 	Wetness = bOutside && !FParse::Param(FCommandLine::Get(), TEXT("NoWaterFx")) ? FMath::Clamp(Wetness + Seconds * (WeatherMix[(int)EWeather::Rain] > 0.1f ? 0.45f * WeatherMix[(int)EWeather::Rain] : -0.06f), 0.f, 1.f) : 0.f;
@@ -158,8 +167,8 @@ void ARemasterGame::StepWeather(const FFigure& F)
 	};
 	if (Tile == '"' || Tile == ':')
 	{
-		PressGrass[NextPress] = { At, 0.39f }; NextPress = (NextPress + 1) % UE_ARRAY_COUNT(PressGrass);
-		ScatterStep(4, LEAF, 0.53f, 9, FLinearColor(0.34f, 0.56f, 0.18f, 0.88f));
+		PressGrass[NextPress] = { At, 0.39f }; NextPress = (NextPress + 1) % 3;
+		ScatterStep(3, LEAF, 0.38f, 6, FLinearColor(0.34f, 0.56f, 0.18f, 0.88f));
 	}
 	else if (Tile == '~' || (Tile == '.' && F.Speed > 5 && WeatherMix[(int)EWeather::Rain] > 0.65f))
 	{

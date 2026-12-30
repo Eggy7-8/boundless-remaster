@@ -33,6 +33,7 @@ Paths: engine `C:\Users\blake\Epic Games\UE_5.9`, this project `C:\Users\blake\D
    The title screen's art: the same with `convert\title.py`, always after `battle.py`.
    Professor Juniper's opening and Bianca's case: the same with `convert\opening.py`, always after `title.py`; then `convert\sound.py`.
    The options' words, the Town Map and the words for nicknames: the same with `convert\options.py`, always after `aspertia.py`.
+   The maps themselves are drawn by `convert\map_art.py` (about 30 seconds, called by `options.py`; the world comes from `art/world/regions.png`). After a change: `options.py`, then `convert\import.ps1 -Maps` (30 seconds, only the maps).
    The logo at the start: `convert\boot.py`, always after `aspertia.py`; it needs no ROM. Tests with `-Play` skip it unless they get `-Boot`.
    The Pokedex: the same with `convert\pokedex.py`, after `battle.py`, and again when places are added (it lists who lives where).
    The Trainer Card: the same with `convert\card.py`, after `battle.py`. Both before step 3.

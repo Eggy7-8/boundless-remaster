@@ -7,7 +7,7 @@ enum { HP, ATTACK, DEFENSE, SPATTACK, SPDEFENSE, SPEED, ACCURACY, EVASION }; // 
 enum class ECombatWeather : uint8 { Clear, Sun, Rain, Sand, Hail }; // as the ROM numbers them
 enum class EStatus : uint8 { Well, Paralyzed, Asleep, Frozen, Burned, Poisoned }; // as its moves number them
 
-struct FKind { FString Name; int Stats[6], Evs[6], Types[2], Abilities[3], Held[3], Catch, Exp, Growth, Gender, Weight, Friend; TArray<TPair<int, int>> Learns; struct FInto { int How, Of, To; }; TArray<FInto> Evolves; }; // move, level; Friend: friendship at first; Evolves: Evolve.cpp
+struct FKind { FString Name; int Stats[6], Evs[6], Types[2], Abilities[3], Held[3], Catch, Exp, Growth, Gender, Weight, Friend, Form = 0; TArray<TPair<int, int>> Learns; struct FInto { int How, Of, To; }; TArray<FInto> Evolves; }; // move, level; Friend: friendship at first; Evolves: Evolve.cpp
 struct FMove
 {
 	FString Name; int Type, Quality, Category, Power, Accuracy, PP, Priority, Condition, Chance, CritStage, Flinch, Drain, Heal, Target, MinHits, MaxHits, Flags, Effect, MinTurns, MaxTurns;

@@ -34,7 +34,7 @@ bool FDex::Load(const FString& Path)
 		FKind& K = Kinds.AddDefaulted_GetRef(); if (V->IsNull()) continue;
 		const auto& O = V->AsObject(); const auto N = [&](const TCHAR* Key) { return O->GetIntegerField(Key); }; K.Name = O->GetStringField(TEXT("name"));
 		Ints(O->GetArrayField(TEXT("stats")), K.Stats, 6); Ints(O->GetArrayField(TEXT("evs")), K.Evs, 6); Ints(O->GetArrayField(TEXT("types")), K.Types, 2); Ints(O->GetArrayField(TEXT("abilities")), K.Abilities, 3); Ints(O->GetArrayField(TEXT("held")), K.Held, 3);
-		K.Catch = N(TEXT("catch")); K.Exp = N(TEXT("exp")); K.Growth = N(TEXT("growth")); K.Gender = N(TEXT("gender")); K.Weight = N(TEXT("weight")); K.Friend = N(TEXT("friend"));
+		K.Catch = N(TEXT("catch")); K.Exp = N(TEXT("exp")); K.Growth = N(TEXT("growth")); K.Gender = N(TEXT("gender")); K.Weight = N(TEXT("weight")); K.Friend = N(TEXT("friend")); K.Form = N(TEXT("form"));
 		for (const auto& E : O->GetArrayField(TEXT("evolves"))) { int By[3]; Ints(E->AsArray(), By, 3); K.Evolves.Add({ By[0], By[1], By[2] }); }
 		for (const auto& L : O->GetArrayField(TEXT("learns"))) K.Learns.Add({ (int)L->AsArray()[0]->AsNumber(), (int)L->AsArray()[1]->AsNumber() });
 	}
@@ -641,7 +641,7 @@ void FBattle::Strike(int Who, const FMove& V, int Number)
 		int By = Set > 0 ? Set : Blow(Who, V, FMath::Max(1, Scale(Base, Might(Who, V, Base))), bCritical, Below(16), Effect); bOnDoll = Covers(Who, V); const bool bSoft = Set < 0 && !bOnDoll && Softens(Foe, V, Effect);
 		if (bOnDoll)
 		{
-			int& Doll = Vol[Foe].Doll; By = FMath::Min(By, Doll); Doll -= By; Hits++; All += By; Shows.Add({ EShow::Hit, Foe, Effect }); if (bCritical) Say(Dex.Said[TEXT("critical")]);
+			int& Doll = Vol[Foe].Doll; By = FMath::Min(By, Doll); Doll -= By; Hits++; All += By; Shows.Add({ EShow::Hit, Foe, Effect, int(bCritical) }); if (bCritical) Say(Dex.Said[TEXT("critical")]);
 			Both(Doll ? TEXT("doll_hit") : TEXT("doll_gone"), Foe); continue;
 		}
 		By = FMath::Min(By, T.Now); const int Before = T.Now;
@@ -651,7 +651,7 @@ void FBattle::Strike(int Who, const FMove& V, int Number)
 		{
 			By--; if (!bSturdy) { Both(TEXT("hung_on"), Foe, Dex.Items[T.Item]); Spend(Foe); }
 		}
-		Hits++; All += By; Shows.Add({ EShow::Hit, Foe, Effect }); Hurt(Foe, By); if (bCritical) Say(Dex.Said[TEXT("critical")]);
+		Hits++; All += By; Shows.Add({ EShow::Hit, Foe, Effect, int(bCritical) }); Hurt(Foe, By); if (bCritical) Say(Dex.Said[TEXT("critical")]);
 		Beaten.FindOrAdd(Key(Foe))++; Vol[Foe].Took = By; Vol[Foe].Stored += By; Vol[Foe].TookBy = V.Category; Vol[Foe].TookFrom = Who; if (bEndured) { if (bSturdy) Tell(Foe); Both(TEXT("endured"), Foe); }
 		if (bSoft) { Both(TEXT("weakened"), Foe, Dex.Items[T.Item]); Spend(Foe); Eaten(Foe); }
 		if (By > 0) { Struck(Who, V, Before, bCritical); Relish(Who, V, Effect); }
@@ -824,7 +824,7 @@ void FBattle::Settle()
 	{
 		Ends(EEnd::Won); if (!Trainer) return;
 		const FTrainer& T = Dex.Trainers[Trainer]; Say(Dex.Said[TEXT("defeated")], { T.Kind, T.Name }); Shows.Add({ EShow::Beaten, 1 });
-		if (const auto* S = Dex.Speech.Find(Trainer)) if (const FSaid* Words = S->Find(1)) Say(*Words);
+		if (const auto* S = Dex.Speech.Find(Trainer)) if (const FSaid* Words = S->Find(1)) { const int First = Shows.Num(); Say(*Words); for (int j=First; j<Shows.Num(); ++j) Shows[j].B = -1; }
 		return;
 	}
 	if (Mon(0).Now > 0) // only the trainer's fell

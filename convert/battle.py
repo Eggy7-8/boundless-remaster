@@ -165,7 +165,7 @@ for i, p in enumerate(pokemon):
     if p and p['name'] and p['first_form']: name.update({p['first_form'] + k: p['name'] for k in range(p['form_count'] - 1) if not name.get(p['first_form'] + k)})
 own = {pokemon[s]['first_form'] + k: (s, k + 1) for s, p in enumerate(pokemon) if p and p['name'] and p['first_form'] for k in range(p['form_count'] - 1)}       # whose form a number past the last name is
 def into(i, e): s, f = own.get(i, (i, 0)); f = f if e['form'] < 0 else e['form']; return index(e['species'], f if f < pokemon[e['species']]['form_count'] else 0)
-data = dict(pokemon=[p and dict(name=name[i], friend=p['friendship'], evolves=[[e['method'], e['param'], into(i, e)] for e in p['evolves']], stats=[p['stats'][k] for k in ORDER], evs=[p['ev_yields'][k] for k in ORDER], types=p['types'], catch=p['catch_rate'], exp=p['base_exp'], growth=p['growth'], weight=p['weight'],
+data = dict(pokemon=[p and dict(name=name[i], friend=p['friendship'], form=p['first_form'], evolves=[[e['method'], e['param'], into(i, e)] for e in p['evolves']], stats=[p['stats'][k] for k in ORDER], evs=[p['ev_yields'][k] for k in ORDER], types=p['types'], catch=p['catch_rate'], exp=p['base_exp'], growth=p['growth'], weight=p['weight'],
                         gender=p['gender_ratio'], abilities=p['abilities'], held=p['held_items'], learns=[[l['move'], l['level']] for l in p['learns']]) for i, p in enumerate(pokemon)],
             moves=[dict({k: m[k] for k in KEEP}, stats=[[s['stat'], s['stages'], s['chance']] for s in m['stat_changes'] if s['stat']]) for m in moves],
             growth=[list(struct.unpack('<101I', f)) for f in rom.narc('a/0/1/7')], chart=names['chart'], types=names['types'], abilities=names['abilities'], items=names['items'],
@@ -225,7 +225,7 @@ def dyed(sheet, i):
     for a, b in zip(inks(pictures[files(i) + 18])[1:], inks(pictures[files(i) + 19])[1:]): to[n(a)] = n(b) | 1 << 24
     p = np.array(sheet).astype(np.uint32); solid = p[..., 3] > 0; q = to[p[..., 0] | p[..., 1] << 8 | p[..., 2] << 16]; assert (q[solid] >> 24).all(), i
     return Image.fromarray(np.dstack([q & 255, q >> 8 & 255, q >> 16 & 255, p[..., 3]]).astype(np.uint8), 'RGBA')
-for i in sorted(grown(young({g[0] for tbl in (wild, surf, fishing, dark, shaking, rippling) for w in tbl.values() for b in w for g in b['slots']} | set(STARTERS))) | set(DEMO) | {m[0] for t in FOES for m in trainers[t]['team']} | {225}):      # 225: Delibird, for the shop
+for i in sorted(grown(young({g[0] for tbl in (wild, surf, fishing, dark, shaking, rippling) for w in tbl.values() for b in w for g in b['slots']} | set(STARTERS) | {1, 383, 570, 1015, 1065, 1391})) | set(DEMO) | {m[0] for t in FOES for m in trainers[t]['team']} | {225}):      # 225: Delibird, for the shop; 570, 1391: N's Zorua and the one from Hisui; 1: Route 5's grotto; 383, 1015, 1065: Groudon, Ting-Lu and Hoopa stand in the zones
     sides = []
     for back in (0, 1):
         try: shown = moving(i, back)
@@ -286,7 +286,7 @@ for look in sorted({trainers[t]['look'] for t in FOES}):
         steps += [strip.index(im), t]
     w, h = strip[0].size; sheet = Image.new('RGBA', (w*len(strip), h)); boxes = [im.getbbox() for im in strip]; assert all(boxes) and w*len(strip) <= 16384, look
     for k, im in enumerate(strip): sheet.paste(im, (k*w, 0))
-    sheet.save(OUT / 'mons' / ('t%d.png' % look)); data['faces'][look] = dict(size=[w, h], box=[*boxes[0][:3], max(b[3] for b in boxes)], frames=len(strip), steps=steps)
+    sheet.save(OUT / 'mons' / ('t%d.png' % look)); data['faces'][look] = dict(size=[w, h], box=[*boxes[0][:3], boxes[steps[-2]][3]], frames=len(strip), steps=steps)
 PARTNERS = {145: 5, 197: 16, 10: 2, 12: 4, 11: 3, 0: 0, 1: 1, 238: 33, 4: 34}       # who fights beside the player, by class: Hugh, Cheren, Chili, Cress, Cilan, Nate, Rosa, Lyra, Silver; their backs
 for key, group in ((0, 0), (TEACHER, 6), *((2000 + look, g) for look, g in PARTNERS.items())):      # the throws seen from behind: the player's, Bianca's for the lesson, and the partners'
     f = rom.narc('a/0/7/2')[group*8:group*8 + 8]; strip = []; steps = []

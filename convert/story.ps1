@@ -1,4 +1,4 @@
-# Plays the story by itself, from "New game" to the fourth badge and the drawbridge to Driftveil, and says where it got stuck. Saves are its own (saves\story*.sav), never the player's.
+# Plays the story by itself, from "New game" to the fifth badge and the mouth of Chargestone Cave, and says where it got stuck. Saves are its own (saves\story*.sav), never the player's.
 #   .\convert\story.ps1            three pieces side by side, each from the save the last good run left before it (about 6 minutes)
 #   .\convert\story.ps1 -InOrder   one unbroken run, needed when a piece or the start of the story has changed (about 20)     -From 5: from that piece on
 param([int]$From = 1, [int]$Only = 0, [switch]$InOrder)
@@ -25,7 +25,15 @@ $pieces = @(    # what it should reach, and the way there
     @(64, '+: rN:z585 W1 N:14,40 U1 U1 W9 N:29,34 U1 W1 G N:22,40 U1 U1 W9 N:14,16 L1 W1 G N:16,16 U1 U1 W1 G W1 G +: N:16,16 U1 U1 W12 N:45,41 R1 W1 G N:49,41 U1 U1 W1 G W1 G +: N:49,41 U1 U1 W12 N:26,9 L1 W1 G N:28,6 U1 A W1 G N:22,9 U1 U1 W9 rN:z64 W1 G'),
     @(63, '+: rN:71,12 U1 W1 G +: rN:z63 W1 G rN:15,54 W1 G +: rN:15,39 W1 G +: rN:15,24 W1 G +:P445:90,M337:0 rN:15,6 U1 A W1 G +: rN:15,35 W1 G'),
     @(62, '+: rN:z64 W1 G rN:z62 W1 G rN:25,21 W1 G +: rN:p0 A W1 G W1 G'),
-    @(253, '+: rN:z91 W1 G rN:z329 W1 G rN:52,21 W1 G rN:15,27 W1 G +:P430:80 +:P59:70 rN:p8 A W1 G +: rN:z253 W1 G')
+    @(253, '+: rN:z91 W1 G rN:z329 W1 G rN:52,21 W1 G rN:15,27 W1 G +:P430:80 +:P59:70 rN:p8 A W1 G +: rN:z253 W1 G'),
+    @(104, '+: rN:z96 W1 G rN:61,47 W1 G +: rN:34,14 W1 G rN:p4 A W1 G W2 G'),
+    @(97, '+: rN:z96 W1 G rN:z98 W1 G rN:8,4 U1 A W1 G rN:6,61 U1 W4 G W1 rN:7,51 W1 G rN:8,51 R1 W4 G W1 rN:16,51 W1 G rN:16,52 D1 W4 G W1 rN:17,62 W1 G rN:18,62 R1 W4 G W1 G'),
+    @(98, '+: rN:26,62 W1 G rN:26,61 U1 W4 G W1 rN:26,39 U1 W4 G W1 rN:26,28 U1 W4 G W1 rN:28,18 R1 W4 G W1 rN:36,19 D1 W4 G W1 rN:38,40 R1 W4 G W1 rN:46,39 U1 W4 G W1 +:P430:80 rN:46,18 U1 A W1 G W2 G W2 G'),
+    @(192, '+:P59:70 rN:z96 W1 G rN:z106 W1 G rN:z191 W1 G rN:32,22 W1 G W1 G +: rN:p0 A W1 C0 C0 W1 G W2 G W2 G'),
+    @(552, '+: rN:z191 W1 G rN:37,24 W1 G rN:z552 W1 G'),
+    @(552, '+: rN:p1 A W1 G'),
+    @(191, '+: rN:p0 A W1 G W2 G'),
+    @(194, '+:P430:80 rN:z106 W1 G rN:z96 W1 G rN:z331 W1 G rN:43,21 W1 G rN:42,21 W1 G W1 G +: rN:z331 W1 G rN:8,13 W1 G rN:6,13 W1 G W1 G +: rN:z194 W1 G')
 )
 if ($Only) # one piece, with a save of its own so that several can run side by side
 {

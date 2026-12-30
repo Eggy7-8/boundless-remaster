@@ -1,11 +1,20 @@
-// The Town Map: the ROM's picture of Unova with its places (convert/options.py). The cursor moves freely; what it is over is named and described.
+// The Town Map: Unova as a landscape, and behind it the world with all regions (pictures: convert/map_art.py; places: convert/options.py). The cursor moves freely; what it is over is named and described.
 #include "RemasterGame.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 static constexpr int MAP_WIDE = 256, MAP_HIGH = 168;
-enum { AT_X, AT_Y, REACH, FROM_X, FROM_Y, TO_X, TO_Y, SHOWN_BY, NAME, SAID, THERE }; // a place, as options.py writes it
+static constexpr float PAST_LEFT = 48, PAST_TOP = 40, SHEET_WIDE = 360, SHEET_HIGH = 248, WORLD_WIDE = 1646, WORLD_HIGH = 1280; // PAST: how much more land the picture has than the ROM's map; both as in map_art.py
+enum { AT_X, AT_Y, REACH, FROM_X, FROM_Y, TO_X, TO_Y, SHOWN_BY, NAME, SAID, THERE, LIFT }; // a place, as options.py writes it
+
+static const struct FRegion { const TCHAR* Name; float X, Y, Reach; } Regions[] = { // on the world's map; the first is the one that can be played
+	{ TEXT("Unova"), 422, 738, 110 }, { TEXT("Kanto"), 1100, 955, 75 }, { TEXT("Johto"), 925, 950, 75 }, { TEXT("Hoenn"), 680, 945, 75 }, { TEXT("Sinnoh"), 1245, 500, 90 }, { TEXT("Kalos"), 385, 465, 95 }, { TEXT("Alola"), 660, 1160, 95 }, { TEXT("Galar"), 165, 235, 85 }, { TEXT("Paldea"), 195, 748, 85 },
+	{ TEXT("Isle of Armor"), 325, 313, 50 }, { TEXT("Crown Tundra"), 165, 545, 60 }, { TEXT("Ransei"), 620, 165, 110 }, { TEXT("Fiore"), 1155, 290, 80 }, { TEXT("Almia"), 1385, 270, 80 }, { TEXT("Oblivia"), 1005, 465, 70 }, { TEXT("Ryme City"), 1070, 350, 40 }, { TEXT("Pokelantis"), 820, 335, 45 },
+	{ TEXT("TCG Islands"), 1510, 450, 60 }, { TEXT("Lental"), 1450, 595, 60 }, { TEXT("Holon"), 850, 630, 60 }, { TEXT("Orre"), 710, 800, 85 }, { TEXT("Pasio"), 945, 775, 60 }, { TEXT("Tokyo City"), 1063, 680, 45 }, { TEXT("Milote Town"), 1124, 818, 45 }, { TEXT("Ferrum"), 1275, 735, 55 },
+	{ TEXT("White City"), 243, 612, 38 }, { TEXT("Carmonte Island"), 600, 612, 45 }, { TEXT("Guyana"), 105, 862, 42 }, { TEXT("Faraway Island"), 245, 918, 45 }, { TEXT("Decolore"), 415, 1010, 65 }, { TEXT("Orange Islands"), 915, 1160, 90 }, { TEXT("Sevii Islands"), 1165, 1105, 75 }, { TEXT("Pokémon Island"), 1300, 905, 60 } };
+static FVector2D Worldly(FVector2D P) { return { 322 + P.X * 0.8, 662 + P.Y * 1.09 }; } // where a spot of Unova's map lies in the world's
 
 const TArray<TSharedPtr<FJsonValue>>* ARemasterGame::MapPlace(int I) const // nothing for one that the story still hides
 {
@@ -19,45 +28,114 @@ bool ARemasterGame::OpenMap()
 {
 	if (!Extra) return false;
 	if (OnShow != EScreen::Map) MapBack = OnShow;
-	const auto* P = MapPlace(Cursor = MapHere()); MapAt = P ? FVector2D((*P)[AT_X]->AsNumber(), (*P)[AT_Y]->AsNumber()) : FVector2D(MAP_WIDE, MAP_HIGH) / 2; Turn(EScreen::Map); return true;
+	const auto* P = MapPlace(Cursor = MapHere()); MapEye = MapAt = P ? FVector2D((*P)[AT_X]->AsNumber(), (*P)[AT_Y]->AsNumber()) : FVector2D(MAP_WIDE, MAP_HIGH) / 2; bWorld = false; MapOut = 0; Turn(EScreen::Map); return true;
 }
 
 void ARemasterGame::PlayMap()
 {
-	if (Cancel()) { Turn(MapBack); if (MapBack == EScreen::None) bMenu = false; return; }
-	if (Confirm()) { OpenMap(); Wipe = 1; return; } // back to where the player is
+	const float Seconds = FMath::Min(GetWorld()->GetDeltaSeconds(), 0.1f); MapOut = FMath::FInterpConstantTo(MapOut, bWorld ? 1.f : 0.f, Seconds, 1.25f);
+	const auto Show = [&](bool bAll) { bWorld = bAll; Cursor = -1; if (bAll) WorldAt = FVector2D(Regions[0].X, Regions[0].Y); };
+	const bool bBack = Cancel(), bYes = Confirm(), bSwap = Pressed(TEXT("Gamepad_FaceButton_Top"), TEXT("C")) || Pressed(TEXT("Gamepad_LeftShoulder"), TEXT("PageUp")) || Pressed(TEXT("Gamepad_RightShoulder"), TEXT("PageDown"));
+	if (bBack && !bWorld) { Turn(MapBack); if (MapBack == EScreen::None) bMenu = false; return; }
+	if (bBack || bSwap || (bWorld && bYes && Cursor == 0)) return Show(!bWorld);
+	if (bYes && !bWorld) { const auto* P = MapPlace(MapHere()); if (P) MapAt = FVector2D((*P)[AT_X]->AsNumber(), (*P)[AT_Y]->AsNumber()); } // back to where the player is
 	const auto Push = [&](const TCHAR* Name, const TCHAR* Key) { return Down(FName(FString(TEXT("Gamepad_DPad_")) + Name), Name, FName(FString(TEXT("Gamepad_LeftStick_")) + Name)) || Down(Key, NAME_None) ? 1 : 0; };
 	const FVector2D Way = FVector2D(Push(TEXT("Right"), TEXT("D")) - Push(TEXT("Left"), TEXT("A")), Push(TEXT("Down"), TEXT("S")) - Push(TEXT("Up"), TEXT("W"))).GetSafeNormal();
-	MapAt += Way * FMath::Min(GetWorld()->GetDeltaSeconds(), 0.1f) * (Cursor < 0 ? 90 : 55); // slower over a place, so that small ones are not missed
-	MapAt.X = FMath::Clamp(MapAt.X, 0., MAP_WIDE - 1.); MapAt.Y = FMath::Clamp(MapAt.Y, 0., MAP_HIGH - 1.);
-	Cursor = -1; double Near = MAX_dbl; const TArray<TSharedPtr<FJsonValue>>* All; if (!Extra->TryGetArrayField(TEXT("places"), All)) return;
-	for (int i = 0; i < All->Num(); i++) if (const auto* P = MapPlace(i)) if (const double Far = FVector2D::Distance(MapAt, FVector2D((*P)[AT_X]->AsNumber(), (*P)[AT_Y]->AsNumber())); Far <= (*P)[REACH]->AsNumber() && Far < Near) { Near = Far; Cursor = i; }
+	double Near = MAX_dbl; const int Was = Cursor; Cursor = -1; const auto Try = [&](int I, FVector2D At, FVector2D Spot, double Reach) { if (const double Far = FVector2D::Distance(At, Spot); Far <= Reach && Far < Near) { Near = Far; Cursor = I; } };
+	if (bWorld)
+	{
+		WorldAt += Way * Seconds * 480; WorldAt.X = FMath::Clamp(WorldAt.X, 0., WORLD_WIDE - 1.); WorldAt.Y = FMath::Clamp(WorldAt.Y, 0., WORLD_HIGH - 1.);
+		for (int i = 0; i < UE_ARRAY_COUNT(Regions); i++) Try(i, WorldAt, FVector2D(Regions[i].X, Regions[i].Y), Regions[i].Reach);
+		return;
+	}
+	MapAt += Way * Seconds * (Was < 0 ? 90 : 55); // slower over a place, so that small ones are not missed
+	MapAt.X = FMath::Clamp(MapAt.X, 0., MAP_WIDE - 1.); MapAt.Y = FMath::Clamp(MapAt.Y, 0., MAP_HIGH - 1.); MapEye = FMath::Vector2DInterpTo(MapEye, MapAt, Seconds, 5);
+	const TArray<TSharedPtr<FJsonValue>>* All; if (!Extra->TryGetArrayField(TEXT("places"), All)) return;
+	for (int i = 0; i < All->Num(); i++) if (const auto* P = MapPlace(i)) Try(i, MapAt, FVector2D((*P)[AT_X]->AsNumber(), (*P)[AT_Y]->AsNumber()), (*P)[REACH]->AsNumber());
+}
+
+void ARemasterHUD::DrawLock(float X, float Y, int S, FLinearColor Ink) // 7 wide, 9 high
+{
+	DrawRect(Ink, X + 2 * S, Y, 3 * S, S); DrawRect(Ink, X + S, Y + S, S, 3 * S); DrawRect(Ink, X + 5 * S, Y + S, S, 3 * S); DrawRect(Ink, X, Y + 4 * S, 7 * S, 5 * S); DrawRect(FLinearColor(0.01f, 0.012f, 0.016f, Ink.A), X + 3 * S, Y + 5 * S, S, 2 * S);
 }
 
 void ARemasterHUD::DrawMap(const ARemasterGame& G, int S, float X0, float Y0)
 {
 	const auto Ink = [](const TCHAR* Digits, float A = 1) { FLinearColor C(FColor::FromHex(Digits)); C.A = A; return C; }; const float W = Canvas->SizeX, H = Canvas->SizeY, T = GetWorld()->GetTimeSeconds();
-	const FLinearColor Aqua = Ink(TEXT("5CCFC9")), Deep = Ink(TEXT("1D6264")), Dark = Ink(TEXT("101317")); constexpr int CARD = 150, TALL = 206;
-	DrawSheet(S, X0, Y0, G.Word(TEXT("map")), -1, G.Named(TEXT("{btn:A} Your place   {btn:B} Back")));
-	const int Big = FMath::Max(1, FMath::FloorToInt(FMath::Min((W - (CARD + 16) * S) / MAP_WIDE, TALL * S / float(MAP_HIGH)))); // of the map's pixels, as many as fit
-	const float Mw = MAP_WIDE * Big, Mh = MAP_HIGH * Big, Left = FMath::FloorToFloat((W - Mw - (CARD + 6) * S) / 2), Top = Y0 + FMath::FloorToFloat((138 * S) - Mh / 2), Cx = Left + Mw + 6 * S, Cy = Y0 + 35 * S;
-	DrawRect(Deep, Left - 2 * S, Top - 2 * S, Mw + 4 * S, Mh + 4 * S); DrawRect(Dark, Left - S, Top - S, Mw + 2 * S, Mh + 2 * S); Picture(TEXT("townmap"), TEXT("ui"), FIntRect(0, 0, MAP_WIDE, MAP_HIGH), Left, Top, Big);
-	const auto Corners = [&](float X, float Y, int R, int Thick, FLinearColor C) { for (const int Sx : { -1, 1 }) for (const int Sy : { -1, 1 }) { const float Px = X + Sx * R * Big, Py = Y + Sy * R * Big, Long = 3 * Big; DrawRect(C, Sx < 0 ? Px : Px - Long, Sy < 0 ? Py : Py - Thick, Long, Thick); DrawRect(C, Sx < 0 ? Px : Px - Thick, Sy < 0 ? Py : Py - Long, Thick, Long); } };
-	const auto Of = [&](const TArray<TSharedPtr<FJsonValue>>& P) { return FVector2D(Left + (P[AT_X]->AsNumber() + 0.5) * Big, Top + (P[AT_Y]->AsNumber() + 0.5) * Big); };
-	if (const auto* P = G.MapPlace(G.MapHere()); P && FMath::Frac(T * 1.3f) < 0.62f) // the player, blinking
+	const FLinearColor Aqua = Ink(TEXT("5CCFC9")), Deep = Ink(TEXT("1D6264")), Dark = Ink(TEXT("101317")), Grey = Ink(TEXT("8E99A5")); constexpr int CARD = 150, TALL = 206;
+	const float Top = Y0 + 28 * S, High = 220 * S, Cy = Y0 + 35 * S, Cx = FMath::Min(W - (CARD + 10) * S, X0 + 480 * S + (W - X0 - 480 * S) * 0.5f - (CARD + 10) * S); const FVector2D Mid(W / 2, Top + High / 2);
+	if (!Sheets[0]) for (int i = 0; i < 2; i++) if (auto* Base = LoadObject<UMaterialInterface>(nullptr, i ? TEXT("/Game/Boundless/map/MI_world.MI_world") : TEXT("/Game/Boundless/map/MI_unova.MI_unova"))) Sheets[i] = UMaterialInstanceDynamic::Create(Base, this);
+	if (!Sheets[0] || !Sheets[1]) return;
+
+	// one camera for both maps: from Unova's scale to the whole world's
+	const float Out = FMath::SmoothStep(0.f, 1.f, G.MapOut), Near = 2.f * S, Whole = FMath::Max(High / WORLD_HIGH, (W - (CARD + 20) * S) * 0.72f / WORLD_WIDE), Scale = FMath::Exp(FMath::Lerp(FMath::Loge(Near / 0.93f), FMath::Loge(Whole), Out)), Mine = Scale * 0.93f; // Scale: of the world's pixels, Mine: of Unova's
+	const auto Within = [](double V, double From, double To) { return From > To ? (From + To) / 2 : FMath::Clamp(V, From, To); };
+	const FVector2D Half = FVector2D(W, High) / 2 / Near, Eye(Within(G.MapEye.X, Half.X - PAST_LEFT, SHEET_WIDE - PAST_LEFT - Half.X + CARD * S / Near), Within(G.MapEye.Y, Half.Y - PAST_TOP, SHEET_HIGH - PAST_TOP - Half.Y));
+	const FVector2D Room = FVector2D(W, High) / 2 / Whole, Far(Within(G.WorldAt.X, Room.X, WORLD_WIDE - Room.X) + CARD * S * 0.4f / Whole, Within(G.WorldAt.Y, Room.Y, WORLD_HIGH - Room.Y)), Look = FMath::Lerp(Worldly(Eye), Far, Out);
+	const auto Lay = [&](UMaterialInterface* Sheet, FVector2D At, float Big, float Wide, float Tall) { const FVector2D From = At - FVector2D(W, High) / 2 / Big; DrawMaterial(Sheet, 0, Top, W, High, From.X / Wide, From.Y / Tall, W / Big / Wide, High / Big / Tall); };
+	const float Clear = 1 - FMath::SmoothStep(0.12f, 0.5f, Out); const FVector2D Back = Eye + (Look - Worldly(Eye)) / 0.93;
+	if (Clear < 1) Lay(Sheets[1], Look, Scale, WORLD_WIDE, WORLD_HIGH);
+	if (Clear > 0) { Sheets[0]->SetScalarParameterValue(TEXT("Show"), Clear); Lay(Sheets[0], Back + FVector2D(PAST_LEFT, PAST_TOP), Mine, SHEET_WIDE, SHEET_HIGH); }
+
+	const int Small = FMath::Max(1, S - 2); const auto Round = [](FVector2D P) { return FVector2D(FMath::RoundToFloat(P.X), FMath::RoundToFloat(P.Y)); };
+	const auto Tag = [&](const FString& Text, FVector2D At, FLinearColor Plate, bool bLocked, float A = 1) // a small plate with a name, its middle at At
 	{
-		const FVector2D At = Of(*P); const int Man = FMath::Max(1, Big / 2); Disc(At.X, At.Y, 4, Big, Ink(TEXT("0A0D10"))); Disc(At.X, At.Y, 3, Big, Ink(TEXT("E8483C"))); Disc(At.X, At.Y, 1, Big, FLinearColor::White);
-		if (const int Look = G.Hero.Sprite) Picture(FString::FromInt(Look), TEXT("sprites"), FIntRect(3 * 32, 0, 4 * 32, 32), At.X - 16 * Man, At.Y - 35 * Man, Man); // looking at us
+		const int Long = Wide(Text) + (bLocked ? 21 : 12); const float X = FMath::RoundToFloat(At.X - Long * Small / 2), Y = FMath::RoundToFloat(At.Y - 8 * Small); Plate.A *= A;
+		Slant(X, Y, (Long - 5) * Small, 16, Small, 5, Plate); if (bLocked) DrawLock(X + 7 * Small, Y + 3 * Small, Small, FLinearColor(Grey.R, Grey.G, Grey.B, A)); Write(Text, X + (bLocked ? 17 : 6) * Small, Y, Small, 99, bLocked ? 0.72f * A : A, true);
+	};
+	const auto Corners = [&](FVector2D At, int R, FLinearColor C) { for (const int Sx : { -1, 1 }) for (const int Sy : { -1, 1 }) { const float Px = At.X + Sx * R * S, Py = At.Y + Sy * R * S, Long = 5 * S; DrawRect(C, Sx < 0 ? Px : Px - Long, Sy < 0 ? Py : Py - S, Long, S); DrawRect(C, Sx < 0 ? Px : Px - S, Sy < 0 ? Py : Py - Long, S, Long); } };
+	const auto Aim = [&](FVector2D At, bool bOn) { const int R = (bOn ? 9 : 10) + (FMath::Frac(T * 1.6f) < 0.5f); Corners(At + FVector2D(S, S), R, Ink(TEXT("000000"), 0.7f)); Corners(At, R, bOn ? FLinearColor::White : Aqua); };
+	FString Name; TArray<FString> Said, There; bool bLocked = false; const TArray<TSharedPtr<FJsonValue>>* All = nullptr; G.Extra->TryGetArrayField(TEXT("places"), All);
+
+	if (G.MapOut <= 0 && All) // Unova's places
+	{
+		const auto Of = [&](FVector2D P, float Up = 0) { return Round(Mid + (P + FVector2D(0.5, 0.5 - Up) - Eye) * Near); }; const auto Spot = [&](const TArray<TSharedPtr<FJsonValue>>& P) { return Of(FVector2D(P[AT_X]->AsNumber(), P[AT_Y]->AsNumber()), P.IsValidIndex(LIFT) ? P[LIFT]->AsNumber() : 0); };
+		const auto Town = [&](const FString& N) { return N.EndsWith(TEXT(" Town")) || N.EndsWith(TEXT(" City")) || N.EndsWith(TEXT(" League")); }; const int Here = G.MapHere();
+		for (const bool bTowns : { false, true }) for (int i = 0; i < All->Num(); i++) if (const auto* P = G.MapPlace(i))
+		{
+			const FString N = (*P)[NAME]->AsString(); if (Town(N) != bTowns || N.StartsWith(TEXT("Route "))) continue; const FVector2D At = Spot(*P); const bool bOn = i == G.Cursor;
+			if (At.X < -60 * S || At.X > W + 60 * S || At.Y < Top || At.Y > Top + High) continue;
+			if (!bTowns) { Disc(At.X, At.Y, 3, Small, Dark); Disc(At.X, At.Y, 2, Small, bOn ? FLinearColor::White : Ink(TEXT("F2B63C"))); continue; }
+			Disc(At.X, At.Y, 6, Small, Dark); Disc(At.X, At.Y, 5, Small, bOn ? FLinearColor::White : Aqua); Disc(At.X, At.Y, 3, Small, Dark); Disc(At.X, At.Y, 1, Small, FLinearColor::White);
+			if (!bOn) Tag(N, At + FVector2D(0, 17 * Small), Ink(TEXT("101317"), 0.78f), false);
+		}
+		if (const auto* P = G.MapPlace(Here)) // the player
+		{
+			const FVector2D At = Spot(*P); const int Man = Small; const float Beat = FMath::Frac(T * 0.7f); const int R = 6 + FMath::RoundToInt(12 * Beat);
+			for (int i = 0; i < 40; i++) { const float A = 2 * PI * i / 40; DrawRect(FLinearColor(1, 0.25f, 0.18f, 1 - Beat), At.X + FMath::Cos(A) * R * Small, At.Y + FMath::Sin(A) * R * 0.8f * Small, 2 * Small, 2 * Small); }
+			if (const int Pose = G.Hero.Sprite) Picture(FString::FromInt(Pose), TEXT("sprites"), FIntRect(3 * 32, 0, 4 * 32, 32), At.X - 16 * Man, At.Y - (34 + (FMath::Frac(T * 0.9f) < 0.5f)) * Man, Man); // looking at us
+		}
+		if (const auto* P = G.MapPlace(G.Cursor))
+		{
+			Name = (*P)[NAME]->AsString(); Said.Add((*P)[SAID]->AsString()); for (const auto& V : (*P)[THERE]->AsArray()) if (!V->AsString().Contains(TEXT("{"))) There.Add(V->AsString());
+		}
+		const FVector2D At = Of(G.MapAt, 0.8f); Aim(At, Name.Len() > 0); if (Name.Len()) Tag(Name, At + FVector2D(0, 11 * S + 9 * Small), Ink(TEXT("1D6264")), false);
 	}
-	const auto* P = G.MapPlace(G.Cursor); const FVector2D At(FMath::RoundToFloat(Left + (G.MapAt.X + 0.5) * Big), FMath::RoundToFloat(Top + (G.MapAt.Y + 0.5) * Big));
-	const int R = (P ? 6 : 7) + (FMath::Frac(T * 1.6f) < 0.5f); Corners(At.X + S, At.Y + S, R, S, Ink(TEXT("000000"), 0.7f)); Corners(At.X, At.Y, R, S, P ? FLinearColor::White : Aqua);
-	Shape(Cx, Cy, CARD, TALL, S, FIntVector4(3, 12, 3, 12), Deep); Shape(Cx + S, Cy + S, CARD - 2, TALL - 2, S, FIntVector4(3, 12, 3, 12), Dark);
-	if (P)
+	else if (G.MapOut >= 1) // the regions
 	{
-		const FString Name = (*P)[NAME]->AsString(); float Y = Cy + 6 * S; const auto Lines = [&](const FString& Text, int In, int Most) { for (const FString& L : Fold(Text, Most)) { Write(L, Cx + In * S, Y, S, 99, 1, true); Y += 16 * S; } };
-		Lines(Name, 10, CARD - 20); DrawRect(Aqua, Cx + 10 * S, Y + 2 * S, (CARD - 20) * S, S); Y += 7 * S; Lines((*P)[SAID]->AsString(), 10, CARD - 18);
-		Y += 6 * S; for (const auto& V : (*P)[THERE]->AsArray()) { if (Y > Cy + (TALL - 20) * S) break; Slant(Cx + 10 * S, Y + 4 * S, 3 * S, 8, S, 4, Aqua); Lines(V->AsString(), 21, CARD - 28); }
-		const int Long = Wide(Name) + 16; const float Tx = FMath::Clamp(At.X - Long * S / 2, Left, Left + Mw - (Long + 6) * S), Ty = At.Y - Top < 34 * S ? At.Y + 10 * Big : At.Y - 8 * Big - 20 * S; Slant(Tx + S, Ty + 2 * S, Long * S, 18, S, 6, Ink(TEXT("000000"), 0.5f)); Slant(Tx, Ty, Long * S, 18, S, 6, Dark); DrawRect(Aqua, Tx, Ty + 18 * S, Long * S, S); Write(Name, Tx + 11 * S, Ty + S, S, 99, 1, true);
+		const auto Of = [&](FVector2D P) { return Round(Mid + (P - Look) * Scale); };
+		for (int i = UE_ARRAY_COUNT(Regions) - 1; i >= 0; i--) { const bool bOn = i == G.Cursor; Tag(Regions[i].Name, Of(FVector2D(Regions[i].X, Regions[i].Y)), i ? Ink(bOn ? TEXT("3A444F") : TEXT("14191F"), bOn ? 1 : 0.72f) : bOn ? Ink(TEXT("2A918F")) : Deep, i > 0); }
+		Aim(Of(G.WorldAt), G.Cursor >= 0);
+		if (G.Cursor >= 0)
+		{
+			Name = Regions[G.Cursor].Name; bLocked = G.Cursor > 0; Said.Add(bLocked ? TEXT("This region is still locked. Become Unova's Champion to travel on.") : TEXT("Your journey is here.")); // shortcut: Unova is the only region there is; whoever adds the second one also saves which are open
+			if (!bLocked) There.Add(FString::Printf(TEXT("Badges: %d of 8"), G.Story.Badges.Num()));
+		}
+	}
+
+	// over the map: the bars, and the card of what the cursor is on
+	DrawRect(Dark, 0, 0, W, Top - S); DrawRect(Aqua, 0, Top - S, W, S); for (int i = 0; i < 4; i++) Slant(X0 + (12 + i * 7) * S, Y0 + 8 * S, 3 * S, 12, S, 6, Aqua); Write(G.bWorld ? FString(TEXT("World Map")) : G.Word(TEXT("map")), X0 + 48 * S, Y0 + 6 * S, S, 99, 1, true);
+	const FString Help = G.Named(G.bWorld ? TEXT("{btn:A} Choose   {btn:X} Unova   {btn:B} Back") : TEXT("{btn:A} Your place   {btn:X} World   {btn:B} Back"));
+	DrawRect(Dark, 0, Top + High, W, H - Top - High); DrawRect(Deep, 0, Top + High, W, S); Write(Help, X0 + (468 - Wide(Help)) * S, Y0 + 251 * S, S, 99, 1, true);
+	if (Name.Len())
+	{
+		const TArray<FString> Title = Fold(Name, CARD - (bLocked ? 36 : 20)); TArray<FString> Text; for (const FString& V : Said) Text.Append(Fold(V, CARD - 18)); TArray<TPair<FString, bool>> List; for (const FString& V : There) { bool bFirst = true; for (const FString& L : Fold(V, CARD - 31)) { List.Add({ L, bFirst }); bFirst = false; } }
+		const int Rows = Title.Num() + Text.Num() + List.Num(), Long = FMath::Min(TALL, 6 + Rows * 16 + 7 + (List.Num() ? 6 : 0) + 8); const FLinearColor Line = bLocked ? Ink(TEXT("5A6672")) : Aqua; float Y = Cy + 6 * S;
+		Shape(Cx + 2 * S, Cy + 3 * S, CARD, Long, S, FIntVector4(3, 12, 3, 12), Ink(TEXT("000000"), 0.4f)); Shape(Cx, Cy, CARD, Long, S, FIntVector4(3, 12, 3, 12), bLocked ? Ink(TEXT("3A444F")) : Deep); Shape(Cx + S, Cy + S, CARD - 2, Long - 2, S, FIntVector4(3, 12, 3, 12), Dark);
+		if (bLocked) DrawLock(Cx + (CARD - 22) * S, Cy + 10 * S, S, Grey);
+		const auto Put = [&](const FString& L, int In) { if (Y <= Cy + (Long - 18) * S) Write(L, Cx + In * S, Y, S, 99, 1, true); Y += 16 * S; };
+		for (const FString& L : Title) Put(L, 10); DrawRect(Line, Cx + 10 * S, Y + 2 * S, (CARD - 20) * S, S); Y += 7 * S; for (const FString& L : Text) Put(L, 10);
+		if (List.Num()) Y += 6 * S; for (const auto& L : List) { if (L.Value && Y <= Cy + (Long - 18) * S) Slant(Cx + 10 * S, Y + 4 * S, 3 * S, 8, S, 4, Aqua); Put(L.Key, 21); }
 	}
 	if (G.Wipe < 1) DrawRect(FLinearColor(0, 0, 0, 1 - G.Wipe), 0, 0, W, H);
 }

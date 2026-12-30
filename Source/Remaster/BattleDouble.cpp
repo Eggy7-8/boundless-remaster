@@ -190,7 +190,7 @@ void FBattle::SettleTwo()
 			Ends(EEnd::Lost); Say(Dex.Said[TEXT("out")], { Dex.Player }); if (Trainer) { const FTrainer& T = Boss(1); if (Trainer2) Say(Dex.Said[TEXT("lostto_two")], { T.Name, Boss(3).Name }); else Say(Dex.Said[TEXT("lostto")], { T.Kind, T.Name }); } return;
 		}
 		Ends(EEnd::Won); if (!Trainer) return; const FTrainer& A = Boss(1); const FTrainer& B = Boss(3); Say(Dex.Said[Trainer2 ? TEXT("defeated_two") : TEXT("defeated")], { A.Kind, A.Name, B.Kind, B.Name });
-		for (int W : { 1, 3 }) if (const int T = W == 1 ? Trainer : Trainer2) { Shows.Add({ EShow::Beaten, W }); if (const auto* S = Dex.Speech.Find(T)) if (const FSaid* Words = S->Find(1)) Say(*Words); }
+		for (int W : { 1, 3 }) if (const int T = W == 1 ? Trainer : Trainer2) { Shows.Add({ EShow::Beaten, W }); if (const auto* S = Dex.Speech.Find(T)) if (const FSaid* Words = S->Find(1)) { const int First = Shows.Num(); Say(*Words); for (int j=First; j<Shows.Num(); ++j) Shows[j].B = -W; } }
 		return;
 	}
 	for (int W : { 0, 2 }) if (Down(W) && !(W && Partner) && Reserve(W).Num()) { Asks = W; bMustSwitch = true; return; }

@@ -38,6 +38,7 @@ struct FBattleFieldFx
 	static void StampRomFx(ARemasterHUD& H, ERomFx Slot, float Cx, float Cy, float Size, FLinearColor Ink = FLinearColor::White, bool bFlipX = false);
 	static UTexture* RomFxTex(const ARemasterHUD& H);
 
+bool Confused(int Who) const { return State.Mon[Who].bConfused; }
 private:
 	AActor* StageActor = nullptr;
 	FBattleFieldSnap State;

@@ -2,21 +2,47 @@
 #include "RemasterGame.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Canvas.h"
+#include "ImageUtils.h"
+#include "Engine/Texture2D.h"
+#include "HAL/FileManager.h"
+#include "Components/StaticMeshComponent.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRemasterOptions, Log, All);
-enum { ROW_SPEED, ROW_SCENES, ROW_STYLE, ROW_MUSIC, ROW_SOUNDS, ROW_SCREEN, ROW_BUTTONS, OPTIONS };
+enum { ROW_SPEED, ROW_SCENES, ROW_STYLE, ROW_MUSIC, ROW_SOUNDS, ROW_SCREEN, ROW_BUTTONS, ROW_AVATAR, OPTIONS };
 
 static bool Testing() { return FCString::Strifind(FCommandLine::Get(), TEXT("-Play=")) != nullptr; }
 static const TCHAR* Section() { return Testing() ? TEXT("RemasterTest") : TEXT("Remaster"); } // tests never change the player's
 
 FString ARemasterGame::Word(const TCHAR* Key) const { const FObj* Words; FString R; return Extra && Extra->TryGetObjectField(TEXT("words"), Words) && (*Words)->TryGetStringField(Key, R) ? R : FString(Key); }
 
+UTexture2D* ARemasterGame::AvatarArt(int Sprite) const
+{
+	if (!Avatars.IsValidIndex(Avatar)) return nullptr;
+	const FString BaseName = FPaths::ProjectDir() / TEXT("extracted/avatars") / Avatars[Avatar];
+	const FString Suffix = Sprite == RidingSprite ? TEXT(".bike") : Sprite == SurfingSprite ? TEXT(".surf") : Sprite == FishingSprite ? TEXT(".fish") : TEXT("");
+	const FString Path = BaseName + Suffix + TEXT(".png");
+	static TMap<FString,UTexture2D*> Cache;
+	if (UTexture2D** Found = Cache.Find(Path)) return *Found;
+	UTexture2D* T = FPaths::FileExists(Path) ? FImageUtils::ImportFileAsTexture2D(Path) : nullptr;
+	const int Size = Sprite == FishingSprite ? 64 : 32;
+	const int Frames = Sprite == RidingSprite ? 16 : Sprite == SurfingSprite ? 4 : Sprite == FishingSprite ? 12 : 24;
+	if (!T || T->GetSizeY() != Size || T->GetSizeX() != Size*Frames) return Cache.Add(Path,nullptr);
+	T->Filter = TF_Nearest; T->AddressX = T->AddressY = TA_Clamp; T->SRGB = true; T->UpdateResource(); T->AddToRoot();
+	return Cache.Add(Path,T);
+}
+
 void ARemasterGame::ReadOptions()
 {
 	const auto Number = [&](const TCHAR* Key, int& V, int Most) { GConfig->GetInt(Section(), Key, V, GGameUserSettingsIni); V = FMath::Clamp(V, 0, Most); }; const auto Flag = [&](const TCHAR* Key, bool& V) { GConfig->GetBool(Section(), Key, V, GGameUserSettingsIni); };
+	TArray<FString> Files;
+	IFileManager::Get().FindFiles(Files, *(FPaths::ProjectDir() / TEXT("extracted/avatars/*.png")), true, false);
+	Files.Sort(); Avatars = {TEXT("Nate")};
+	for (const FString& File : Files) if (!FPaths::GetBaseFilename(File).Contains(TEXT("."))) Avatars.AddUnique(FPaths::GetBaseFilename(File));
+	FString Selected; GConfig->GetString(Section(), TEXT("Avatar"), Selected, GGameUserSettingsIni);
+	Avatar = FMath::Max(0, Avatars.IndexOfByKey(Selected));
 	Number(TEXT("TextSpeed"), Options.Speed, 2); Number(TEXT("Music"), Options.Music, 10); Number(TEXT("Sounds"), Options.Sounds, 10);
 	Flag(TEXT("MoveScenes"), Options.bScenes); Flag(TEXT("SetStyle"), Options.bSet); Flag(TEXT("Window"), Options.bWindow); Flag(TEXT("PlayStationLayout"), bPlayStationLayout);
 	Speaker->Loud(Options.Music, Options.Sounds); if (Options.bWindow && !Testing()) ShowWindow();
@@ -25,6 +51,7 @@ void ARemasterGame::ReadOptions()
 void ARemasterGame::WriteOptions() const
 {
 	const auto Number = [&](const TCHAR* Key, int V) { GConfig->SetInt(Section(), Key, V, GGameUserSettingsIni); }; const auto Flag = [&](const TCHAR* Key, bool V) { GConfig->SetBool(Section(), Key, V, GGameUserSettingsIni); };
+	if (Avatars.IsValidIndex(Avatar)) GConfig->SetString(Section(), TEXT("Avatar"), *Avatars[Avatar], GGameUserSettingsIni);
 	Number(TEXT("TextSpeed"), Options.Speed); Number(TEXT("Music"), Options.Music); Number(TEXT("Sounds"), Options.Sounds);
 	Flag(TEXT("MoveScenes"), Options.bScenes); Flag(TEXT("SetStyle"), Options.bSet); Flag(TEXT("Window"), Options.bWindow); Flag(TEXT("PlayStationLayout"), bPlayStationLayout); GConfig->Flush(false, GGameUserSettingsIni);
 	UE_LOG(LogRemasterOptions, Display, TEXT("options: speed %d, scenes %d, set %d, music %d, sounds %d, window %d, layout %d"), Options.Speed, Options.bScenes, Options.bSet, Options.Music, Options.Sounds, Options.bWindow, bPlayStationLayout);
@@ -50,6 +77,15 @@ void ARemasterGame::PlayOptions(int Along, int Across)
 	const FOptions Was = Options;
 	switch (Cursor)
 	{
+	case ROW_AVATAR:
+		Avatar = (Avatar + By + Avatars.Num()) % Avatars.Num();
+		if (!bTitle && Hero.Quad && Hero.Look)
+		{
+			Hero.Quad->DestroyComponent();
+			if (Hero.Reflect) { Hero.Reflect->DestroyComponent(); Hero.Reflect = nullptr; }
+			Dress(Hero, FieldSprite());
+		}
+		break;
 	case ROW_SPEED: Step(Options.Speed, 2); break;
 	case ROW_SCENES: { bool bOff = !Options.bScenes; Pick(bOff); Options.bScenes = !bOff; break; }
 	case ROW_STYLE: Pick(Options.bSet); break;
@@ -91,10 +127,11 @@ void ARemasterHUD::DrawOptions(const ARemasterGame& G, int S, float X0, float Y0
 		{ G.Word(TEXT("style")), { G.Word(TEXT("shift")), G.Word(TEXT("set")) }, O.bSet, G.Word(TEXT("style_said")) },
 		{ TEXT("MUSIC"), {}, O.Music, TEXT("How loud the music is.") }, { G.Word(TEXT("sound")), {}, O.Sounds, TEXT("How loud effects and cries are.") },
 		{ TEXT("SCREEN"), { TEXT("FULL"), TEXT("WINDOW") }, O.bWindow, TEXT("The whole monitor, or a window on it.") },
-		{ TEXT("BUTTONS"), { Low + TEXT(" CONFIRMS"), Side + TEXT(" CONFIRMS") }, !G.bPlayStationLayout, G.Named(TEXT("{btn:A} confirms, {btn:B} goes back and runs.")) } };
+		{ TEXT("BUTTONS"), { Low + TEXT(" CONFIRMS"), Side + TEXT(" CONFIRMS") }, !G.bPlayStationLayout, G.Named(TEXT("{btn:A} confirms, {btn:B} goes back and runs.")) },
+		{ TEXT("AVATAR"), { G.Avatars[G.Avatar] }, 0, TEXT("Choose your overworld trainer.") } };
 	for (int i = 0; i < OPTIONS; i++)
 	{
-		const auto& R = Rows[i]; const bool bOn = i == G.Cursor; const float Px = bOn ? 24 : 32, Py = 36 + i * 24; const int Wd = bOn ? 432 : 416;
+		const auto& R = Rows[i]; const bool bOn = i == G.Cursor; const float Px = bOn ? 24 : 32, Py = 30 + i * 22; const int Wd = bOn ? 432 : 416;
 		Slant(X(Px + 2), Y(Py + 3), Wd * S, 20, S, 9, Ink(TEXT("000000"), 0.5f)); Slant(X(Px), Y(Py), Wd * S, 20, S, 9, bOn ? Ink(TEXT("1B4A4D")) : Sheet); DrawRect(bOn ? Aqua : Deep, X(Px), Y(Py + 20), Wd * S, (bOn ? 2 : 1) * S);
 		if (bOn) Slant(X(Px), Y(Py), 6 * S, 20, S, 9, Aqua);
 		Put(R.Name, 54, Py + 2, bOn ? 1 : 0.8f);
@@ -102,5 +139,10 @@ void ARemasterHUD::DrawOptions(const ARemasterGame& G, int S, float X0, float Y0
 		else { for (int k = 0; k < 10; k++) Slant(X(194 + k * 20), Y(Py + 5), 13 * S, 10, S, 5, k < R.Is ? bOn ? Aqua : Lit : Ink(TEXT("5CCFC9"), 0.13f)); const FString N = FString::FromInt(R.Is); Put(N, 424 - Wide(N), Py + 2, bOn ? 1 : 0.8f); }
 	}
 	Panel(X(24), Y(207), 432, 38, S, FIntVector4(3, 8, 3, 8), Ink(TEXT("101317")), Deep); if (G.Cursor >= 0 && G.Cursor < OPTIONS) Put(Rows[G.Cursor].Said, 36, 209);
+	if (G.Cursor == ROW_AVATAR) if (UTexture2D* T = G.AvatarArt(231))
+	{
+		const int Frame = 3 + int(GetWorld()->GetTimeSeconds()*5) % 3;
+		DrawTexture(T, X(396), Y(209), 32*S, 32*S, Frame/24.f, 0, 1.f/24, 1, FLinearColor::White);
+	}
 	if (G.Wipe < 1) DrawRect(FLinearColor(0, 0, 0, 1 - G.Wipe), 0, 0, Canvas->SizeX, Canvas->SizeY);
 }

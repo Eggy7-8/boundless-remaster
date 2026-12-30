@@ -1,4 +1,11 @@
-# Where it stands (29 Dec 2026)
+# Where it stands (30 Dec 2026)
+
+## 30 December 2026: the maps of Unova and of the world
+
+- The user's plan: every main Pokemon region in this style. At the start the player chooses a region; its Champion may travel on to any other, in any order. For now only Unova.
+- Town Map (`TownMap.cpp`, `convert/map_art.py`, `convert/map_import.py`): Unova as a landscape, triangle zooms out to the world after the user's picture, every region but Unova grey and locked.
+- Not made: choosing a region at New game, saving which regions are open, travelling. Unova alone is lit, inside the world's picture itself; a second region needs a mask for each.
+- Not run since: the whole `unreal_import.py`, which now also calls `map_import.py`.
 
 ## 29 December 2026, afternoon: Driftveil's story, breeding, shiny Pokemon
 

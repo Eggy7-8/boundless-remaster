@@ -1,6 +1,8 @@
 #include "Story.h"
+#include "GameFramework/PlayerController.h"
 #include "RemasterGame.h"
 #include "Dom/JsonObject.h"
+#include "Components/StaticMeshComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogStory, Log, All);
 
@@ -117,7 +119,31 @@ void FRunner::Message(int Text, int Number)
 	const TArray<FString> What = Pages(Text == OWN_TEXT ? Places.Last().Text : Text, Number); if (!What.Num()) return;
 	// with a question right after it, the last page stays until that is answered
 	const TArray<uint8>& D = Game.StoryFiles[Places.Last().File].Code; const int At = Places.Last().At, Op = At + 1 < D.Num() ? D[At] | D[At + 1] << 8 : 0;
-	Game.Say(What); Game.bHold = Op == 0x47 || Op == 0xAD || Op == 0xAE || Op == 0xB2; Wait = EWait::Message;
+	Game.Say(What);
+	// Some scripts put the speaker before the first line, others identify the actor.
+	int Colon;
+	if (What[0].FindChar(':', Colon) && Colon > 0 && Colon <= 20 && !What[0].Left(Colon).Contains(TEXT("\n")) && !What[0].Left(Colon).Contains(TEXT("{")))
+	{
+		Game.TalkName = What[0].Left(Colon);
+		Game.Pages[0] = What[0].Mid(Colon+1).TrimStart();
+	}
+	else if (const FFigure* Actor = Game.Who(Person))
+	{
+		switch (Actor->Sprite)
+		{
+		case 78: Game.TalkName = TEXT("Nurse Joy"); break;
+		case 82: Game.TalkName = TEXT("Nurse"); break;
+		case 77: Game.TalkName = TEXT("Clerk"); break;
+		case 291: Game.TalkName = TEXT("Hugh"); break;
+		case 223: Game.TalkName = TEXT("Cheren"); break;
+		case 249: Game.TalkName = TEXT("Bianca"); break;
+		case 251: Game.TalkName = TEXT("Mom"); break;
+		case 360: Game.TalkName = TEXT("Alder"); break;
+		case 34: case 35: if (Game.Zone == 445) Game.TalkName = TEXT("Rancher"); break;
+		default: if (Actor->Id >= 0 && Actor->Id < 254 && Actor->Frames > 1) Game.TalkName = Actor->Sight ? TEXT("Trainer") : TEXT("Local"); break;
+		}
+	}
+	Game.bHold = Op == 0x47 || Op == 0xAD || Op == 0xAE || Op == 0xB2; Wait = EWait::Message;
 	UE_LOG(LogStory, Display, TEXT("says: %s"), *What[0].Replace(TEXT("\n"), TEXT(" ")));
 }
 
@@ -134,8 +160,54 @@ void FRunner::Move(int Zone, int ToX, int ToZ, int Facing, int High)
 	Game.Arrive = { ToX + Storey(Zone, High) - (*S)->GetIntegerField(TEXT("x0")), ToZ - (*S)->GetIntegerField(TEXT("z0")) }; Game.ArriveFacing = Facing; Game.Going = Zone; Wait = EWait::Zone;
 }
 
+// Find a walkable path past the actual viewport, including the top of the sprite.
+static TArray<int> WalkOut(ARemasterGame& GameForView, FIntPoint At, int Facing,
+	TFunctionRef<bool(FIntPoint,FIntPoint)> CanStep, TFunctionRef<FVector(FIntPoint)> FeetAt)
+{
+	APlayerController* PC=GameForView.GetWorld()->GetFirstPlayerController();
+	int W=0,H=0; if(PC) PC->GetViewportSize(W,H);
+	if(!W || !H) return {};
+	const FIntPoint Directions[]={{0,-1},{0,1},{-1,0},{1,0}};
+	struct FNode { FIntPoint Tile; int Parent, Way; };
+	TArray<FNode> Search={{At,-1,Facing}}; TSet<FIntPoint> Seen; Seen.Add(At);
+	for(int i=0;i<Search.Num() && i<1600;++i)
+	{
+		const FNode Node=Search[i];
+		const FVector Feet=FeetAt(Node.Tile);
+		FVector2D P,Q;
+		if(PC->ProjectWorldLocationToScreen(Feet,P) && PC->ProjectWorldLocationToScreen(Feet+FVector(0,0,210),Q) &&
+			(FMath::Max(P.X,Q.X)<-.06*W || FMath::Min(P.X,Q.X)>1.06*W || FMath::Max(P.Y,Q.Y)<-.08*H || FMath::Min(P.Y,Q.Y)>1.08*H))
+		{
+			TArray<int> Result;
+			for(int n=i;n>0;n=Search[n].Parent) Result.Insert(Search[n].Way,0);
+			return Result;
+		}
+		for(int Way : {Node.Way,Node.Way^2,Node.Way^3,Node.Way^1})
+		{
+			const FIntPoint Next=Node.Tile+Directions[Way];
+			if(Seen.Contains(Next) || !CanStep(Node.Tile,Next)) continue;
+			Seen.Add(Next); Search.Add({Next,i,Way});
+		}
+	}
+	return {};
+}
+
 void FRunner::Step()
 {
+	const auto Offscreen=[&](const FFigure& Actor){
+		return WalkOut(Game,Actor.At,Actor.Facing,[&](FIntPoint Prev,FIntPoint Tile){
+			return Tile!=Game.Hero.At && Game.Free(Tile) && FMath::Abs(Game.Height(Tile)-Game.Height(Prev))<.8f &&
+				!Game.Doors.ContainsByPredicate([&](const auto& Door){return Tile.X>=Door.X && Tile.X<Door.X+Door.W && Tile.Y>=Door.Z && Tile.Y<Door.Z+Door.H;});
+		},[&](FIntPoint Tile){ FFigure Probe; Probe.At=Probe.From=Tile; return Game.Base+Game.Place(Probe); });
+	};
+	const auto Approach=[&](FFigure& Actor){
+		const FIntPoint Directions[]={{0,-1},{0,1},{-1,0},{1,0}};
+		const auto Path=Offscreen(Actor);
+		for(int Way:Path) Actor.At+=Directions[Way];
+		Actor.From=Actor.At;
+		for(int j=Path.Num()-1;j>=0;--j) Actor.Queue.Emplace(16+(Path[j]^1),1);
+		UE_LOG(LogStory,Display,TEXT("Ranch approach %d, %d steps"),Actor.Id,Path.Num());
+	};
 	FPlace& P = Places.Last(); const TArray<uint8>& D = Game.StoryFiles[P.File].Code; FStory& S = Game.Story;
 	const auto Read = [&](int Bytes) { uint32 V = 0; for (int i = 0; i < Bytes; i++) V |= uint32(D.IsValidIndex(P.At + i) ? D[P.At + i] : 0) << 8 * i; P.At += Bytes; return int(V); };
 	const int From = P.At; int Op = Read(2); if (Op >= 1000) Op += OwnFrom(P.File); const FCommand* C = Game.Commands.Find(Op);
@@ -223,9 +295,32 @@ void FRunner::Step()
 	// people
 	case 0x64: if (FFigure* F = Game.Who(A[0]))
 	{
+		// File 890 ends these walks inside a widescreen view, before dialogue
+		// or a later relocation. Leave along the path while the scene is running.
+		if (!bNow && Game.Zone==445 && P.File==890 &&
+			((From==0x833 && F->Id==16) || (From==0x8e8 && F->Id==0) ||
+			 (From==0x938 && F->Id==1) || (From==0x944 && F->Id==3)))
+		{
+			const auto Path=Offscreen(*F);
+			if (Path.Num())
+			{
+				for (int Way:Path) F->Queue.Emplace(16+Way,1);
+				UE_LOG(LogStory,Display,TEXT("Ranch exit %d, %d steps"),F->Id,Path.Num());
+				return;
+			}
+		}
 		for (int Q = P.At + A[1]; D.IsValidIndex(Q + 3) && D[Q] + D[Q + 1] * 256 != 0xFE; Q += 4) F->Queue.Add({ D[Q] + D[Q + 1] * 256, FMath::Max(1, D[Q + 2] + D[Q + 3] * 256) });
 	} return;
-	case 0x24F: if (FFigure* F = Game.Who(A[0])) Game.Route(*F, FIntPoint(A[1], A[2]) - Zero, A[4], A[5] == 0); return;
+	case 0x24F: if (FFigure* F = Game.Who(A[0]))
+	{
+		const FIntPoint Destination=FIntPoint(A[1],A[2])-Zero;
+		if (!bNow && Game.Zone==445 && P.File==890 && From>=0x259 && From<0x29f)
+		{
+			// Both owners share a spawn tile in the original. Route to the staging marks independently.
+			F->From=F->At=Destination; Approach(*F); Game.Pose(*F,false);
+		}
+		else Game.Route(*F,Destination,A[4],A[5]==0);
+	} return;
 	case 0x65: Wait = EWait::Walk; return;
 	case 0x67: if (const FFigure* F = Game.Who(A[0])) { Var(A[1]) = F->At.X + Zero.X; Var(A[2]) = F->At.Y + Zero.Y; } return;
 	case 0x68: Var(A[0]) = Game.Hero.At.X + Zero.X; Var(A[1]) = Game.Hero.At.Y + Zero.Y; return;
@@ -234,14 +329,33 @@ void FRunner::Step()
 	case 0x78: Var(A[0]) = Game.bRiding; return;
 	case 0x134: Game.bRush = true; return;
 	case 0x6E: Var(A[0]) = Game.Hero.Facing; return;
-	case 0x6D: if (FFigure* F = Game.Who(A[0])) { F->At = F->From = F->Start = FIntPoint(A[1] + Storey(Game.Zone, A[2]), A[3]) - Zero; F->Facing = F->Home = A[4] & 3; F->Moving = 0; Game.Pose(*F, false); } return;
+	case 0x6D: if (FFigure* F = Game.Who(A[0])) { F->At = F->From = F->Start = FIntPoint(A[1] + Storey(Game.Zone, A[2]), A[3]) - Zero; F->Facing = F->Home = A[4] & 3; F->Moving = 0;
+		if (!bNow && Game.Zone==445 && P.File==890 && (From==0x879 || From==0x885)) Approach(*F);
+		Game.Pose(*F, false); } return;
 	case 0x7B: if (FFigure* F = Game.Who(A[0])) { F->From = F->At; F->At = F->Start = FIntPoint(A[1], A[3]) - Zero; const float For = FMath::Abs(Game.Height(F->At) - Game.Height(F->From)) > 2 ? 0.95f : 16 / 30.f; F->Speed = 1 / For; F->Moving = 1; F->Hop = F->HopFor = For; } return;
 	case 0x1D9: Game.Placed.Add(A[0], { FIntPoint(A[2], A[4]) - Zero, A[1] & 3 }); return; // who, facing, x, height, z
 	case 0x69: if (A[4] >= 162 && A[4] <= 164) A[4] = Var(0x4020 + A[4] - 162); // looks that a variable tells
 		Game.Appear(A[3], A[4], FIntPoint(A[0], A[1]) - Zero, A[2] & 3); return;
 	case 0x6A: for (const auto& V : Game.Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(Game.Zone))->GetArrayField(TEXT("people"))) if (V->AsObject()->GetIntegerField(TEXT("id")) == A[0]) Var(A[1]) = V->AsObject()->GetIntegerField(TEXT("hidden")); return; // the flag that keeps this person away: an item that was taken
 	case 0x6B: Game.Appear(A[0]); return;
-	case 0x6C: Game.Vanish(A[0]); return;
+	case 0x6C:
+	{
+		// The script can release the actor immediately. Finish the visible exit independently.
+		FFigure* F = Game.Who(A[0]);
+		if (F && Game.bOutside && F->Steps && F->Speed > 0 && F->Quad->IsVisible() && F->Id < 254)
+		{
+			const auto Path=Offscreen(*F);
+			if(Path.Num() && !Game.Doors.ContainsByPredicate([&](const auto& Door){return F->At.X>=Door.X && F->At.X<Door.X+Door.W && F->At.Y>=Door.Z && F->At.Y<Door.Z+Door.H;}))
+			{
+				FFigure& Exit=Game.Beyond.Add_GetRef(*F);
+				Exit.Id=-2; Exit.Queue.Reset();
+				for(int Way:Path) Exit.Queue.Emplace((Exit.Speed>5?16:12)+Way,1);
+				Game.People.RemoveAll([&](const FFigure& P) { return P.Id == A[0]; });
+				return;
+			}
+		}
+		Game.Vanish(A[0]); return;
+	}
 	case 0x74: if (FFigure* F = Game.Who(Person)) { F->Facing = Game.Hero.Facing ^ 1; Game.Pose(*F, false); } return;
 	case 0x250: if (FFigure* F = Game.Who(A[0])) { S.Flags.Add(ACCOMPANIED); S.Friend.bOn = true; S.Friend.bMoves = false; S.Friend.Sprite = F->Sprite; S.Friend.Script = A[4]; S.Vars.Add(PARTNER, A[3]); F->Id = FRIEND; F->bScenePerson = false; F->Script = A[4]; F->Ways.Reset(); } return;
 	case 0x251: S.Flags.Remove(ACCOMPANIED); S.Vars.Remove(PARTNER); S.Friend.bOn = false; return;
@@ -257,6 +371,7 @@ void FRunner::Step()
 	case 0x140: Game.bAway = false; return;
 	case 0xC2: return Move(A[0], A[1], A[2], A[3] & 3);
 	case 0xC4: return Move(A[0], A[1], A[3], A[4] & 3, A[2]);
+	case 0x130: if (!bNow) Game.Speaker->Play(1371); return; // PokecenPCOpen
 	case 0x12F: if (!bNow) return Pause(Game.PlayHealFx(A[0], Person)); return;
 	// what the player has
 	case 0xB5: S.Bag.FindOrAdd(A[0]) += A[1]; Var(A[2]) = 1; return;
@@ -302,11 +417,11 @@ void FRunner::Step()
 	case 0x19B: if (A[0] >= MEDAL_FX && A[0] < MEDAL_FX + 27) { if (!bNow) { Game.MedalUp = A[0] - MEDAL_FX + 1; Game.MedalSince = Game.GetWorld()->GetTimeSeconds(); } return; }
 		if (const int Badge = A[0] >= 55 && A[0] < 63 ? A[0] - 55 : A[0] == 2 ? 0 : A[0] > 3 && A[0] < 11 ? A[0] - 3 : -1; !bNow && Badge >= 0) { Game.Staging = FStaging::Award(Game, Badge); Wait = EWait::Film; } return;
 	// battles: a trainer and perhaps a second one; the player's partner and two trainers; a wild one
-	case 663: A[1] = A[2]; [[fallthrough]];                  // its species, form, level and ways: a wild one in a grotto
+	case 663: if (A[2] && Game.Dex.Kinds.IsValidIndex(A[0]) && Game.Dex.Kinds[A[0]].Form) A[0] = Game.Dex.Kinds[A[0]].Form + A[2] - 1; [[fallthrough]]; // its species, level, form and ways
 	case 0x86: case 0x85: case 0x174:
 	{
 		const bool bCan = S.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; }), bTrainer = Op == 0x85 || Op == 0x86, bPartner = Op == 0x86; const int First = A[bPartner], Then = !bTrainer ? 0 : bPartner ? A[2] : A[1] != A[0] ? A[1] : 0;
-		if (!bCan || !(bTrainer ? Game.Dex.Shown(First) && (!Then || Game.Dex.Shown(Then)) && (!bPartner || (Game.Dex.Shown(A[0]) && Game.Dex.Faces.Contains(Game.Backs(A[0])))) : Game.Dex.Pictures.Contains(A[0]))) { Game.bWon = true; Game.Say({ TEXT("(This battle is not made yet.\nIt counts as won.)") }); Wait = EWait::Message; return; }
+		if (!bCan || !(bTrainer ? Game.Dex.Shown(First) && (!Then || Game.Dex.Shown(Then)) && (!bPartner || (Game.Dex.Shown(A[0]) && Game.Dex.Faces.Contains(Game.Backs(A[0])))) : Game.Dex.Pictures.Contains(A[0]))) { Game.bWon = true; Game.bTook = false; UE_LOG(LogStory, Warning, TEXT("no pictures for the battle with %d"), First); Game.Say({ TEXT("(This battle is not made yet.\nIt counts as won.)") }); Wait = EWait::Message; return; }
 		if (bTrainer) { Game.Foe = First; Game.Foe2 = Then; Game.Ally = bPartner ? A[0] : 0; } else { Game.Met = Game.Dex.Make(A[0], A[1], Game.Luck); Game.Met.bShiny = Game.Dex.Shines(Game.Luck); Game.bMet = true; }
 		Game.Seek(); Wait = EWait::Battle; return;
 	}
@@ -316,7 +431,8 @@ void FRunner::Step()
 		Var(A[0]) = 0; if (bNow) return;                          // 0: back to the PC's menu afterwards
 		if (A[1] > 2) { Game.Say({ TEXT("(This is not made yet.)") }); Wait = EWait::Message; return; }
 		Game.OpenBoxes(A[1]); Wait = EWait::Boxes; return;
-	case 0x8D: case 0x177: Var(A[0]) = Game.bWon; return;
+	case 0x8D: case 0x177: Var(A[0]) = Game.bWon; return; // a wild one: also when it was caught or got away
+	case 0x178: Var(A[0]) = !Game.bTook; return;           // 0: caught
 	case 0x8C: Game.Wake(); return End();
 	case 0x84: Var(A[0]) = Game.Who(Person) ? (Game.Who(Person)->Script - 3000) % 2000 : 0; return; // from 5000 on: the second person of a pair
 	case 0x7F: Var(A[1]) = Game.Watchers.IsValidIndex(A[0]) && Game.Who(Game.Watchers[A[0]].Id) ? (Game.Who(Game.Watchers[A[0]].Id)->Script - 3000) % 2000 : 0; return; // those who have seen the player
@@ -325,7 +441,7 @@ void FRunner::Step()
 	case 0x82: Var(A[1]) = Game.Watchers.IsValidIndex(A[0]) ? Game.Watchers[A[0]].Id : 0; return;
 	case 0x83: Var(A[0]) = Game.EyeKind; return;
 	case 0x252: Var(A[0]) = Game.Alongside(); return;
-	case 0x87: if (const auto* T = Game.Dex.Speech.Find(A[0])) if (const FSaid* What = T->Find(A[1])) { Game.Say(*What); Wait = EWait::Message; UE_LOG(LogStory, Display, TEXT("trainer %d says: %s"), A[0], *(*What)[0].Replace(TEXT("\n"), TEXT(" "))); } return;
+	case 0x87: if (const auto* T = Game.Dex.Speech.Find(A[0])) if (const FSaid* What = T->Find(A[1])) { Game.Say(*What); if (Game.Dex.Trainers.IsValidIndex(A[0])) Game.TalkName = Game.Dex.Trainers[A[0]].Name; Wait = EWait::Message; UE_LOG(LogStory, Display, TEXT("trainer %d says: %s"), A[0], *(*What)[0].Replace(TEXT("\n"), TEXT(" "))); } return;
 	case 0x88: { const FFigure* F = Game.Who(Person); const int By = F ? F->Script - 3000 : 0; const bool bPair = By >= 2000 || (Game.Dex.Trainers.IsValidIndex(By) && Game.Dex.Trainers[By].bTwo); Var(A[0]) = !bPair ? 0 : By < 2000 ? 3 : 7; Var(A[1]) = !bPair ? 2 : By < 2000 ? 5 : 9; Var(A[2]) = !bPair ? 3 : By < 2000 ? 6 : 10; return; } // which of their messages: before, afterwards, with too few Pokemon
 	case 0x8A: Var(A[1]) = Game.Dex.Trainers.IsValidIndex(A[0]) && Game.Dex.Trainers[A[0]].bTwo; return;
 	case 0x92: Var(A[1]) = Game.Dex.Trainers.IsValidIndex(A[0]) ? Game.Dex.Trainers[A[0]].Act : 0; return;
@@ -362,7 +478,7 @@ void FRunner::Step()
 	case 742: if (const FObj* In; Game.Tale->GetObjectField(TEXT("grottos"))->TryGetObjectField(FString::FromInt(S.Vars.FindRef(HOLLOW)), In)) { Game.Appear(224, 9100 + (*In)->GetIntegerField(TEXT("who")), { 15, 12 }, 1); if (FFigure* F = Game.Who(224)) F->Script = 1; } return;
 	case 660:
 		if (const FObj* In; Game.Tale->GetObjectField(TEXT("grottos"))->TryGetObjectField(FString::FromInt(S.Vars.FindRef(HOLLOW)), In))
-			Var(A[1]) = A[0] == 0 ? (*In)->GetIntegerField(TEXT("who")) : A[0] == 2 ? FMath::RandRange((*In)->GetIntegerField(TEXT("low")), (*In)->GetIntegerField(TEXT("high"))) : A[0] == 3 ? FMath::RandHelper(100) < (*In)->GetIntegerField(TEXT("female")) : 0;
+			Var(A[1]) = A[0] == 0 ? (*In)->GetIntegerField(TEXT("who")) : A[0] == 1 ? FMath::RandRange((*In)->GetIntegerField(TEXT("low")), (*In)->GetIntegerField(TEXT("high"))) : A[0] == 3 ? FMath::RandHelper(100) < (*In)->GetIntegerField(TEXT("female")) : 0;
 		return;
 	// Join Avenue: what its manager likes to say (2: as a greeting, 3: when moved), and the words for it in the text. shortcut: some of the ROM's words, and by the player's own name; when the avenue has its shops
 	case 1023: if (const TArray<TSharedPtr<FJsonValue>>* All = nullptr; !bNow && Game.Tale->GetObjectField(TEXT("phrases"))->TryGetArrayField(FString::FromInt(A[0]), All)) { TArray<FString> What; TArray<int> Which; for (const auto& V : *All) { Which.Add(What.Num()); What.Add(V->AsString()); } Game.Ask(What, Which, 0, 0); Answer = 0x8F00 + A[0]; Wait = EWait::Choice; } return;

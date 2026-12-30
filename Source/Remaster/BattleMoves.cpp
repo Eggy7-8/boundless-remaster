@@ -351,7 +351,7 @@ void FBattle::Comes(int Who) // what was foreseen or wished for
 			const bool bCritical = Below(24) == 0 && !Sides[Who].Time[LuckyChant] && !Guards(Who, { TEXT("Battle Armor"), TEXT("Shell Armor") }); const int (&Own)[2] = Dex.Kinds[S.Seer.Index].Types; const int Roll = Below(16);
 			int By = bHere ? Blow(From, V, FMath::Max(1, Scale(V.Power, Might(From, V, V.Power))), bCritical, Roll, Effect) // shortcut: once it has left, only its own stats and types count; when somebody misses its Ability
 				: FDex::Damage(S.Seer.Level, V.Power, Dex.Stat(S.Seer, SPATTACK), Guard(From, V, bCritical), bCritical, Roll, Own[0] == V.Type || Own[1] == V.Type, Effect, false);
-			Shows.Add({ EShow::Hit, Who, Effect });
+			Shows.Add({ EShow::Hit, Who, Effect, int(bCritical) });
 			if (int& Doll = Vol[Who].Doll) { Doll = FMath::Max(0, Doll - By); Both(Doll ? TEXT("doll_hit") : TEXT("doll_gone"), Who); }
 			else { const bool bSturdy = By >= T.Now && Full(Who) && Guards(Who, { TEXT("Sturdy") }); Hurt(Who, bSturdy ? T.Now - 1 : By); if (bSturdy) { Tell(Who); Both(TEXT("endured"), Who); } }
 			if (bCritical) Say(Dex.Said[TEXT("critical")]); if (Effect != 16) Say(Dex.Said[Effect > 16 ? TEXT("strong") : TEXT("weak")]); if (Effect > 16) Note(Who, 47); if (!Down(Who)) Eat(Who);

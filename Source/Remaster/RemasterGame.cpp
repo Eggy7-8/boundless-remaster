@@ -135,22 +135,68 @@ void ARemasterGame::ApplySeason(UStaticMeshComponent* C, const TMap<FString, TAr
 				C->SetMaterial(i, Mat);
 }
 
+namespace
+{
+constexpr int Floccesy[] = {445, 444, 446, 439, 437};
+bool InValley(int Id) { for (int Z : Floccesy) if (Z == Id) return true; return false; }
+FIntPoint WorldTile(const FObj& Scene)
+{
+	return Scene->GetIntegerField(TEXT("zone")) == 445 ? FIntPoint(96,572) :
+		FIntPoint(Scene->GetIntegerField(TEXT("x0")),Scene->GetIntegerField(TEXT("z0")));
+}
+const FName TerrainTag(TEXT("ContinuousTerrain"));
+}
+
 void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a stage of their own
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(BuildFieldGeometry);
 	TMap<FString, UStaticMesh*> Meshes;
 	Stage = GetWorld()->SpawnActor<AActor>(); Stage->SetRootComponent(NewObject<USceneComponent>(Stage, TEXT("Root"))); Stage->GetRootComponent()->SetRelativeLocation(Base); Stage->GetRootComponent()->RegisterComponent();
-	for (const auto& V : S->GetArrayField(TEXT("models")))
+	const bool Shared = S->HasField(TEXT("zone")) && InValley(S->GetIntegerField(TEXT("zone")));
+	TArray<FObj> TerrainScenes;
+	if (Shared) for (int Z : Floccesy) TerrainScenes.Add(Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(Z)));
+	else TerrainScenes.Add(S);
+	TSet<FString> BuiltModels;
+	for (const FObj& Layer : TerrainScenes)
+	for (const auto& V : Layer->GetArrayField(TEXT("models")))
 	{
 		const FObj M = V->AsObject(); const FString Name = M->GetStringField(TEXT("mesh")); const auto& P = M->GetArrayField(TEXT("at"));
 		if (const TArray<TSharedPtr<FJsonValue>>* Only; M->TryGetArrayField(TEXT("only"), Only) && (Story.Vars.FindRef(0x4031 + int((*Only)[0]->AsNumber())) != 0) != ((*Only)[1]->AsNumber() != 0)) continue; // a piece of map from before or after something has happened
+		FVector Placement(P[0]->AsNumber(),P[2]->AsNumber(),P[1]->AsNumber());
+		if (Shared)
+		{
+			const int Id = Layer->GetIntegerField(TEXT("zone"));
+			Placement += FVector(FVector2D(WorldTile(Layer)),0);
+			// The gateway map contains simplified copies of the ranch props. Only the ranch owns them.
+			if (Id != 445 && !Name.StartsWith(TEXT("map")) && Placement.X >= 96 && Placement.X < 160 && Placement.Y >= 608 && Placement.Y < 636) continue;
+			if (Name == TEXT("map285") || Name == TEXT("map376")) Placement.Z -= 0.08;
+			const FString Key = Name + TEXT("/") + Placement.ToString() + FString::Printf(TEXT("/%g/%d"), M->GetNumberField(TEXT("yaw")),int(M->HasField(TEXT("mirror"))));
+			if (BuiltModels.Contains(Key)) continue;
+			BuiltModels.Add(Key);
+		}
 		UStaticMesh** Found = Meshes.Find(Name);
 		UStaticMesh* Mesh = Found ? *Found : Meshes.Add(Name, LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), *Name, *Name)));
 		if (!Mesh) { UE_LOG(LogRemaster, Error, TEXT("no model %s"), *Name); continue; }
 		UStaticMeshComponent* C = Add<UStaticMeshComponent>(Stage); C->SetStaticMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		C->SetRelativeLocation(FVector(P[0]->AsNumber(), P[2]->AsNumber(), P[1]->AsNumber()) * TILE);
+		if (Shared)
+		{
+			C->ComponentTags.Add(TerrainTag); C->SetAbsolute(true,false,false);
+			C->SetCullDistance(Name.StartsWith(TEXT("map")) ? 9000.f : 6500.f);
+		}
+		C->SetRelativeLocation(Placement * TILE);
 		if (M->HasField(TEXT("mirror"))) C->SetRelativeScale3D(FVector(-1, 1, 1));
 		C->SetRelativeRotation(FRotator(0, -M->GetNumberField(TEXT("yaw")), 0)); C->bCastShadowAsTwoSided = true; if (M->HasField(TEXT("shadeless"))) C->SetCastShadow(false); C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid; ApplySeason(C, SeasonMats); C->RegisterComponent();
+		// Floccesy and Route 19 stop at world row 704. Reflect their wooded fringe
+		// behind the last row, below the playable surface, with no collision or events.
+		if (Shared && (Name==TEXT("map282") || Name==TEXT("map283")) && Placement.Y==688)
+		{
+			UStaticMeshComponent* Fringe=Add<UStaticMeshComponent>(Stage);
+			Fringe->SetStaticMesh(Mesh); Fringe->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Fringe->ComponentTags.Add(TerrainTag); Fringe->SetAbsolute(true,false,false);
+			Fringe->SetRelativeLocation(FVector(Placement.X,720,Placement.Z-.05)*TILE);
+			Fringe->SetRelativeScale3D(FVector(1,-1,1)); Fringe->bCastShadowAsTwoSided=true;
+			ApplySeason(Fringe,SeasonMats); Fringe->RegisterComponent();
+		}
 		const TArray<TSharedPtr<FJsonValue>>* Glows; if (M->TryGetArrayField(TEXT("lamps"), Glows)) for (const auto& G : *Glows)
 		{
 			const auto& At = G->AsArray(); Lamp(C, FVector(At[0]->AsNumber(), At[2]->AsNumber(), At[1]->AsNumber()));
@@ -161,11 +207,38 @@ void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a 
 void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Visit)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(LoadFieldZone);
+	if (HealFx.bOn) EndHealing();
 	const double Started = FPlatformTime::Seconds(); double Built = Started;
 	ON_SCOPE_EXIT { if (FParse::Param(FCommandLine::Get(), TEXT("ProfileField"))) UE_LOG(LogRemaster, Display, TEXT("zone timing %d: geometry through %.2f ms, total %.2f ms"), NewZone, (Built - Started) * 1000, (FPlatformTime::Seconds() - Started) * 1000); };
 	const FObj S = Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(NewZone));
-	if (Stage) Stage->Destroy();
-	const int Was = Zone; Lamps.Reset(); Beyond.Reset(); bOutside = S->GetBoolField(TEXT("outside")); if (!bOutside || Visit) bRiding = false; if (!bOutside || Visit || Blend <= 0) bSurfing = false; bFishing = false; WildKind = 0; FieldMove = {}; Fish = {}; SurfMount = EffectQuad = BobberQuad = nullptr; SurfTime = SurfRippleLeft = 0; Base = bOutside ? FVector(S->GetIntegerField(TEXT("x0")), S->GetIntegerField(TEXT("z0")), 0) * TILE : FVector::ZeroVector; Build(S); Built = FPlatformTime::Seconds();
+	const bool Continuous = Stage && Blend > 0 && !Visit && InValley(Zone) && InValley(NewZone);
+	if (Continuous)
+	{
+		for (const FFigure& P : People) if (P.bScenePerson && P.Id >= 0 && P.Id < 254)
+			ValleyPoses.Add(Zone*1000+P.Id, {P.At,P.Facing});
+		TInlineComponentArray<USceneComponent*> Components(Stage.Get());
+		for (USceneComponent* C : Components)
+		{
+			if (C == Stage->GetRootComponent() || C->ComponentHasTag(TerrainTag) ||
+				(C->GetAttachParent() && C->GetAttachParent()->ComponentHasTag(TerrainTag))) continue;
+			C->DestroyComponent();
+		}
+		Lamps.RemoveAll([](UPointLightComponent* Lamp) { return !IsValid(Lamp); });
+	}
+	else
+	{
+		if (Stage) Stage->Destroy();
+		Lamps.Reset(); ValleyPoses.Reset();
+	}
+	const int Was = Zone; Beyond.Reset(); bOutside = S->GetBoolField(TEXT("outside")); if (!bOutside || Visit) bRiding = false; if (!bOutside || Visit || Blend <= 0) bSurfing = false; bFishing = false; WildKind = 0; FieldMove = {}; Fish = {}; SurfMount = EffectQuad = BobberQuad = nullptr; SurfTime = SurfRippleLeft = 0; Base = bOutside ? FVector(FVector2D(WorldTile(S)),0) * TILE : FVector::ZeroVector;
+	if (Continuous)
+	{
+		Stage->SetActorLocation(Base);
+		// A scripted walk targets local coordinates. Release its held key on arrival.
+		if (ScriptSteps>0) ScriptGoal=At;
+	}
+	else Build(S);
+	Built = FPlatformTime::Seconds();
 	if (!bOutside && Day) { Day->Destroy(); Day = nullptr; }
 	if (!Blend) Sparks.Reset();
 	ReadWeather(S);
@@ -197,6 +270,12 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	{
 		const FObj O = V->AsObject(); const FIntPoint T = Tile(O);
 		Doors.Add({ O->GetIntegerField(TEXT("to")), O->GetIntegerField(TEXT("door")), O->GetIntegerField(TEXT("way")), T.X, T.Y, O->GetIntegerField(TEXT("w")), O->GetIntegerField(TEXT("h")) });
+	}
+	// The two gates are the same arch, offset by 32 columns and 36 rows.
+	if (Zone == 445)
+	{
+		for (int Y = 54; Y <= 57; ++Y) for (int X = 45; X <= 47; ++X) Blocked[Y][X] = '.';
+		for (FDoor& Door : Doors) if (Door.To == 444) Door.Z = 58;
 	}
 	if (LooksDown) Slope = LooksDown;
 	const FBox Box = Stage->GetComponentsBoundingBox(true); Room = FBox2D(FVector2D(Box.Min), FVector2D(Box.Max));
@@ -230,13 +309,41 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	if (bOutside) for (const auto& D : Doors) if (D.W < 3 && D.H < 3) Lamp(Stage->GetRootComponent(), FVector(Bent(FVector2D(D.X + D.W / 2.f, D.Z + D.H + 0.3f)), Height({ D.X, D.Z }) + 2.8f)); // over the doorstep, where the way in is no road
 	if (bOutside) for (const FBeside& N : Beside) // the next zone's people, till it is walked into
 	{
+		if (InValley(Zone) && InValley(N.To)) continue;
 		const FObj O = Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(N.To)); const FIntPoint Off = FIntPoint(O->GetIntegerField(TEXT("x0")), O->GetIntegerField(TEXT("z0"))) - Origin;
 		for (const auto& V : O->GetArrayField(TEXT("people")))
 		{
 			const FObj P = V->AsObject(); const FIntPoint T = Tile(P), Here = T + Off; const int Looks = P->GetIntegerField(TEXT("sprite")), Hidden = P->GetIntegerField(TEXT("hidden"));
 			if (Here.X < N.X || Here.X >= N.X + 32 || Here.Y < N.Z || Here.Y >= N.Z + 32 || (Hidden >= 100 && Story.Flags.Contains(Hidden)) || !Data->GetObjectField(TEXT("sprites"))->HasField(FString::FromInt(Looks))) continue;
-			FFigure& F = Beyond.AddDefaulted_GetRef(); F.At = F.From = Here; F.Facing = P->GetIntegerField(TEXT("facing")); F.Raise = O->GetArrayField(TEXT("height"))[T.Y]->AsArray()[T.X]->AsNumber() - Height(Here); Dress(F, Looks);
+			FFigure& F = Beyond.AddDefaulted_GetRef(); F.At = F.From = Here; F.Nudge = 1 + P->GetIntegerField(TEXT("id")) % 60; F.Facing = P->GetIntegerField(TEXT("facing")); F.Raise = O->GetArrayField(TEXT("height"))[T.Y]->AsArray()[T.X]->AsNumber() - Height(Here); Dress(F, Looks);
 		}
+	}
+	if (InValley(Zone))
+	{
+		for (FFigure& Actor : People)
+			if (const auto* PoseAt = ValleyPoses.Find(Zone*1000+Actor.Id); PoseAt && Actor.bWalks && PoseAt->Key != Hero.At && (Actor.At == PoseAt->Key || Free(PoseAt->Key)))
+			{
+				Actor.At = Actor.From = PoseAt->Key; Actor.Facing = PoseAt->Value; Pose(Actor,false);
+			}
+		for (int Neighbor : Floccesy) if (Neighbor != Zone)
+		{
+			const FObj Other = Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(Neighbor));
+			const FIntPoint Offset = WorldTile(Other) - WorldTile(S);
+			for (const auto& Entry : Other->GetArrayField(TEXT("people")))
+			{
+				const FObj P = Entry->AsObject();
+				const int Hidden=P->GetIntegerField(TEXT("hidden")), Id=P->GetIntegerField(TEXT("id")), Sprite=P->GetIntegerField(TEXT("sprite"));
+				if ((Hidden && Story.Flags.Contains(Hidden)) || !Data->GetObjectField(TEXT("sprites"))->HasField(FString::FromInt(Sprite))) continue;
+				const auto* Kept = ValleyPoses.Find(Neighbor*1000+Id);
+				const FIntPoint T = Kept ? Kept->Key : Tile(P);
+				if (T.X<0 || T.Y<0 || T.X>=Other->GetIntegerField(TEXT("w")) || T.Y>=Other->GetIntegerField(TEXT("h"))) continue;
+				FFigure& F = Beyond.AddDefaulted_GetRef(); F.At = F.From = T + Offset;
+				F.Facing = Kept ? Kept->Value : P->GetIntegerField(TEXT("facing")); F.Nudge=1+Id%60;
+				F.Raise = Other->GetArrayField(TEXT("height"))[T.Y]->AsArray()[T.X]->AsNumber()-Height(F.At);
+				Dress(F,Sprite); F.Quad->SetCullDistance(6000);
+			}
+		}
+		UE_LOG(LogRemaster,Display,TEXT("continuous field %s, zone %d, retained %d"), *Stage->GetName(), Zone, int(Continuous));
 	}
 	TArray<FSoftObjectPath> Next;
 	for (const FBeside& N : Beside) ZoneAssets(Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(N.To)), {}, Next);
@@ -474,6 +581,7 @@ void ARemasterGame::Dress(FFigure& F, int Sprite)
 	F.Quad = Add<UStaticMeshComponent>(Stage); F.Quad->SetStaticMesh(Plane); F.Quad->SetCollisionEnabled(ECollisionEnabled::NoCollision); F.Quad->bCastShadowAsTwoSided = true;
 	const FString Name = FString::Printf(TEXT("MI_sprite_%d"), Sprite);
 	F.Look = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Boundless/materials/%s.%s"), *Name, *Name)), F.Quad);
+	if (&F == &Hero) if (UTexture2D* Skin = AvatarArt(Sprite)) F.Look->SetTextureParameterValue(TEXT("Tex"), Skin);
 	F.Quad->SetMaterial(0, F.Look); F.Quad->SetRelativeRotation(FRotationMatrix::MakeFromXZ(FVector(1, 0, 0), FVector(0, 1, 0)).Rotator());
 	// upright, and as much taller as the tilted camera flattens it: its pixels come out square
 	F.Quad->SetRelativeScale3D(FVector(F.Size.X, F.Size.Y / FMath::Cos(FMath::DegreesToRadians(Slope)), 1)); F.Quad->RegisterComponent(); Pose(F, false);
@@ -588,7 +696,7 @@ void ARemasterGame::EndPlay(const EEndPlayReason::Type Why)
 	Super::EndPlay(Why);
 }
 
-void ARemasterGame::Say(const TArray<FString>& What) { if (What.Num()) { Pages = What; Page = 0; Shown = Opened = 0; } }
+void ARemasterGame::Say(const TArray<FString>& What) { if (What.Num()) { TalkName.Reset(); Pages = What; Page = 0; Shown = Opened = 0; } }
 
 void ARemasterGame::Talk()
 {
@@ -614,7 +722,21 @@ bool ARemasterGame::Enter(FIntPoint T)
 		// out of it the other way than it is gone into; off its tile where that is inside a wall
 		ArriveFacing = Way == 1 ? NORTH : Way == 2 ? SOUTH : Clear(Arrive + STEP[WEST]) ? WEST : EAST;
 		if (!Clear(Arrive)) Arrive += STEP[ArriveFacing];
-		Speaker->Play(bOutside ? SE_DOOR : SE_DOOR_SHUT); Going = D.To; return true;
+		if ((Zone == 444 && D.To == 445) || (Zone == 445 && D.To == 444))
+		{
+			if (D.To == 445) Arrive.Y = 57;
+			const FIntPoint Lane = Arrive + FIntPoint(FMath::Clamp(T.X - D.X - 1, -1, 1), 0);
+			if (D.To == 445 || Clear(Lane)) Arrive = Lane;
+			const int Steps = Hero.Steps; const float Pitch = Slope, Left = Hero.Moving, EyeHeight = CameraHeight;
+			const int Destination = D.To;
+			TGuardValue<float> Soft(Blend, 1.5f);
+			Load(Destination, Arrive, ArriveFacing);
+			Hero.From = Hero.At - STEP[ArriveFacing]; Hero.Steps = Steps;
+			Hero.Speed = Pace(); Hero.Moving = FMath::Max(0.01f,1+Left); Slope = Pitch; CameraHeight = EyeHeight;
+			Pose(Hero, Hero.Speed > WALK); return true;
+		}
+		else Speaker->Play(bOutside ? SE_DOOR : SE_DOOR_SHUT);
+		Going = D.To; return true;
 	}
 	return false;
 }
@@ -626,7 +748,7 @@ bool ARemasterGame::Cross(FIntPoint T) // over the edge into the next zone, with
 	const FIntPoint To = T + Origin - FIntPoint(There->GetIntegerField(TEXT("x0")), There->GetIntegerField(TEXT("z0"))), Step = T - Hero.At;
 	if (!Walls.IsValidIndex(To.Y) || !Walls[To.Y].IsValidIndex(To.X)) return false;
 	const TCHAR Dst = Walls[To.Y][To.X]; if (bSurfing ? Dst != '~' : !Open(Dst)) return false;
-	WarmTravel(B->To); if (!TravelReady()) return true;
+	if (!InValley(Zone) || !InValley(B->To)) { WarmTravel(B->To); if (!TravelReady()) return true; }
 	const float Left = Hero.Moving, High = CameraHeight, Leans = Slope; const double Began = FPlatformTime::Seconds(); const int Steps = Hero.Steps; const FIntPoint Behind = Buddy.At + Origin; const bool bBehind = BuddyOut(); { TGuardValue<float> Soft(Blend, 2.5f); Load(B->To, To, Hero.Facing); }
 	Hero.From = To - Step; Hero.Steps = Steps; Hero.Speed = bSurfing ? 8.f : Pace(); Hero.Moving = FMath::Max(1 + Left, 0.01f); CameraHeight = High; Slope = Leans; if (bBehind) { TickBuddy(0); Buddy.At = Buddy.From = Behind - Origin; BuddyTo(Hero.From); }
 	UE_LOG(LogRemaster, Display, TEXT("walked into zone %d in %.0f ms"), Zone, (FPlatformTime::Seconds() - Began) * 1000); return true;
@@ -744,6 +866,7 @@ void ARemasterGame::Look(float Seconds)
 	Camera->SetAspectRatio(Aspect); // Unreal takes the angle below as this shape's
 	Camera->SetFieldOfView(2 * FMath::RadiansToDegrees(FMath::Atan(FMath::Tan(HalfView) * Aspect)));
 	Camera->PostProcessSettings.DepthOfFieldFocalDistance = Away; Camera->PostProcessSettings.DepthOfFieldSensorWidth = FMath::Lerp(150.f, 25.f, Vista) * Aspect;
+	if (HealFx.bOn) FilmHealing();
 }
 
 void ARemasterGame::Tick(float Seconds)
@@ -752,20 +875,27 @@ void ARemasterGame::Tick(float Seconds)
 	if (!Stage) return;
 	TickBuddy(FMath::Min(Seconds, 0.1f));
 	if ((bOutside || Fight) && !bTitle && !Staging && FMath::Abs(HourNow() - LitFor) > 0.015f) Daylight(); // once a minute
-	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); if (!bTitle && !Staging && !Evolving) Weather(Seconds); SoundLeft -= Seconds; if (HealFx.bOn && (HealFx.Time += Seconds) >= HealFx.Dur) HealFx.bOn = false; if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);
+	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); if (!bTitle && !Staging && !Evolving) Weather(Seconds); SoundLeft -= Seconds; if (HealFx.bOn)
+	{
+		const float Before = HealFx.Time;
+		HealFx.Time += Seconds;
+		if (Before < HealFx.Dur-3.4f && HealFx.Time >= HealFx.Dur-3.4f) Speaker->Play(1300,true);
+		if (HealFx.Time >= HealFx.Dur) EndHealing();
+	} if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);
 	const bool bChoosing = Choosing(), bReading = Pages.Num() && !Fight && !bChoosing, bOpen = bMenu || bAsked; const uint32 Was = Spot() + Page * 7919 + Pages.Num();
 	ON_SCOPE_EXIT { Ring(bChoosing, bReading, bOpen, Was); };
 	MenuOpen = FMath::Clamp(MenuOpen + (bMenu || (bTitle && bAsked) ? Seconds : -Seconds) * 8, 0.f, 1.f);
 	if (!Fight) { Drift(Seconds); TickNav(Seconds); if (Banner >= 0 && (Banner += Seconds) > 3.4f) Banner = -1; if (SeasonBanner >= 0 && (SeasonBanner += Seconds) > 2.0f) SeasonBanner = -1; }
 	if (Going >= 0)
 	{
-		WarmTravel(Going); Fade = FMath::Min(1.2f, Fade + Seconds * 5);
+		WarmTravel(Going);
+		Fade = FMath::Min(1.2f, Fade + Seconds * 5);
 		const bool bReady = TravelReady();
 		if (Fade >= 1.2f && bReady) { const int To = Going; Going = -1; Load(To, Arrive, ArriveFacing); Fade = 1; }
 		Look(Seconds); return;
 	}
 	if (Turning == 1 && Versus >= 0 && Versus < 2.2f) { Versus += Seconds; Look(Seconds); return; }
-	if (Turning) { Fade += Seconds * (Turning == 1 && Versus < 0 ? 1.8f : 4); if (Fade >= 1.1f && (Turning != 1 || TravelReady())) { Turning > 2 ? Resume() : Turning > 1 ? NewGame() : Turning > 0 ? Open() : Close(); if (Turning == 1) ClearTravel(); Turning = 0; Fade = 1; } Look(Seconds); return; }
+	if (Turning) { Fade += Seconds * (Turning < 0 && Fight && Fight->End == FBattle::EEnd::Lost && !Lent.Num() ? 0.65f : Turning == 1 && Versus < 0 ? 1.8f : 4); if (Fade >= 1.1f && (Turning != 1 || TravelReady())) { Turning > 2 ? Resume() : Turning > 1 ? NewGame() : Turning > 0 ? Open() : Close(); if (Turning == 1) ClearTravel(); Turning = 0; Fade = 1; } Look(Seconds); return; }
 	if (Evolving) { PlayEvolve(Seconds); return Look(Seconds); }
 	Fade = FMath::FInterpConstantTo(Fade, FadeTo, Seconds, 3);
 	if (Fight) { Play(Seconds); return Look(Seconds); }
@@ -819,6 +949,16 @@ void ARemasterGame::Tick(float Seconds)
 	else if (Hero.Moving <= 0 && RegisteredShortcut()) {}
 	else if (Confirm() && Hero.Moving <= 0) Talk();
 	else Walk(Seconds);
+	for (int i = Beyond.Num() - 1; i >= 0; --i)
+	{
+		FFigure& Exit = Beyond[i];
+		if (Exit.Id != -2) continue;
+		Act(Exit, Seconds);
+		if (Exit.Busy()) continue;
+		Exit.Quad->DestroyComponent();
+		if (Exit.Reflect) Exit.Reflect->DestroyComponent();
+		Beyond.RemoveAtSwap(i);
+	}
 	if (Runner.On()) { Act(Hero, Seconds); for (FFigure& F : People) Act(F, Seconds); Runner.Run(Seconds); }
 	else for (FFigure& F : People) Live(F, Seconds, !bMenu && !Pages.Num() && OnShow == EScreen::None && Spotter < 0 && FieldMove.Move == EFieldMove::None && Fish.Phase == EFishPhase::None);
 	UpdateSurfVisuals(Seconds); UpdateWaterEffects(Seconds);
@@ -893,6 +1033,38 @@ void ARemasterGame::RunScript(float Seconds)
 		if (Rows.Num() && (!Pages.Num() || Shown >= Letters(Pages[Page]))) { if (T[1] != 'B') Row = FMath::Clamp(FCString::Atoi(*T.Mid(1)), 0, Rows.Num() - 1); T = T[1] == 'B' ? TEXT("B") : TEXT("A"); }
 		else { if (!Runner.On()) return; Script.Insert(T, 0); if (!Pages.Num() || Rows.Num() || (bHold && Page == Pages.Num() - 1)) { Shown = 9999; return; } Shown = 9999; T = TEXT("A"); }
 	}
+	if (T == TEXT("PreviewThrow") && Fight && !Fight->Trainer && Board == EBoard::Commands)
+	{
+		Fight->Throw(4); FinishChoice(); return;
+	}
+	if (T == TEXT("PreviewShop") && !Fight) { OpenShop(255,4); return; }
+	if (T == TEXT("PreviewHeal") && !Fight) { const FFigure* Nurse=People.FindByPredicate([](const FFigure& F){ return F.Script==2100; }); PlayHealFx(6,Nurse ? Nurse->Id : -1); return; }
+	if (T == TEXT("PreviewHit") && Fight && Fighters[0].Quad)
+	{
+		Show({EShow::Hit,0,16,1}); Show({EShow::Hp,0,1}); return;
+	}
+	if (T == TEXT("PreviewXP") && Fight && Fighters[0].Quad)
+	{
+		const FMon& M = Fighters[0].Mon;
+		if (M.Level < 100) Show({EShow::Exp,0,Dex.Growth[Dex.Kinds[M.Index].Growth][M.Level+1]});
+		return;
+	}
+	if (T == TEXT("PreviewLevel") && Fight && Fighters[0].Quad)
+	{
+		FMon M = Fighters[0].Mon;
+		if (M.Level < 100) { ++M.Level; Show({EShow::Level,0,M.Level,0,{},M}); }
+		return;
+	}
+	if (T.StartsWith(TEXT("Lesson:")) && Fight && Team().Num())
+	{
+		StartLesson(0, FCString::Atoi(*T.Mid(7)));
+		return;
+	}
+	if (T == TEXT("InspectLesson") && Fight && Team().Num() && Team()[0].Moves.Num())
+	{
+		UE_LOG(LogRemaster, Display, TEXT("lesson test: first move %d, pending %d, confirming %d"), Team()[0].Moves[0].Move, Lesson, int(bLessonAsk));
+		return;
+	}
 	if (T.StartsWith(TEXT("V:"))) { TArray<FString> P; T.Mid(2).ParseIntoArray(P, TEXT(",")); if (P.Num() == 3) { FilmName = P[0]; FilmStep = FCString::Atof(*P[1]); FilmLeft = FCString::Atoi(*P[2]); FilmAt = 0; FilmWait = 0; } return; }
 	if (T.StartsWith(TEXT("P:")))
 	{
@@ -905,14 +1077,14 @@ void ARemasterGame::RunScript(float Seconds)
 	{
 		const bool bAsks = Fight && (Board != EBoard::None || Lesson || OnShow == EScreen::Name) && !Pages.Num(); if (!Fight && !Turning) return;
 		if (T == TEXT("X") || !bAsks) Script.Insert(T, 0);
-		if (T == TEXT("X") && bAsks) { ScriptKey = bPlayStationLayout ? TEXT("Gamepad_FaceButton_Bottom") : TEXT("Gamepad_FaceButton_Right"); Press(ScriptKey, true); ScriptWait = 0.03f; }
+		if (T == TEXT("X") && bAsks) { ScriptKey = Lesson && bLessonAsk && !bReplace ? TEXT("Gamepad_DPad_Down") : bPlayStationLayout ? TEXT("Gamepad_FaceButton_Bottom") : TEXT("Gamepad_FaceButton_Right"); Press(ScriptKey, true); ScriptWait = 0.03f; }
 		return;
 	}
 	if (T == TEXT("Y") && Staging) return;
 	if (T == TEXT("G") || T == TEXT("Y")) // goes on through a scene, answering with the first row, until the player can walk
 	{
 		if (!Runner.On() && !Pages.Num() && Going < 0 && !Staging) return;
-		Script.Insert(T, 0); if (Pages.Num() || Rows.Num() || Staging || OnShow == EScreen::Name || (Fight && (Board != EBoard::None || Lesson))) { Shown = 9999; ScriptKey = bPlayStationLayout ? TEXT("Gamepad_FaceButton_Bottom") : TEXT("Gamepad_FaceButton_Right"); Press(ScriptKey, true); ScriptWait = 0.03f; } return;
+		Script.Insert(T, 0); if (Pages.Num() || Rows.Num() || Staging || OnShow == EScreen::Name || (Fight && (Board != EBoard::None || Lesson))) { Shown = 9999; ScriptKey = Lesson && bLessonAsk && !bReplace ? TEXT("Gamepad_DPad_Down") : bPlayStationLayout ? TEXT("Gamepad_FaceButton_Bottom") : TEXT("Gamepad_FaceButton_Right"); Press(ScriptKey, true); ScriptWait = 0.03f; } return;
 	}
 	if (T.StartsWith(TEXT("+:"))) { Grant(T.Mid(2), true); for (FMon& M : Story.Party) Dex.Heal(M); return; } // a gift, and everyone well again
 	if (T.StartsWith(TEXT("N:"))) // finds its own way, through scenes and battles; see Guide
@@ -1041,14 +1213,21 @@ void ARemasterHUD::DrawHUD()
 	const float W = Canvas->SizeX, H = Canvas->SizeY; const int S = FMath::Max(1, FMath::RoundToInt(H / 288)); const auto Ease = [](float T) { return 1 - FMath::Square(1 - T); };
 	if (G->Boot >= 0) return DrawBoot(*G);
 	if (DrawEvolve(*G, S)) return;
+	if (G->HealFx.bOn) return;
 	if (!G->bTitle && !G->Staging) DrawWeather(*G, S);
 	if (G->Fight) DrawFight(*G, S);
 	if (G->bTitle) DrawTitle(*G, S);
 	if (G->Staging) G->Staging->Draw(*this, S);
+	if (G->Turning < 0 && G->Fight && G->Fight->End == FBattle::EEnd::Lost && !G->Lent.Num())
+	{
+		const float Curtain = H * 0.5f * FMath::SmoothStep(0.f, 0.92f, G->Fade);
+		DrawRect(FLinearColor::Black, 0, 0, W, Curtain);
+		DrawRect(FLinearColor::Black, 0, H - Curtain, W, Curtain);
+	}
 	if (G->Turning == 1 && G->Versus >= 0) DrawVersus(*G, S);
 	if (G->Turning == 1 && G->Versus < 0) DrawClosing(G->Fade); else if (G->Fade > 0) DrawRect(FLinearColor(0, 0, 0, FMath::Min(1.f, G->Fade)), 0, 0, W, H);
 	if (G->Fight || G->bTitle) return;
-	DrawSparks(*G, S); DrawHealFx(*G, S); if (G->Banner >= 0 && G->OnShow == EScreen::None && !G->bMenu) DrawPlace(*G, S);
+	DrawSparks(*G, S); if (G->Banner >= 0 && G->OnShow == EScreen::None && !G->bMenu) DrawPlace(*G, S);
 	if (G->SeasonBanner >= 0 && G->OnShow == EScreen::None && !G->bMenu) DrawSeason(*G, S);
 	if (G->OnShow != EScreen::None) DrawScreen(*G);
 	const bool bHigh = !G->Staging && G->OnShow == EScreen::None && Project(G->Feet()).Y > H * 0.6f; // the talk goes to the top when it would cover the player
@@ -1062,8 +1241,17 @@ void ARemasterHUD::DrawHUD()
 	if (G->Pages.Num())
 	{
 		const float A = Ease(G->Opened), Bw = 280 * S, Bh = 52 * S, X = FMath::RoundToFloat((W - Bw) / 2), Y = FMath::RoundToFloat(bHigh ? 10 * S - (1 - A) * 14 * S : H - Bh - 10 * S + (1 - A) * 14 * S);
-		const FString Text = G->Named(G->Pages[G->Page]); Box(X, Y, Bw, Bh, S, A); Write(Text, X + 16 * S, Y + 10 * S, S, (int)G->Shown, A);
-		if (G->Shown >= Text.Len() && !G->Rows.Num()) Write(TEXT("\u25BC"), X + Bw - 22 * S, Y + Bh - 20 * S + FMath::RoundToFloat(FMath::Sin(GetWorld()->GetTimeSeconds() * 7)) * S, S, 1, A);
+		const FString Text = G->Named(G->Pages[G->Page]); const FLinearColor Aqua(0.04f,0.83f,0.75f,A), Night(0.008f,0.015f,0.025f,0.97f*A);
+		Panel(X,Y,280,52,S,FIntVector4(3,10,3,10),Night,Aqua);
+		if (!G->TalkName.IsEmpty())
+		{
+			const float Top = bHigh ? Y + Bh - S : Y - 19*S;
+			Slant(X + 4*S, Top, (Wide(G->TalkName)+30)*S, 20, S, 8, Aqua);
+			Slant(X + 8*S, Top+S, (Wide(G->TalkName)+24)*S, 18, S, 7, Night);
+			Write(G->TalkName, X + 16*S, Top + 2*S, S, 99, A, true);
+		}
+		Write(Text, X + 16 * S, Y + 10 * S, S, (int)G->Shown, A, true);
+		if (G->Shown >= Text.Len() && !G->Rows.Num()) Write(TEXT("\u25BC"), X + Bw - 22 * S, Y + Bh - 20 * S + FMath::RoundToFloat(FMath::Sin(GetWorld()->GetTimeSeconds() * 7)) * S, S, 1, A, true);
 	}
 	if (G->Rows.Num() && !G->Pages.Num() && G->OnShow == EScreen::None && G->Hints.IsValidIndex(G->Row) && !G->Hints[G->Row].IsEmpty())
 	{

@@ -3,6 +3,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -380,7 +381,7 @@ void ARemasterGame::UpdateWaterEffects(float Seconds)
 {
 	if (!bOutside || !Stage || FParse::Param(FCommandLine::Get(), TEXT("NoWaterFx"))) return;
 	static UMaterialInterface* ReflectBase = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boundless/M_SpriteReflect.M_SpriteReflect"), nullptr, LOAD_NoWarn);
-	if (!ReflectBase) return;
+	if (!ReflectBase) return; ReflectBase->AddToRoot(); // nothing else holds it in a room without water, and Unreal would clear it away
 	const auto SyncReflect = [&](FFigure& F)
 	{
 		const FIntPoint T = F.At;
@@ -395,6 +396,7 @@ void ARemasterGame::UpdateWaterEffects(float Seconds)
 			auto* Dyn = F.Reflect->CreateAndSetMaterialInstanceDynamicFromMaterial(0, ReflectBase);
 			if (UTexture* Tex = F.bShiny ? ShinyPicture(FString::Printf(TEXT("w%d"), F.Sprite)) : LoadObject<UTexture>(nullptr, *(F.Id == 253 ? FString::Printf(TEXT("/Game/Boundless/mons/T_w%d.T_w%d"), F.Sprite, F.Sprite) : FString::Printf(TEXT("/Game/Boundless/sprites/T_%d.T_%d"), F.Sprite, F.Sprite)), nullptr, LOAD_NoWarn))
 				Dyn->SetTextureParameterValue(TEXT("Tex"), Tex);
+			if (&F == &Hero) if (UTexture2D* Skin = AvatarArt(F.Sprite)) Dyn->SetTextureParameterValue(TEXT("Tex"), Skin);
 			Dyn->SetScalarParameterValue(TEXT("Frames"), F.Frames);
 			F.Reflect->RegisterComponent();
 		}

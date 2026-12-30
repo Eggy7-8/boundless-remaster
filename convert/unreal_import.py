@@ -8,7 +8,10 @@ mats = json.load(open(SRC + '/materials.json'))
 def textures(folder):
     tasks = []
     for f in sorted(os.listdir(f'{SRC}/{folder}')):
-        t = u.AssetImportTask(); t.filename = f'{SRC}/{folder}/{f}'; t.destination_path = f'{TO}/{folder}'; t.destination_name = 'T_' + f[:-4]
+        source = f'{SRC}/{folder}/{f}'
+        enhanced = f'{SRC}/field2x/{f}'
+        if folder == 'textures' and os.path.isfile(enhanced) and os.path.getmtime(enhanced) >= os.path.getmtime(source): source = enhanced
+        t = u.AssetImportTask(); t.filename = source; t.destination_path = f'{TO}/{folder}'; t.destination_name = 'T_' + f[:-4]
         t.automated = t.replace_existing = True; t.save = False; tasks.append(t)
     tools.import_asset_tasks(tasks); out = {}
     A = dict(wrap=u.TextureAddress.TA_WRAP, clamp=u.TextureAddress.TA_CLAMP, mirror=u.TextureAddress.TA_MIRROR)
@@ -73,18 +76,19 @@ def master(name, blend, sprite=False, field=None, sky=False):
         if field == 'water':
             pixels = new(u.MaterialExpressionVectorParameter, -1600, -150)
             pixels.set_editor_property('parameter_name', 'WaterPixels'); pixels.set_editor_property('default_value', u.LinearColor(32, 32, 0, 0))
-            pins = dict(UV=uv, T=time, Pixels=pixels)
+            pins = dict(UV=uv, T=time, Pixels=pixels, Pos=where)
             flow = custom("""float2 p = Pixels.xy;
-float2 shift = floor(float2(T * 1.6, -T * 0.8) + 0.5);
-shift.x += floor(1.45 * sin(floor(UV.y * p.y) * 0.20 - T * 0.63));
-return UV + shift / p;""", u.CustomMaterialOutputType.CMOT_FLOAT2, pins, -1150, -120)
+float2 world = Pos.xy * 0.018;
+float curl = sin(world.y * 1.6 - T * 1.9 + cos(world.x - T * 0.65));
+float ripple = cos(world.x * 1.3 + T * 1.12 + sin(world.y + T * 0.9));
+return UV + float2(curl * 0.72 + ripple * 0.32, -T * 2.35 + ripple * 0.38) / p;""", u.CustomMaterialOutputType.CMOT_FLOAT2, pins, -1150, -120)
             join(flow, '', tex, 'UVs')
             tint = custom("""float2 p = floor(Pos.xy / 5);
 float a = sin(dot(p, float2(0.31, 0.23)) - T * 1.45 + sin(p.y * 0.21 + T * 0.55));
 float b = sin(dot(p, float2(-0.20, 0.37)) + T * 0.90);
 float white = smoothstep(0.13, 0.67, min(Ink.r, min(Ink.g, Ink.b)));
 float3 subdued = Ink * float3(0.37, 0.56, 0.66);
-return lerp(Ink, subdued, white * 0.88) * (0.97 + 0.12 * step(0.92, a) * step(0.42, b));""", u.CustomMaterialOutputType.CMOT_FLOAT3, dict(Ink=base, Pos=where, T=time), -180, -140)
+return lerp(Ink, subdued, white * 0.88) * (0.97 + 0.22 * smoothstep(0.5, 1.0, a) * smoothstep(0.12, 0.94, b));""", u.CustomMaterialOutputType.CMOT_FLOAT3, dict(Ink=base, Pos=where, T=time), -180, -140)
             base, out = tint, ''
         elif field == 'belt':       # the conveyor belts in Clay's mine: their picture goes by once a second
             join(custom('return UV + float2(0, frac(T));', u.CustomMaterialOutputType.CMOT_FLOAT2, dict(UV=uv, T=time), -1150, -120), '', tex, 'UVs')
@@ -103,13 +107,13 @@ float2 bend = 0;
 float dip = 0;
 [unroll] for (int i = 0; i != 4; ++i) {
     float3 off = Pos - feet[i].xyz;
-    float weight = saturate(1 - length(float3(off.xy, off.z * 1.6)) / 105) * feet[i].w;
-    bend += off.xy * weight * 0.22;
+    float weight = (1 - smoothstep(15, 110, length(float3(off.xy, off.z * 0.55)))) * feet[i].w;
+    bend += float2(off.x * 0.68, off.y * 0.32) * weight;
     dip = max(dip, weight);
 }
-return float3(sway * 3.0 + bend, -42 * dip) * Layer;"""
+return float3(sway * (3.8 + 4 * dip) + bend, -15 * dip + 4 * sin(phase + T*2.1)) * Layer;"""
             else:
-                wave += '\nreturn float3(sway * (3.5 * saturate(1 - UV.y)), 0);'
+                wave += '\nreturn float3(sway * (7.0 * saturate(1 - UV.y)), 0);'
             wpo = custom(wave, u.CustomMaterialOutputType.CMOT_FLOAT3, pins, -1050, 360)
             mel.connect_material_property(wpo, '', P.MP_WORLD_POSITION_OFFSET)
     glow = new(u.MaterialExpressionMultiply, -100, 200); own = scalar('Glow', 0, -300, 300); join(base, out, glow, 'A'); join(own, '', glow, 'B'); mel.connect_material_property(glow, '', P.MP_EMISSIVE_COLOR)
@@ -204,10 +208,10 @@ wind = wind_collection()
 clouds(); around(); T = textures('textures'); S = textures('sprites')
 for k, x in textures('ui').items():
     if k.startswith('boot_') or k == 'badges': x.set_editor_property('mip_gen_settings', u.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE); x.set_editor_property('filter', u.TextureFilter.TF_TRILINEAR)      # drawn smooth, at any size
-W = textures('mons')
+W = textures('mons'); exec(open(os.path.dirname(SRC) + '/convert/map_import.py', encoding='utf8').read())
 B = u.BlendMode; base = dict(opaque=master('M_Opaque', B.BLEND_OPAQUE), cutout=master('M_Cutout', B.BLEND_MASKED), glass=master('M_Glass', B.BLEND_TRANSLUCENT)); sky_mat = master('M_Sky', B.BLEND_OPAQUE, sky=True); figure = master('M_Sprite', B.BLEND_MASKED, True); reflect_master()
 def field_material(name):
-    if re.search(r'_(ike01|kawa01[ab]|c13_kawa0[13]|mizu_sita2|sea_mizu1|17water01)_', name, re.I): return 'water'
+    if re.search(r'_(kawa_soko|ike01|kawa01[ab]|c13_kawa0[13]|mizu_sita2|sea_mizu1|17water01)_', name, re.I): return 'water'
     if '_in27_bc01_' in name: return 'belt'
     if re.search(r'_kusa_ec[123]s?_', name, re.I): return 'grass'
     if re.search(r'_(ki03ax|C12_ki01|54ki02a[xy])_', name, re.I): return 'crown'
