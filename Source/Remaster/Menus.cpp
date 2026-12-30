@@ -720,6 +720,25 @@ void ARemasterHUD::Picture(const FString& Name, const TCHAR* Folder, FIntRect Pa
 	if (UTexture2D* T = Art(*Name, Folder)) { const FVector2D Size(T->GetSurfaceWidth(), T->GetSurfaceHeight()); DrawTexture(T, X, Y, Part.Width() * S, Part.Height() * S, Part.Min.X / Size.X, Part.Min.Y / Size.Y, Part.Width() / Size.X, Part.Height() / Size.Y, FLinearColor(Light, Light, Light)); }
 }
 
+static const TCHAR* const Tints[] = { TEXT("A8A77A"), TEXT("C22E28"), TEXT("A98FF3"), TEXT("A33EA1"), TEXT("E2BF65"), TEXT("B6A136"), TEXT("A6B91A"), TEXT("735797"), TEXT("B7B7CE"),
+	TEXT("EE8130"), TEXT("6390F0"), TEXT("7AC74C"), TEXT("F7D02C"), TEXT("F95587"), TEXT("96D9D6"), TEXT("6F35FC"), TEXT("705746"), TEXT("D685AD") };
+
+void ARemasterHUD::MoveCard(const ARemasterGame& G, int Id, const FString& Before, float X, float Y, int S)
+{
+	const FMove& V=G.Dex.Moves[Id]; const FLinearColor Hue=Hex(Tints[V.Type]);
+	const auto TextAt=[&](const FString& Words,int U,int Down){ Write(Words,X+U*S,Y+Down*S,S,999,1,true); };
+	Panel(X,Y,264,108,S,FIntVector4(3,8,3,8),Hex(TEXT("1F2938")),Hue);
+	Panel(X,Y,264,22,S,FIntVector4(3,8,3,8),FMath::Lerp(Hex(TEXT("101722")),Hue,.49f),Hue);
+	TextAt(Before+V.Name,8,3);
+	TextAt(FString::Printf(TEXT("PP %d"),V.PP),207,3);
+	const TCHAR* Sorts[]={TEXT("Status"),TEXT("Physical"),TEXT("Special")};
+	TextAt(Sorts[V.Category],8,24);
+	TextAt(TEXT("Power ")+(V.Power>1?FString::FromInt(V.Power):FString(V.Power?TEXT("Var"):TEXT("--"))),80,24);
+	TextAt(TEXT("Acc ")+(V.Accuracy>0&&V.Accuracy<=100?FString::FromInt(V.Accuracy)+TEXT("%"):FString(TEXT("--"))),178,24);
+	const auto Lines=Fold(G.Dex.MoveSaid[Id],246);
+	for(int k=0;k<Lines.Num()&&k<4;++k) TextAt(Lines[k],8,42+k*15);
+}
+
 void ARemasterHUD::DrawLesson(const ARemasterGame& G, int S)
 {
 	S=FMath::Max(1,FMath::Min(Canvas->SizeX/466,Canvas->SizeY/256));
@@ -732,8 +751,6 @@ void ARemasterHUD::DrawLesson(const ARemasterGame& G, int S)
 		return;
 	}
 	const FString Prompt = FString::Printf(TEXT("Which move should %s forget?"), *G.Dex.Name(G.Mine()[G.Student]));
-	const TCHAR* Tints[] = { TEXT("A8A77A"), TEXT("C22E28"), TEXT("A98FF3"), TEXT("A33EA1"), TEXT("E2BF65"), TEXT("B6A136"), TEXT("A6B91A"), TEXT("735797"), TEXT("B7B7CE"),
-	TEXT("EE8130"), TEXT("6390F0"), TEXT("7AC74C"), TEXT("F7D02C"), TEXT("F95587"), TEXT("96D9D6"), TEXT("6F35FC"), TEXT("705746"), TEXT("D685AD") };
 	const float L=(Canvas->SizeX-466*S)/2, Top=(Canvas->SizeY-256*S)/2;
 	const auto TextAt=[&](FString Words,int U,int V){ Write(Words,L+U*S,Top+V*S,S,999,1,true); };
 	const auto BoxAt=[&](int U,int V,int Width,int Height,FLinearColor Fill,FLinearColor Edge){
@@ -756,16 +773,7 @@ void ARemasterHUD::DrawLesson(const ARemasterGame& G, int S)
 		TextAt(i==4?FString(TEXT("Skip")):Cells[i].Note,104,R+20);
 		if(i!=4 && !On) continue;
 		const int Y=i==4?140:28;
-		BoxAt(196,Y,264,108,Hex(TEXT("1F2938")),Hue);
-		BoxAt(196,Y,264,22,FMath::Lerp(Ink,Hue,.49f),Hue);
-		TextAt((i==4?TEXT("New   "):TEXT("Known   "))+V.Name,204,Y+3);
-		TextAt(FString::Printf(TEXT("PP %d"),V.PP),403,Y+3);
-		const TCHAR* Sorts[]={TEXT("Status"),TEXT("Physical"),TEXT("Special")};
-		TextAt(Sorts[V.Category],204,Y+24);
-		TextAt(TEXT("Power ")+(V.Power>1?FString::FromInt(V.Power):FString(V.Power?TEXT("Var"):TEXT("--"))),276,Y+24);
-		TextAt(TEXT("Acc ")+(V.Accuracy>0&&V.Accuracy<=100?FString::FromInt(V.Accuracy)+TEXT("%"):FString(TEXT("--"))),374,Y+24);
-		const auto Lines=Fold(G.Dex.MoveSaid[Id],246);
-		for(int k=0;k<Lines.Num()&&k<4;++k) TextAt(Lines[k],204,Y+42+k*15);
+		MoveCard(G,Id,i==4?TEXT("New   "):TEXT("Known   "),L+196*S,Top+Y*S,S);
 	}
 	if(G.LessonRow==4) TextAt(TEXT("No move will be replaced."),207,74);
 }

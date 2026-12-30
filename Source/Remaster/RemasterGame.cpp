@@ -684,7 +684,7 @@ void ARemasterGame::Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was) 
 {
 	const bool bMoved = Spot() + Page * 7919 + Pages.Num() != Was;
 	if (bChoosing) { if (Confirm()) Speaker->Play(SE_YES); else if (Cancel() || (bOpen && !bMenu && !bAsked)) Speaker->Play(SE_NO); else if (bMoved) Speaker->Play(SE_MOVE); }
-	else if (!bOpen && (bMenu || bAsked)) { Speaker->Play(SE_OPEN); Speaker->Play(SE_OPEN); } // twice at once: by itself it is half as loud as the other clicks, and was lost under the music
+	else if (!bOpen && (bMenu || bAsked)) { Speaker->Play(SE_OPEN); Speaker->Play(SE_YES); } // the ROM's is a soft hiss that starts late, lost under the music: with a click in front
 	else if (bReading && bMoved && (Confirm() || Cancel())) Speaker->Play(SE_PAGE);
 }
 

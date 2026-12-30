@@ -507,6 +507,12 @@ void ARemasterGame::Choose()
 	if (Pressed(TEXT("Gamepad_DPad_Down"), TEXT("Down"), TEXT("Gamepad_LeftStick_Down")) || (Board == EBoard::Party && Pressed(TEXT("S"), NAME_None))) Try(Row + Down);
 	if (Pressed(TEXT("Gamepad_DPad_Left"), TEXT("Left"), TEXT("Gamepad_LeftStick_Left")) && bGrid && Row % 2) Try(Row - 1);
 	if (Pressed(TEXT("Gamepad_DPad_Right"), TEXT("Right"), TEXT("Gamepad_LeftStick_Right")) && bGrid && Row % 2 == 0) Try(Row + 1);
+	if (Board == EBoard::Moves)
+	{
+		if (Pressed(TEXT("Gamepad_FaceButton_Left"), TEXT("C"))) bMoveCard = !bMoveCard;
+		else if (Confirm()) bMoveCard = false;
+		else if (Cancel() && bMoveCard) { bMoveCard = false; return; }
+	}
 	if (Fight->bDouble && !Fight->bMustSwitch && Board != EBoard::Name) return ChooseTwo(All, Was);
 	const bool bKeeps = (Board == EBoard::Offer || Board == EBoard::Name) && (Cancel() || (Confirm() && Row == 1));
 	if (Cancel() && !bKeeps) { if (Board != EBoard::Commands && !Fight->bMustSwitch) Go(Fight->bOffers ? EBoard::Offer : EBoard::Commands); return; }
@@ -765,12 +771,12 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 		Write(G.Pages[G.Page],Left+12*Scale,Top+9*Scale,Scale,int(G.Shown),1,true);
 		return;
 	}
-	const bool bTalks = G.Pages.Num() > 0; if (bTalks || G.Board == EBoard::None) // what happens, line under line, and the team
+	const bool bTalks = G.Pages.Num() > 0, bPicks = G.Board == EBoard::Commands || G.Board == EBoard::Moves || G.Board == EBoard::Target; if (bTalks || bPicks || G.Board == EBoard::None) // what happens, line under line, and the team
 	{
-		const int Big = S; const bool bTwo = G.Fight->bDouble; const float Mine0 = FMath::RoundToFloat(H * (bTwo ? 0.89f : 0.69f)); float Y = Mine0 - 6 * S; // with four out, below the other side
+		const int Big = S; const bool bTwo = G.Fight->bDouble; const float Mine0 = bPicks ? Low - (bTwo ? 111 : 84) * S - (G.Fight->Partner ? 29 : 13) * FMath::Max(1, S - 1) : FMath::RoundToFloat(H * (bTwo ? 0.89f : 0.69f)); float Y = bTwo && bPicks ? FMath::RoundToFloat(H * 0.24f) : Mine0 - 6 * S; // with four out, below the other side; while choosing, above the buttons, or with four out in the free corner
 		const int S = FMath::Max(1, Big - 1); for (int i = G.Log.Num() - 1, Age = 0; i >= 0 && Age < (bTwo ? 2 : 4); i--, Age++)
 		{
-			const auto& L = G.Log[i]; int Lines = 1; for (const TCHAR C : L.Text) Lines += C == '\n'; const float High = (Lines * 17 + 5) * S, A = 1 - Age * 0.27f, X = W - 184 * S; Y -= High + 4 * S;
+			const auto& L = G.Log[i]; int Lines = 1; for (const TCHAR C : L.Text) Lines += C == '\n'; const float High = (Lines * 17 + 5) * S, A = 1 - Age * 0.27f, X = bTwo && bPicks ? 0 : W - 184 * S; if (!bTwo && Y - High < H * 0.2f) break; Y -= High + 4 * S;
 			const FLinearColor Ink = Age ? FLinearColor(0.006f, 0.007f, 0.012f) : L.Whose >= 0 && !(L.Whose & 1) ? FLinearColor(0.07f, 0.2f, 0.015f) : L.Whose > 0 ? FLinearColor(0.27f, 0.025f, 0.02f) : FLinearColor(0.006f, 0.007f, 0.012f);
 			for (int k = 0; k < 8; k++) DrawRect(FLinearColor(Ink.R, Ink.G, Ink.B, A * (0.88f - k * 0.075f)), X + k * 23 * S, Y, 23 * S, High); // fades to the right
 			Write(L.Text, X + 8 * S, Y + 3 * S, S, Age || !bTalks ? 999 : (int)G.Shown, A, true);
@@ -786,7 +792,7 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 				const float V = (Who ? i >= Gone : Mine[i].Now > 0) ? 1 : 0.18f; DrawTexture(Art(TEXT("ball")), Bx, By, 9 * S, 9 * S, 0, 0, 1, 1, FLinearColor(V, V, V));
 			}
 		}
-		return;
+		if (bTalks || !bPicks) return;
 	}
 	const TArray<FCell> Cells = G.Cells();
 	if (G.Board == EBoard::Offer || G.Board == EBoard::Name)
@@ -801,7 +807,7 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 		for (const FCell& Cell : Cells) Choices.Add(Cell.Text);
 		return DrawChoices(G, Choices, G.Row, Ui, Y + 47 * Ui, Bottom, Colour(TEXT("9DDACD")));
 	}
-	const bool bTarget = G.Board == EBoard::Target, bMoves = G.Board == EBoard::Moves || bTarget; const int Bw = bMoves ? 108 : 88, Bh = bMoves ? 34 : 24, Gap = 10, Cut = 13; const float X0 = Right - (2 * Bw + Gap) * S, Y0 = Low - (2 * Bh + Gap) * S;
+	const bool bTarget = G.Board == EBoard::Target, bMoves = G.Board == EBoard::Moves || bTarget; int Bw = bMoves ? 108 : 88; if (bMoves) for (const FCell& C : Cells) Bw = FMath::Max3(Bw, 23 + Wide(C.Text), 45 + Wide(C.Note) + Wide(C.Hint)); const int Bh = bMoves ? 34 : 24, Gap = 10, Cut = 13; const float X0 = Right - (2 * Bw + Gap) * S, Y0 = Low - (2 * Bh + Gap) * S;
 	const TCHAR* Faces[] = { TEXT("D8203A"), TEXT("2A8A3A"), TEXT("D8852A"), TEXT("2F57BE") }; const float Pulse = 0.75f + 0.25f * FMath::Sin(GetWorld()->GetTimeSeconds() * 6);
 	if (G.Fight->bDouble && !bTarget) { const FString Ask = G.Dex.Said[TEXT("what_will")][0].Replace(TEXT("{w0}"), *G.Dex.Name(G.Fight->Mon(G.Asking))); const float Bx = W - (Wide(Ask) + 34) * S; Slant(Bx, Y0 - 27 * S, W - Bx, 20, S, 11, Colour(TEXT("29292D"))); Write(Ask, Bx + 20 * S, Y0 - 25 * S, S, 99, 1, true); }
 	for (int i = 0; i < 4; i++)
@@ -813,8 +819,11 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 		const FCell& C = Cells[i]; FLinearColor Face = Colour(bTarget ? Faces[i < 2 ? 0 : 3] : bMoves ? COLOURS[C.Type] : Faces[i]) * (bMoves ? 0.55f : 1.f) * (bOn ? 1.f : 0.62f) * (C.bOff ? 0.4f : 1.f); Face.A = 1; FLinearColor Edge = bOn ? FLinearColor(Pulse, Pulse, Pulse) : Face * 0.45f; Edge.A = 1;
 		Panel(X, Y, Bw, Bh, S, Cuts, Face, Edge); FLinearColor Shade = Face * 0.78f; Shade.A = 1; DrawRect(Shade, X + 3 * S, Y + (Bh / 2) * S, (Bw - 6) * S, S); // a seam, as on Black 2's buttons
 		if (!bMoves) { const int Icons[] = { 21, 26, 22, 24 }; const int Big = S + S / 3; Icon(Icons[i], X + (Bw - 4) * S - 16 * Big, Y + (Bh * S - 16 * Big) / 2, Big, bOn ? 0.6f : 0.4f); Write(C.Text, X + ((Bw - 14) * S - Wide(C.Text) * Big) / 2, Y + (Bh * S - 14 * Big) / 2, Big, 99, 1, true); continue; }
-		if (!bTarget) Icon(C.Type, X + (Bw - 21) * S, Y + (Bh - 20) * S, S, i == G.Row ? 1 : 0.7f); Write(C.Text, X + 9 * S, Y + 3 * S, S, 99, 1, true); Write(C.Note, X + 9 * S, Y + 18 * S, S, 99, 0.9f, true); if (C.Hint.Len()) Write(C.Hint, X + (Bw - 24 - Wide(C.Hint)) * S, Y + 18 * S, S, 99, 1, true);
+		const int In = i % 2 ? 14 : 9, Out = i % 2 ? 21 : 26; if (!bTarget) Icon(C.Type, X + (Bw - Out) * S, Y + (Bh - 20) * S, S, i == G.Row ? 1 : 0.7f); Write(C.Text, X + In * S, Y + 3 * S, S, 99, 1, true); Write(C.Note, X + In * S, Y + 18 * S, S, 99, 0.9f, true); if (C.Hint.Len()) Write(C.Hint, X + (Bw - Out - 3 - Wide(C.Hint)) * S, Y + 18 * S, S, 99, 1, true);
 	}
 	const float Mx = X0 + (Bw + Gap / 2) * S, My = Y0 + (Bh + Gap / 2) * S; Panel(Mx - 16 * S, My - 14 * S, 32, 28, S, FIntVector4(10, 10, 10, 10), FLinearColor(0.02f, 0.021f, 0.028f), FLinearColor(0.07f, 0.072f, 0.09f));
 	DrawRect(FLinearColor(0.12f, 0.125f, 0.15f), Mx - 5 * S, My - S, 10 * S, 2 * S); DrawRect(FLinearColor(0.12f, 0.125f, 0.15f), Mx - S, My - 5 * S, 2 * S, 10 * S);
+	if (G.Board != EBoard::Moves) return;
+	if (G.bMoveCard) { const int Card = FMath::Max(1, FMath::Min(S - 1, int((X0 - 12 * S) / 264))); return MoveCard(G, G.Fight->Slots(G.Asking)[G.Row]->Move, FString(), X0 - 6 * S - 264 * Card, Low - 108 * Card, Card); }
+	const FString Tip = G.Named(TEXT("{btn:Y} Details")); const int Long = Wide(Tip) + 24; Slant(X0 - (Long + 6) * S, Low - 20 * S, Long * S, 20, S, 8, Colour(TEXT("29292D"))); Write(Tip, X0 - (Long - 6) * S, Low - 18 * S, S, 99, 1, true);
 }

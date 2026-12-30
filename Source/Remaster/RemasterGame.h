@@ -151,7 +151,7 @@ public:
 	TArray<FCell> LessonCells() const;
 
 	// a battle: BattleScreen.cpp
-	FDex Dex; TUniquePtr<FBattle> Fight; FFighter Fighters[4]; TSharedPtr<struct FBattleFieldFx> BattleFx; EBoard Board = EBoard::None;
+	FDex Dex; TUniquePtr<FBattle> Fight; FFighter Fighters[4]; TSharedPtr<struct FBattleFieldFx> BattleFx; EBoard Board = EBoard::None; bool bMoveCard = false;
 	TArray<FCell> Cells() const; // what can be chosen, two in a row
 	const TArray<FMon>& Mine() const { return Lent.Num() ? Lent : Story.Party; }
 	FVector Spot(int Who, float Up) const; 
@@ -294,7 +294,7 @@ private:
 	UPROPERTY() TObjectPtr<USpeaker> Speaker; int FieldTune = -1; float SoundLeft = 0, Bumped = 0; bool bWon = false, bTook = false; TArray<uint8> Recorded; bool bRecords = false; // FieldTune: what plays here outside battles; SoundLeft: seconds of the last sound a script waits for; Recorded: -Record writes what would be heard
 	TSharedPtr<struct FEvolve> Evolving; TArray<int> Levels; // Evolve.cpp; Levels: the party's before a battle
 	void Evolve(int Member, int Stone = 0); void Ripen(); void Stroll(); void PlayEvolve(float Seconds); bool AimEvolve(); void EndEvolve(); // Ripen: after a battle; Stroll: a step was walked
-	bool Choosing() const; void Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was); uint32 Spot() const { return HashCombine(HashCombine(Row + Cursor * 64, Pocket + InList * 8), Leaf + Reading * 8 + (int)Board * 64 + ShopRow * 997 + ShopPocket * 7993 + ShopCount * 65537 + DexAt * 31 + DexList * 8191 + CardPick * 127); }
+	bool Choosing() const; void Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was); uint32 Spot() const { return HashCombine(HashCombine(Row + Cursor * 64, Pocket + InList * 8), Leaf + Reading * 8 + (int)Board * 64 + bMoveCard * 4096 + ShopRow * 997 + ShopPocket * 7993 + ShopCount * 65537 + DexAt * 31 + DexList * 8191 + CardPick * 127); }
 	FSaved Saved; bool bSaved = false, bSavedFromBackup = false, bDone = false; EAsk Asked = EAsk::No; int MenuAt = 0;
 	FString SaveNotice; FSaveFileState SaveSource, OwnSave, OwnBackup, AskedSave, AskedBackup, DamagedMain; // identities of the files read, written or offered for replacement
 	FString SaveFile() const; bool ReadSave(const FString& PathOverride = {}); ESaveResult WriteSave(bool bApproved, const FString& PathOverride = {}); void Resume(); void CheckSaves();
@@ -350,7 +350,7 @@ private:
 	void Slant(float X, float Y, float W, int H, int S, int Lean, FLinearColor Ink);
 	void Disc(float X, float Y, int R, int S, FLinearColor Ink);
 	FString Fit(const FString& Text, int Width) const;
-	void DrawLesson(const ARemasterGame& G, int S);
+	void DrawLesson(const ARemasterGame& G, int S); void MoveCard(const ARemasterGame& G, int Id, const FString& Before, float X, float Y, int S); // 264 x 108
 	TArray<FString> Fold(const FString& Text, int Most) const;
 	void Picture(const FString& Name, const TCHAR* Folder, FIntRect Part, float X, float Y, int S, float Light = 1);
 	void Icon(int Which, float X, float Y, int S, float Alpha = 1); // of notes/chatgpt/icons.json
