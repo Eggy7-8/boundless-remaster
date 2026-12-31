@@ -1,5 +1,5 @@
 // A battle on the screen: plays what the rules in Battle.cpp leave to show, in a clearing in the woods (convert/clearing.py).
-#include "RemasterGame.h"
+#include "Pokedex.h"
 #include "BattleFieldFx.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "Camera/CameraComponent.h"
@@ -106,6 +106,15 @@ EBattleStage StageFor(int Zone, bool bFieldOutside = true, bool bOnWater = false
 	return bFieldOutside ? EBattleStage::Clearing : EBattleStage::Room;
 }
 }
+
+float ARemasterGame::Cm(int Who) const
+{
+	const int Kind = Fighters[Who].Seen(); const FPokedex::FEntry* E = Zukan ? Zukan->Entries.Find(Kind) : nullptr; if (!E) return PIXEL;
+	const FIntRect& Box = PictureOf(Dex, Kind, Who).Box; const float Size = Who & 1 ? FMath::Clamp(300 * FMath::Pow(E->Metres() / 1.2f, 0.6f), 140.f, 470.f) : FMath::Clamp(215 * FMath::Pow(E->Metres() / 1.2f, 0.45f), 115.f, 310.f); // the span is narrowed, so that the tiny are seen and the giants fit; more so on the near side
+	return FMath::Min(Size / FMath::Sqrt(FMath::Max(1.f, float(Box.Area()))), Who & 1 ? 480.f / FMath::Max3(1, Box.Width(), Box.Height()) : FMath::Min(400.f / FMath::Max(1, Box.Width()), 258.f / FMath::Max(1, Box.Height()))); // near: its head stays under its plate
+}
+
+float ARemasterGame::Tall(int Who) const { return PictureOf(Dex, Fighters[Who].Seen(), Who).Box.Height() * Cm(Who); }
 
 FVector ARemasterGame::Spot(int Who, float Up) const { return ARENA + (Fight && Fight->bDouble ? SPOTS4[Who] : SPOTS[Who]) + FVector(0, 0, Up); }
 
@@ -224,6 +233,7 @@ void ARemasterGame::Open()
 	OwnRules(); Dex.Player = Story.Name; const int Seed = Luck.RandHelper(1 << 30);
 	const EBattleStage Where = StageFor(Zone, bOutside, bSurfing || WildKind > 0, &Dex);
 	const ECombatWeather Outside = WantedWeather == EWeather::Rain ? ECombatWeather::Rain : WantedWeather == EWeather::Snow ? ECombatWeather::Hail : WantedWeather == EWeather::Sand ? ECombatWeather::Sand : ECombatWeather::Clear;
+	if (int Kind = 0; FParse::Value(FCommandLine::Get(), TEXT("-Wild="), Kind)) { Met = Dex.Make(Kind, 20, Luck); bMet = true; } // for tests
 	Fight = Pairing(Seed, Outside); if (!Fight) Fight = Foe ? MakeUnique<FBattle>(Dex, Team(), Foe, Seed, Outside) : MakeUnique<FBattle>(Dex, Team(), bMet ? Met : Dex.Meet(Luck, Zone, WildKind), Seed, Outside); bMet = false; WeatherOnStage.Reset();
 	if (Outside != ECombatWeather::Clear) { WeatherOnStage = Outside; FMemory::Memzero(WeatherMix); WeatherMix[Outside == ECombatWeather::Rain ? (int)EWeather::Rain : Outside == ECombatWeather::Hail ? (int)EWeather::Snow : (int)EWeather::Sand] = 0.75f; }
 	Fight->Place = Where == EBattleStage::Cave || Where == EBattleStage::Mine ? FBattle::InCave : Where == EBattleStage::Water ? FBattle::OnWater : Where == EBattleStage::Marsh ? FBattle::InPuddle : Where == EBattleStage::Desert ? FBattle::OnPlain : Where == EBattleStage::Clearing || Where == EBattleStage::Ranch || Where == EBattleStage::Lostlorn ? FBattle::InGrass : FBattle::InTown;
@@ -397,7 +407,7 @@ void ARemasterGame::Stand(float Seconds)
 			if (F.ExpTime >= F.ExpDuration) { F.ExpDuration = 0; if (F.ExpTo >= 1 && F.ExpStart < 1) Speaker->Play(SE_EXP_FULL); }
 		}
 		 To(F.Size, F.SizeTo, 4); To(F.Sunk, F.SunkTo, 2.5f); To(F.Act, 0, F.Category == 2 ? 2 : 3.3f); To(F.Hurt, 0, 3); To(F.Dodge, 0, 1.35f); F.EffectTime += Seconds;
-		const FDex::FPicture& Q = PictureOf(Dex, F.Seen(), Who); const FIntRect& Box = Q.Box; const float Tall = PIXEL * F.Size * (1 - F.Sunk) / FMath::Cos(FMath::DegreesToRadians(LOW)), Wide = PIXEL * F.Size * (1 - F.Sunk * 0.6f);
+		const FDex::FPicture& Q = PictureOf(Dex, F.Seen(), Who); const FIntRect& Box = Q.Box; const float Pixel = Cm(Who), Tall = Pixel * F.Size * (1 - F.Sunk) / FMath::Cos(FMath::DegreesToRadians(LOW)), Wide = Pixel * F.Size * (1 - F.Sunk * 0.6f);
 		if (F.Mon.Status != EStatus::Frozen && F.SunkTo == 0) F.Time += Seconds * (F.Mon.Status == EStatus::Well ? 60 : 30); // slower when it is not well
 		if (F.Look) F.Look->SetScalarParameterValue(TEXT("Frame"), Q.At(F.Time));
 		FVector P = Spot(Who, (Box.Max.Y - Q.Size.Y / 2.f) * Tall - F.Sunk * Box.Height() * Tall * 0.3f + Up); P.X -= ((Box.Min.X + Box.Max.X) / 2.f - Q.Size.X / 2.f) * Wide; if (Who == BallAt && BallPull > 0) P = FMath::Lerp(P, BallPath(BallTime), BallPull);
@@ -586,7 +596,7 @@ void ARemasterHUD::Plate(const ARemasterGame& G, int Who, int S) // hangs over i
 {
 	if (G.Throwing()) return;
 	const FFighter& F = G.Fighters[Who]; if (!F.Quad || F.Size < 0.9f || F.SunkTo > 0 || F.Came >= 0) return;
-	const FMon& M = F.Mon; const FIntRect& Box = PictureOf(G.Dex, F.Seen(), Who).Box; const bool bIts = Who & 1, bAimed = G.Aimed(Who); const int W = bIts ? 116 : 118, H = bIts ? 32 : 45; FVector Head = Project(G.Spot(Who, Box.Height() * 5 + (G.BattleFx && G.BattleFx->Confused(Who) ? 62 : 14)));
+	const FMon& M = F.Mon; const bool bIts = Who & 1, bAimed = G.Aimed(Who); const int W = bIts ? 116 : 118, H = bIts ? 32 : 45; FVector Head = Project(G.Spot(Who, G.Tall(Who) + (G.BattleFx && G.BattleFx->Confused(Who) ? 62 : 14)));
 	if (G.Fight->bDouble) { const float Gap = Project(G.Mid(Who & 1, 0)).X - Head.X, Room = (W / 2 + 3) * S; if (FMath::Abs(Gap) < Room && G.Fighters[Who ^ 2].Quad) Head.X -= (Gap < 0 ? -1 : 1) * (Room - FMath::Abs(Gap)); } // never over the one beside it
 	const float Kick = F.Impact * F.Impact * (F.bCriticalTag ? 12.f : 4.f);
 	Head.X += S * Kick * FMath::Sin(F.Impact * 39);

@@ -112,8 +112,8 @@ struct FTitleShow
 		FVector2D Screen(16, 9); if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Screen); if (Screen.X < 1) Screen = FVector2D(GSystemResolution.ResX, GSystemResolution.ResY); /* nothing is drawn yet */ const float Room = 203.f * FMath::Clamp(Screen.X / FMath::Max(Screen.Y, 1.), 1.3, 2.4) - 98; // cm on either side of the player
 		const auto Size = [&](int Kind) // cm, by its height in the Pokedex; the span between the tiny and the giant is narrowed to fit the screen
 		{
-			const FPokedex::FEntry* E = G.Zukan ? G.Zukan->Entries.Find(Kind) : nullptr; FString Feet, Inches; float Metres = 1; if (E && E->Height.Split(TEXT("'"), &Feet, &Inches)) Metres = FCString::Atoi(*Feet) * 0.3048f + FCString::Atoi(*Inches) * 0.0254f;
-			return FMath::Clamp(66 * FMath::Pow(Metres, 0.65f), 34.f, 135.f) * (Who.Num() < 5 ? 1.25f : 1);
+			const FPokedex::FEntry* E = G.Zukan ? G.Zukan->Entries.Find(Kind) : nullptr; 
+			return FMath::Clamp(66 * FMath::Pow(E ? E->Metres() : 1, 0.65f), 34.f, 135.f) * (Who.Num() < 5 ? 1.25f : 1);
 		};
 		TArray<FMate> Side[2], Fits;
 		for (const FMon& M : Who)

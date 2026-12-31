@@ -44,8 +44,7 @@ void ARemasterGame::StartCatch(const FShow& S, float Wait, FVector From)
 
 FVector ARemasterGame::BallPath(float T) const
 {
-	const auto* Both = Dex.Pictures.Find(Fighters[BallAt].Seen()); const float Tall = Both && Both->Num() ? (*Both)[0].Box.Height() * 5 : 180;
-	const FVector Body = Spot(BallAt, FMath::Clamp(Tall * 0.5f, 40.f, 170.f)) + FVector(0, 14, 0), Peak = Spot(BallAt, FMath::Clamp(Tall + 40, 150.f, 235.f)) + FVector(-75, 45, 0), Floor = Spot(BallAt, 9 * CM) + FVector(0, 14, 0);
+	const float High = Tall(BallAt); const FVector Body = Spot(BallAt, FMath::Clamp(High * 0.5f, 40.f, 170.f)) + FVector(0, 14, 0), Peak = Spot(BallAt, FMath::Clamp(High + 40, 150.f, 235.f)) + FVector(-75, 45, 0), Floor = Spot(BallAt, 9 * CM) + FVector(0, 14, 0);
 	if (T < HITS) { const float U = FMath::Max(0.f, T / HITS); return FMath::Lerp(BallFrom, Body, U) + FVector(-42 * FMath::Sin(PI * U), 0, 480 * U * (1 - U)); }
 	if (T < DROPS) { const float U = Ease(Part(T, HITS, HANGS)); return FMath::Lerp(Body, Peak, U) + FVector(0, 0, 35 * FMath::Sin(PI * U) + 3 * FMath::Sin(T * 9) * U); }
 	const float Fall = Part(T, DROPS, LANDS), One = Part(T, LANDS, LANDS + 0.34f), Two = Part(T, LANDS + 0.34f, LANDS + 0.54f);

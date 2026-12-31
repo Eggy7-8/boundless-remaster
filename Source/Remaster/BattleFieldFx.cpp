@@ -605,7 +605,7 @@ void FBattleFieldFx::DrawFront(ARemasterHUD& H, const ARemasterGame& G, int Scal
 		if (M.bConfused)
 		{
 			const auto* Art=G.Dex.Pictures.Find(G.Fighters[Who].Seen());
-			const float Crown=Art && Art->IsValidIndex(~Who&1)?(*Art)[~Who&1].Box.Height()*5.f:145.f;
+			const float Crown=Art && Art->IsValidIndex(~Who&1)?G.Tall(Who):145.f;
 			for (int i = 0; i < 3; i++)
 			{
 				const float A = Clock * 3.6f + i * (2.f * PI / 3.f);

@@ -263,7 +263,7 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 		const auto Place = [&](int Who)
 		{
 			const auto* Pics = G.Dex.Pictures.Find(G.Fighters[Who].Seen());
-			return G.Spot(Who, Pics && Pics->IsValidIndex(~Who & 1) ? FMath::Clamp((*Pics)[~Who & 1].Box.Height() * 2.5f, 44.f, 142.f) : 85);
+			return G.Spot(Who, Pics && Pics->IsValidIndex(~Who & 1) ? FMath::Clamp(G.Tall(Who) / 2, 44.f, 142.f) : 85);
 		};
 		const FVector A = Place(From), B = Place(To);
 		const auto At = [&](double X, double Z) { return B + FVector(X, 0, Z); };
