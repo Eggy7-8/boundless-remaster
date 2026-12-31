@@ -108,7 +108,7 @@ void ARemasterGame::Weather(float Seconds)
 	bool bBent = false;
 	if (bOutside && !Fight && Hero.Quad)
 	{
-		const TCHAR Tile = Ground(Hero.At);
+		const TCHAR Tile = Floor(Hero).Key;
 		if (Tile == '"' || Tile == ':')
 		{
 			// Keep the actual grass geometry parted while standing. Three slots carry the wake.
@@ -153,8 +153,8 @@ void ARemasterGame::StepWeather(const FFigure& F)
 {
 	if (!bOutside || F.Hop > 0 || F.Raise > 0.1f || !F.Quad || !F.Quad->IsVisible() || Sparks.Num() >= 150) return;
 	const FIntPoint T = F.At;
-	const TCHAR Tile = Ground(T);
-	const FVector At = Base + FVector(Bent(FVector2D(T) + 0.5), Height(T) + 0.03f) * TILE;
+	const TCHAR Tile = Floor(F).Key;
+	const FVector At = Base + FVector(Bent(FVector2D(T) + 0.5), Floor(F).Value + 0.03f) * TILE;
 	const FVector Forward = FRotator(0, Turned, 0).RotateVector(F.Facing < WEST ? FVector(0, F.Facing == NORTH ? -1 : 1, 0) : FVector(F.Facing == WEST ? -1 : 1, 0, 0));
 	const FVector Side(-Forward.Y, Forward.X, 0);
 	const FVector Foot = At + Side * (F.Steps % 2 ? 11 : -11);

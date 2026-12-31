@@ -22,7 +22,7 @@ bool ARemasterGame::FClimb::Step(int Setting, FRandomStream& Luck) // a step whe
 bool ARemasterGame::Rustle() // a step where wild Pokemon live
 {
 	if (RepelsAll() || !Story.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; })) return false;
-	const TCHAR On = Ground(Hero.At); const int Kind = bSurfing ? (On == '~' ? 1 : -1) : On == ':' ? 3 : On == '"' || On == ',' ? 0 : -1, Type = Kind < 0 ? 0 : Kind == 1 ? 3 : On == ',' ? 2 : 1;
+	const TCHAR On = Floor(Hero).Key; const int Kind = bSurfing ? (On == '~' ? 1 : -1) : On == ':' ? 3 : On == '"' || On == ',' ? 0 : -1, Type = Kind < 0 ? 0 : Kind == 1 ? 3 : On == ',' ? 2 : 1;
 	if (Type != Lure.Type) { Lure = {}; Lure.Type = Type; } // onto other ground: from the start
 	const FDex::FGrass* W = Type ? (Kind == 1 ? Dex.SurfWild : Kind == 3 ? Dex.DarkWild : Dex.Wild).Find(Zone) : nullptr; if (!W || !Lure.Step(W->Pool().Rate, Luck)) return false;
 	FMon Wild = Dex.Meet(Luck, Zone, Kind); if (Story.RepelSteps && !RepelAllows(Wild)) return false;

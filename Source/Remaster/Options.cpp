@@ -11,7 +11,7 @@
 #include "Misc/ConfigCacheIni.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRemasterOptions, Log, All);
-enum { ROW_SPEED, ROW_SCENES, ROW_STYLE, ROW_MUSIC, ROW_SOUNDS, ROW_SCREEN, ROW_BUTTONS, ROW_AVATAR, OPTIONS };
+enum { ROW_SPEED, ROW_SCENES, ROW_STYLE, ROW_MUSIC, ROW_SOUNDS, ROW_SCREEN, ROW_BUTTONS, ROW_RUN, ROW_AVATAR, OPTIONS };
 
 static bool Testing() { return FCString::Strifind(FCommandLine::Get(), TEXT("-Play=")) != nullptr; }
 static const TCHAR* Section() { return Testing() ? TEXT("RemasterTest") : TEXT("Remaster"); } // tests never change the player's
@@ -51,7 +51,7 @@ void ARemasterGame::ReadOptions()
 	FString Selected; GConfig->GetString(Section(), TEXT("Avatar"), Selected, GGameUserSettingsIni); if (Testing()) FParse::Value(FCommandLine::Get(), TEXT("Avatar="), Selected);
 	Avatar = FMath::Max(0, Avatars.IndexOfByKey(Selected));
 	Number(TEXT("TextSpeed"), Options.Speed, 2); Number(TEXT("Music"), Options.Music, 10); Number(TEXT("Sounds"), Options.Sounds, 10);
-	Flag(TEXT("MoveScenes"), Options.bScenes); Flag(TEXT("SetStyle"), Options.bSet); Flag(TEXT("Window"), Options.bWindow); Flag(TEXT("PlayStationLayout"), bPlayStationLayout);
+	Flag(TEXT("MoveScenes"), Options.bScenes); Flag(TEXT("SetStyle"), Options.bSet); Flag(TEXT("Window"), Options.bWindow); Flag(TEXT("PlayStationLayout"), bPlayStationLayout); Flag(TEXT("QuickRun"), Options.bQuickRun);
 	Speaker->Loud(Options.Music, Options.Sounds); if (Options.bWindow && !Testing()) ShowWindow();
 }
 
@@ -60,7 +60,7 @@ void ARemasterGame::WriteOptions() const
 	const auto Number = [&](const TCHAR* Key, int V) { GConfig->SetInt(Section(), Key, V, GGameUserSettingsIni); }; const auto Flag = [&](const TCHAR* Key, bool V) { GConfig->SetBool(Section(), Key, V, GGameUserSettingsIni); };
 	if (Avatars.IsValidIndex(Avatar)) GConfig->SetString(Section(), TEXT("Avatar"), *Avatars[Avatar], GGameUserSettingsIni);
 	Number(TEXT("TextSpeed"), Options.Speed); Number(TEXT("Music"), Options.Music); Number(TEXT("Sounds"), Options.Sounds);
-	Flag(TEXT("MoveScenes"), Options.bScenes); Flag(TEXT("SetStyle"), Options.bSet); Flag(TEXT("Window"), Options.bWindow); Flag(TEXT("PlayStationLayout"), bPlayStationLayout); GConfig->Flush(false, GGameUserSettingsIni);
+	Flag(TEXT("MoveScenes"), Options.bScenes); Flag(TEXT("SetStyle"), Options.bSet); Flag(TEXT("Window"), Options.bWindow); Flag(TEXT("PlayStationLayout"), bPlayStationLayout); Flag(TEXT("QuickRun"), Options.bQuickRun); GConfig->Flush(false, GGameUserSettingsIni);
 	UE_LOG(LogRemasterOptions, Display, TEXT("options: speed %d, scenes %d, set %d, music %d, sounds %d, window %d, layout %d"), Options.Speed, Options.bScenes, Options.bSet, Options.Music, Options.Sounds, Options.bWindow, bPlayStationLayout);
 }
 
@@ -95,6 +95,7 @@ void ARemasterGame::PlayOptions(int Along, int Across)
 		break;
 	case ROW_SPEED: Step(Options.Speed, 2); break;
 	case ROW_SCENES: { bool bOff = !Options.bScenes; Pick(bOff); Options.bScenes = !bOff; break; }
+	case ROW_RUN: { bool bOff = !Options.bQuickRun; Pick(bOff); Options.bQuickRun = !bOff; break; }
 	case ROW_STYLE: Pick(Options.bSet); break;
 	case ROW_MUSIC: Step(Options.Music, 10); break;
 	case ROW_SOUNDS: Step(Options.Sounds, 10); break;
@@ -135,21 +136,23 @@ void ARemasterHUD::DrawOptions(const ARemasterGame& G, int S, float X0, float Y0
 		{ TEXT("MUSIC"), {}, O.Music, TEXT("How loud the music is.") }, { G.Word(TEXT("sound")), {}, O.Sounds, TEXT("How loud effects and cries are.") },
 		{ TEXT("SCREEN"), { TEXT("FULL"), TEXT("WINDOW") }, O.bWindow, TEXT("The whole monitor, or a window on it.") },
 		{ TEXT("BUTTONS"), { Low + TEXT(" CONFIRMS"), Side + TEXT(" CONFIRMS") }, !G.bPlayStationLayout, G.Named(TEXT("{btn:A} confirms, {btn:B} goes back and runs.")) },
+		{ TEXT("QUICK RUN"), { G.Word(TEXT("on")), G.Word(TEXT("off")) }, !O.bQuickRun, G.Named(TEXT("In wild battles, {btn:X} runs at once.")) },
 		{ TEXT("AVATAR"), { G.Avatars[G.Avatar] }, 0, TEXT("Choose your overworld trainer.") } };
 	for (int i = 0; i < OPTIONS; i++)
 	{
-		const auto& R = Rows[i]; const bool bOn = i == G.Cursor; const float Px = bOn ? 24 : 32, Py = 30 + i * 22; const int Wd = bOn ? 432 : 416;
-		Slant(X(Px + 2), Y(Py + 3), Wd * S, 20, S, 9, Ink(TEXT("000000"), 0.5f)); Slant(X(Px), Y(Py), Wd * S, 20, S, 9, bOn ? Ink(TEXT("1B4A4D")) : Sheet); DrawRect(bOn ? Aqua : Deep, X(Px), Y(Py + 20), Wd * S, (bOn ? 2 : 1) * S);
-		if (bOn) Slant(X(Px), Y(Py), 6 * S, 20, S, 9, Aqua);
-		Put(R.Name, 54, Py + 2, bOn ? 1 : 0.8f);
-		if (R.Are.Num()) { const int Cell = 240 / R.Are.Num(); for (int k = 0; k < R.Are.Num(); k++) { const bool bIs = k == R.Is; const float At = 192 + k * Cell; if (bIs) { Slant(X(At), Y(Py + 2), (Cell - 6) * S, 16, S, 7, bOn ? Lit : Deep); } Put(R.Are[k], At + (Cell - Wide(R.Are[k])) / 2, Py + 2, bIs ? 1 : 0.4f); } }
-		else { for (int k = 0; k < 10; k++) Slant(X(194 + k * 20), Y(Py + 5), 13 * S, 10, S, 5, k < R.Is ? bOn ? Aqua : Lit : Ink(TEXT("5CCFC9"), 0.13f)); const FString N = FString::FromInt(R.Is); Put(N, 424 - Wide(N), Py + 2, bOn ? 1 : 0.8f); }
+		const auto& R = Rows[i]; const bool bOn = i == G.Cursor; const float Px = bOn ? 24 : 32, Py = 30 + i * 39 / 2; const int Wd = bOn ? 432 : 416;
+		Slant(X(Px + 2), Y(Py + 3), Wd * S, 17, S, 9, Ink(TEXT("000000"), 0.5f)); Slant(X(Px), Y(Py), Wd * S, 17, S, 9, bOn ? Ink(TEXT("1B4A4D")) : Sheet); DrawRect(bOn ? Aqua : Deep, X(Px), Y(Py + 17), Wd * S, (bOn ? 2 : 1) * S);
+		if (bOn) Slant(X(Px), Y(Py), 6 * S, 17, S, 9, Aqua);
+		Put(R.Name, 54, Py + 1, bOn ? 1 : 0.8f);
+		if (R.Are.Num()) { const int Cell = 240 / R.Are.Num(); for (int k = 0; k < R.Are.Num(); k++) { const bool bIs = k == R.Is; const float At = 192 + k * Cell; if (bIs) { Slant(X(At), Y(Py + 1), (Cell - 6) * S, 15, S, 7, bOn ? Lit : Deep); } Put(R.Are[k], At + (Cell - Wide(R.Are[k])) / 2, Py + 1, bIs ? 1 : 0.4f); } }
+		else { for (int k = 0; k < 10; k++) Slant(X(194 + k * 20), Y(Py + 4), 13 * S, 10, S, 5, k < R.Is ? bOn ? Aqua : Lit : Ink(TEXT("5CCFC9"), 0.13f)); const FString N = FString::FromInt(R.Is); Put(N, 424 - Wide(N), Py + 1, bOn ? 1 : 0.8f); }
 	}
 	Panel(X(24), Y(207), 432, 38, S, FIntVector4(3, 8, 3, 8), Ink(TEXT("101317")), Deep); if (G.Cursor >= 0 && G.Cursor < OPTIONS) Put(Rows[G.Cursor].Said, 36, 209);
-	if (G.Cursor == ROW_AVATAR) if (UTexture2D* T = G.AvatarArt(231))
+	if (G.Cursor == ROW_AVATAR) if (UTexture2D* T = G.AvatarArt(231)) // the whole trainer, in a window that opens over the rows
 	{
+		Panel(X(330), Y(29), 128, 155, S, FIntVector4(3, 14, 3, 14), Ink(TEXT("101317")), Aqua); for (int i = 0; i < 4; i++) Slant(X(336 + i * 7), Y(172), 3 * S, 8, S, 4, Deep);
 		const int Frame = 3 + int(GetWorld()->GetTimeSeconds()*5) % 3;
-		Self(G, X(372), Y(244), S, 60, 36); DrawTexture(T, X(406), Y(209), 32*S, 32*S, Frame/24.f, 0, 1.f/24, 1, FLinearColor::White);
+		Self(G, X(376), Y(182), S, 88, 150); DrawTexture(T, X(422), Y(148), 32*S, 32*S, Frame/24.f, 0, 1.f/24, 1, FLinearColor::White);
 	}
 	if (G.Wipe < 1) DrawRect(FLinearColor(0, 0, 0, 1 - G.Wipe), 0, 0, Canvas->SizeX, Canvas->SizeY);
 }

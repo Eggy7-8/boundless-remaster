@@ -66,7 +66,7 @@ void ARemasterGame::TickBuddy(float Seconds)
 		Buddy.Quad = NewObject<UStaticMeshComponent>(Stage); Buddy.Quad->SetMobility(EComponentMobility::Movable); Buddy.Quad->SetupAttachment(Stage->GetRootComponent()); Buddy.Quad->SetStaticMesh(Plane); Buddy.Quad->SetCollisionEnabled(ECollisionEnabled::NoCollision); Buddy.Quad->bCastShadowAsTwoSided = true;
 		Buddy.Look = UMaterialInstanceDynamic::Create(Look, Buddy.Quad); Buddy.Look->SetScalarParameterValue(TEXT("Frames"), 8); Buddy.bShiny = M->bShiny; Dye(Buddy.Look, *M, FString::Printf(TEXT("w%d"), M->Index)); Buddy.Quad->SetMaterial(0, Buddy.Look); Buddy.Quad->SetRelativeRotation(FRotationMatrix::MakeFromXZ(FVector(1, 0, 0), FVector(0, 1, 0)).Rotator());
 		Buddy.Quad->SetRelativeScale3D(FVector(Buddy.Size.X, Buddy.Size.Y / FMath::Cos(FMath::DegreesToRadians(Slope)), 1)); Buddy.Quad->RegisterComponent(); Buddy.Quad->SetVisibility(false); // it comes out of the door behind the player
-		if (Free(Hero.At + WAYS[Hero.Facing ^ 1]) && ((State && *State == 2) || bBuddyPops)) { Buddy.At = Buddy.From = Hero.At + WAYS[Hero.Facing ^ 1]; T.Popped = 0; Buddy.Quad->SetVisibility(true); Speaker->Play(SE_OUT); }
+		if (Reach(Floor(Hero), Hero.At + WAYS[Hero.Facing ^ 1]) >= 0 && ((State && *State == 2) || bBuddyPops)) { Buddy.At = Buddy.From = Hero.At + WAYS[Hero.Facing ^ 1]; T.Popped = 0; Buddy.Quad->SetVisibility(true); Speaker->Play(SE_OUT); }
 		if (State && *State == 2) *State = 0; bBuddyPops = false;
 	}
 	Buddy.Quad->SetHiddenInGame(false); FVector Shift = FVector::ZeroVector; float Size = 1;

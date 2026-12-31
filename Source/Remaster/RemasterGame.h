@@ -20,6 +20,7 @@ struct FFigure
 {
 	int Id = -1, Script = 0, Sprite = 0; bool bShiny = false; // as the story knows them
 	FIntPoint At = FIntPoint::ZeroValue, From = FIntPoint::ZeroValue;
+	FIntPoint Known = FIntPoint(MIN_int32, 0); bool bOver = false, bWasOver = false; // on which floor of At and of From, where one way goes over another; Known: the tile that was last found out for
 	int Facing = SOUTH, Home = SOUTH, Frames = 0, Steps = 0;
 	float Nudge = 0; // cm nearer: two in one plane would paint their empty pixels over each other
 	float Moving = 0, Speed = 0; // tiles left in this step, tiles a second
@@ -107,8 +108,8 @@ public:
 	TSharedPtr<struct FPokedex> Zukan; int DexList = 0, DexAt = -1, DexShown = 0; float DexHeld = 0; FString DexWord(const TCHAR* What) const; FIntPoint DexTotals(int List) const; // seen, caught
 	// its Habitat List. Page: the table, 0 tall grass, 1 dark grass, 2 rustling grass, 3 surfing, 4 rippling water, 5 fishing; bIn: the cursor is among the Pokemon; bFrom: the page was opened there
 	struct FDweller { int Index, Least, Most, Low, High; }; // Least, Most: its chance of 100 where it is met, by part of the place; Low, High: its levels
-	struct { int Area = -1, Page = 0, Season = 0, Pick = 0; bool bIn = false, bFrom = false; } Nature; bool HasHabitats() const; TArray<int> Habitats() const; TArray<FDweller> Dwellers(int Area, int Page, int Season, bool* bSeasons = nullptr) const; // Page, Season: -1 for all of them
-	int Counted(const TArray<FDweller>& Some, bool bCaught) const; void OpenHabitats(); void Browse(int Way); void PlayHabitats(int Along, int Across, int Side); int AreaOf(int Of) const; FString AreaName(int I) const;
+	struct { int Area = -1, Page = 0, Season = 0, Pick = 0; bool bIn = false, bFrom = false; int Only = 0; TArray<int> Areas; } Nature; /* Only: the kind that is looked for, and where it lives */ bool HasHabitats() const; TArray<int> Habitats() const; TArray<FDweller> Dwellers(int Area, int Page, int Season, bool* bSeasons = nullptr) const; // Page, Season: -1 for all of them
+	int Counted(const TArray<FDweller>& Some, bool bCaught) const; void OpenHabitats(int Only = 0); int Sought(const TArray<FDweller>& In) const; void Browse(int Way); void PlayHabitats(int Along, int Across, int Side); int AreaOf(int Of) const; FString AreaName(int I) const;
 	TSharedPtr<struct FCard> Card; int CardSide = 0, CardPick = 0; double CardTurned = -9, CardSince = 0; // the Trainer Card: Card.cpp. CardPick: the badge
 	TArray<int> Goods(int FromPocket = INDEX_NONE) const; // in this pocket
 	// FieldItems.cpp
@@ -128,7 +129,7 @@ public:
 	TSharedPtr<struct FMedals> Medals; int MedalSort = 0, MedalAt = 0, MedalUp = 0; float MedalSince = 0; void LoadMedals(const FObj& D); void Count(int What, int By = 1); void CountToday(int What, int Record, int By); void CountCatch(bool bFished); bool MedalEarned(int Medal) const; void CheckMedals(); int MedalNumber(int Which) const; void OpenMedals(); void PlayMedals(int Along, int Across, int Side); void CheckMedalRules();
 	// DexNav.cpp. Stars: its perfect stats; bFight: in the battle with it
 	struct FNav { bool bOn = false, bFight = false, bWater = false; int Zone = 0, Steps = 0, Stars = 0; FIntPoint At = FIntPoint::ZeroValue; FMon Mon; float Beat = 0; } Nav; int NavPick = 0;
-	TArray<const FDex::FMeet*> NavSlots(bool bWater) const; TArray<int> NavKinds(bool bWater) const; FMon NavMeet(int Index, bool bWater, int& Stars); bool NavSeek(int Index, bool bWater); void NavMeets(); void NavEnds(bool bKept); bool NavStep(); void TickNav(float Seconds); FVector NavAt() const; void OpenNav(); void PlayNav(int Along, int Across); void CheckNav();
+	TArray<const FDex::FMeet*> NavSlots(bool bWater) const; TArray<int> NavKinds(bool bWater) const; FMon NavMeet(int Index, bool bWater, int& Stars); bool NavSeek(int Index, bool bWater); void NavMeets(); void NavEnds(bool bKept); bool NavStep(); void TickNav(float Seconds); FVector NavAt() const; void OpenNav(); void PlayNav(int Along, int Across, int Side); void CheckNav();
 	// Phenomena.cpp. Lure: how likely a wild one has become; Type 0 none lives here, 1 grass, 2 a cave's floor or sand, 3 water. Stir: where the grass rustles; Kind: that ground
 	struct FClimb { int Type = 0, Steps = 0, Block = 0, Chance = 0; bool Step(int Setting, FRandomStream& Luck); } Lure;
 	struct FStir { bool bOn = false; FIntPoint At = FIntPoint::ZeroValue; TCHAR Kind = 0; int Item = 0, Beats = 0; float Beat = 0, Time = 0; } Stir; int StirSteps = 0;
@@ -141,7 +142,7 @@ public:
 	TArray<FString> Avatars;
 	int Avatar = 0;
 	UTexture2D* AvatarArt(int Sprite) const; int OwnBack() const { return Avatars.IsValidIndex(Avatar) ? Dex.Throws.FindRef(Avatars[Avatar]) : 0; }
-	struct FOptions { int Speed = 1, Music = 10, Sounds = 10; bool bScenes = true, bSet = false, bWindow = false; } Options;
+	struct FOptions { int Speed = 1, Music = 10, Sounds = 10; bool bScenes = true, bSet = false, bWindow = false, bQuickRun = true; } Options;
 	FObj Extra; EScreen MapBack = EScreen::None; FVector2D MapAt = FVector2D::ZeroVector, WorldAt = FVector2D::ZeroVector, MapEye = FVector2D::ZeroVector; bool bWorld = false; float MapOut = 0; FNameBoard Namer; int NamingAt = -1; // NamingAt: who in the party, -1 the one just caught
 	FString Word(const TCHAR* Key) const; const TArray<TSharedPtr<FJsonValue>>* MapPlace(int I) const; int MapHere() const; void Learn(const TArray<FString>* Told = nullptr); void Recall();
 
@@ -159,7 +160,7 @@ public:
 	TArray<FCell> LessonCells() const;
 
 	// a battle: BattleScreen.cpp
-	FDex Dex; TUniquePtr<FBattle> Fight; FFighter Fighters[4]; TSharedPtr<struct FBattleFieldFx> BattleFx; EBoard Board = EBoard::None; bool bMoveCard = false;
+	FDex Dex; TUniquePtr<FBattle> Fight; FFighter Fighters[4]; TSharedPtr<struct FBattleFieldFx> BattleFx; EBoard Board = EBoard::None; bool bMoveCard = false; int LastItem = 0, LastFor = 0; void UseInBattle(int Item); void UseLast(); int LastLeft() const; bool Shortcuts(); // the last item used in a battle, on whom, how many are left
 	TArray<FCell> Cells() const; // what can be chosen, two in a row
 	const TArray<FMon>& Mine() const { return Lent.Num() ? Lent : Story.Party; }
 	FVector Spot(int Who, float Up) const; 
@@ -171,7 +172,7 @@ public:
 	struct FLine { FString Text; int Whose = -1; }; TArray<FLine> Log; // what was said, the last one at the end; Whose: whose move it is
 
 private:
-	TArray<FSpark> Sparks; FVector Eyepoint; float FocusAge = 0, WildEntry = 0; int FocusKey = -1, LastPrompt = -1; float PromptAge = 0; FString TalkName;
+	TArray<FSpark> Sparks; FVector Eyepoint; float FocusAge = 0, Fleeing = 0, WildEntry = 0; int FocusKey = -1, LastPrompt = -1; float PromptAge = 0; FString TalkName;
 	float LensDown = 6, LensYaw = 0, Jolt = 0, ShotLeft = 0, Parade = -1, Versus = -1; int ShotAt = 0; bool bCut = true; // the battle's camera: ShotAt whom it looks at for ShotLeft seconds; bCut: jumps instead of gliding. Parade: the trainer before the stripes; Versus: the band before it
 	UStaticMeshComponent* Me[2] = {}; float MeAt[2] = {}, MeTo[2] = {}, MeTime[2] = { -1, -1 }; // the player, and the trainer beside, throwing
 	struct FMoveCue { int Number = INDEX_NONE, Who = 0; float At = 0, Long = 0; int Whom = 1; };
@@ -209,7 +210,7 @@ private:
 	UPROPERTY() TObjectPtr<AActor> Field; // the zone's own stage, while a battle has its own
 	UPROPERTY() TObjectPtr<AActor> Eye;
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
-	TSharedPtr<FJsonObject> Data, Edges;
+	TSharedPtr<FJsonObject> Data, Edges, Crossings;
 	int Width = 0, Depth = 0; FBox2D Room; bool bOutside = true;
 	FIntPoint Origin; int ScriptFile = 0, TextFile = 0; // the zone's first tile and files, as the ROM numbers them
 	TMap<FString, TArray<FString>> SeasonMats;
@@ -271,9 +272,10 @@ private:
 	TSharedPtr<struct FCup> Cup; int CupTune = 0; bool bCupAsked = false; void CountCup(); // the World Tournament: Tournament.cpp
 	TSharedPtr<struct FRunway> Runway; float FilmTilt = 0; void ReadRunway(const FObj& S); void Perform(int What, int A, int B, int C); void PlayRunway(float Seconds); // FilmTilt: how far down a film of the Gym looks
 	float Height(FIntPoint T) const;
+	TMap<FIntPoint, TPair<TCHAR, float>> Bridges; void ReadOver(); TPair<TCHAR, float> Floor(FIntPoint T, bool bOver) const; TPair<TCHAR, float> Floor(const FFigure& F) const { return Floor(F.At, F.bOver); } void Settle(FFigure& F); int Reach(const TPair<TCHAR, float>& From, FIntPoint To, bool bWater = false) const; // Bridges: the second floor of a tile, its ground and height (overpass.py)
 	bool OpenBeyond(FIntPoint T) const; bool Free(FIntPoint T) const; TCHAR Ground(FIntPoint T) const { return Blocked.IsValidIndex(T.Y) && Blocked[T.Y].IsValidIndex(T.X) ? Blocked[T.Y][T.X] : '#'; } // as aspertia.py writes it
 	static bool Open(TCHAR On) { return On == '.' || On == '"' || On == ':' || On == ','; }
-	struct FBeside { int To, X, Z; }; TArray<FBeside> Beside; bool Cross(FIntPoint T); bool Leap(FIntPoint T); bool Rustle(); // Beside: 32 tiles of the next zone, walked into without a door
+	struct FBeside { int To, X, Z; }; TArray<FBeside> Beside; bool Cross(FIntPoint T); bool Leap(FIntPoint T); bool Alight(FIntPoint T); bool Rustle(); // Beside: 32 tiles of the next zone, walked into without a door
 	bool Enter(FIntPoint T);
 	void Say(const TArray<FString>& What);
 	void Talk();
@@ -356,6 +358,7 @@ private:
 	void DrawShop(const ARemasterGame& G, int S, float X0, float Y0);
 	void DrawSheet(int S, float X0, float Y0, const FString& Title, int Sign, const FString& Help); void DrawLock(float X, float Y, int S, FLinearColor Ink); void DrawOptions(const ARemasterGame& G, int S, float X0, float Y0); void DrawMap(const ARemasterGame& G, int S, float X0, float Y0); void DrawNaming(const ARemasterGame& G, int S, float X0, float Y0);
 	void DrawBoxes(const ARemasterGame& G, int S, float X0, float Y0);
+	void NavTabs(const ARemasterGame& G, int On, int S, float X0, float Y0);
 	void DrawTech(int S, float X0, float Y0, int Sign, const FString& Title, const FString& Help); void DrawDex(const ARemasterGame& G, int S, float X0, float Y0); void DrawHabitats(const ARemasterGame& G, int S, float X0, float Y0); void Tabs(const TArray<FString>& Names, int On, int S, float X0, float Y0); void DrawCard(const ARemasterGame& G, int S, float X0, float Y0);
 	void DrawChoices(const ARemasterGame& G, const TArray<FString>& Choices, int Selected, int S, float Top, float Bottom, FLinearColor Accent);
 	void Front(const FString& Name, const TCHAR* Folder, FIntRect Frame, FIntRect Box, float X, float FeetY, int Big, int S, int MaxW, int MaxH);

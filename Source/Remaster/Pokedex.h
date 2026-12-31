@@ -6,7 +6,6 @@ struct FPokedex
 {
 	struct FEntry { int Of = 0; FString Kind, Height, Weight, Said; }; // Of: whose form it is, or itself
 	TMap<int, FEntry> Entries; TArray<int> Lists[2]; TMap<int, int> Icons; TArray<FString> Unknown; TMap<FString, FString> Words; // Icons: by Pokemon, their place in ui/dexmini.png
-	TMap<int, TArray<TPair<FString, FString>>> Where; // place, ways to meet it there
 	TSet<int> Kinds(const TSet<int>& Some) const { TSet<int> R; for (const int I : Some) if (const FEntry* E = Entries.Find(I)) R.Add(E->Of); return R; }
 	int Shown(const FStory& S, int Kind) const // the one of its forms the player knows best; 0: never seen
 	{

@@ -56,7 +56,7 @@ void ARemasterGame::GiveItem(int Item, int For) // For: -1 for a Ball. It leaves
 {
 	using FO = FBattle::FOrder; if (For < 0 && !Fight->Lone()) return BattleMessage(Dex.Said[TEXT("no_aim")]);
 	if (For >= 0 && !Fight->Helps(Item, For)) return BattleMessage({ TEXT("It won't have any effect.") });
-	(Lent.Num() ? LentBag : Story.Bag).FindChecked(Item)--; Order({ For < 0 ? FO::Ball : FO::Good, Item, For });
+	(Lent.Num() ? LentBag : Story.Bag).FindChecked(Item)--; LastItem = Item; LastFor = For; Order({ For < 0 ? FO::Ball : FO::Good, Item, For });
 }
 
 void ARemasterGame::ChooseTwo(const TArray<FCell>& All, int Was)
@@ -95,7 +95,7 @@ int ARemasterGame::Alongside() const { const int Who = Story.Friend.bOn ? Story.
 
 int ARemasterGame::Sees(const FFigure& F) const // from how many tiles; 0: not at all
 {
-	if (!F.Sight || F.Moving > 0 || F.Script < 3000 || F.Script >= 7000 || Story.Beaten.Contains((F.Script - 3000) % 2000)) return 0;
+	if (!F.Sight || F.Moving > 0 || F.Script < 3000 || F.Script >= 7000 || Story.Beaten.Contains((F.Script - 3000) % 2000) || FMath::Abs(Floor(F).Value - Floor(Hero).Value) > 1.05f) return 0;
 	const FIntPoint Step(STEPS_TO[F.Facing][0], STEPS_TO[F.Facing][1]); int Far = 1; while (Far <= F.Sight && F.At + Step * Far != Hero.At && Free(F.At + Step * Far)) Far++;
 	return Far <= F.Sight && F.At + Step * Far == Hero.At ? Far : 0;
 }

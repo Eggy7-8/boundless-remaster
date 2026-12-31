@@ -1,5 +1,13 @@
 # Where it stands (30 Dec 2026)
 
+## 30 December 2026, night: walkways, backs, throws, two battle buttons
+- **Heights stop the player** (`Reach`, `STAIR` 1.05 tiles a step, as the ROM and the story's walks): no more walking up on Virbank Complex's walkways, only by stairs. Where one way goes over another (its pipes, Virbank's bridges) the ROM has a second floor: `convert/overpass.py` -> `extracted/game/over.json`, `Bridges`, `FFigure::bOver`. Only where the two floors differ in height: else it swallowed the way out of Virbank Complex. The pipes are walked along on top; sideways off them one hops down into the gardens (`Alight`), which have no other way in. Trainers no longer see up or down a wall. Under a pipe a figure is set back in depth (`Under` in M_Sprite), so that no head comes through.
+- **Avatars from behind** (`convert/throwers.py`): all 17 are the ROM's own back pictures; Ethan, Lucas, Brendan, Dawn and May wear their clothes on Red's, Leaf's and Lyra's. So all have the ROM's real throw (31 pictures), and stand so on the title screen: near the camera, so that the screen ends where the ROM's picture does. Nothing is drawn under them (hand-drawn legs were tried and refused). The old redrawn backs in `trainers.py` are gone.
+- **Sizes on the title**: each of the team by its height in the Pokedex (`Size` in `Title.cpp`, a narrowed scale), the wide ones shared out between the sides. In battle all keep the ROM's one scale.
+- **Battle**: the upper button (R) at the commands runs from a wild battle, option QUICK RUN; its sign stands on RUN, which is seen going down first (`Fleeing`); the left one (C) uses the last item again (`Shortcuts`, `UseLast`): on the same Pokemon if it helps there, else on the one that is out.
+- **Habitats are in the DexNav** now (L1/R1, tab HABITAT), no longer a tab of the Pokedex. A Pokedex page has a button (upper one) that shows the places where this Pokemon lives (`Nature.Only`).
+- Options: the avatar is seen whole, in a window over the rows.
+
 ## 30 December 2026, evening: catching and the Pokedex entry
 - Catching was made anew (`Catch.cpp`): the Ball that is used is the one seen, in all 26 kinds (`convert/balls.py`, after shop.py: item pictures into `extracted/balls`, colours into `extracted/game/balls.json`). A new kind gets its own scene, `DrawRegister`. Test word `PreviewThrow:3,2`: a Great Ball that shakes twice; `,3` holds.
 - A Pokemon keeps the Ball it was caught in (`FMon::Ball`, saves version 13) and comes out of it. `FBattle::Rate`: what each Ball does; the ones made of Apricorns are plain so far.
@@ -7,7 +15,7 @@
 ## 30 December 2026: a new title screen, Brendan and May, avatars that stay themselves
 
 - **Title screen** (`Title.cpp`, `FTitleShow`): the player's avatar and the save's own party (shiny ones too; the three first partners before there is a save) from behind on wet stone, before Black Kyurem, whose ice lights up. Opening of 6 seconds: lightning, it wakes, roars, the camera draws back over the team, the logo lands; any press skips it. Menu along the bottom; each of the team hops in turn with name and level. Continue and New game: it roars and the camera rushes in. Test scripts without `-At` still begin with `W2 A W0.5 A`; the first seconds are only seen with `-Boot`.
-- Art: `convert/title.py` (into `extracted/title`, read while the game runs; whole-body views from behind are the ROM's trainers with head and back redrawn, `convert/trainers.py`); materials `convert/title_import.py`, alone with `import.ps1 -Title` (25 seconds). The logo is unchanged.
+- Art: `convert/title.py` (into `extracted/title`, read while the game runs; the views from behind: `convert/throwers.py`); materials `convert/title_import.py`, alone with `import.ps1 -Title` (25 seconds). The logo is unchanged.
 - **Six new avatars** (`convert/hoenn.py`): Brendan and May in Ruby's red, Sapphire's blue, Emerald's green. Heads drawn there, on Hilbert's and Hilda's steps. All avatars without pictures of their own now ride, surf and fish as themselves (their head on Hilbert's or Nate's body, in their colours) instead of turning into Nate.
 - In battle every avatar throws the first Ball: Hilbert, Hilda and Red as in the ROM, the others from their title picture, leaning row by row (`throws()` in `title.py`, `extracted/backs`, `FDex::Throws`). They also stand in the band before a Leader's battle.
 - Seen from the front (`front NAME.png`, `ARemasterHUD::Self`) they are also on the Trainer Card, in the options, on calls and in the professor's opening. Lucas is drawn on Red's body.

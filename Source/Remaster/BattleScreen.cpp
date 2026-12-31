@@ -464,6 +464,8 @@ void ARemasterGame::Frame(FVector At, float Down, float Sharp, float Blur, float
 
 // ---- choosing ----
 
+constexpr float FLEE = 0.28f; // seconds from the upper button to running
+
 TArray<FCell> ARemasterGame::Cells() const
 {
 	TArray<FCell> R;
@@ -481,6 +483,7 @@ TArray<FCell> ARemasterGame::Cells() const
 
 void ARemasterGame::Choose()
 {
+	if (Fleeing > 0) { Shortcuts(); return; }
 	const TArray<FCell> All = Cells(); const auto Go = [&](EBoard To) { Picked[(int)Board] = Row; Board = To; Row = Picked[(int)To]; const TArray<FCell> New = Cells(); if (To == EBoard::Party || !New.IsValidIndex(Row)) Row = FMath::Max(0, New.IndexOfByPredicate([](const FCell& C) { return !C.bOff; })); };
 	const auto Try = [&](int To) { if (All.IsValidIndex(To)) Row = To; }; const bool bGrid = Board == EBoard::Commands || Board == EBoard::Moves || Board == EBoard::Target; const int Was = Row, Down = bGrid ? 2 : 1;
 	if (Pressed(TEXT("Gamepad_DPad_Up"), TEXT("Up"), TEXT("Gamepad_LeftStick_Up")) || (Board == EBoard::Party && Pressed(TEXT("W"), NAME_None))) Try(Row - Down);
@@ -493,6 +496,7 @@ void ARemasterGame::Choose()
 		else if (Confirm()) bMoveCard = false;
 		else if (Cancel() && bMoveCard) { bMoveCard = false; return; }
 	}
+	if (Board == EBoard::Commands && Shortcuts()) return;
 	if (Fight->bDouble && !Fight->bMustSwitch && Board != EBoard::Name) return ChooseTwo(All, Was);
 	const bool bKeeps = (Board == EBoard::Offer || Board == EBoard::Name) && (Cancel() || (Confirm() && Row == 1));
 	if (Cancel() && !bKeeps) { if (Board != EBoard::Commands && !Fight->bMustSwitch) Go(Fight->bOffers ? EBoard::Offer : EBoard::Commands); return; }
@@ -515,6 +519,50 @@ void ARemasterGame::Choose()
 	default: break;
 	}
 	FinishChoice();
+}
+
+// ---- items in battle, and the two buttons that save the way there ----
+
+void ARemasterGame::UseInBattle(int Item)
+{
+	int& Left = (Lent.Num() ? LentBag : Story.Bag).FindChecked(Item);
+	if (Item >= 1 && Item <= 4)
+	{
+		if (Fight->Trainer) return BattleMessage(Dex.Said[TEXT("blocked")]); if (Fight->bDouble) return GiveItem(Item, -1);
+		Left--; LastItem = Item; LastFor = -1; Fight->Throw(Item); return FinishChoice();
+	}
+	// shortcut: the four original ball choices and single-stat X items, until the other battle item effects are implemented
+	if (!Dex.BattleItem(Item)) return BattleMessage({ TEXT("You can't use this item in battle.") });
+	if (Dex.XStat(Item) != INDEX_NONE)
+	{
+		if (Fight->bDouble) return GiveItem(Item, Fight->Member(Asking));
+		if (!Fight->UseItem(Item, Fight->Active, Left)) return BattleMessage({ TEXT("It won't have any effect.") });
+		LastItem = Item; LastFor = Fight->Active; return FinishChoice();
+	}
+	Using = Item; bGive = false; Cursor = FMath::Max(0, Fight->Member(Asking)); Turn(EScreen::Party);
+}
+
+int ARemasterGame::LastLeft() const { return LastItem && !(LastFor < 0 && Foe) ? (Lent.Num() ? LentBag : Story.Bag).FindRef(LastItem) : 0; } // no Ball at a trainer's
+
+void ARemasterGame::UseLast() // on the same one as before, else on the one that is out
+{
+	if (LastFor < 0 || Dex.XStat(LastItem) != INDEX_NONE) return UseInBattle(LastItem);
+	const int Out = FMath::Max(0, Fight->Member(Asking)), For = Mine().IsValidIndex(LastFor) && Fight->Helps(LastItem, LastFor) ? LastFor : Out;
+	if (Fight->bDouble) return GiveItem(LastItem, For);
+	if (!Fight->UseItem(LastItem, For, (Lent.Num() ? LentBag : Story.Bag).FindChecked(LastItem))) return BattleMessage({ TEXT("It won't have any effect.") });
+	LastFor = For; FinishChoice();
+}
+
+bool ARemasterGame::Shortcuts()
+{
+	if (Fleeing > 0) // RUN is seen going down first
+	{
+		if ((Fleeing -= GetWorld()->GetDeltaSeconds()) > 0) return true;
+		if (Fight->bDouble) Order({ FBattle::FOrder::Flee }); else { Fight->Run(); FinishChoice(); } return true;
+	}
+	if (Options.bQuickRun && !Foe && Pressed(TEXT("Gamepad_FaceButton_Top"), TEXT("R"))) { Row = 3; FocusAge = 0; Fleeing = FLEE; return true; }
+	if (LastLeft() > 0 && Pressed(TEXT("Gamepad_FaceButton_Left"), TEXT("C"))) { UseLast(); return true; }
+	return false;
 }
 
 void ARemasterGame::BattleMessage(const FSaid& What)
@@ -793,16 +841,22 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 	for (int i = 0; i < 4; i++)
 	{
 		const float Focus = i == G.Row ? FMath::Clamp(G.FocusAge / 0.18f, 0.f, 1.f) : 0.f;
-		const float Lift = 2 * Focus + 2 * FMath::Sin(PI * Focus);
+		const float Push = i == 3 && G.Fleeing > 0 && !bMoves ? FMath::Sin(PI * FMath::Clamp(1 - G.Fleeing / FLEE, 0.f, 1.f)) : 0.f, Lift = 2 * Focus + 2 * FMath::Sin(PI * Focus) - 5 * Push;
 		const float X = X0 + i % 2 * (Bw + Gap) * S, Y = Y0 + (i / 2 * (Bh + Gap) - Lift) * S; const FIntVector4 Cuts(i == 3 ? Cut : 3, i == 2 ? Cut : 3, i == 0 ? Cut : 3, i == 1 ? Cut : 3); const bool bOn = i == G.Row;
 		if (!Cells.IsValidIndex(i) || Cells[i].Text.IsEmpty()) { Panel(X, Y, Bw, Bh, S, Cuts, FLinearColor(0.02f, 0.021f, 0.028f, 0.8f), FLinearColor(0.05f, 0.052f, 0.065f, 0.8f)); continue; }
-		const FCell& C = Cells[i]; FLinearColor Face = Colour(bTarget ? Faces[i < 2 ? 0 : 3] : bMoves ? COLOURS[C.Type] : Faces[i]) * (bMoves ? 0.55f : 1.f) * (bOn ? 1.f : 0.62f) * (C.bOff ? 0.4f : 1.f); Face.A = 1; FLinearColor Edge = bOn ? FLinearColor(Pulse, Pulse, Pulse) : Face * 0.45f; Edge.A = 1;
+		const FCell& C = Cells[i]; FLinearColor Face = Colour(bTarget ? Faces[i < 2 ? 0 : 3] : bMoves ? COLOURS[C.Type] : Faces[i]) * (bMoves ? 0.55f : 1.f) * (bOn ? 1.f : 0.62f) * (C.bOff ? 0.4f : 1.f) * (1 + 0.7f * Push); Face.A = 1; FLinearColor Edge = bOn ? FLinearColor(Pulse, Pulse, Pulse) : Face * 0.45f; Edge.A = 1;
 		Panel(X, Y, Bw, Bh, S, Cuts, Face, Edge); FLinearColor Shade = Face * 0.78f; Shade.A = 1; DrawRect(Shade, X + 3 * S, Y + (Bh / 2) * S, (Bw - 6) * S, S); // a seam, as on Black 2's buttons
-		if (!bMoves) { const int Icons[] = { 21, 26, 22, 24 }; const int Big = S + S / 3; Icon(Icons[i], X + (Bw - 4) * S - 16 * Big, Y + (Bh * S - 16 * Big) / 2, Big, bOn ? 0.6f : 0.4f); Write(C.Text, X + ((Bw - 14) * S - Wide(C.Text) * Big) / 2, Y + (Bh * S - 14 * Big) / 2, Big, 99, 1, true); continue; }
+		if (!bMoves) { const int Icons[] = { 21, 26, 22, 24 }; const int Big = S + S / 3; Icon(Icons[i], X + (Bw - 4) * S - 16 * Big, Y + (Bh * S - 16 * Big) / 2, Big, bOn ? 0.6f : 0.4f); const FString Key = i == 3 && G.Options.bQuickRun && !G.Foe ? G.Named(TEXT("{btn:X}")) : FString(); const float Tx = X + ((Bw - 14) * S - Wide(C.Text) * Big - (Key.Len() ? (Wide(Key) + 3) * S : 0)) / 2;
+			Write(C.Text, Tx, Y + (Bh * S - 14 * Big) / 2, Big, 99, 1, true); if (Key.Len()) Write(Key, Tx + Wide(C.Text) * Big + 3 * S, Y + (Bh - 14) * S / 2, S, 99, 1, true); continue; }
 		const int In = i % 2 ? 14 : 9, Out = i % 2 ? 21 : 26; if (!bTarget) Icon(C.Type, X + (Bw - Out) * S, Y + (Bh - 20) * S, S, i == G.Row ? 1 : 0.7f); Write(C.Text, X + In * S, Y + 3 * S, S, 99, 1, true); Write(C.Note, X + In * S, Y + 18 * S, S, 99, 0.9f, true); if (C.Hint.Len()) Write(C.Hint, X + (Bw - Out - 3 - Wide(C.Hint)) * S, Y + 18 * S, S, 99, 1, true);
 	}
 	const float Mx = X0 + (Bw + Gap / 2) * S, My = Y0 + (Bh + Gap / 2) * S; Panel(Mx - 16 * S, My - 14 * S, 32, 28, S, FIntVector4(10, 10, 10, 10), FLinearColor(0.02f, 0.021f, 0.028f), FLinearColor(0.07f, 0.072f, 0.09f));
 	DrawRect(FLinearColor(0.12f, 0.125f, 0.15f), Mx - 5 * S, My - S, 10 * S, 2 * S); DrawRect(FLinearColor(0.12f, 0.125f, 0.15f), Mx - S, My - 5 * S, 2 * S, 10 * S);
+	if (G.Board == EBoard::Commands) // the last item again
+	{
+		const int Has = G.LastLeft(); float Down = Low; const auto Tag = [&](const FString& Text) { const int Long = Wide(Text) + 24; Down -= 23 * S; Slant(X0 - (Long + 6) * S, Down + 3 * S, Long * S, 20, S, 8, Colour(TEXT("29292D"))); Write(Text, X0 - (Long - 6) * S, Down + 5 * S, S, 99, 1, true); };
+		if (Has > 0) Tag(FString::Printf(TEXT("%s %s \u00D7%d"), *G.Named(TEXT("{btn:Y}")), *G.Dex.Items[G.LastItem], Has));
+	}
 	if (G.Board != EBoard::Moves) return;
 	if (G.bMoveCard) { const int Card = FMath::Max(1, FMath::Min(S - 1, int((X0 - 12 * S) / 264))); return MoveCard(G, G.Fight->Slots(G.Asking)[G.Row]->Move, FString(), X0 - 6 * S - 264 * Card, Low - 108 * Card, Card); }
 	const FString Tip = G.Named(TEXT("{btn:Y} Details")); const int Long = Wide(Tip) + 24; Slant(X0 - (Long + 6) * S, Low - 20 * S, Long * S, 20, S, 8, Colour(TEXT("29292D"))); Write(Tip, X0 - (Long - 6) * S, Low - 18 * S, S, 99, 1, true);

@@ -369,7 +369,7 @@ void ARemasterGame::UpdateSurfVisuals(float Seconds)
 		SurfMount->SetRelativeRotation(FRotator(0, Yaws[Hero.Facing], 0));
 	}
 	if (Hero.Quad) Pose(Hero, Hero.Moving > 0);
-	if ((SurfRippleLeft -= Seconds) <= 0 && Ground(Hero.At) == '~')
+	if ((SurfRippleLeft -= Seconds) <= 0 && Floor(Hero).Key == '~')
 	{
 		SurfRippleLeft = Hero.Moving > 0 ? 0.16f : 0.45f;
 		const FVector At = Place(Hero) + FVector(0, 0, 2.f);

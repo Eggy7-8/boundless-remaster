@@ -64,6 +64,7 @@ void ARemasterGame::BeginPlay()
 		return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
 	}
 	if (!Read(TEXT("edges.json"), Edges)) UE_LOG(LogRemaster, Warning, TEXT("no land past the maps' ends: run convert/edges.py"));
+	if (!Read(TEXT("over.json"), Crossings)) UE_LOG(LogRemaster, Warning, TEXT("no way over another: run convert/overpass.py"));
 	for (const auto& Pair : Tale->GetObjectField(TEXT("scripts"))->Values) FBase64::Decode(Pair.Value->AsString(), StoryFiles.Add(FCString::Atoi(*FString(Pair.Key))).Code);
 	for (const auto& Pair : Tale->GetObjectField(TEXT("commands"))->Values) { const auto& V = Pair.Value->AsArray(); Commands.Add(FCString::Atoi(*FString(Pair.Key)), { V[0]->AsString(), V[1]->AsString() }); }
 	const FObj Letters = Data->GetObjectField(TEXT("font")); const auto& C = Letters->GetArrayField(TEXT("cell"));
@@ -251,6 +252,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	}
 	for (const auto& R : S->GetArrayField(TEXT("height"))) { auto& Line = Heights.AddDefaulted_GetRef(); for (const auto& V : R->AsArray()) Line.Add(V->AsNumber()); }
 
+	ReadOver();
 	for (const auto& V : S->GetArrayField(TEXT("signs"))) Signs.Add({ Tile(V->AsObject()), (int)V->AsObject()->GetIntegerField(TEXT("script")) });
 	for (const auto& V : S->GetArrayField(TEXT("triggers")))
 	{
@@ -610,13 +612,41 @@ float ARemasterGame::Height(FIntPoint T) const { return Heights[FMath::Clamp(T.Y
 FVector ARemasterGame::Place(const FFigure& F) const
 {
 	if (Seat && &F == &Hero) return *Seat;
-	const float Back = FMath::Clamp(F.Moving, 0.f, 1.f), Here = Height(F.At), There = Height(F.From); const FVector2D P = FVector2D(F.At) + FVector2D(F.From - F.At) * Back; float Z = FMath::Lerp(Here, There, Back);
+	const float Back = FMath::Clamp(F.Moving, 0.f, 1.f), Here = Floor(F).Value, There = Floor(F.From, F.bWasOver).Value; const FVector2D P = FVector2D(F.At) + FVector2D(F.From - F.At) * Back; float Z = FMath::Lerp(Here, There, Back);
 	if (F.Hop > 0) // thrown up and falling: over the edge first, and only then down
 	{
 		const float T = 1 - F.Hop / F.HopFor, Down = There - Here, Rise = 0.4f + 0.15f * FVector2D(F.At - F.From).Size() + 0.25f * FMath::Abs(Down) + FMath::Max(0.f, -Down), Pull = FMath::Square(FMath::Sqrt(2 * Rise) + FMath::Sqrt(2 * (Rise + Down)));
 		Z = There + FMath::Sqrt(2 * Rise * Pull) * T - Pull * T * T / 2;
 	}
 	return FVector(Bent(P + 0.5), Z + F.Raise) * TILE;
+}
+
+// ---- where one way goes over another ----
+
+constexpr float STAIR = 1.05f; // stairs rise by 1 a tile; more is a wall
+
+void ARemasterGame::ReadOver()
+{
+	Bridges.Reset(); const TArray<TSharedPtr<FJsonValue>>* Here = nullptr; if (!Crossings || !Crossings->TryGetArrayField(FString::FromInt(Zone), Here)) return;
+	for (const auto& V : *Here) { const auto& T = V->AsArray(); Bridges.Add({ int(T[0]->AsNumber()), int(T[1]->AsNumber()) }, { T[2]->AsString()[0], float(T[3]->AsNumber()) }); }
+}
+
+TPair<TCHAR, float> ARemasterGame::Floor(FIntPoint T, bool bOver) const { const auto* High = bOver ? Bridges.Find(T) : nullptr; return High ? *High : TPair<TCHAR, float>(Ground(T), Height(T)); }
+
+void ARemasterGame::Settle(FFigure& F) // on the floor nearest to the one it comes from
+{
+	if (F.Known == F.At) return;
+	const bool bNew = F.Known.X == MIN_int32; const float Z = !bNew ? Floor(F.Known, F.bOver).Value : &F == &Buddy ? Floor(Hero).Value : 0; F.bWasOver = !bNew && F.From == F.Known && F.bOver; F.Known = F.At;
+	const auto* High = Bridges.Find(F.At); const TCHAR Low = Ground(F.At); if (!High) { F.bOver = false; return; }
+	F.bOver = !Open(Low) && Low != '~' ? true : bNew && &F != &Buddy ? &F == &Hero && bSurfing && High->Key == '~' : FMath::Abs(High->Value - Z) < FMath::Abs(Height(F.At) - Z);
+}
+
+int ARemasterGame::Reach(const TPair<TCHAR, float>& From, FIntPoint To, bool bWater) const // onto which floor one step leads: 0 the ground, 1 the other one, -1 none, as it is taken, a wall or too high
+{
+	const auto Near = [&](float Z) { return FMath::Abs(Z - From.Value) < STAIR || !(Open(From.Key) || From.Key == '~'); }; const auto Fits = [&](TCHAR On) { return bWater ? On == '~' : Open(On); }; // out of a wall or a doorway anywhere
+	const auto* High = Bridges.Find(To); const int R = Fits(Ground(To)) && (bWater || Near(Height(To))) ? 0 : High && Fits(High->Key) && Near(High->Value) ? 1 : -1; if (R < 0) return R;
+	const float Z = Floor(To, R > 0).Value; const auto Taken = [&](const FFigure& F) { return F.At == To && F.Id != 254 && FMath::Abs(Floor(F).Value - Z) < STAIR; };
+	return People.ContainsByPredicate(Taken) || (bRush && Beyond.ContainsByPredicate(Taken)) ? -1 : R;
 }
 
 bool ARemasterGame::OpenBeyond(FIntPoint T) const // in the next zone, which is walked into without a door
@@ -750,11 +780,18 @@ bool ARemasterGame::Cross(FIntPoint T) // over the edge into the next zone, with
 	const FObj There = Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(B->To)); const TArray<FString> Walls = Strings(There, TEXT("blocked"));
 	const FIntPoint To = T + Origin - FIntPoint(There->GetIntegerField(TEXT("x0")), There->GetIntegerField(TEXT("z0"))), Step = T - Hero.At;
 	if (!Walls.IsValidIndex(To.Y) || !Walls[To.Y].IsValidIndex(To.X)) return false;
-	const TCHAR Dst = Walls[To.Y][To.X]; if (bSurfing ? Dst != '~' : !Open(Dst)) return false;
+	TCHAR Dst = Walls[To.Y][To.X]; if (bSurfing && Dst != '~') { TGuardValue<int> There2(Zone, B->To); const auto Kept = MoveTemp(Bridges); ReadOver(); if (const auto* Under = Bridges.Find(To)) Dst = Under->Key; Bridges = Kept; } // under a bridge
+	if (bSurfing ? Dst != '~' : !Open(Dst)) return false;
 	if (!InValley(Zone) || !InValley(B->To)) { WarmTravel(B->To); if (!TravelReady()) return true; }
 	const float Left = Hero.Moving, High = CameraHeight, Leans = Slope; const double Began = FPlatformTime::Seconds(); const int Steps = Hero.Steps; const FIntPoint Behind = Buddy.At + Origin; const bool bBehind = BuddyOut(); { TGuardValue<float> Soft(Blend, 2.5f); Load(B->To, To, Hero.Facing); }
 	Hero.From = To - Step; Hero.Steps = Steps; Hero.Speed = bSurfing ? 8.f : Pace(); Hero.Moving = FMath::Max(1 + Left, 0.01f); CameraHeight = High; Slope = Leans; if (bBehind) { TickBuddy(0); Buddy.At = Buddy.From = Behind - Origin; BuddyTo(Hero.From); }
 	UE_LOG(LogRemaster, Display, TEXT("walked into zone %d in %.0f ms"), Zone, (FPlatformTime::Seconds() - Began) * 1000); return true;
+}
+
+bool ARemasterGame::Alight(FIntPoint T) // off a pipe, down to the garden under it: the only way in there
+{
+	const float Fall = Floor(Hero).Value - Height(T); if (bSurfing || !Hero.bOver || Fall < STAIR || Fall > 2.5f || !Free(T)) return false;
+	Hero.From = Hero.At; Hero.At = T; Hero.Speed = 30.f / 16; Hero.Moving = 1; Hero.Hop = Hero.HopFor = 16 / 30.f; Follow(Hero.From); return true;
 }
 
 bool ARemasterGame::Leap(FIntPoint T) // down a ledge
@@ -779,12 +816,12 @@ void ARemasterGame::Walk(float Seconds)
 	if (Way != Hero.Facing && Held == 0) { Hero.Facing = Way; Held = KINDA_SMALL_NUMBER; Hero.Moving = 0; return Pose(Hero, false); }
 	Hero.Facing = Way; if (Held < TURN && Hero.Moving == 0) { Held += Seconds; return Pose(Hero, false); }
 	const FIntPoint To = Hero.At + STEP[Way];
-	const bool bOccupied = People.ContainsByPredicate([&](const FFigure& F) { return F.At == To && F.Id != 254; });
-	if (bSurfing && !bOccupied && Ground(To) == '~') { Hero.From = Hero.At; Hero.At = To; Hero.Speed = 8.f; Hero.Moving = FMath::Max(1 + Hero.Moving, 0.01f); Follow(Hero.From); }
-	else if (bSurfing && Free(To)) { DismountSurf(To); }
-	else if (!bSurfing && Free(To)) { Hero.From = Hero.At; Hero.At = To; Hero.Speed = Pace(); Hero.Moving = FMath::Max(1 + Hero.Moving, 0.01f); Follow(Hero.From); }
+	const auto On = Floor(Hero); const bool bGoes = Reach(On, To) >= 0;
+	if (bSurfing && Reach(On, To, true) >= 0) { Hero.From = Hero.At; Hero.At = To; Hero.Speed = 8.f; Hero.Moving = FMath::Max(1 + Hero.Moving, 0.01f); Follow(Hero.From); }
+	else if (bSurfing && bGoes) { DismountSurf(To); }
+	else if (!bSurfing && bGoes) { Hero.From = Hero.At; Hero.At = To; Hero.Speed = Pace(); Hero.Moving = FMath::Max(1 + Hero.Moving, 0.01f); Follow(Hero.From); }
 	else if (!bSurfing && TryPushBoulder(To, Way)) {}
-	else if (Cross(To) || Leap(To)) {}
+	else if (Cross(To) || Leap(To) || Alight(To)) {}
 	else { Hero.Moving = 0; if (!Enter(To) && !Enter(Hero.At) && (Bumped -= Seconds) <= 0) { Speaker->Play(SE_BUMP); Bumped = 0.5f; } }
 	Pose(Hero, Hero.Moving > 0 && Hero.Speed > WALK);
 }
@@ -796,7 +833,7 @@ void ARemasterGame::Live(FFigure& F, float Seconds, bool bFree)
 	if (!bFree || F.Id == 254 || !F.Ways.Num() || (F.Wait -= Seconds) > 0) return;
 	F.Wait = FMath::RandRange(1, 4) * 16 / 30.f; F.Facing = F.Home = F.Ways[FMath::RandHelper(F.Ways.Num())];
 	const FIntPoint To = F.At + STEP[F.Facing], Away = To - F.Start;
-	if (F.bWalks && FMath::Abs(Away.X) <= F.Area.X && FMath::Abs(Away.Y) <= F.Area.Y && Free(To) && Hero.At != To && (!BuddyOut() || Buddy.At != To) && (Hero.Moving <= 0 || Hero.From != To)) { F.From = F.At; F.At = To; F.Speed = WALK; F.Moving = 1; }
+	if (F.bWalks && FMath::Abs(Away.X) <= F.Area.X && FMath::Abs(Away.Y) <= F.Area.Y && Reach(Floor(F), To) >= 0 && Hero.At != To && (!BuddyOut() || Buddy.At != To) && (Hero.Moving <= 0 || Hero.From != To)) { F.From = F.At; F.At = To; F.Speed = WALK; F.Moving = 1; }
 	Pose(F, false);
 }
 
@@ -980,21 +1017,22 @@ bool ARemasterGame::Guide(const FString& Where, int& Way, int& Far) const // the
 		const FIntPoint To = T + Shift; for (int i = 0; i < Count; i++) if (T.X >= Near[i]->X && T.X < Near[i]->X + 32 && T.Y >= Near[i]->Z && T.Y < Near[i]->Z + 32 && !Open(Ground(T))) return Walls.IsValidIndex(To.Y) && Walls[To.Y].IsValidIndex(To.X) && Open(Walls[To.Y][To.X]);
 		return false;
 	};
-	TArray<FIntPoint> Queue = { Hero.At }; TMap<FIntPoint, TPair<FIntPoint, int>> From; From.Add(Hero.At, { Hero.At, -1 }); const TCHAR Down[] = { 0, 'v', '<', '>' }; FIntPoint End = Goal; int Last = -1; bool bFound = false;
+	const FIntVector Start(Hero.At.X, Hero.At.Y, Hero.bOver); const auto Flat = [](const FIntVector& Q) { return FIntPoint(Q.X, Q.Y); }; // each tile, and on which of its floors
+	TArray<FIntVector> Queue = { Start }; TMap<FIntVector, TPair<FIntVector, int>> From; From.Add(Start, { Start, -1 }); const TCHAR Down[] = { 0, 'v', '<', '>' }; FIntVector End = Start; int Last = -1; bool bFound = false;
 	for (int i = 0; i < Queue.Num() && !bFound; i++)
 	{
-		const FIntPoint At = Queue[i]; if (At == Goal) { bFound = true; break; }
+		const FIntVector Here = Queue[i]; const FIntPoint At = Flat(Here); const auto On = Floor(At, Here.Z > 0); if (At == Goal) { End = Here; bFound = true; break; }
 		for (int W = 0; W < 4 && !bFound; W++)
 		{
-			if (Ends(At, W)) { End = At; Last = W; bFound = true; break; }
-			FIntPoint T = At + STEP[W]; if (!Free(T)) { if (!Down[W] || Ground(T) != Down[W]) continue; T += STEP[W]; if (!Free(T)) continue; }
-			if (!From.Contains(T)) { From.Add(T, { At, W }); Queue.Add(T); }
+			if (Ends(At, W)) { End = Here; Last = W; bFound = true; break; }
+			FIntPoint T = At + STEP[W]; int R = Reach(On, T); if (R < 0) { const float Fall = On.Value - Height(T); if (Down[W] && Ground(T) == Down[W]) T += STEP[W]; else if (!Here.Z || Fall < STAIR || Fall > 2.5f) continue; if (!Free(T)) continue; R = 0; } // down a ledge, or off a pipe (Alight)
+			const FIntVector Next(T.X, T.Y, R > 0); if (!From.Contains(Next)) { From.Add(Next, { Here, W }); Queue.Add(Next); }
 		}
 	}
 	if (!bFound) return false;
-	if (End == Hero.At) { Way = Last; Far = 0; return true; }
-	TArray<int> Ways; for (FIntPoint T = End; T != Hero.At; T = From[T].Key) Ways.Insert(From[T].Value, 0);
-	Way = Ways[0]; Far = 1; FIntPoint T = Hero.At + STEP[Way]; if (!Free(T)) { Far = 2; return true; } while (Ways.IsValidIndex(Far) && Ways[Far] == Way && Free(T += STEP[Way])) Far++;
+	if (End == Start) { Way = Last; Far = 0; return true; }
+	TArray<int> Ways; for (FIntVector T = End; T != Start; T = From[T].Key) Ways.Insert(From[T].Value, 0);
+	Way = Ways[0]; Far = 1; FIntPoint T = Hero.At + STEP[Way]; if (Ground(T) == Down[Way]) { Far = 2; return true; } while (Ways.IsValidIndex(Far) && Ways[Far] == Way && (T += STEP[Way], From.Contains({ T.X, T.Y, 0 }) || From.Contains({ T.X, T.Y, 1 }))) Far++;
 	return true;
 }
 
@@ -1059,6 +1097,7 @@ void ARemasterGame::RunScript(float Seconds)
 		const int At = Shows.IndexOfByPredicate([&](const FString& R) { return R.StartsWith(T.Mid(2)); }); if (At < 0) { UE_LOG(LogRemaster, Error, TEXT("script: no row %s"), *T); return; }
 		Row = At; T = TEXT("A");
 	}
+	if (Fight && Board == EBoard::Moves) { const TArray<FCell> Moves = Cells(); if (Moves.IsValidIndex(Row) && Moves[Row].bOff) Row = FMath::Max(0, Moves.IndexOfByPredicate([](const FCell& C) { return !C.bOff; })); } // not the one without PP
 	if (T == TEXT("T") || T == TEXT("X"))
 	{
 		const bool bAsks = Fight && (Board != EBoard::None || Lesson || OnShow == EScreen::Name) && !Pages.Num(); if (!Fight && !Turning) return;

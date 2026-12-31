@@ -496,7 +496,7 @@ void ARemasterGame::PlayScreen()
 	if (OnShow == EScreen::Dex || OnShow == EScreen::DexPage) return PlayDex(Along, Across, Side);
 	if (OnShow == EScreen::Habitat) return PlayHabitats(Along, Across, Side);
 	if (OnShow == EScreen::Card) return PlayCard(Across);
-	if (OnShow == EScreen::Nav) return PlayNav(Along, Across);
+	if (OnShow == EScreen::Nav) return PlayNav(Along, Across, Side);
 	if (OnShow == EScreen::Medals) return PlayMedals(Along, Across, Side);
 	if (OnShow == EScreen::Save) return Turn(EScreen::None); // its question is answered and its message read
 	if (OnShow == EScreen::Party)
@@ -512,7 +512,7 @@ void ARemasterGame::PlayScreen()
 			int& Left = (Lent.Num() ? LentBag : Story.Bag).FindChecked(Using);
 			if (Fight->bDouble) return GiveItem(Using, Cursor);
 			if (!Fight->UseItem(Using, Cursor, Left)) return BattleMessage({ TEXT("It won't have any effect.") });
-			return FinishChoice();
+			LastItem = Using; LastFor = Cursor; return FinishChoice();
 		}
 		FMon& M = Story.Party[Cursor];
 		if (Lifted >= 0) { if (Lifted != Cursor) Story.Party.Swap(Lifted, Cursor); Lifted = -1; return; }
@@ -553,21 +553,7 @@ void ARemasterGame::PlayScreen()
 		if (!Confirm() || !L.IsValidIndex(InList)) return;
 		if (Fight)
 		{
-			const int Item = L[InList];
-			if (Item >= 1 && Item <= 4)
-			{
-				if (Fight->Trainer) return BattleMessage(Dex.Said[TEXT("blocked")]); if (Fight->bDouble) return GiveItem(Item, -1);
-				(Lent.Num() ? LentBag : Story.Bag).FindChecked(Item)--; Fight->Throw(Item); return FinishChoice();
-			}
-			// shortcut: the four original ball choices and single-stat X items, until the other battle item effects are implemented
-			if (!Dex.BattleItem(Item)) return BattleMessage({ TEXT("You can't use this item in battle.") });
-			if (Dex.XStat(Item) != INDEX_NONE)
-			{
-				if (Fight->bDouble) return GiveItem(Item, Fight->Member(Asking));
-				if (!Fight->UseItem(Item, Fight->Active, (Lent.Num() ? LentBag : Story.Bag).FindChecked(Item))) return BattleMessage({ TEXT("It won't have any effect.") });
-				return FinishChoice();
-			}
-			Using = Item; bGive = false; Cursor = FMath::Max(0, Fight->Member(Asking)); return Turn(EScreen::Party);
+			return UseInBattle(L[InList]);
 		}
 		if (Pocket == 2) return StartMachine(L[InList]);
 		if (Pocket == 4) return AskKeyItem();

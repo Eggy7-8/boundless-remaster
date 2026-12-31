@@ -9,7 +9,7 @@ $pieces = @(    # what it should reach, and the way there
     @(446, '+: rN:5,12 W1 G W1 G rN:z435 W1 G W2 G rN:z427 W1 G rN:20,7 W1 G rN:z438 W1 G rN:3,11 W1 G rN:z437 W1 G rN:21,27 W1 G W1 Y rN:59,22 W1 G rN:z439 W1 G rN:12,55 W1 G rN:17,30 W1 G rN:16,29 W1 G +: rN:z446 W1 G rN:30,5 W1 G'),
     @(439, '+: rN:z444 W1 G rN:z445 W1 G rN:41,45 W1 G rN:22,33 W1 G rN:23,12 W1 G rN:43,13 W1 G rN:51,24 W1 G +: rN:z444 rN:z446 rN:z439 W1 G rN:17,27 W1 G'),
     @(489, '+: rN:z440 W1 G rN:z439 W1 G +: rN:z437 W1 G rN:z438 rN:z427 W1 G rN:z436 W1 G +: rN:z489 W1 G'),
-    @(447, '+: rN:p1 A W1 G rN:p2 A W1 G +: rN:p0 A W1 G W1 G rN:z436 rN:z427 W1 G rN:z438 rN:z437 W1 G +: rN:z439 rN:26,21 W1 C1 W1 G rN:z446 W1 G +: rN:31,6 W1 G rN:33,20 W1 G +: rN:z447 W1 G'),
+    @(447, '+:P68:70 rN:p1 A W1 G rN:p2 A W1 G +: rN:p0 A W1 G W1 G rN:z436 rN:z427 W1 G rN:z438 rN:z437 W1 G +: rN:z439 rN:26,21 W1 C1 W1 G rN:z446 W1 G +: rN:31,6 W1 G rN:33,20 W1 G +: rN:z447 W1 G'),
     @(457, '+: rN:z448 W1 G rN:14,11 W1 G rN:z456 rN:z457 W1 G rN:p3 A W1 G'),
     @(457, '+:P68:70 rN:p5 A W1 G +: rN:p6 A W1 G'),
     @(457, '+: rN:p7 A W1 G rN:p4 A W1 G rN:p3 A W1 G'),
@@ -40,7 +40,7 @@ if ($Only) # one piece, with a save of its own so that several can run side by s
     $save = "$root\saves\story-run$Only.sav"; foreach ($old in $save, "$save.bak") { if (Test-Path $old) { Remove-Item $old } }
     if ($Only -gt 1) { Copy-Item "$root\saves\story$($Only - 1).sav" $save }
     $begin = if ($Only -gt 1) { 'W3 A W2 P:Continue W4' } else { 'W3 A W2 P:New W3 Y W3 G' }
-    $said = & "$PSScriptRoot\test.ps1" "$begin $($pieces[$Only - 1][1]) W1 M W0.5 P:Save W1 P:Yes W3 Q" -Size 640x360 -Fast -Limit 280 -More "-Save=story-run$Only", '-Hour=12', '-Seed=7'
+    $said = & "$PSScriptRoot\test.ps1" "$begin $($pieces[$Only - 1][1]) W1 M W0.5 P:Save W1 P:Yes W3 Q" -Size 640x360 -Fast -Limit 420 -More "-Save=story-run$Only", '-Hour=12', '-Seed=7'
     $end = ($said | Select-String 'saved: zone (\d+)' | Select-Object -Last 1); $wrong = $said | Select-String 'no way from|Fatal|stopped: took|battle over: lost'
     if ($wrong -or -not $end -or [int]$end.Matches[0].Groups[1].Value -ne $pieces[$Only - 1][0]) { "piece ${Only}: WRONG, should end in zone $($pieces[$Only - 1][0])"; $wrong; $said | Select-Object -Last 15; exit 1 }
     Copy-Item $save "$root\saves\story$Only.sav" -Force; "piece ${Only}: right, $($end.Line -replace '.*saved: ')"; exit 0

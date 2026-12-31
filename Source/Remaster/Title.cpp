@@ -1,6 +1,6 @@
 // The title screen, after the user's picture of Gamma Emerald's: the player and the save's own team from behind, in the rain, before Black Kyurem. It wakes, roars, and the camera draws back over them.
 // Pictures: convert/title.py and trainers.py, read from extracted/title; sky, puddles and light: convert/title_import.py.
-#include "RemasterGame.h"
+#include "Pokedex.h"
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -20,8 +20,8 @@ DEFINE_LOG_CATEGORY_STATIC(LogRemasterTitle, Log, All);
 namespace
 {
 constexpr float STRIKE = 0.45f, RISES = 1.0f, ROARS = 2.35f, PULLS = 3.25f, LANDS = 5.55f, SETTLED = 6.0f, LEAVING = 1.15f; // seconds: lightning, its ice lights up, it roars, the camera draws back, the logo lands; how long going on takes
-constexpr int KYUREM = 646, THUNDER = 87; constexpr float BEAST_CM = 5.3f, HERO_CM = 0.99f, MON_CM = 1.06f; // its cry; the move whose sound is thunder; cm to a pixel
-const FVector FAR_OFF(0, -1700, 104), STANDS(0, 205, 0);
+constexpr int KYUREM = 646, THUNDER = 87; constexpr float BEAST_CM = 5.3f, HERO_CM = 0.99f; // its cry; the move whose sound is thunder; cm to a pixel
+const FVector FAR_OFF(0, -1700, 104), STANDS(0, 493, 12); // the player: so near the camera that the screen ends where the ROM's picture does, above the knees
 float Part(float T, float From, float To) { return FMath::Clamp((T - From) / (To - From), 0.f, 1.f); }
 float Luck(int I, float K) { return FMath::Frac(FMath::Abs(FMath::Sin(I * K) * 43758.5453f)); }
 }
@@ -29,10 +29,10 @@ float Luck(int I, float K) { return FMath::Frac(FMath::Abs(FMath::Sin(I * K) * 4
 struct FTitleShow
 {
 	struct FPiece { UStaticMeshComponent *Quad = nullptr, *Under = nullptr; UMaterialInstanceDynamic *Look = nullptr, *Mirror = nullptr; FVector Feet = FVector::ZeroVector; FVector2D Size = FVector2D::ZeroVector; float Lean = 0; }; // Under, Mirror: in the puddles
-	struct FMate { FPiece P; FDex::FPicture Shown; int Kind = 0; FString Tag; int Late = 0; bool bShiny = false; };
+	struct FMate { FPiece P; FDex::FPicture Shown; int Kind = 0; FString Tag; float Cm = 1; int Late = 0; bool bShiny = false; };
 	ARemasterGame& G; TArray<FPiece> All; TArray<FMate> Team; FPiece Hero, Beast; UMaterialInstanceDynamic *Veins = nullptr, *Sky = nullptr, *Pools = nullptr, *Beams = nullptr, *Heart = nullptr;
 	UDirectionalLightComponent* Bolt = nullptr; UPointLightComponent* Cold = nullptr; FDex::FPicture Moves; int Idle = 96, Roar = 312; float Roared = -9, Flash = 0, Strike = 0, NextBolt = 14, NextRoar = 30, Leaving = -1, Listed = 0, Slid = 0; int Going = 0; bool bCried = false, bLanded = false, bStruck = false;
-	FVector Eye = FVector::ZeroVector; float MonCm = MON_CM; // to a pixel of the team's: a small team stands larger
+	FVector Eye = FVector::ZeroVector;
 	FTitleShow(ARemasterGame& Game) : G(Game) {}
 
 	static UMaterialInterface* Mat(const TCHAR* Path) { return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Boundless/%s"), Path)); }
@@ -91,14 +91,14 @@ struct FTitleShow
 		{ UTexture2D* T = Own(TEXT("ledge")); Put(Sprite, T, Pixels(T), 3.6f, FVector(20, FAR_OFF.Y + 8, -16)); }
 		int Seed = 0; for (const FVector4& R : { FVector4(0, -1450, 60, 0.20f), FVector4(-300, -700, 45, 0.10f), FVector4(300, -150, 40, 0.055f) }) { UMaterialInstanceDynamic* M = Light(TEXT("title/M_Haze"), FVector(R.X, R.Y, R.Z), { 4200, 340 }, 3000 + int(R.Y)); M->SetScalarParameterValue(TEXT("Kind"), 1); M->SetScalarParameterValue(TEXT("Seed"), Seed++ * 7.3f); M->SetScalarParameterValue(TEXT("Power"), R.W); M->SetVectorParameterValue(TEXT("Ink"), FLinearColor(0.45f, 0.68f, 0.9f)); }
 
-		{ const FString Name = G.Avatars.IsValidIndex(G.Avatar) ? G.Avatars[G.Avatar] : FString(TEXT("Nate")); UTexture2D* T = Own(*Name); if (!T) T = Own(TEXT("Nate")); Hero = Put(Sprite, T, Pixels(T, 2), T && T->GetSizeY() < 110 ? HERO_CM * 1.2f : HERO_CM, STANDS, false, 0, 2); }
+		{ const FString Name = G.Avatars.IsValidIndex(G.Avatar) ? G.Avatars[G.Avatar] : FString(TEXT("Nate")); UTexture2D* T = Own(*Name); if (!T) T = Own(TEXT("Nate")); Hero = Put(Sprite, T, Pixels(T, 2), HERO_CM, STANDS, false, 0, 2, 0); }
 		Gather(Sprite);
 
 		const auto Join = [&](USceneComponent* C) { C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(G.Stage->GetRootComponent()); };
 		auto* Moon = NewObject<UDirectionalLightComponent>(G.Stage); Join(Moon); Moon->SetRelativeRotation(FRotator(-46, -79, 0)); Moon->SetIntensity(2.5f); Moon->SetLightColor(FLinearColor(0.70f, 0.80f, 1)); Moon->LightSourceAngle = 2; Moon->DynamicShadowDistanceMovableLight = 5000; Moon->RegisterComponent();
 		Bolt = NewObject<UDirectionalLightComponent>(G.Stage); Join(Bolt); Bolt->SetRelativeRotation(FRotator(-35, -118, 0)); Bolt->SetIntensity(0); Bolt->SetLightColor(FLinearColor(0.75f, 0.86f, 1)); Bolt->ForwardShadingPriority = -1; Bolt->SetCastShadows(false); Bolt->RegisterComponent();
 		const auto Lamp = [&](FVector At, float Power, float Reach, FLinearColor Ink) { auto* P = NewObject<UPointLightComponent>(G.Stage); Join(P); P->SetRelativeLocation(At); P->SetIntensityUnits(ELightUnits::Unitless); P->SetIntensity(Power); P->SetAttenuationRadius(Reach); P->SetLightColor(Ink); P->SetCastShadows(false); P->RegisterComponent(); return P; };
-		Cold = Lamp(FAR_OFF + FVector(0, 260, 330), 9000, 1900, FLinearColor(0.25f, 0.75f, 1)); Lamp(FVector(-60, 560, 300), 1100, 1100, FLinearColor(1, 0.88f, 0.74f));
+		Cold = Lamp(FAR_OFF + FVector(0, 260, 330), 9000, 1900, FLinearColor(0.25f, 0.75f, 1)); Lamp(FVector(-60, 745, 260), 1100, 1100, FLinearColor(1, 0.88f, 0.74f));
 		auto* Fog = NewObject<UExponentialHeightFogComponent>(G.Stage); Join(Fog); Fog->SetFogDensity(0.05f); Fog->SetFogHeightFalloff(0.12f); Fog->SetStartDistance(1000); Fog->SetFogMaxOpacity(0.55f); Fog->SetFogInscatteringColor(FLinearColor(0.055f, 0.085f, 0.15f)); Fog->RegisterComponent();
 		FPostProcessSettings& P = G.Camera->PostProcessSettings; P = FPostProcessSettings(); P.bOverride_DepthOfFieldFstop = P.bOverride_DepthOfFieldSensorWidth = P.bOverride_DepthOfFieldFocalDistance = true; P.DepthOfFieldFstop = 2.2f;
 		P.bOverride_BloomIntensity = true; P.BloomIntensity = 1.1f; P.bOverride_VignetteIntensity = true; P.VignetteIntensity = 0.6f; P.bOverride_ExpandGamut = P.bOverride_ToneCurveAmount = true; P.ExpandGamut = 0; P.ToneCurveAmount = 0.75f;
@@ -109,25 +109,32 @@ struct FTitleShow
 	{
 		TArray<FMon> Who; if (G.bSaved) for (const FMon& M : G.Saved.Story.Party) if (!M.IsEgg()) Who.Add(M);
 		if (!Who.Num()) for (const int K : G.Dex.Starters) { FMon M; M.Index = K; M.Level = 5; Who.Add(M); }
-		FVector2D Screen(16, 9); if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Screen); const float Room = 240.f * FMath::Clamp(Screen.X / FMath::Max(Screen.Y, 1.), 1.3, 2.4) - 62; // cm on either side of the player
-		MonCm = MON_CM * (Who.Num() < 5 ? 1.25f : 1);
-		TArray<FMate> Side[2];
+		FVector2D Screen(16, 9); if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Screen); if (Screen.X < 1) Screen = FVector2D(GSystemResolution.ResX, GSystemResolution.ResY); /* nothing is drawn yet */ const float Room = 203.f * FMath::Clamp(Screen.X / FMath::Max(Screen.Y, 1.), 1.3, 2.4) - 98; // cm on either side of the player
+		const auto Size = [&](int Kind) // cm, by its height in the Pokedex; the span between the tiny and the giant is narrowed to fit the screen
+		{
+			const FPokedex::FEntry* E = G.Zukan ? G.Zukan->Entries.Find(Kind) : nullptr; FString Feet, Inches; float Metres = 1; if (E && E->Height.Split(TEXT("'"), &Feet, &Inches)) Metres = FCString::Atoi(*Feet) * 0.3048f + FCString::Atoi(*Inches) * 0.0254f;
+			return FMath::Clamp(66 * FMath::Pow(Metres, 0.65f), 34.f, 135.f) * (Who.Num() < 5 ? 1.25f : 1);
+		};
+		TArray<FMate> Side[2], Fits;
 		for (const FMon& M : Who)
 		{
 			const auto* Pair = G.Dex.Pictures.Find(M.Index); if (!Pair || !Pair->IsValidIndex(1)) { UE_LOG(LogRemasterTitle, Warning, TEXT("no picture of %d from behind"), M.Index); continue; }
-			FMate T; T.Kind = M.Index; T.Shown = (*Pair)[1]; T.Tag = FString::Printf(TEXT("%s  Lv.%d"), *G.Dex.Name(M), M.Level); T.Late = Team.Num() * 41 + Side[0].Num() * 23 + Side[1].Num() * 57; T.P.Size.X = T.Shown.Box.Width() * MonCm; T.P.Lean = M.bShiny || FParse::Param(FCommandLine::Get(), TEXT("Shiny")); Side[Side[0].Num() > Side[1].Num() ? 1 : 0].Add(T);
+			FMate T; T.Kind = M.Index; T.Shown = (*Pair)[1]; T.Tag = FString::Printf(TEXT("%s  Lv.%d"), *G.Dex.Name(M), M.Level); T.Late = Fits.Num() * 41; T.Cm = Size(M.Index) / FMath::Sqrt(FMath::Max(1.f, float(T.Shown.Box.Area()))); T.P.Size.X = T.Shown.Box.Width() * T.Cm; T.P.Lean = M.bShiny || FParse::Param(FCommandLine::Get(), TEXT("Shiny")); Fits.Add(T);
 		}
+		Fits.StableSort([](const FMate& A, const FMate& B) { return A.P.Size.X > B.P.Size.X; }); float Full[2] = {}; const int Most = (Fits.Num() + 1) / 2; // the widest first, each to the side with more room
+		for (const FMate& T : Fits) { const int s = Side[0].Num() >= Most || (Side[1].Num() < Most && Full[1] < Full[0]) ? 1 : 0; Side[s].Add(T); Full[s] += T.P.Size.X; }
+		for (TArray<FMate>& Row : Side) if (Row.Num() == 3) Row.Swap(0, 1); // the largest in the middle, in front
 		for (int s = 0; s < 2; s++)
 		{
-			TArray<FMate>& Row = Side[s]; if (!Row.Num()) continue; float Wide = 0; for (const FMate& T : Row) Wide += T.P.Size.X; const float Lap = Row.Num() > 1 ? FMath::Clamp((Room - Wide) / (Row.Num() - 1), -70.f, 26.f) : 0; float X = 46 + (Row.Num() == 1 ? 24 : 0); const float Way = s ? 1 : -1;
+			TArray<FMate>& Row = Side[s]; if (!Row.Num()) continue; float Wide = 0; for (const FMate& T : Row) Wide += T.P.Size.X; const float Lap = Row.Num() > 1 ? FMath::Clamp((Room - Wide) / (Row.Num() - 1), -70.f, 26.f) : 0; float X = 62 + (Row.Num() == 1 ? 24 : 0); const float Way = s ? 1 : -1;
 			for (int i = 0; i < Row.Num(); i++)
 			{
-				FMate& T = Row[i]; const bool bShiny = T.P.Lean > 0; const FDex::FPicture& Q = T.Shown; const float Deep = i == 1 ? 262 : i == 0 ? 118 : 60, Mid = (X + T.P.Size.X / 2) * (776 - Deep) / 571; X += T.P.Size.X + Lap; const FString Name = FString::Printf(TEXT("%db"), T.Kind);
-				const float Off = ((Q.Box.Min.X + Q.Box.Max.X) / 2.f - Q.Size.X / 2.f) * MonCm * (s ? -1 : 1); UTexture2D* Tex = bShiny ? ShinyPicture(Name) : LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Boundless/mons/T_%s.T_%s"), *Name, *Name));
-				T.P = Put(Sprite, Tex, FVector2D(Q.Size), MonCm, FVector(Way * Mid - Off, Deep, (Q.Box.Max.Y - Q.Size.Y) * MonCm), s == 1, 0, Q.Frames); T.bShiny = bShiny; Team.Add(T);
+				FMate& T = Row[i]; const bool bShiny = T.P.Lean > 0; const FDex::FPicture& Q = T.Shown; const float Deep = i == 1 ? 225 : i == 0 ? 140 : 100, Mid = (X + T.P.Size.X / 2) * (776 - Deep) / 571; X += T.P.Size.X + Lap; const FString Name = FString::Printf(TEXT("%db"), T.Kind);
+				const float Off = ((Q.Box.Min.X + Q.Box.Max.X) / 2.f - Q.Size.X / 2.f) * T.Cm * (s ? -1 : 1); UTexture2D* Tex = bShiny ? ShinyPicture(Name) : LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Boundless/mons/T_%s.T_%s"), *Name, *Name));
+				T.P = Put(Sprite, Tex, FVector2D(Q.Size), T.Cm, FVector(Way * Mid - Off, Deep, (Q.Box.Max.Y - Q.Size.Y) * T.Cm), s == 1, 0, Q.Frames); T.bShiny = bShiny; Team.Add(T);
 			}
 		}
-		UE_LOG(LogRemasterTitle, Display, TEXT("title: %d beside the player%s"), Team.Num(), G.bSaved ? TEXT(", out of the save") : TEXT(""));
+		UE_LOG(LogRemasterTitle, Display, TEXT("title: %d beside the player, %.0f cm on a side, screen %.0f x %.0f%s"), Team.Num(), Room, Screen.X, Screen.Y, G.bSaved ? TEXT(", out of the save") : TEXT(""));
 	}
 
 	void Bang(float Power, bool bSound) { Flash = Power; Strike = 1; Sky->SetScalarParameterValue(TEXT("Seed"), 0.5f + (FMath::RandBool() ? 1 : -1) * FMath::FRandRange(0.045f, 0.16f)); if (bSound) G.Speaker->Move(THUNDER); }
@@ -149,7 +156,7 @@ struct FTitleShow
 		Sky->SetScalarParameterValue(TEXT("Heart"), Awake * (0.55f + 0.9f * Rage)); Sky->SetScalarParameterValue(TEXT("Flash"), Flash); Sky->SetScalarParameterValue(TEXT("Strike"), Strike > 0.25f || (Strike > 0.05f && Strike < 0.15f) ? 1 : 0); Bolt->SetIntensity(Flash * 3.2f);
 		Pools->SetScalarParameterValue(TEXT("Flash"), Flash); Pools->SetScalarParameterValue(TEXT("Wave"), FMath::Max(0.f, Since - 0.25f) * 15); Pools->SetScalarParameterValue(TEXT("Power"), Since > 0.25f && Since < 2 ? 1 - (Since - 0.25f) / 1.75f : 0);
 
-		const float Breath = FMath::Frac(T / 2.6f) > 0.55f ? 1 : 0; for (UMaterialInstanceDynamic* M : { Hero.Look, Hero.Mirror }) M->SetScalarParameterValue(TEXT("Frame"), Breath);
+		const float Breath = FMath::Frac(T / 2.6f) > 0.55f ? 1 : 0; Hero.Look->SetScalarParameterValue(TEXT("Frame"), Breath);
 		const int Called = Listed > 0.35f && Team.Num() && Leaving < 0 ? int((Listed - 0.35f) / 1.5f) % Team.Num() : -1; const float Hop = Called >= 0 ? FMath::Sin(Part(FMath::Fmod(Listed - 0.35f, 1.5f), 0, 0.30f) * PI) * 15 : 0;
 		for (int i = 0; i < Team.Num(); i++)
 		{
@@ -158,7 +165,7 @@ struct FTitleShow
 		}
 		// the camera: close before it, back over their heads, then still but for a breath
 		const float Back = Part(T, PULLS, SETTLED), E = Back * Back * Back * (Back * (Back * 6 - 15) + 10), Creep = 1 - E, Off = Leaving >= 0 ? FMath::Square(FMath::Min(1.f, Leaving / LEAVING)) : 0; Slid = FMath::FInterpTo(Slid, G.bAsked ? 1.f : 0.f, Seconds, 4);
-		FVector At(FMath::Lerp(-60.f + T * 9, FMath::Sin(T * 0.23f) * 9, E), FMath::Lerp(-560.f - T * 24, 776.f, E) + 80 * Slid - 560 * Off, FMath::Lerp(64.f, 106 + FMath::Sin(T * 0.31f) * 3, E)); At.Z += 250 * FMath::Exp(-FMath::Square((At.Y - 150) / 270)) * (Off > 0 ? 0.55f : 1) + 6 * Slid;
+		FVector At(FMath::Lerp(-60.f + T * 9, FMath::Sin(T * 0.23f) * 9, E), FMath::Lerp(-560.f - T * 24, 776.f, E) + 80 * Slid - 560 * Off, FMath::Lerp(64.f, 106 + FMath::Sin(T * 0.31f) * 3, E)); At.Z += 250 * FMath::Exp(-FMath::Square((At.Y - 150) / 270)) * (Off > 0 ? 0.55f : 1) + 90 * FMath::Exp(-FMath::Square((At.Y - 493) / 80)) + 6 * Slid; { FPiece P = Hero; P.Feet += FVector(0, 80, 2) * Slid; Place(P); }
 		const float Down = FMath::Lerp(-11.5f, -2.1f, E) + 9 * FMath::Exp(-FMath::Square((At.Y - 250) / 300)) * (Off > 0 ? 0.4f : 1) + 1.9f * Slid, Shake = 7 * Rage * (T < SETTLED && Creep > 0.5f ? 1 : 0.6f) + 3 * FMath::Max(0.f, 1 - FMath::Abs(T - LANDS) * 5);
 		At += FVector(FMath::Sin(T * 71) * Shake, 0, FMath::Sin(T * 93) * Shake); Eye = At; const float Sharp = At.Y - FMath::Lerp(float(FAR_OFF.Y), 150.f, E); G.Frame(At, Down, Sharp, FMath::Lerp(3.f, 8.f, E));
 		const FLinearColor Lens(At.X, At.Y, At.Z); for (const FPiece& P : All) if (P.Mirror) P.Mirror->SetVectorParameterValue(TEXT("Eye"), Lens); Pools->SetVectorParameterValue(TEXT("Eye"), Lens);
@@ -246,7 +253,7 @@ void ARemasterHUD::DrawTitle(const ARemasterGame& G, int S)
 		}
 		if (const int N = Show->Team.Num(); N && G.bSaved && Show->Listed > 0.35f && Gone <= 0) // each of the team in turn
 		{
-			const float Turn = FMath::Fmod(Show->Listed - 0.35f, 1.5f); const auto& M = Show->Team[int((Show->Listed - 0.35f) / 1.5f) % N]; const FVector P = Canvas->Project(M.P.Feet + FVector(0, 0, (M.Shown.Size.Y - M.Shown.Box.Min.Y) * Show->MonCm + 12)); const float A = FMath::Min(Part(Turn, 0, 0.12f), 1 - Part(Turn, 1.36f, 1.5f)); const int Long = Wide(M.Tag) + 18;
+			const float Turn = FMath::Fmod(Show->Listed - 0.35f, 1.5f); const auto& M = Show->Team[int((Show->Listed - 0.35f) / 1.5f) % N]; const FVector P = Canvas->Project(M.P.Feet + FVector(0, 0, (M.Shown.Size.Y - M.Shown.Box.Min.Y) * M.Cm + 12)); const float A = FMath::Min(Part(Turn, 0, 0.12f), 1 - Part(Turn, 1.36f, 1.5f)); const int Long = Wide(M.Tag) + 18;
 			const bool bLeft = M.P.Feet.X < 0; const float Rim = Canvas->Project(STANDS + FVector(bLeft ? -30 : 30, 0, 60)).X, Middle = FMath::RoundToFloat(P.X - Long * S / 2), Nx = FMath::Clamp(bLeft ? FMath::Min(Middle, Rim - Long * S) : FMath::Max(Middle, Rim), 4.f * S, W - (Long + 4) * S), Ny = FMath::RoundToFloat(P.Y - 20 * S + (1 - A) * 5 * S); Shape(Nx, Ny, Long, 18, S, FIntVector4(5, 0, 5, 0), Faint(Night, 0.85f * A)); DrawRect(Faint(Aqua, A), Nx + 5 * S, Ny, (Long - 5) * S, S); Write(M.Tag, Nx + 9 * S, Ny + 2 * S, S, 99, A, true);
 			if (M.bShiny && Turn < 0.9f) for (int i = 0; i < 7; i++) // it glitters
 			{

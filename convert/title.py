@@ -2,20 +2,21 @@
 
     python title.py ROM
 
-From the ROM: the player (from behind: trainers.py), and Black Kyurem as a dark shape with its ice and eyes apart. Drawn here: floor, ruins, ice, logo. Sky, puddles and light: title_import.py."""
+From the ROM: the player (from behind: throwers.py), and Black Kyurem as a dark shape with its ice and eyes apart. Drawn here: floor, ruins, ice, logo. Sky, puddles and light: title_import.py."""
 import json, random, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from animation import render
 from nds import Rom
-from trainers import BACKS, LUCAS, back, breathing, styled, twice
+from throwers import LIKE, THROWS, dress
+from trainers import FRONTS as FACES, LUCAS, breathing, redrawn, styled, twice
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 OUT = Path(__file__).parent.parent / 'extracted'; rom = Rom(sys.argv[1])
 FRONTS = rom.narc('a/0/7/1'); KYUREM = 744      # its place among the pictures, twenty files each
 
-ROM_THROWS = {'Hilbert': 13, 'Hilda': 14, 'Red': 31}
+THROWING = rom.narc('a/0/7/2'); known = lambda name: name in LIKE or name in THROWS; thrower = lambda name: LIKE[name][0] if name in LIKE else THROWS[name]
 
 def moving(files, n, act=0): f = files[n*8:n*8 + 8]; return render([b'', b'', f[1], b'', *f[2:6], f[6], *[b'']*9, f[7], b''], 'front', act=act)[0]
 def front(n):
@@ -26,10 +27,9 @@ def heroes():      # by the avatars' names; who has no picture in the ROM is dra
     for path in sorted((OUT / 'avatars').glob('*.png')):
         name = path.stem
         if '.' in name: continue
-        own = BACKS.get(name) or BACKS.get(name.split()[0])
-        if own: im = twice(styled(back(front(own['front']), **{k: v for k, v in own.items() if k != 'front'}), name))
+        if known(name): im = dress(moving(THROWING, thrower(name), act=name not in ('Nate', 'Rosa'))[0][0], name); im = im.crop(im.getbbox())      # the act 1 of these two begins with the arm up
         else: im = Image.open(path).convert('RGBA').crop((0, 0, 32, 32)); im = twice(twice(im.crop(im.getbbox())))
-        out[name] = breathing(im, im.height*(27 if own else 38)//50)
+        out[name] = breathing(im, im.height*(37 if known(name) else 38)//50)
     return out
 
 def kyurem():      # all of its movement: a dark shape, and its ice and eyes alone
@@ -153,14 +153,14 @@ def logo(word='BOUNDLESS', step=30, edge=4):
 art = dict(floor=floor())      # imported; the rest is read by the game itself (Title.cpp)
 for k, im in art.items(): im.save(OUT / 'mons' / (k + '.png'))
 own = heroes() | dict(zip(('kyurem', 'kyuremlit'), kyurem())) | {f'ice{i}': ice(*a) for i, a in enumerate(((3, 90, 120, 5), (8, 70, 150, 3), (5, 120, 90, 7)))} | dict(ledge=ledge()); stones = [pillar(*a) for a in ((1, 96, 240, .35), (2, 78, 160, -.5), (6, 126, 270, .22))]; own |= {f'ruin{i}': a for i, (a, _) in enumerate(stones)} | {f'glyph{i}': b for i, (_, b) in enumerate(stones)}; (OUT / 'title').mkdir(exist_ok=True)
-assert all(80 < im.height < 150 for k, im in own.items() if k in BACKS) and np.array(own['kyuremlit'])[..., 3].any((0, 1)), 'not the pictures expected'
+assert all(85 < im.height < 130 for k, im in own.items() if known(k)) and np.array(own['kyuremlit'])[..., 3].any((0, 1)), 'not the pictures expected'
 for k, im in own.items(): im.save(OUT / 'title' / (k + '.png'))
 logo().save(OUT / 'ui' / 'logo.png')
-def throws():      # how the avatars throw the first Ball: the ROM's own where it has them, else their picture above leans back and then forward, row by row
+def throws():      # how the avatars throw the first Ball; one without a picture in the ROM leans back and then forward, row by row
     out = {}; (OUT / 'backs').mkdir(exist_ok=True)
     for name, im in sorted(heroes().items()):
         if name in ('Nate', 'Rosa', 'Lyra'): continue      # battle.py has theirs
-        if name in ROM_THROWS: shown = moving(rom.narc('a/0/7/2'), ROM_THROWS[name], act=1); strip = [s for s, _ in shown]; steps = [x for k, (_, t) in enumerate(shown) for x in (k, t)]
+        if known(name): shown = moving(THROWING, thrower(name), act=1); strip = [dress(s, name) for s, _ in shown]; steps = [x for k, (_, t) in enumerate(shown) for x in (k, t)]
         else:
             w, h = im.width//2, im.height*3//4; body = im.crop((0, 0, w, h)); strip = []; steps = [0, 6, 1, 3, 2, 3, 3, 16, 2, 2, 0, 2, 4, 2, 5, 4, 6, 6, 5, 3, 4, 60]
             for lean in (0, -4, -8, -12, 6, 14, 18):
@@ -173,9 +173,9 @@ def throws():      # how the avatars throw the first Ball: the ROM's own where i
     (OUT / 'game' / 'backs.json').write_text(json.dumps(out))
 def faces():      # the avatars from the front, for the professor's opening
     for path in sorted((OUT / 'avatars').glob('*.png')):
-        name = path.stem; own = BACKS.get(name) or BACKS.get(name.split()[0])
+        name = path.stem; own = FACES.get(name) or FACES.get(name.split()[0])
         if '.' in name: continue
-        if own: im = front(own['front']); im = twice(back(im, **LUCAS) if name.startswith('Lucas') else styled(im, name))
+        if own: im = front(own); im = twice(redrawn(im, **LUCAS) if name.startswith('Lucas') else styled(im, name))
         else: im = Image.open(path).convert('RGBA').crop((96, 0, 128, 32)); im = twice(twice(im.crop(im.getbbox())))
         im.save(OUT / 'title' / f'front {name}.png')
 throws(); faces(); print({k: im.size for k, im in (art | own).items()}, 'logo', logo().size)

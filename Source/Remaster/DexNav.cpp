@@ -53,7 +53,7 @@ bool ARemasterGame::NavSeek(int Index, bool bWater) // a place for it that can b
 	for (int i = 0; i < Next.Num(); i++)
 	{
 		const FIntPoint T = Next[i]; const int Away = Far[T]; const TCHAR On = Ground(T); if (Away >= NEAR && (bWater ? On == '~' : On == '"' || On == ':' || On == ',')) Fit.Add(T);
-		if (Away < FAR) for (const FIntPoint& S : STEP) if (const FIntPoint To = T + S; !Far.Contains(To) && (bWater && bSurfing ? Ground(To) == '~' : !bSurfing && Free(To))) { Far.Add(To, Away + 1); Next.Add(To); }
+		if (Away < FAR) for (const FIntPoint& S : STEP) if (const FIntPoint To = T + S; !Far.Contains(To) && (bWater && bSurfing ? Ground(To) == '~' : !bSurfing && Free(To) && FMath::Abs(Height(To) - Height(T)) < 1.05f)) { Far.Add(To, Away + 1); Next.Add(To); }
 	}
 	if (!Fit.Num()) return false;
 	OwnRules(); Nav = FNav(); Nav.Mon = NavMeet(Index, bWater, Nav.Stars); Nav.At = Fit[Luck.RandHelper(Fit.Num())]; Nav.Zone = Zone; Nav.Steps = NAV_STEPS; Nav.bWater = bWater; Nav.bOn = true; Speaker->Cry(Index);
@@ -89,10 +89,11 @@ FVector ARemasterGame::NavAt() const { return Base + FVector(Bent(FVector2D(Nav.
 
 void ARemasterGame::OpenNav() { bMenu = false; NavPick = 0; Turn(EScreen::Nav); }
 
-void ARemasterGame::PlayNav(int Along, int Across)
+void ARemasterGame::PlayNav(int Along, int Across, int Side)
 {
 	const TArray<int> Kinds[] = { NavKinds(false), NavKinds(true) }; const int Num = Kinds[0].Num(), All = Num + Kinds[1].Num();
 	if (Cancel()) return Turn(EScreen::None);
+	if (Side && HasHabitats()) return OpenHabitats();
 	if (!All) return;
 	if (Across) NavPick = (NavPick + Across + All) % All;
 	if (Along)
@@ -116,7 +117,8 @@ void ARemasterHUD::DrawNav(const ARemasterGame& G, int S, float X0, float Y0)
 	const auto Put = [&](const FString& Text, float Px, float Py, float A = 1) { Write(Text, X(Px), Y(Py), S, 999, A, true); }; const auto Ends = [&](const FString& Text, float Px, float Py, float A = 1) { Put(Text, Px - Wide(Text), Py, A); };
 	const FLinearColor Aqua = Ink(TEXT("5CCFC9")), Deep = Ink(TEXT("1D6264")), Lit = Ink(TEXT("2A918F")), Sheet = Ink(TEXT("171B20")), Shade = Ink(TEXT("000000"), 0.5f);
 	const TArray<int> Kinds[] = { G.NavKinds(false), G.NavKinds(true) }; const int Num = Kinds[0].Num(), All = Num + Kinds[1].Num(); const float In = 1 - FMath::Square(1 - FMath::Min(1.f, G.Wipe));
-	DrawTech(S, X0, Y0, 19, G.Dex.Items[NAV_ITEM], G.Named(TEXT("{btn:A} Search   {btn:B} Back"))); Ends(G.Dex.Places.FindRef(G.Zone), 468, 6);
+	DrawTech(S, X0, Y0, 19, G.Dex.Items[NAV_ITEM], G.Named(FString(TEXT("{btn:A} Search   ")) + (G.HasHabitats() ? TEXT("{btn:L}{btn:R} Habitats   ") : TEXT("")) + TEXT("{btn:B} Back")));
+	if (G.HasHabitats()) { NavTabs(G, 0, S, X0, Y0); Put(G.Dex.Places.FindRef(G.Zone), 298 - Wide(G.Dex.Places.FindRef(G.Zone)), 6, 0.7f); } else Ends(G.Dex.Places.FindRef(G.Zone), 468, 6);
 
 	const int Index = !All ? 0 : G.NavPick < Num ? Kinds[0][G.NavPick] : Kinds[1][G.NavPick - Num]; const bool bSeen = G.Story.Seen.Contains(Index), bCaught = G.Story.Caught.Contains(Index);
 	for (int i = 0; i < 200; i++) { const float Left = X0 + 8 * S, Long = (176 - i / 8) * S; DrawRect(Ink(TEXT("12181C"), 0.92f), Left, Y(36 + i), Long, S); DrawRect(Deep, Left + Long, Y(36 + i), 2 * S, S); }

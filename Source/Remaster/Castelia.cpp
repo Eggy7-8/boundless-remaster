@@ -59,6 +59,7 @@ FVector2D ARemasterGame::Bent(FVector2D P, float* Yaw) const // where a point of
 
 void ARemasterGame::Stand(FFigure& F) // upright on its feet, towards the camera
 {
+	Settle(F); const auto Beneath = [&](FIntPoint T, bool bOver) { const auto* High = bOver ? nullptr : Bridges.Find(T); return High && High->Value > Height(T) + 1; }; if (F.Look && Bridges.Num()) F.Look->SetScalarParameterValue(TEXT("Under"), Beneath(F.At, F.bOver) || Beneath(F.From, F.bWasOver));
 	const FQuat Round = FRotator(0, Turned, 0).Quaternion(); if (Bends.Num()) F.Quad->SetRelativeRotation(Round * FRotationMatrix::MakeFromXZ(FVector(1, 0, 0), FVector(0, 1, 0)).ToQuat());
 	const float Up = &F == &Hero && bSurfing ? 26.f + (F.Hop > 0 ? 0.f : FMath::Sin(SurfTime * 4.f) * 4.5f) : 0.f; // on its mount
 	F.Quad->SetRelativeLocation(Place(F) + Round.RotateVector(FVector(0, F.Nudge, Up + F.Quad->GetRelativeScale3D().Y * TILE * (0.5f - 1 / (16 * F.Size.Y)))));

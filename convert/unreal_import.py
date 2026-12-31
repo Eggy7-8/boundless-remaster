@@ -122,6 +122,10 @@ return float3(sway * (3.8 + 4 * dip) + bend, -15 * dip + 4 * sin(phase + T*2.1))
         up = new(u.MaterialExpressionCustom, -600, 700); up.set_editor_property('code', 'return float3(Lean * (1 - UV.y), 0, 0);'); up.set_editor_property('output_type', u.CustomMaterialOutputType.CMOT_FLOAT3); ins = []
         for n in ('UV', 'Lean'): i = u.CustomInput(); i.set_editor_property('input_name', n); ins.append(i)
         up.set_editor_property('inputs', ins); join(new(u.MaterialExpressionTextureCoordinate, -900, 700), '', up, 'UV'); join(scalar('Lean', 0, -900, 800), '', up, 'Lean'); mel.connect_material_property(up, '', P.MP_WORLD_POSITION_OFFSET)
+    if sprite:      # under a pipe: the higher up, the further back in depth, so that a head doesn't come through it, and the ground still lies behind the feet
+        deep = new(u.MaterialExpressionCustom, -600, 900); deep.set_editor_property('code', 'return Under * (1 - UV.y) * 190;'); deep.set_editor_property('output_type', u.CustomMaterialOutputType.CMOT_FLOAT1); ins = []
+        for n in ('UV', 'Under'): i = u.CustomInput(); i.set_editor_property('input_name', n); ins.append(i)
+        deep.set_editor_property('inputs', ins); join(new(u.MaterialExpressionTextureCoordinate, -900, 900), '', deep, 'UV'); join(scalar('Under', 0, -900, 1000), '', deep, 'Under'); mel.connect_material_property(deep, '', P.MP_PIXEL_DEPTH_OFFSET)
     if not sprite and not sky and field != 'water' and blend != u.BlendMode.BLEND_TRANSLUCENT:
         wet_p = new(u.MaterialExpressionCollectionParameter, -550, 560)
         wet_p.set_editor_property('collection', wind); wet_p.set_editor_property('parameter_name', 'Wetness')
