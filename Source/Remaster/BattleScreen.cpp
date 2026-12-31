@@ -151,7 +151,7 @@ void ARemasterGame::Clearing() // the battle's own stage; the zone's waits, hidd
 	if (!bSky) for (auto* M : TInlineComponentArray<UStaticMeshComponent*>(Stage)) M->DestroyComponent(); // hide the field room's void quad
 	const TCHAR* Mesh = STAGE_MESHES[(int)Kind];
 	UStaticMeshComponent* Woods = NewObject<UStaticMeshComponent>(Stage); Woods->SetMobility(EComponentMobility::Movable); Woods->SetupAttachment(Stage->GetRootComponent()); Woods->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Woods->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *ModelPath(FString(Mesh)))); Woods->SetRelativeLocation(ARENA); Woods->bCastShadowAsTwoSided = true; Woods->SetCastShadow(bSky); ApplySeason(Woods, Dex.SeasonMats); Woods->RegisterComponent();
+	Woods->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *ModelPath(FString(Mesh)))); Woods->SetRelativeLocation(ARENA); Woods->bCastShadowAsTwoSided = true; Woods->SetCastShadow(bSky); ApplySeason(Woods, Dex.SeasonMats); ApplySeason(Woods, SeasonMats); Woods->RegisterComponent();
 	if (bSky)
 	{
 		Sun->SetRelativeRotation(FRotator(-40, -36, 0));

@@ -60,6 +60,9 @@ def shore(land, slot, F):
     """The sea's edge: water with a soft white line along the shore, a thinner one before it."""
     land.faces(F, wet(land)); S = [(a, b, V((-o.x, -o.y, 0))) for a, b, o in edges(F) if V((o.x, o.y, 0)).length > .05]
     for P in ways(S): ribbon(land, P, .11, 3.2, .22, .05, .03, -.10); ribbon(land, P, .045, 1.8, .9, .06, .03, -.34)
+def hull(land, slot, F):
+    """Water round the moored ship; it also hides the pier's planks that lie under it."""
+    land.faces(F, wet(land)); shoreline(.62, .11, .36)(land, slot, F)
 def bend(land, slot, F):
     """Open water of a stream: few thin streaks that lie along it; the nearest bank shows its way."""
     B = [(a, b) for s, G in land.S.items() if key(s) == 'kawa_fuchi_1' for a, b, _ in level(G, .5) if (b - a).length > .8]
@@ -102,5 +105,5 @@ def spray(land, slot, F):
         for i in range(k): a = 2*math.pi*i/k; q = R*land.r.uniform(.84, .98); m.ball((c.x + q*math.cos(a), c.y + q*math.sin(a), z0 - .03), land.r.uniform(.09, .17), (FOAM, THIN)[i % 2], scale=(1, 1, .5), n=2 if i % 2 else 1, sway=lambda p: 1)
 RULES = [
     (r'sea_gake02|shore01', shore),
-    (r'kawa_fuchi_1', shoreline(.45, .075, .12)), (r'c13_kawa04', shoreline(.84, .06, .72)), (r'kawa_nose_1', bend), (r'taki_sakai_\w+', drop), (r'taki_shibu_\w+', foot),
+    (r'kawa_fuchi_1', shoreline(.45, .075, .12)), (r'c13_kawa04', shoreline(.84, .06, .72)), (r'azito_wa', hull), (r'kawa_nose_1', bend), (r'taki_sakai_\w+', drop), (r'taki_shibu_\w+', foot),
     (r'kawa01[ab]', stream('water__22837d')), (r'c\d+_foun_02', spray)]
