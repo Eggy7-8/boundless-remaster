@@ -49,7 +49,7 @@ def parlour(land, slot, F):
     up = [f for f in wall_ if f.n.z > .5]; solid(land, slot, up, .02, lambda c, x, y, f: tinted('plaster', c)); walls(crown=False, tex='plaster', most=.06)(land, slot, [f for f in wall_ if f not in up])
 def skyline(land, slot, F):
     """The far city: rows of pale towers with steps, roofs and window strips where a painted board stood."""
-    H = heap(land); H.far = True; r = land.r; R, odd = rects(F)
+    H = heap(land); far, H.far = H.far, True; r = land.r; R, odd = rects(F)
     for q in R + odd:
         s0, z0, s1, z1 = q.r; pl = q.pl
         if s1 - s0 < 3: continue
@@ -68,6 +68,7 @@ def skyline(land, slot, F):
                                 if r.random() < .9: x = a + (i + .5)*(b - a)/n; z = lo + (j + .4)*(t - lo)/v; pad(H, P, (x - .2, z, x + .2, z + .7), .02, 'window__c8d6ec')
                     a += (b - a)*.2; b -= (b - a)*.2
                 s += w
+    H.far = far      # only the board is far away, not the streets of this piece
 RULES = [
     (r'c3_minato1', tubs),
     (r'c3_ice', parlour),

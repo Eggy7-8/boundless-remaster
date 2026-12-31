@@ -305,12 +305,15 @@ def crowns(land):
         U.append(e)
     chains = []
     while U:
-        a, b, c, light, h, o = U.pop(0); K = [a, b]; more = True
+        a, b, c, light, h, o = U.pop(0); K = [a, b]; more = True; Q = [(a, b)]; meet = lambda p, q: (p - q).xy.length < .22 and abs(p.z - q.z) < .8
         while more:
             more = False
             for e in U:
-                if (e[0] - K[-1]).length < .22: K.append(e[1]); U.remove(e); more = True; break
-                if (e[1] - K[0]).length < .22: K.insert(0, e[0]); U.remove(e); more = True; break
+                if meet(e[0], K[-1]): K.append(e[1]); Q.append(e[:2]); U.remove(e); more = True; break
+                if meet(e[1], K[0]): K.insert(0, e[0]); Q.append(e[:2]); U.remove(e); more = True; break
+        top = max(p.z for p in K); K = [V((p.x, p.y, top)) for p in K]      # walls of one house that end at slightly different heights get one cornice; the lower ones are built up to it
+        for p, q in Q:
+            if top - min(p.z, q.z) > .03: H.put(c, [p, q, V((q.x, q.y, top)), V((p.x, p.y, top))], [(0, 1, 2, 3)], True)
         closed = len(K) > 3 and (K[0] - K[-1]).length < .22; K = K[:-1] if closed else K
         S = [K[0]]      # no corners in a straight line
         for p, q in zip(K[1:], K[2:]):
@@ -321,7 +324,7 @@ def crowns(land):
         s = .55 if h < 2.4 else 1; lift = .20*s; prof = [(o*s, z*s) for o, z in ((0, -.34), (.05, -.32), (.06, -.20), (.13, -.13), (.15, -.10), (.15, .15), (.13, .19), (.10, .20), (-.24, .20), (-.27, .19), (-.28, .16), (-.28, -.5))]
         L = sum((q - p).length for p, q in zip(K, K[1:]))
         if L < 1.0: continue
-        G = list(K); back = not (closed or o_ or H.far or L < 3 or h < 2)
+        G = list(K); tall = K[0].z - min([p.z for w in land.wall for p in w if min((p - q).xy.length for q in K) < .6] or [K[0].z]); back = not (closed or o_ or H.far or L < 3 or (h if len(K) == 2 else tall) < 2)
         if not closed and len(K) > 2:      # the missing corner: where the first and the last wall's directions meet
             a, b = (K[1] - K[0]).xy, (K[-1] - K[-2]).xy; w = (K[-1] - K[0]).xy; d = b.x*a.y - b.y*a.x; k = (w.x*a.y - w.y*a.x)/d if abs(d) > .5*a.length*b.length else None      # K[0] + b*k = K[-1] + a*q
             if len(K) == 3 or k is not None and k*b.length > .4 and k*b.length < 40: G.append(K[0] + K[2] - K[1] if len(K) == 3 else V((K[0].x + b.x*k, K[0].y + b.y*k, K[0].z)))

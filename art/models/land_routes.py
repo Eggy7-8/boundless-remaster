@@ -45,7 +45,7 @@ def far_woods(land, slot, F):
 def stones(land, slot, F):
     for g, lo, hi in groups(F, .05): c = (lo + hi)/2; land.m.ball((c.x, c.y, lo.z + (hi.z - lo.z)*.25), max(hi.x - lo.x, hi.y - lo.y)/2, 'rock_grey__f4f4f0', scale=(1, .92, .85), n=3, rough=.34, seed=round(c.x*3)); land.m.ball((hi.x - .1, lo.y + .1, lo.z + .04), .20, 'rock_grey__f4f4f0', scale=(1, 1, .75), n=2, rough=.3, seed=5)
 RULES = [
-    (r'michi02b', asphalt), (r'mizu_sita2', lambda l, s, F: None if any(re.fullmatch('ike01', key(k)) for k in l.S) else water(l, s, F)), (r'michi02a', kerb('michi02b')), (r'gake_michi', lambda l, s, F: l.faces(F, painted(s) or tinted('dirt_path', 'cfb272'), bool(painted(s)))),
+    (r'michi02b', asphalt), (r'mizu_sita2', lambda l, s, F: None if any(re.fullmatch('ike01', key(k)) for k in l.S) else l.faces(F, 'water__2f8a9a')), (r'michi02a', kerb('michi02b')), (r'gake_michi', lambda l, s, F: l.faces(F, painted(s) or tinted('dirt_path', 'cfb272'), bool(painted(s)))),
     (r'sabaku01', ground(tinted('sand', 'f9da84'))), (r'sabaku_e01', ground(tinted('sand', 'f4bd84'))), (r'sabaku_el', ground(tinted('sand', 'f7cb84'))), (r'yamasaba01', rock(tinted('sand', 'f0cf80'), .45)),
     (r'ga_s01a|iwa01', rock(SAND, .8)), (r'ga_s1_0|yamaga_s01', rock(ROCK)), (r'ga_s_futa', rock(tinted('gake_michi', '9c7f58'), 1.3)), (r'gake_futa', rock(tinted('gake_michi', 'b48b46'), 1.3)), (r'54ochigake|d36hibi1', rock(ROCK, .8)), (r'C12_isi01', stones), (r'C12_isi0[23]', tufts), (r'kemono01', tufts), (r'd36chip1', drop),
     (r'michi_hage\d*|michi_hibi|michi_isi|54jimen2|54battle|out65_zimen3', patches()), (r'54jimen3', patches(tinted('grass', 'b8e88c'))), (r'mizutama01', patches('plaster__ffffff')),
