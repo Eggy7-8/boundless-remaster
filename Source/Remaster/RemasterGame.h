@@ -101,6 +101,7 @@ public:
 
 	// the menus: Menus.cpp. Cursor: in the party; Lifted: being moved there; InList, Top: in the Bag; Using: the item for whom is being chosen
 	EScreen OnShow = EScreen::None; float Wipe = 1; int Cursor = 0, Lifted = -1, Leaf = 0, Reading = 0, Pocket = 0, InList = 0, Top = 0, Using = 0; bool bGive = false;
+	float ListHeld = 0; FIntPoint PocketAt[5] = {}; bool bByName = false; bool CanLift() const { return !Fight && !Using && Picking <= 0 && !Lent.Num() && Story.Party.Num() > 1; } // ListHeld: seconds a direction is held; PocketAt: InList and Top of each pocket; bByName: how the Bag is sorted next
 	FStory Story; int Zone = 0; double Played = 0;
 	// the PC's boxes: Boxes.cpp. BoxMode: -1 closed, else 0 deposit, 1 withdraw, 2 move; BoxAt: the cursor's place, -1 on the box's name; BoxHeld: the one being moved
 	int BoxMode = -1, BoxAt = 0, BoxHeld = -1; FString BoxSaid(const TCHAR* What) const; TArray<FString> Hints, OfferHints; // Hints: of the story's question, what each row is for
@@ -125,6 +126,9 @@ public:
 	void AskKeyItem(); void AnswerKeyItem(); bool IsFieldItem(int Item) const; void UseFieldItem(int Item);
 	void OwnRules(); void AskOwn(bool bRelearn); void AnswerOwn(); void CheckOwn(); bool Switched(int Var) const; bool AutoRun() const; bool RepelsAll() const; TArray<int> OwnMoves; // Own.cpp. OwnMoves: those the relearner offers; none: a Bottle Cap asks for a stat
 	FFigure Buddy; TSharedPtr<struct FWalkTalk> Walker; bool bBuddyPops = false; void ReadWalk(); FMon* Lead(); bool BuddyOut() const; void BuddyTo(FIntPoint To); void TickBuddy(float Seconds); bool TalkBuddy(); void StartTurn(); bool BuddyTalks(float Seconds); void Felt(TArray<uint8>& R, const FMon& M) const; int Answering(const FMon& M, FRandomStream& With) const; bool Feels(FVector& Where, int& Picture) const; void CheckWalk(); // Walking.cpp: the Pokemon behind the player
+	// Living.cpp, and the birds in Walking.cpp. Leaves: the wings of the door that moves; Edge: the outer one of a wing that slides, 0 for one that swings
+	struct FLeaf { TWeakObjectPtr<USceneComponent> On; FVector Home; float Edge; }; TArray<FLeaf> Leaves; float DoorOpen = 0; void FindDoor(FIntPoint At, float Open); void MoveDoor(); bool DoorOpens(float Seconds); void Tread(const FFigure& F); void TickLiving(float Seconds);
+	TWeakObjectPtr<AActor> LivingIn; bool bTrees = false; TArray<FIntPoint> Fireflies; FIntPoint GlowFrom = FIntPoint::ZeroValue; int GlowZone = -1; float LeafWait = 0; TArray<FFigure> Flock; float FlockWait = 3, FlockUp = -1; bool DressMon(FFigure& F, int Index); void TickFlock(float Seconds); void ClearFlock();
 	// Medals.cpp. Count: what the ROM counts, by its number; MedalUp: the picture shown while it is given, 0 none
 	TSharedPtr<struct FMedals> Medals; int MedalSort = 0, MedalAt = 0, MedalUp = 0; float MedalSince = 0; void LoadMedals(const FObj& D); void Count(int What, int By = 1); void CountToday(int What, int Record, int By); void CountCatch(bool bFished); bool MedalEarned(int Medal) const; void CheckMedals(); int MedalNumber(int Which) const; void OpenMedals(); void PlayMedals(int Along, int Across, int Side); void CheckMedalRules();
 	// DexNav.cpp. Stars: its perfect stats; bFight: in the battle with it

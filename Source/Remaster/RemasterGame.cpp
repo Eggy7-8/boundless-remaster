@@ -195,7 +195,7 @@ void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a 
 		C->SetRelativeLocation(Placement * TILE);
 		if (M->HasField(TEXT("mirror"))) C->SetRelativeScale3D(FVector(-1, 1, 1));
 		if (const TArray<TSharedPtr<FJsonValue>>* Flip; M->TryGetArrayField(TEXT("flip"), Flip)) C->SetRelativeScale3D(FVector((*Flip)[0]->AsNumber(), (*Flip)[1]->AsNumber(), 1));
-		C->SetRelativeRotation(FRotator(0, -M->GetNumberField(TEXT("yaw")), 0)); C->bCastShadowAsTwoSided = true; if (M->HasField(TEXT("shadeless"))) C->SetCastShadow(false); C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid; ApplySeason(C, SeasonMats); C->RegisterComponent();
+		C->SetRelativeRotation(FRotator(0, -M->GetNumberField(TEXT("yaw")), 0)); C->bCastShadowAsTwoSided = true; if (M->HasField(TEXT("shadeless"))) C->SetCastShadow(false); if (M->HasField(TEXT("door"))) { C->ComponentTags.Add(TEXT("door")); C->SetMobility(EComponentMobility::Movable); } C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid; ApplySeason(C, SeasonMats); C->RegisterComponent();
 		const TArray<TSharedPtr<FJsonValue>>* Glows; if (M->TryGetArrayField(TEXT("lamps"), Glows)) for (const auto& G : *Glows)
 		{
 			const auto& At = G->AsArray(); Lamp(C, FVector(At[0]->AsNumber(), At[2]->AsNumber(), At[1]->AsNumber()));
@@ -230,7 +230,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 		if (Stage) Stage->Destroy();
 		Lamps.Reset(); ValleyPoses.Reset();
 	}
-	const int Was = Zone; Beyond.Reset(); bOutside = S->GetBoolField(TEXT("outside")); if (!bOutside || Visit) bRiding = false; if (!bOutside || Visit || Blend <= 0) bSurfing = false; bFishing = false; WildKind = 0; Stir = {}; Lure = {}; FieldMove = {}; Fish = {}; SurfMount = EffectQuad = BobberQuad = nullptr; SurfTime = SurfRippleLeft = 0; Base = bOutside ? FVector(FVector2D(WorldTile(S)),0) * TILE : FVector::ZeroVector;
+	ClearFlock(); Leaves.Reset(); DoorOpen = 0; const int Was = Zone; Beyond.Reset(); bOutside = S->GetBoolField(TEXT("outside")); if (!bOutside || Visit) bRiding = false; if (!bOutside || Visit || Blend <= 0) bSurfing = false; bFishing = false; WildKind = 0; Stir = {}; Lure = {}; FieldMove = {}; Fish = {}; SurfMount = EffectQuad = BobberQuad = nullptr; SurfTime = SurfRippleLeft = 0; Base = bOutside ? FVector(FVector2D(WorldTile(S)),0) * TILE : FVector::ZeroVector;
 	if (Continuous)
 	{
 		Stage->SetActorLocation(Base);
@@ -414,7 +414,7 @@ void ARemasterGame::Follow(FIntPoint To)
 void ARemasterGame::Act(FFigure& F, float Seconds)
 {
 	F.BubbleLeft -= Seconds; Land(F, Seconds); float Over = 0;
-	if (F.Moving > 0) { F.Moving -= Seconds * F.Speed; if (F.Moving > 0) return Pose(F, F.Speed > 5); Over = F.Moving; F.Moving = 0; F.From = F.At; F.Steps++; StepWeather(F); }
+	if (F.Moving > 0) { F.Moving -= Seconds * F.Speed; if (F.Moving > 0) return Pose(F, F.Speed > 5); Over = F.Moving; F.Moving = 0; F.From = F.At; F.Steps++; Tread(F); }
 	if (F.Pause > 0) { F.Pause -= Seconds; if (F.Pause > 0) return Pose(F, false); F.Pause = 0; }
 	while (F.Queue.Num() && F.Moving <= 0 && F.Pause <= 0)
 	{
@@ -772,7 +772,7 @@ bool ARemasterGame::Enter(FIntPoint T)
 			Pose(Hero, Hero.Speed > WALK); return true;
 		}
 		else Speaker->Play(bOutside ? SE_DOOR : SE_DOOR_SHUT);
-		Going = D.To; return true;
+		Leaves.Reset(); if (D.Way == 2) FindDoor(T, 0); Going = D.To; return true;
 	}
 	return false;
 }
@@ -810,7 +810,7 @@ void ARemasterGame::Walk(float Seconds)
 	{
 		Hero.Moving -= Seconds * Hero.Speed;
 		if (Hero.Moving > 0) return Pose(Hero, Hero.Speed > WALK);
-		Hero.Steps++; Stroll(); StepWeather(Hero);
+		Hero.Steps++; Stroll(); Tread(Hero);
 		bHatchStep = !Hatches.IsEmpty(); // finish the hatch before tile scripts can change the party
 		const bool bInterrupted = !bHatchStep && (Stepped() || Seen() || NavStep() || StirStep() || Rustle()); StepRepel(); if (bInterrupted || bRepelExpired || bHatchStep) { Hero.Moving = Held = 0; Hero.From = Hero.At; return Pose(Hero, false); } // what is left over goes into the next step, so that a run stays even
 	}
@@ -832,7 +832,7 @@ void ARemasterGame::Walk(float Seconds)
 void ARemasterGame::Live(FFigure& F, float Seconds, bool bFree)
 {
 	if (F.Queue.Num()) return Act(F, Seconds); // a way the story has given them, to its end
-	if (F.Moving > 0) { F.Moving -= Seconds * F.Speed; if (F.Moving <= 0) { F.Moving = 0; F.From = F.At; F.Steps++; StepWeather(F); } return Pose(F, false); }
+	if (F.Moving > 0) { F.Moving -= Seconds * F.Speed; if (F.Moving <= 0) { F.Moving = 0; F.From = F.At; F.Steps++; Tread(F); } return Pose(F, false); }
 	if (!bFree || F.Id == 254 || !F.Ways.Num() || (F.Wait -= Seconds) > 0) return;
 	F.Wait = FMath::RandRange(1, 4) * 16 / 30.f; F.Facing = F.Home = F.Ways[FMath::RandHelper(F.Ways.Num())];
 	const FIntPoint To = F.At + STEP[F.Facing], Away = To - F.Start;
@@ -865,7 +865,7 @@ void ARemasterGame::Straighten(FVector Lens) // the higher end of a figure is ne
 		const FVector From = Place(F) - Lens; const float Tall = F.Quad->GetRelativeScale3D().Y * TILE;
 		F.Look->SetScalarParameterValue(TEXT("Lean"), -Round.UnrotateVector(From).X * Tall * FMath::Sin(FMath::DegreesToRadians(Slope)) / (From | Turn.Vector()));
 	};
-	Set(Hero); if (Buddy.Quad && Walker) Set(Buddy); for (FFigure& F : People) Set(F); for (FFigure& F : Beyond) Set(F);
+	Set(Hero); if (Buddy.Quad && Walker) Set(Buddy); for (FFigure& F : People) Set(F); for (FFigure& F : Beyond) Set(F); for (FFigure& F : Flock) Set(F);
 }
 
 void ARemasterGame::Look(float Seconds)
@@ -916,13 +916,13 @@ void ARemasterGame::Tick(float Seconds)
 	const bool bChoosing = Choosing(), bReading = Pages.Num() && !Fight && !bChoosing, bOpen = bMenu || (bTitle && bAsked); const uint32 Was = Spot() + Page * 7919 + Pages.Num();
 	ON_SCOPE_EXIT { Ring(bChoosing, bReading, bOpen, Was); if (OnShow == EScreen::Party || (Fight && Board == EBoard::Party)) { Camera->PostProcessSettings.DepthOfFieldFocalDistance = 30; Camera->PostProcessSettings.DepthOfFieldSensorWidth = 400; } }; // the game behind the Pokemon screen is out of focus; Look and Frame set both anew at every picture
 	MenuOpen = FMath::Clamp(MenuOpen + (bMenu || (bTitle && bAsked) ? Seconds : -Seconds) * 8, 0.f, 1.f);
-	if (!Fight) { Drift(Seconds); TickNav(Seconds); TickStir(Seconds); if (Banner >= 0 && (Banner += Seconds) > 3.4f) Banner = -1; if (SeasonBanner >= 0 && (SeasonBanner += Seconds) > 2.0f) SeasonBanner = -1; }
+	if (!Fight) { Drift(Seconds); TickNav(Seconds); TickStir(Seconds); TickLiving(Seconds); if (Banner >= 0 && (Banner += Seconds) > 3.4f) Banner = -1; if (SeasonBanner >= 0 && (SeasonBanner += Seconds) > 2.0f) SeasonBanner = -1; }
 	if (Going >= 0)
 	{
-		WarmTravel(Going);
+		WarmTravel(Going); if (DoorOpens(Seconds)) return Look(Seconds);
 		Fade = FMath::Min(1.2f, Fade + Seconds * 5);
 		const bool bReady = TravelReady();
-		if (Fade >= 1.2f && bReady) { const int To = Going; Going = -1; Load(To, Arrive, ArriveFacing); Fade = 1; }
+		if (Fade >= 1.2f && bReady) { const int To = Going; Going = -1; Load(To, Arrive, ArriveFacing); Fade = 1; if (ArriveFacing == SOUTH) FindDoor(Arrive - STEP[SOUTH], 1); }
 		Look(Seconds); return;
 	}
 	if (Turning == 1 && Versus >= 0 && Versus < 2.2f) { Versus += Seconds; Look(Seconds); return; }

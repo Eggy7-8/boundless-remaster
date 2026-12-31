@@ -50,6 +50,50 @@ void ARemasterGame::BuddyTo(FIntPoint To) // a step after the player, onto the t
 	Buddy.Speed = Hero.Speed; Buddy.Moving = Hero.Moving; Buddy.Quad->SetVisibility(true); if (Walker->Mood) Walker->Mood -= FMath::Sign(Walker->Mood);
 }
 
+bool ARemasterGame::DressMon(FFigure& F, int Index) // a walking Pokemon's own picture on a figure
+{
+	const FString Name = FString::Printf(TEXT("MI_mon_w%d"), Index); UMaterialInterface* Skin = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Boundless/materials/%s.%s"), *Name, *Name)); if (!Skin || !Walker->Sizes.Contains(Index)) return false;
+	F.Sprite = Index; F.Frames = 8; F.Size = FVector2D(Walker->Sizes[Index]) / 16;
+	F.Quad = NewObject<UStaticMeshComponent>(Stage); F.Quad->SetMobility(EComponentMobility::Movable); F.Quad->SetupAttachment(Stage->GetRootComponent()); F.Quad->SetStaticMesh(Plane); F.Quad->SetCollisionEnabled(ECollisionEnabled::NoCollision); F.Quad->bCastShadowAsTwoSided = true;
+	F.Look = UMaterialInstanceDynamic::Create(Skin, F.Quad); F.Look->SetScalarParameterValue(TEXT("Frames"), 8); F.Quad->SetMaterial(0, F.Look); F.Quad->SetRelativeRotation(FRotationMatrix::MakeFromXZ(FVector(1, 0, 0), FVector(0, 1, 0)).Rotator());
+	F.Quad->SetRelativeScale3D(FVector(F.Size.X, F.Size.Y / FMath::Cos(FMath::DegreesToRadians(Slope)), 1)); F.Quad->RegisterComponent(); return true;
+}
+
+// ---- Pidove that sit about by day and fly up before whoever comes near: no one to talk to, and in nobody's way ----
+
+void ARemasterGame::ClearFlock() { for (FFigure& F : Flock) if (IsValid(F.Quad)) F.Quad->DestroyComponent(); Flock.Reset(); FlockUp = -1; FlockWait = 3; }
+
+void ARemasterGame::TickFlock(float Seconds)
+{
+	constexpr int PIDOVE = 519; const float Now = GetWorld()->GetTimeSeconds();
+	if (!Flock.Num())
+	{
+		if ((FlockWait -= Seconds) > 0) return; FlockWait = 0.5f;
+		if (!Walker || !bOutside || bTitle || Staging || bSurfing || Runner.On() || Going >= 0 || Night() || WantedWeather != EWeather::Clear) return;
+		auto& L = WeatherLuck; const FIntPoint At = Hero.At + FIntPoint(L.RandRange(5, 9) * (L.RandHelper(2) ? 1 : -1), L.RandRange(-4, 3));
+		for (int Y = 0; Y <= 1; Y++) for (int X = -1; X <= 1; X++) if (const FIntPoint T = At + FIntPoint(X, Y); Ground(T) != '.' || !Free(T) || Bridges.Contains(T) || FMath::Abs(Height(T) - Height(At)) > 0.05f) return;
+		if (People.ContainsByPredicate([&](const FFigure& F) { return (F.At - At).Size() < 3; })) return;
+		static const FIntPoint Seats[] = { { 0, 0 }, { 1, 1 }, { -1, 0 } };
+		for (int i = 0, Many = 2 + L.RandHelper(2); i < Many; i++) { FFigure F; F.At = F.From = At + Seats[i]; F.Facing = L.RandHelper(2) ? WEST : EAST; F.Nudge = 0.3f * i; if (!DressMon(F, PIDOVE)) return ClearFlock(); Flock.Add(F); }
+		UE_LOG(LogRemasterWalk, Display, TEXT("%d Pidove at %d,%d, the player at %d,%d"), Flock.Num(), At.X, At.Y, Hero.At.X, Hero.At.Y); return;
+	}
+	float Near = 1e6f; for (const FFigure& F : Flock) Near = FMath::Min(Near, float(FVector2D::Distance(FVector2D(F.From), FVector2D(Hero.At))));
+	if (FlockUp < 0 && Near > 18) return ClearFlock();
+	if (FlockUp < 0 && Near < (Hero.Speed > 5 && Hero.Moving > 0 ? 3.6f : 2.3f))
+	{
+		FlockUp = 0; Speaker->Play(1751, false, 0, 0.6f); // the ROM's sound for wings
+		const int Way = Flock[0].At.X < Hero.At.X ? -1 : 1; for (FFigure& F : Flock) { F.Facing = Way < 0 ? WEST : EAST; F.Moving = 1; if (!Bends.Num()) F.At.X += Way * 9; }
+	}
+	if (FlockUp >= 0 && (FlockUp += Seconds) > 2.2f) { ClearFlock(); FlockWait = WeatherLuck.FRandRange(15, 35); return; }
+	for (int i = 0; i < Flock.Num(); i++)
+	{
+		FFigure& F = Flock[i]; const float Air = FMath::Max(0.f, FlockUp - i * 0.12f); F.Raise = 0;
+		if (Air > 0) { F.Moving = FMath::Max(0.001f, 1 - Air / 2); F.Raise = Height(F.From) + 3.2f * Air + FMath::Sin(Air * 14) * 0.1f - Place(F).Z / TILE; }
+		else if (FMath::Frac(Now * 0.23f + i * 0.37f) < 0.06f) F.Raise = 0.12f; // a little hop
+		F.Look->SetScalarParameterValue(TEXT("Frame"), F.Facing * 2 + (FMath::Frac(Now * (Air > 0 ? 7 : 0.8f) + i * 0.4f) >= 0.5f)); Stand(F);
+	}
+}
+
 void ARemasterGame::TickBuddy(float Seconds)
 {
 	if (!Walker) return;
@@ -61,11 +105,9 @@ void ARemasterGame::TickBuddy(float Seconds)
 	if (!bWanted || Going >= 0) return;
 	if (!Buddy.Quad)
 	{
-		Buddy.Id = 253; Buddy.Sprite = M->Index; Buddy.Frames = 8; Buddy.Size = FVector2D(T.Sizes[M->Index]) / 16; Buddy.At = Buddy.From = Hero.At; Buddy.Facing = Hero.Facing; Buddy.Nudge = 0.5f;
-		const FString Name = FString::Printf(TEXT("MI_mon_w%d"), M->Index); UMaterialInterface* Look = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Boundless/materials/%s.%s"), *Name, *Name)); if (!Look) { T.Sizes.Remove(M->Index); Buddy = FFigure(); return; }
-		Buddy.Quad = NewObject<UStaticMeshComponent>(Stage); Buddy.Quad->SetMobility(EComponentMobility::Movable); Buddy.Quad->SetupAttachment(Stage->GetRootComponent()); Buddy.Quad->SetStaticMesh(Plane); Buddy.Quad->SetCollisionEnabled(ECollisionEnabled::NoCollision); Buddy.Quad->bCastShadowAsTwoSided = true;
-		Buddy.Look = UMaterialInstanceDynamic::Create(Look, Buddy.Quad); Buddy.Look->SetScalarParameterValue(TEXT("Frames"), 8); Buddy.bShiny = M->bShiny; Dye(Buddy.Look, *M, FString::Printf(TEXT("w%d"), M->Index)); Buddy.Quad->SetMaterial(0, Buddy.Look); Buddy.Quad->SetRelativeRotation(FRotationMatrix::MakeFromXZ(FVector(1, 0, 0), FVector(0, 1, 0)).Rotator());
-		Buddy.Quad->SetRelativeScale3D(FVector(Buddy.Size.X, Buddy.Size.Y / FMath::Cos(FMath::DegreesToRadians(Slope)), 1)); Buddy.Quad->RegisterComponent(); Buddy.Quad->SetVisibility(false); // it comes out of the door behind the player
+		Buddy.Id = 253; Buddy.At = Buddy.From = Hero.At; Buddy.Facing = Hero.Facing; Buddy.Nudge = 0.5f;
+		if (!DressMon(Buddy, M->Index)) { T.Sizes.Remove(M->Index); Buddy = FFigure(); return; }
+		Buddy.bShiny = M->bShiny; Dye(Buddy.Look, *M, FString::Printf(TEXT("w%d"), M->Index)); Buddy.Quad->SetVisibility(false); // it comes out of the door behind the player
 		if (Reach(Floor(Hero), Hero.At + WAYS[Hero.Facing ^ 1]) >= 0 && ((State && *State == 2) || bBuddyPops)) { Buddy.At = Buddy.From = Hero.At + WAYS[Hero.Facing ^ 1]; T.Popped = 0; Buddy.Quad->SetVisibility(true); Speaker->Play(SE_OUT); }
 		if (State && *State == 2) *State = 0; bBuddyPops = false;
 	}
@@ -75,7 +117,7 @@ void ARemasterGame::TickBuddy(float Seconds)
 		if (T.Popped == 0) Scatter(Place(Buddy) + FVector(0, 0, 60), FLinearColor(0.75f, 0.9f, 1), 18, 170, 0);
 		T.Popped += Seconds; Size = FMath::Clamp(T.Popped / POP, 0.15f, 1.f); if (T.Popped >= POP) { T.Popped = -1; Speaker->Cry(Buddy.Sprite); }
 	}
-	if (Buddy.Moving > 0 && (Buddy.Moving -= Seconds * Buddy.Speed) <= 0) { Buddy.Moving = 0; Buddy.From = Buddy.At; Buddy.Steps++; }
+	if (Buddy.Moving > 0 && (Buddy.Moving -= Seconds * Buddy.Speed) <= 0) { Buddy.Moving = 0; Buddy.From = Buddy.At; Buddy.Steps++; Tread(Buddy); }
 	T.FeelingLeft -= Seconds;
 	if (T.Answer >= 0 && T.Beat >= 0) Shift = T.Shift / 16 * TILE;
 	const float Time = GetWorld()->GetTimeSeconds(); Buddy.Look->SetScalarParameterValue(TEXT("Frame"), Buddy.Facing * 2 + (FMath::Frac(Time * (Buddy.Moving > 0 ? 3.75f : 1.9f)) >= 0.5f)); // it never stands quite still
