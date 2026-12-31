@@ -514,6 +514,7 @@ void FRunner::Step()
 	case 0x107: Var(A[1]) = 0; if (bNow) return; Chosen = A[1]; Answer = A[2]; Game.Picking = 1; Game.Cursor = 0; Game.Turn(EScreen::Party); Wait = EWait::Member; return;
 	// a trade with somebody in a house: 0 when it is the one they ask for. shortcut: the one before the fifth badge, Cottonee for Petilil, without its film; when others are met, their table is needed
 	case 0x1B5: Var(A[0]) = !(A[1] == 24 && S.Party.IsValidIndex(A[2]) && !S.Party[A[2]].IsEgg() && S.Party[A[2]].Index == 546); return;
+	case 0x22F: Words.Add(A[0], Name(TEXT("species"), 546)); return; // the one that was given away; its nickname is not kept
 	case 0x1B4: if (A[0] == 24 && S.Party.IsValidIndex(A[1])) { S.Party[A[1]] = Game.Dex.Make(548, S.Party[A[1]].Level, Game.Luck); S.Own(548); Game.SoundLeft = Game.Speaker->Cry(548); Wait = EWait::Sound; } return;
 	case 0xFC: Var(A[0]) = S.Party.IsValidIndex(A[1]) ? Game.Dex.Fond(S.Party[A[1]]) : 0; return;
 	case 0xFD: if (S.Party.IsValidIndex(A[0])) { FMon& M = S.Party[A[0]]; M.Friend = FMath::Clamp(A[2] == 1 ? Game.Dex.Fond(M) + A[1] : A[2] == 2 ? Game.Dex.Fond(M) - A[1] : A[1], 0, 255); } return;
