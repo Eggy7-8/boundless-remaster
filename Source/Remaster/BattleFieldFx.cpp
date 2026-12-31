@@ -137,6 +137,7 @@ void FBattleFieldFx::Close()
 	}
 	for (int Who = 0; Who < 4; Who++)
 		if (DollQuad[Who]) { DollQuad[Who]->DestroyComponent(); DollQuad[Who] = nullptr; }
+	if (MoveLamp) { MoveLamp->DestroyComponent(); MoveLamp = nullptr; }
 	TerrainMat = nullptr;
 	StageActor = nullptr;
 	State = {};
@@ -269,6 +270,13 @@ void FBattleFieldFx::RebuildScreenMesh(const ARemasterGame& G, int Side)
 void FBattleFieldFx::Tick(ARemasterGame& G, float Seconds)
 {
 	Clock += Seconds;
+	FVector LampAt = FVector::ZeroVector; FLinearColor LampInk = FLinearColor::White; float LampPower = 0; const bool bLamp = StageActor && MoveLight(G, LampAt, LampInk, LampPower);
+	if (bLamp && !MoveLamp)
+	{
+		MoveLamp = NewObject<UPointLightComponent>(StageActor); MoveLamp->SetMobility(EComponentMobility::Movable); MoveLamp->SetupAttachment(StageActor->GetRootComponent());
+		MoveLamp->SetIntensityUnits(ELightUnits::Unitless); MoveLamp->SetAttenuationRadius(1100); MoveLamp->SetCastShadows(false); MoveLamp->RegisterComponent();
+	}
+	if (MoveLamp) { MoveLamp->SetIntensity(9000 * LampPower); if (bLamp) { MoveLamp->SetRelativeLocation(LampAt); MoveLamp->SetLightColor(LampInk); } }
 	const int MaxSpots = G.Fight && G.Fight->bDouble ? 4 : 2;
 	for (int Who = 0; Who < MaxSpots; Who++)
 	{
@@ -655,7 +663,7 @@ void FBattleFieldFx::DrawFront(ARemasterHUD& H, const ARemasterGame& G, int Scal
 			for (int k : { -1, 1 })
 			{
 				const FVector P = H.Project(Base + FVector(k * 36, 12, 38));
-				if (P.Z > 0) StampRomFx(H, ERomFx::Frost, P.X, P.Y, 24.f * Px * RowScale, FLinearColor(0.62f, 0.86f, 0.94f, 0.78f));
+				if (P.Z > 0) StampRomFx(H, ERomFx::Sparkle, P.X, P.Y, 24.f * Px * RowScale, FLinearColor(0.62f, 0.86f, 0.94f, 0.78f));
 			}
 			break;
 		default:

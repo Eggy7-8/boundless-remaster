@@ -183,11 +183,16 @@ FInk Pigment(ELook Look, int Type)
 	case ELook::Sludge: Hex = TEXT("9C52B5"); break;
 	case ELook::Wisp: Hex = TEXT("5EA8E0"); break;
 	case ELook::Smoke: Hex = TEXT("8C909A"); break;
+	case ELook::Beam: if (!Type) Hex = TEXT("F0A03C"); break;
+	case ELook::Fall: case ELook::Shock: case ELook::Static: if (Type == 12) Hex = TEXT("F2C62E"); break;
 	default: break;
 	}
 	const FLinearColor Ink(FColor::FromHex(Hex));
-	return { Ink * 0.27f, Ink, FMath::Lerp(Ink, FLinearColor(FColor::FromHex(TEXT("DFD6AF"))), 0.42f) };
+	return { FLinearColor(Ink.R * 0.27f, Ink.G * 0.27f, Ink.B * 0.27f), Ink, FMath::Lerp(Ink, FLinearColor(FColor::FromHex(TEXT("DFD6AF"))), 0.42f) };
 }
+
+float Heft(const FMove* M) { return M && M->Power > 1 ? FMath::Clamp(M->Power / 90.f, 0.7f, 1.4f) : 0.8f; } // how heavy a move looks
+float Bulk(const ARemasterGame& G, int Who) { return FMath::Clamp(G.Tall(Who) / 135, 1.25f, 2.6f); } // effects grow with who they touch
 
 const char* Flame[] = {"  1    ", "  12 1 ", "  12221", " 122321", "1223331", "1233221", " 12221 ", "  111  "};
 const char* Leaf[] = {"    11", "  1221", " 12321", "12321 ", "1221  ", "11    "};
@@ -234,6 +239,7 @@ void ARemasterGame::StartMoveShow(const FShow& S)
 	if (bLunge) { F.LungeTo = 1; F.Stayed = Look == ELook::Dash || Look == ELook::Roll ? 0.2f : 0; }
 	ShotAt = M.OnSelf() || Look == ELook::Tail || Look == ELook::Focus || Look == ELook::Shield ? S.Who : bLunge ? Whom : -1;
 	ShotLeft = Beat + (M.Category ? 0.55f : 0.26f);
+	if (Look == ELook::Quake || Look == ELook::Tremor) Jolt = 0.8f;
 	if (bDodged) { Beat -= 0.16f; ShotAt = -1; } // it leaps before the move arrives, with both in the picture
 }
 
@@ -245,9 +251,26 @@ void ARemasterGame::HitMoveShow(const FShow& S)
 	const int Number = !bSelfHit && MoveShow.Number > 0 && MoveShow.Who != S.Who ? MoveShow.Number : INDEX_NONE;
 	const bool bQuake = Number == 89 || Number == 222;
 	MoveHit = { Number, S.Who, Clock, bQuake ? 0.48f : 0.32f, Number > 0 ? MoveShow.Who : S.Who ^ 1 };
-	Jolt = bQuake || S.A > 16 ? 1.f : 0.60f;
+	const FMove* M = Dex.Moves.IsValidIndex(Number) ? &Dex.Moves[Number] : nullptr; const float Weight = Heft(M);
+	Jolt = FMath::Clamp((bQuake || S.A > 16 ? 1.f : 0.60f) * Weight, 0.5f, 1.25f);
+	const float High = Tall(S.Who); const FInk Ink = Pigment(M ? LookOf(Number, *M) : ELook::Pound, M ? M->Type : 0);
+	Scatter(Spot(S.Who, FMath::Min(High / 2, 240.f)), Ink.Main, 14 * Weight, 210 * Bulk(*this, S.Who), 420);
+	if (Weight >= 1) { Scatter(Spot(S.Who, 20), Ink.Light, 10, 260, 380); Puff(Spot(S.Who, 8), 60 * Bulk(*this, S.Who)); }
 	ShotAt = S.Who; ShotLeft = FMath::Max(ShotLeft, 0.55f);
 	Beat = FMath::Max(0.35f, MoveHit.Long);
+}
+
+bool FBattleFieldFx::MoveLight(const ARemasterGame& G, FVector& At, FLinearColor& Ink, float& Power)
+{
+	const auto Lit = [&](const ARemasterGame::FMoveCue& Cue, bool bHit)
+	{
+		const float T = Cue.Long > 0 ? (G.Clock - Cue.At) / Cue.Long : 1; if (T < 0 || T >= 1 || !G.Dex.Moves.IsValidIndex(Cue.Number)) return false;
+		const FMove& M = G.Dex.Moves[Cue.Number]; const ELook Look = LookOf(Cue.Number, M); if (!bHit && (!M.Category || Lunges(Look, M))) return false;
+		const FVector To = G.Spot(bHit ? Cue.Who : Cue.Whom, 120), From = G.Spot(Cue.Who, 120);
+		At = (bHit ? To : FMath::Lerp(From, To, Unit(T * 1.6f))) + FVector(0, 170, 0);
+		Ink = Pigment(Look, M.Type).Main; Power = Heft(&M) * (bHit ? FMath::Square(1 - T) : 0.45f * Bell(T)); return true;
+	};
+	return Lit(G.MoveHit, true) || Lit(G.MoveShow, false);
 }
 
 void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
@@ -263,11 +286,13 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 		const auto Place = [&](int Who)
 		{
 			const auto* Pics = G.Dex.Pictures.Find(G.Fighters[Who].Seen());
-			return G.Spot(Who, Pics && Pics->IsValidIndex(~Who & 1) ? FMath::Clamp(G.Tall(Who) / 2, 44.f, 142.f) : 85);
+			return G.Spot(Who, Pics && Pics->IsValidIndex(~Who & 1) ? FMath::Clamp(G.Tall(Who) / 2, 44.f, 230.f) : 85);
 		};
 		const FVector A = Place(From), B = Place(To);
-		const auto At = [&](double X, double Z) { return B + FVector(X, 0, Z); };
-		const auto Flow = [&](float Progress, double X, double Z) { return FMath::Lerp(A, B, Unit(Progress)) + FVector(X, 0, Z); };
+		const float Own = Bulk(G, From), Its = Bulk(G, To), Weight = Heft(M);
+		const auto Big = [&](const FVector& P) { return FMath::Abs(B.Y - A.Y) < 200 ? Its : FMath::Lerp(Own, Its, Unit((P.Y - A.Y) / (B.Y - A.Y))); };
+		const auto At = [&](double X, double Z) { return B + Its * FVector(X, 0, Z); };
+		const auto Flow = [&](float Progress, double X, double Z) { return FMath::Lerp(A, B, Unit(Progress)) + FMath::Lerp(Own, Its, Unit(Progress)) * FVector(X, 0, Z); };
 		const double Side = bIts ? -1 : 1;
 		const auto Pixel = [&](const FVector& P)
 		{
@@ -281,18 +306,18 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 		const auto Dot = [&](const FVector& P, int Size, FLinearColor Colour)
 		{
 			const FVector Q = Project(P);
-			if (Q.Z > 0) Rect(FVector2D(Q), Pixel(P), Size, Size, Colour);
+			const int N = FMath::RoundToInt(Size * Big(P)); if (Q.Z > 0) Rect(FVector2D(Q), Pixel(P), N, N, Colour);
 		};
 		const auto Rom = [&](const FVector& P, ERomFx Slot, float Scale, FLinearColor Tint = FLinearColor(0.92f, 0.92f, 0.92f), bool bFlip = false)
 		{
 			const FVector Q = Project(P); if (Q.Z <= 0) return;
 			Tint.A *= Alpha;
-			FBattleFieldFx::StampRomFx(*this, Slot, Q.X, Q.Y, Pixel(P) * 11.f * Scale, Tint, bFlip);
+			FBattleFieldFx::StampRomFx(*this, Slot, Q.X, Q.Y, FMath::Max(1, FMath::RoundToInt(Pixel(P) * 11.f * Scale * Big(P) / 16)) * 16, Tint, bFlip); // whole steps of its own pixels
 		};
 		const auto Stamp = [&](const FVector& P, TArrayView<const char* const> Rows, int Size, bool bFlip = false, bool bInvert = false)
 		{
 			const FVector Q = Project(P); if (Q.Z <= 0) return;
-			const int Step = Pixel(P) * Size, W = FCStringAnsi::Strlen(Rows[0]), H = Rows.Num();
+			const int Step = FMath::RoundToInt(Pixel(P) * Size * Big(P)), W = FCStringAnsi::Strlen(Rows[0]), H = Rows.Num();
 			const FLinearColor Shades[] = { Ink.Edge, Ink.Main, Ink.Light };
 			for (int Y = 0; Y < H; ++Y)
 				for (int X = 0; X < W; ++X)
@@ -304,11 +329,13 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 		{
 			const FVector U = Project(P), V = Project(End); if (U.Z <= 0 || V.Z <= 0) return;
 			const FVector2D Vec = FVector2D(V - U);
-			const int Step = Pixel((P + End) * 0.5), Count = FMath::Clamp(FMath::CeilToInt(Vec.GetAbsMax() / Step), 1, 220);
+			Thick = FMath::Max(1, FMath::RoundToInt(Thick * Big((P + End) * 0.5)));
+			const int Step = Pixel((P + End) * 0.5), Count = FMath::Clamp(FMath::CeilToInt(Vec.GetAbsMax() / (Step * FMath::Max(1, Thick / 3))), 1, 220);
 			for (int I = 0; I <= Count; ++I) Rect(FVector2D(U) + Vec * I / Count, Step, Thick, Thick, Colour);
 		};
 		const auto Ring = [&](const FVector& P, double Width, double Height, int Thick, FLinearColor Colour)
 		{
+			Width *= Big(P); Height *= Big(P);
 			FVector Prev = P + FVector(Width, 0, 0);
 			for (int I = 1; I <= 16; ++I)
 			{
@@ -327,6 +354,7 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 		};
 		const auto Chips = [&](int Count, double Wide, double High)
 		{
+			Count *= 2;
 			for (int I = 0; I < Count; ++I)
 			{
 				const double Angle = I * 2.39996;
@@ -336,37 +364,97 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 		};
 		const auto Slash = [&](double X, double Z, double Dx, double Dz, int Width)
 		{
-			const FVector P = At(X, Z), End = At(X + Dx, Z + Dz);
-			Line(P, End, Width, Ink.Edge); Line(P, End, 1, Ink.Light);
+			const float Cut = Unit(T * 4); // a bowed cut, thick in its middle, drawn in one sweep
+			for (int Layer = 0; Layer < 3; ++Layer)
+				for (int I = 0; I < 12 * Cut; ++I)
+				{
+					const auto On = [&](float U) { return At(X + Dx * U + Dz * 0.16 * Bell(U), Z + Dz * U - Dx * 0.16 * Bell(U)); };
+					const float Full = (Width + 1) * Bell((I + 0.5f) / 12) * (1 - 0.32f * Layer);
+					if (Full >= 0.5f) Line(On(I / 12.f), On((I + 1) / 12.f), FMath::CeilToInt(Full), Layer == 0 ? Ink.Edge : Layer == 1 ? Ink.Main : Ink.Light);
+				}
 		};
 		const auto Bolt = [&](const FVector& P, const FVector& End, int Seed, float Height)
 		{
-			FVector Prev = P;
-			for (int I = 1; I <= 8; ++I)
+			const FVector Way = End - P; const bool bSteep = FMath::Abs(Way.Z) > FMath::Abs(Way.X) + FMath::Abs(Way.Y); // it zigzags across its way
+			const auto Off = [&](double Much) { return bSteep ? FVector(Much, 0, 0) : FVector(0, 0, Much); };
+			for (int Layer = 0; Layer < 3; ++Layer)
 			{
-				const FVector Next = FMath::Lerp(P, End, I / 8.0) + FVector(0, 0, I == 8 ? 0 : FMath::Sin(I * 8.34 + Seed) * Height);
-				Line(Prev, Next, 3, Ink.Edge); Line(Prev, Next, 1, Ink.Light); Prev = Next;
+				FVector Prev = P;
+				for (int I = 1; I <= 8; ++I)
+				{
+					const FVector Next = FMath::Lerp(P, End, I / 8.0) + Off(I == 8 ? 0 : FMath::Sin(I * 8.34 + Seed) * Height * Big(End));
+					Line(Prev, Next, Way.SizeSquared() > 400 * 400 ? 5 - Layer * 2 : 3 - Layer, Layer == 0 ? Ink.Edge : Layer == 1 ? Ink.Main : Ink.Light);
+					if (I % 3 == 2) Line(Next, Next + Way * 0.09 + Off(FMath::Sin(I * 5.1 + Seed) * Height * 2.2), Layer == 0 ? 3 : 1, Layer == 0 ? Ink.Edge : Ink.Main); // a branch
+					Prev = Next;
+				}
 			}
 		};
 		const auto Falling = [&](const FVector& P, int Size)
 		{
 			switch (M ? M->Type : 0)
 			{
-			case 9: Rom(P, ERomFx(int(T * 10) % 3), Size * 0.65f); break;
+			case 9: case 15: case 16: // a burning rock with its tail
+				for (int J = 4; J > 0; --J) Rom(P + FVector(26, 0, 52) * J * 0.55 * Its, ERomFx((J + int(T * 20)) % 3), Size * (0.85f - J * 0.11f));
+				Rom(P, ERomFx::Fireball, Size * 0.95f); break;
 			case 10: Stamp(P, Drop, Size); break;
-			case 14: Rom(P, ERomFx::Icicle, Size * 0.7f); break;
-			case 12: Bolt(P + FVector(0, 0, 46), P - FVector(0, 0, 40), int(T * 12), 14); break;
-			default: Stamp(P, Stone, Size); break;
+			case 14: Rom(P, ERomFx::Icicle, Size * 1.1f, FLinearColor(0.72f, 0.92f, 1.f)); break;
+			case 12: Rom(P, ERomFx(int(ERomFx::Bolt0) + (int(T * 14) + Size) % 2), Size * 1.2f, FLinearColor(1.f, 0.88f, 0.34f)); break;
+			default: Rom(P, ERomFx::SharpRock, Size * 1.0f); break;
+			}
+		};
+		const auto Stream = [&](TFunctionRef<void(const FVector&, float, int)> Each, double Loose, int Count) // fills the whole way, wider towards the target, and stays a moment
+		{
+			const float Front = T * 2.6f, Back = (T - 0.62f) * 2.7f;
+			for (int J = 0; J < Count; ++J)
+			{
+				const int I = bIts ? J : Count - 1 - J; const float U = 0.10f + 0.90f * I / (Count - 1); if (U > Front || U < Back) continue; // the far ones first
+				const double Spread = Loose * (0.35 + 0.65 * U) * Weight, Turn = I * 2.4 - T * 26;
+				Each(Flow(U, FMath::Sin(Turn) * Spread, FMath::Cos(Turn * 1.3) * Spread * 0.6), U, I);
+			}
+		};
+		const auto Shaft = [&](float Thick, FLinearColor Edge, FLinearColor Main, FLinearColor Light)
+		{
+			const float Front = Unit(T * 2.6f), Back = Unit((T - 0.66f) * 3); constexpr int Parts = 16;
+			for (int Layer = 0; Layer < 3; ++Layer)
+				for (int I = 0; I < Parts; ++I)
+				{
+					const float U = 0.13f + 0.87f * I / Parts, V = 0.13f + 0.87f * (I + 1) / Parts; if (V <= Back || U >= Front) continue;
+					const float Full = Thick * Weight * FMath::Min(1.f, 0.28f + I * 0.13f) * (1 - 0.31f * Layer) * (0.92f + 0.12f * FMath::Sin(I * 2.1f - T * 45));
+					Line(Flow(FMath::Max(U, Back), 0, 0), Flow(FMath::Min(V, Front), 0, 0), FMath::Max(1, FMath::RoundToInt(Full)), Layer == 0 ? Edge : Layer == 1 ? Main : Light);
+				}
+		};
+		const auto Edges = [&]() // wedges from the picture's rim towards the blow
+		{
+			if (Weight < 0.95f || T > 0.55f) return;
+			const FVector Q = Project(B); const float W = Canvas->SizeX, H = Canvas->SizeY; const int Step = FMath::Max(2, FMath::RoundToInt(H / 180));
+			for (int I = 0; I < 22; ++I)
+			{
+				const float Angle = (I + 0.5f * FMath::Sin(I * 7.3f)) * 2 * PI / 22; FVector2D Way(FMath::Cos(Angle), FMath::Sin(Angle));
+				const FVector2D Rim(W / 2 + Way.X * W * 0.72f, H / 2 + Way.Y * H * 0.72f), P(FMath::Clamp(Rim.X, 0., double(W)), FMath::Clamp(Rim.Y, 0., double(H)));
+				Way = (FVector2D(Q) - P).GetSafeNormal(); const int Long = (9 + I * 5 % 8) * (1 - T);
+				for (int J = 0; J < Long; ++J) { const int Thick = FMath::Max(1, 4 - J * 4 / Long); FLinearColor Colour = I % 2 ? Ink.Main : Ink.Light; Rect(P + Way * J * Step * 2, Step, Thick, Thick, Colour); }
+			}
+		};
+		const auto Upheaval = [&](float Phase) // the ground between the two breaks open
+		{
+			const FVector Near = G.Spot(From, 4), Off = G.Spot(To, 4);
+			for (int I = 0; I < 26; ++I)
+			{
+				const int Row = bIts ? I : 25 - I; const float U = Row / 25.f, Up = Bell(Unit(Phase * 1.9f - U * 0.7f)); if (Up < 0.05f || (bHit && U < 0.4f)) continue; // the blow is seen from close by: none before the lens
+				const FVector Base = FMath::Lerp(Near, Off, double(U)) + FVector(FMath::Sin(I * 4.7) * (190 + 130 * U), 0, 0);
+				Rom(Base + FVector(0, 0, 8), ERomFx::Smoke, 0.9f, FLinearColor(0.52f, 0.40f, 0.27f, 0.8f));
+				Rom(Base + FVector(0, 0, Up * (70 + I % 4 * 38)), I % 3 ? ERomFx::SharpRock : ERomFx::Stone, 0.65f + I % 3 * 0.25f, FLinearColor(0.80f, 0.64f, 0.46f), I % 2 != 0);
 			}
 		};
 		const auto Ground = [&](double Wide, int Count, float Phase)
 		{
+			Wide *= FMath::Sqrt(Its);
 			const FVector Floor = G.Spot(To, 8);
 			for (int I = 0; I < Count; ++I)
 			{
 				const double Angle = I * 2.39996, Radius = Wide * (0.35 + (I % 4) * 0.23);
 				const FVector Base = Floor + FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, 0);
-				const float Up = Bell(Unit(Phase * 1.32f - (I % 4) * 0.105f)) * (75 + (I % 4) * 30);
+				const float Up = Bell(Unit(Phase * 1.32f - (I % 4) * 0.105f)) * (75 + (I % 4) * 30) * FMath::Sqrt(Its);
 				if (Up < 8) continue;
 				const FVector Peak = Base + FVector(FMath::Cos(Angle) * 16, 0, Up);
 				for (int Step = 0; Step < 4; ++Step)
@@ -381,6 +469,7 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 
 		if (bHit)
 		{
+			Edges();
 			switch (Look)
 			{
 			case ELook::Scratch: case ELook::Claw:
@@ -427,12 +516,13 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 				for (int I = -2; I <= 2; ++I) Rom(At(I * (16 + 20 * T), Bell(T) * 38 - T * 36), I % 2 ? ERomFx::Poison0 : ERomFx::Poison1, 1.2f);
 				Chips(8, 88, 65); break;
 			case ELook::Ember: case ELook::FireRush:
+				if (Weight >= 0.95f) Rom(At(0, 6), T < 0.4f ? ERomFx::Fireball : ERomFx::Boom, 1.9f + T);
 				for (int I = -2; I <= 2; ++I) Rom(At(I * (20 + T * 24), Bell(T) * (24 + 10 * FMath::Abs(I))), ERomFx(I == 0 ? 2 : 0), I == 0 ? 1.45f : 1.05f, FLinearColor(0.95f, 0.88f, 0.78f), I > 0);
 				Chips(10, 105, 90); break;
 			case ELook::Shock: case ELook::Static:
 				Rom(At(0, 12), T < 0.5f ? ERomFx::Bolt0 : ERomFx::Bolt1, 1.45f, FLinearColor(0.94f, 0.84f, 0.35f));
-				Bolt(At(-62, 82), At(57, -62), int(T * 12), 35);
-				Bolt(At(66, 45), At(-53, -26), int(T * 15), 26); Chips(7, 95, 63); break;
+				Bolt(At(-62, 82), At(57, -62), int(T * 12), 15);
+				Bolt(At(66, 45), At(-53, -26), int(T * 15), 12); Chips(7, 95, 63); break;
 			case ELook::Ghost:
 				Rom(At(0, 18), ERomFx::GhostFace, 1.35f, FLinearColor(0.84f, 0.56f, 0.96f));
 				Rom(At(0, -10), ERomFx::ShadowOrb, 1.2f, FLinearColor(0.56f, 0.24f, 0.84f)); Chips(8, 85, 72); break;
@@ -444,12 +534,12 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 				for (int I = -1; I <= 1; ++I) Rom(At(I * (22 + T * 24), Bell(T) * 30), ERomFx::LeafBite, 1.05f);
 				break;
 			case ELook::Ice:
-				Rom(At(0, 18), ERomFx::Frost, 1.45f, FLinearColor(0.75f, 0.94f, 1.f));
+				Rom(At(0, 18), ERomFx::Starburst, 1.45f, FLinearColor(0.75f, 0.94f, 1.f));
 				Rom(At(-26, -8), ERomFx::Icicle, 1.1f); Chips(8, 85, 68); break;
 			case ELook::Star:
 				for (int I = -2; I <= 2; ++I) Rom(At(I * 22, FMath::Sin(I * 2 + T * 7) * 32), I % 2 ? ERomFx::Sparkle : ERomFx::Star, 1.1f, Ink.Light);
 				Chips(8, 90, 72); break;
-			case ELook::Quake: Ground(142, 11, 0.48f + T * 0.52f); break;
+			case ELook::Quake: Upheaval(0.48f + T * 0.52f); Ground(142, 11, 0.48f + T * 0.52f); break;
 			case ELook::Tremor: Ground(102, 8, 0.48f + T * 0.52f); break;
 			case ELook::Rise: Ground(82, 6, 0.48f + T * 0.52f); break;
 			case ELook::Rock: case ELook::Fall:
@@ -475,12 +565,12 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 				const bool bSlam = Look == ELook::Pound || Look == ELook::Fist || Look == ELook::Crush;
 				const int Count = Look == ELook::Tackle ? 9 : bSlam ? 5 : 6;
 				const FVector Centre = B + FVector(0, 0, bSlam ? 17 - T * 45 : 0);
-				if (Look == ELook::Fist) Rom(At(0, 12), ERomFx::Fist, 1.35f, FLinearColor(0.95f, 0.90f, 0.85f), bIts);
+				if (Look == ELook::Fist) { Rom(At(0, 8), ERomFx::Burst, 1.9f + T, Ink.Main); Rom(At(0, 12), ERomFx::Fist, 1.5f, FLinearColor(0.95f, 0.90f, 0.85f), bIts); }
 				else if (Look == ELook::Crush) Rom(At(0, 8), ERomFx::Burst, 1.35f, Ink.Light);
 				for (int I = 0; I < Count; ++I)
 				{
 					const double Angle = I * 2 * PI / Count, Reach = (bSlam ? 58 : 88) * (0.42 + T);
-					const FVector Ray(FMath::Cos(Angle), 0, FMath::Sin(Angle));
+					const FVector Ray = Its * FVector(FMath::Cos(Angle), 0, FMath::Sin(Angle));
 					Line(Centre + Ray * (10 + T * 38), Centre + Ray * Reach, I % 3 == 0 ? 4 : 2, I % 2 ? Ink.Light : Ink.Main);
 				}
 				Chips(Count, 91, bSlam ? 51 : 78); break;
@@ -506,12 +596,9 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 		switch (Look)
 		{
 		case ELook::Water:
-			for (int I = 0; I < 10; ++I)
-			{
-				const float U = T * 1.45f - I * 0.048f; if (U <= 0 || U > 1) continue;
-				const FVector P = Flow(U, FMath::Sin(I * 2.48) * (24 + 18 * U), Bell(U) * 24 + FMath::Cos(I * 2.48) * 16);
-				Rom(P, ERomFx::WaterDrop, I < 4 ? 1.25f : 0.9f, FLinearColor(0.75f, 0.92f, 1.f), bIts);
-			}
+			if (!M || !M->Category) { Stream([&](const FVector& P, float U, int I) { Rom(P, ERomFx::WaterDrop, 0.9f + I % 3 * 0.2f, FLinearColor(0.75f, 0.92f, 1.f), bIts); }, 34, 14); break; }
+			Shaft(6, FLinearColor(0.05f, 0.22f, 0.55f), FLinearColor(0.13f, 0.50f, 0.88f), FLinearColor(0.60f, 0.86f, 0.98f));
+			Stream([&](const FVector& P, float U, int I) { Rom(P, ERomFx::WaterDrop, 0.8f + I % 3 * 0.35f, FLinearColor(0.80f, 0.94f, 1.f), bIts); }, 34, 26);
 			break;
 		case ELook::Bubble:
 			for (int I = 0; I < 10; ++I)
@@ -574,6 +661,11 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 			}
 			break;
 		case ELook::LeafCut:
+			if (Weight >= 0.95f) // a storm of them
+			{
+				Stream([&](const FVector& P, float U, int I) { Rom(P, I % 3 ? ERomFx::Leaf : ERomFx::LeafBite, 1.0f + I % 4 * 0.25f, FLinearColor::White, I % 2 != 0); }, 74, 44);
+				break;
+			}
 			for (int I = 0; I < 9; ++I)
 			{
 				const float U = T * 1.55f - I * 0.045f; if (U <= 0 || U > 1) continue;
@@ -586,7 +678,7 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 			{
 				const float U = T * 1.5f - I * 0.05f; if (U <= 0 || U > 1) continue;
 				const FVector P = Flow(U, FMath::Sin(I * 2.3) * 34, Bell(U) * 35 + FMath::Cos(I * 2.3) * 22);
-				Rom(P, I % 2 ? ERomFx::Frost : ERomFx::Icicle, 1.1f, FLinearColor(0.78f, 0.94f, 1.f));
+				Rom(P, I % 2 ? ERomFx::Sparkle : ERomFx::Icicle, 1.1f, FLinearColor(0.78f, 0.94f, 1.f));
 			}
 			break;
 		case ELook::Star:
@@ -614,19 +706,19 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 			}
 			break;
 		case ELook::EyeLook:
-			Rom(B + FVector(0, 0, 26), T < 0.65f ? ERomFx::Eye : ERomFx::RedX, 1.45f);
-			Line(A + FVector(0, 0, 22), Flow(Unit(T * 2.2f), 0, 22), 2, Ink.Main);
+			Rom(B + Its * FVector(0, 0, 26), T < 0.65f ? ERomFx::Eye : ERomFx::RedX, 1.45f);
+			Line(A + Own * FVector(0, 0, 22), Flow(Unit(T * 2.2f), 0, 22), 2, Ink.Main);
 			break;
 		case ELook::Charm:
 			for (int I = 0; I < 6; ++I)
 			{
 				const float U = Unit(T * 1.35f - I * 0.07f);
-				const FVector P = (M && M->OnSelf() ? A : B) + FVector(FMath::Cos(I * 1.2 + T * 4) * 52, 0, -10 + U * 72);
+				const FVector P = (M && M->OnSelf() ? A : B) + Its * FVector(FMath::Cos(I * 1.2 + T * 4) * 52, 0, -10 + U * 72);
 				Rom(P, I % 2 ? ERomFx::Heart : ERomFx::Petal, 1.05f, Ink.Light);
 			}
 			break;
 		case ELook::BellSound:
-			if (Cue.Number == 215 || Cue.Number == 312) Rom(A + FVector(0, 0, 72 + FMath::Sin(T * 18) * 14), ERomFx::Bell, 1.35f);
+			if (Cue.Number == 215 || Cue.Number == 312) Rom(A + Own * FVector(0, 0, 72 + FMath::Sin(T * 18) * 14), ERomFx::Bell, 1.35f);
 			for (int I = 0; I < 4; ++I)
 			{
 				const float U = Unit(T * 1.3f - I * 0.1f);
@@ -640,17 +732,22 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 			for (int I = 0; I < 6; ++I)
 			{
 				const float U = FMath::Fmod(T * 1.4f + I * 0.16f, 1.f);
-				const FVector P = A + FVector(FMath::Cos(I * 1.1 + T * 5) * 48, 0, -12 + U * 88);
+				const FVector P = A + Own * FVector(FMath::Cos(I * 1.1 + T * 5) * 48, 0, -12 + U * 88);
 				Rom(P, bGrowth ? ERomFx::Leaf : bCharge ? ERomFx::Bolt0 : (I % 2 ? ERomFx::Anger : ERomFx::Flame0), 1.1f);
 			}
 			break;
 		}
 		case ELook::Shield:
 			Ring(A, 55 + Bell(T) * 28, 55 + Bell(T) * 28, 3, Ink.Light);
-			Rom(A + FVector(0, 0, 12), ERomFx::CRing, 1.55f, Ink.Main);
+			Rom(A + Own * FVector(0, 0, 12), ERomFx::CRing, 1.55f, Ink.Main);
 			break;
 		case ELook::Ember: case ELook::Needle: case ELook::Rock: case ELook::Missile: case ELook::Sand: case ELook::Powder:
 		{
+			if (Look == ELook::Ember && Weight >= 0.75f)
+			{
+				Stream([&](const FVector& P, float U, int I) { Rom(P, ERomFx((I + int(T * 24)) % 3), 0.8f + 1.0f * U + I % 3 * 0.2f, FLinearColor(0.96f, 0.92f, 0.86f), I % 2 != 0); }, 30, 30);
+				break;
+			}
 			const bool bCloud = Look == ELook::Sand || Look == ELook::Powder;
 			const int Count = bCloud ? 27 : Look == ELook::Rock ? 6 : 13;
 			for (int I = 0; I < Count; ++I)
@@ -672,10 +769,11 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 		}
 		case ELook::Beam:
 		{
-			const float Front = Unit(T * 1.65f), Back = Unit((T - 0.48f) * 2.15f);
-			Line(Flow(Back, 0, 0), Flow(Front, 0, 0), 6, Ink.Edge);
-			Line(Flow(Back, 0, 0), Flow(Front, 0, 0), 3, Ink.Main);
-			Line(Flow(Back, 0, 0), Flow(Front, 0, 0), 1, Ink.Light); break;
+			Shaft(8, Ink.Edge, Ink.Main, Ink.Light);
+			Rom(Flow(0.13f, 0, 0), ERomFx::Starburst, 0.9f * Bell(T) + 0.2f, Ink.Light);
+			for (int I = 0; I < 3; ++I) if (const float U = T * 2.2f - I * 0.28f; U > 0 && U < 1) Ring(Flow(U, 0, 0), 16 + 14 * U, 26 + 22 * U, 1, Ink.Light);
+			Stream([&](const FVector& P, float U, int I) { Dot(P, 2 + I % 2, I % 2 ? Ink.Main : Ink.Light); }, 40, 18);
+			break;
 		}
 		case ELook::Whip: case ELook::Thread:
 		{
@@ -694,7 +792,7 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 			if (Look == ELook::Thread && Reach == 1) Ring(B, 57, 29, 1, Ink.Light);
 			break;
 		}
-		case ELook::Shock: Bolt(A, Flow(Unit(T * 1.75f), 0, 0), int(T * 14), 39); break;
+		case ELook::Shock: for (int I = 0; I < (Weight >= 0.95f ? 3 : 2); ++I) Bolt(A, Flow(Unit(T * 2.4f), 0, 0), int(T * 14) + I * 2, 26 + I * 14); break;
 		case ELook::Static:
 		{
 			const FVector P = Flow(Unit(T * 1.9f), 0, 0);
@@ -707,15 +805,15 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 		case ELook::Leer:
 			for (int I : {-1, 1})
 			{
-				Dot(A + FVector(I * 22, 0, 37), 3, Ink.Light);
-				Line(A + FVector(I * 22, 0, 37), Flow(Unit(T * 2.8f), I * 29, 25), 1, Ink.Main);
+				Dot(A + Own * FVector(I * 22, 0, 37), 3, Ink.Light);
+				Line(A + Own * FVector(I * 22, 0, 37), Flow(Unit(T * 2.8f), I * 29, 25), 1, Ink.Main);
 			}
 			break;
 		case ELook::Tail:
 			for (int I = 0; I < 12; ++I)
 			{
 				const double Angle = (T * 1.5 - I * 0.047) * 2 * PI;
-				Dot(A + FVector(FMath::Cos(Angle) * 89, 0, FMath::Sin(Angle) * 43 - 32), I < 5 ? 2 : 1, I % 2 ? Ink.Main : Ink.Light);
+				Dot(A + Own * FVector(FMath::Cos(Angle) * 89, 0, FMath::Sin(Angle) * 43 - 32), I < 5 ? 2 : 1, I % 2 ? Ink.Main : Ink.Light);
 			}
 			break;
 		case ELook::Twister: case ELook::Gust:
@@ -744,14 +842,28 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 			}
 			break;
 		case ELook::Fall:
-			for (int I = 0; I < 9; ++I)
+			if (M && M->Type == 12) // strikes out of the sky, down to the feet
 			{
-				const float U = Unit(T * 1.42f - I * 0.055f);
-				Falling(At(26 * (I - 4) + (1 - U) * 74, (1 - U * U) * (180 + I % 3 * 46)), 1 + (I % 3 == 0));
+				for (int I = 0; I < 3; ++I)
+					if (const float U = T * 1.5f - I * 0.27f; U > 0 && U < 0.6f)
+					{
+						const FVector Foot = G.Spot(To, 6) + FVector((I - 1) * 75 * (I == 2 ? 0 : 1), 0, 0);
+						const FVector Sky = Foot + FVector((I - 1) * 90, 0, 900);
+						Bolt(Sky, FMath::Lerp(Sky, Foot, Unit(U * 7)), int(T * 16) + I, 38);
+						if (U > 0.14f) Rom(Foot, ERomFx::Starburst, 1.5f, Ink.Light);
+					}
+				break;
+			}
+			for (int I = 0; I < 14; ++I)
+			{
+				const float U = T * 1.9f - I * 0.065f; if (U <= 0) continue;
+				const double X = (I * 5 % 14 - 6.5) * 24;
+				if (U < 1) Falling(At(X + (1 - U) * 130, -45 + (1 - U) * 330), 1 + (I % 3 == 0));
+				else if (U < 1.35f) Rom(At(X, -45), M && (M->Type == 9 || M->Type == 15 || M->Type == 16) ? ERomFx::Boom : ERomFx::Smoke, 1.0f + (U - 1) * 2, M && M->Type == 14 ? FLinearColor(0.75f, 0.93f, 1.f) : FLinearColor(0.9f, 0.82f, 0.72f));
 			}
 			break;
-		case ELook::Quake: Ground(142, 11, T * 0.48f); break;
-		case ELook::Tremor: Ground(102, 8, T * 0.48f); break;
+		case ELook::Quake: Upheaval(T * 0.48f); Ground(142, 11, T * 0.48f); break;
+		case ELook::Tremor: Upheaval(T * 0.48f); Ground(102, 8, T * 0.48f); break;
 		case ELook::Rise: Ground(82, 6, T * 0.48f); break;
 		default:
 		{
@@ -761,7 +873,7 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 			for (int I = 0; I < 14; ++I)
 			{
 				const double Angle = I * 2.4 + T * (bGuard ? 10 : 3), U = FMath::Fmod(T + I * 0.09, 1.0);
-				const FVector Q = P + FVector(FMath::Cos(Angle) * (bGuard ? 73 : 32 + U * 50), 0, bGuard ? FMath::Sin(Angle) * 65 : (U - 0.5) * (bUp ? 173 : -144));
+				const FVector Q = P + Big(P) * FVector(FMath::Cos(Angle) * (bGuard ? 73 : 32 + U * 50), 0, bGuard ? FMath::Sin(Angle) * 65 : (U - 0.5) * (bUp ? 173 : -144));
 				if (Look == ELook::Work) Line(Q, Q + FVector(0, 0, 17 + I % 3 * 8), 2, I % 2 ? Ink.Main : Ink.Light);
 				else Dot(Q, I % 4 == 0 ? 3 : 2, I % 2 ? Ink.Main : Ink.Light);
 			}

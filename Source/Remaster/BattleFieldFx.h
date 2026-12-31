@@ -36,6 +36,7 @@ struct FBattleFieldFx
 	void DrawFront(ARemasterHUD& H, const ARemasterGame& G, int Scale) const;
 
 	static void StampRomFx(ARemasterHUD& H, ERomFx Slot, float Cx, float Cy, float Size, FLinearColor Ink = FLinearColor::White, bool bFlipX = false);
+	static bool MoveLight(const ARemasterGame& G, FVector& At, FLinearColor& Ink, float& Power); // the light a move throws at this moment
 	static UTexture* RomFxTex(const ARemasterHUD& H);
 
 bool Confused(int Who) const { return State.Mon[Who].bConfused; }
@@ -51,6 +52,7 @@ private:
 	UProceduralMeshComponent* ScreenMesh[2] = {};
 	UMaterialInstanceDynamic* ScreenMat[2] = {};
 	UStaticMeshComponent* DollQuad[4] = {};
+	class UPointLightComponent* MoveLamp = nullptr;
 
 	void RebuildTerrainMesh(const ARemasterGame& G);
 	void RebuildScreenMesh(const ARemasterGame& G, int Side);
