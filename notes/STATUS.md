@@ -1,5 +1,12 @@
 # Where it stands (31 Dec 2026)
 
+## 31 December 2026: every asset made anew (Gamma Emerald's way)
+- All land, buildings, rooms, objects and battle stages are new models with painted textures; people and Pokemon stay the ROM's pixel sprites. Contract, names, how to make and import one: `notes/HD.md`; models `art/models`, textures `art/textures`, land rules `terrain.py` + `land_*.py`.
+- Import: `python -X utf8 convert/hd.py` (only what changed; run it again until "0 problems": a game that is open holds its files). Do NOT build the C++ while it runs. The game takes a new model when there is one (`ModelPath`), else the ROM's.
+- Seasons and evening light are in the materials (`MPC_Season`, `seasons.json`), in battles too. Skies and ground circles: `convert/sky_hd.py` (again after a whole `unreal_import.py`).
+- Weak: ways seen from behind in Castelia's zone 28, pipes in Virbank Complex, `c3_kanban/common/saku` are still reliefs. Rooms 981, 715, 1014 and map622 are at the limit of 150,000 triangles.
+- To do: whole story run and frame rate with the new land, then the trailer again.
+
 ## 31 December 2026, night: six areas at once
 - **Attacks** (`MoveShow.cpp`, `BattleFieldFx.cpp`): sizes follow attacker and target; streams, beams, bolts, falling rocks, quakes and cuts fill the way, light and debris on the hit.
 - **Held items** (`BattleItems.cpp` and others): Leftovers, Life Orb, Choice items, type items, Gems, Exp. Share, Amulet Coin (`Rich`) and more; Cursed Body. Not yet: Mega Stones, Red Card, Eject Button.
