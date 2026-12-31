@@ -1,6 +1,7 @@
 """Rules for rooms (map pieces of places with outside=false): walls get thickness and a coping, floors real tiles and boards, stairs steps, windows frames.
 Three kinds of rule: whole rooms that are one of a kind (center), kinds of things by their name (kabe = wall, yuka = floor, mat = carpet ...), and furniture (rooms_*.py's parts)."""
 import re
+from mathutils.geometry import tessellate_polygon
 from terrain import groups, key
 from land_relief import relief, reliefs, fields, unlab
 from room_parts import *
@@ -122,7 +123,7 @@ def masks(land):
                 if n and not (o.y < -.9 and a.y < front) and any(abs((w - a).dot(o)) < .4 and abs(m.dot(d)) < .4 and -.1 < (w - a).dot(d) < (b - a).length + .1 for w, m in W): a, b = a - d*99 - o*.36, b + d*99 - o*.36; n = clip(n, [tuple(a), tuple(b), tuple(b - o*199), tuple(a - o*199)])
             if n and area(n) > .3: land.lids.append((z, n))
         X = [w.x for w, m in W if abs(m.x) > .9]
-        if ccw and X: land.lids += [(9, rect(-40, -40, min(X) - .3, front + 3.5)), (9, rect(max(X) + .3, -40, 40, front + 3.5))]      # the floor's front corners beside the walls
+        if ccw and X: land.lids += [(9, rect(-40, -40, min(X) - .3, front + 3)), (9, rect(max(X) + .3, -40, 40, front + 3))]      # the floor's front corners beside the walls
         if land.name == 'map861': land.lids += [(9, rect(-30, -10, -15.8, 30)), (9, rect(-30, 15.5, 30, 30)), (9, rect(2.8, -10, 30, 4.8)), (9, rect(2.8, 8.2, 30, 30))]
     return land.lids
 def without(P, Q):
@@ -136,7 +137,13 @@ def without(P, Q):
         P = clip(P, [tuple(a - d), tuple(b + d), tuple(b + d - o), tuple(a - d - o)])
         if not P: break
     return R
+def convex(P):
+    """P in convex pieces: cutting a bent shape leaves wedges."""
+    if area(P) < 0: P = P[::-1]
+    if all((p[0]-P[i-1][0])*(P[(i+1) % len(P)][1]-p[1]) - (p[1]-P[i-1][1])*(P[(i+1) % len(P)][0]-p[0]) >= -1e-4 for i, p in enumerate(P)): return [P]
+    T = tessellate_polygon([[V((*p, 0)) for p in P]]); return [[P[i] for i in t] for t in T]
 def seen(land, z, P):
+    if masks(land): P = [q for p in P for q in convex(p)]
     for h, Q in masks(land):
         if h > z + .02 and area(Q) > .01: P = [r for p in P for r in without(p, Q)]
     return P
@@ -285,7 +292,7 @@ def room_end(land):
                 a, b = V(U[i-1]), V(U[i]); n = (b - a).length; k = max(1, round(n/.25)); free = []
                 if n < .01: continue
                 for j in range(k):
-                    p = a.lerp(b, (j + .5)/k); shut = any(-.1 <= (p - s['a']).dot(s['d']) <= (s['b'] - s['a']).length + .1 and abs((p - s['a']).cross(s['d'])) < .35 and s['z0'] < z + 1 and s['z1'] > z + .2 for s in S) or inside(p + V(((b - a).y, -(b - a).x))/n*.08)
+                    p = a.lerp(b, (j + .5)/k); shut = any(-.1 <= (p - s['a']).dot(s['d']) <= (s['b'] - s['a']).length + .1 and abs((p - s['a']).cross(s['d'])) < .35 and s['z0'] < z + 1 and s['z1'] > z + .2 for s in S) or any(inside(p + V(((b - a).y, -(b - a).x))/n*k) for k in (.05, .12, .25))
                     if not shut:
                         if free and free[-1][1] == j: free[-1][1] = j + 1
                         else: free.append([j, j + 1])
@@ -387,4 +394,7 @@ OTHERS = [
     (r'in25yuka_01', up(floor('diamonds', 1, 2, dim=.8))), (r'in48_hyuka3', up(floor('diamonds', 2, 2))), (r'b01_yuka2|in69_yuka01', up(floor('basket', 4, 3, m=2))), (r'atelier_yuka2|b02_yuka', up(floor('boards', 2, 2))), (r'm_h02_01', up(floor('boards', 4, 2))),
     (r'm_a01_yuka|m_h05_yuka', up(floor('boards', 8, 3, l=2.4, box=(0, 0, 64, 40)))), (r'in04_yuka04', up(floor('bricks', 4, 2))), (r'in41_yuka2', up(floor('stones', 4, 2))),
     (r'm_h05_mat', up(rug(0, 1, .2, .03, 2, True))), (r'in27y_mat01', up(rug(0, 0, .22, .03, 'c89a2c'))), (r'in24_carpet|b01_mat1?|b02_mat1|gate_mat_h3|in01_matto4|in04_matto|in20_mat|in41_mat01|in48_hyuka2|in48_hmat[1-4]|in57_mat01', up(rug(1, 0)))]
-RULES = [(r'in02_\w+|cashier01', once(center))] + HOME + NEIGHBOUR + SCHOOL + OTHERS
+def till(land, slot, F):
+    """The till's picture is used outdoors as well (map225): only the Center itself is built as one."""
+    (once(center) if any('in02_' in k for k in land.S) else relief_)(land, slot, F)
+RULES = [(r'in02_\w+', once(center)), (r'cashier01', till)] + HOME + NEIGHBOUR + SCHOOL + OTHERS

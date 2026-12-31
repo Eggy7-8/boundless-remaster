@@ -2,7 +2,7 @@
 import glob, hashlib, json, os, re
 import unreal as u
 ROOT = os.path.abspath(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).replace('\\', '/'); HD = ROOT + '/extracted/hd'; TO = '/Game/Boundless'; tools = u.AssetToolsHelpers.get_asset_tools(); mel = u.MaterialEditingLibrary; lib = u.EditorAssetLibrary; P = u.MaterialProperty
-SETS = json.load(open(ROOT + '/art/textures/list.json', encoding='utf8')); only = set(json.load(open(HD + '/want.json'))) if os.path.exists(HD + '/want.json') else set(); bad = 0
+SETS = json.load(open(ROOT + '/art/textures/list.json', encoding='utf8')); only = set(json.loads(os.environ.get('HD_WANT', '[]'))); bad = 0
 def md5(f): return hashlib.md5(open(f, 'rb').read()).hexdigest()
 
 # ---- textures: smooth, with mip levels
@@ -77,7 +77,7 @@ M = {k: master(n, k) for n, k in (('M_HD', 'plain'), ('M_HD_Leaf', 'leaf'), ('M_
 linear = lambda h: [c/12.92 if c <= .04045 else ((c + .055)/1.055)**2.4 for c in (int(h[i:i+2], 16)/255 for i in (0, 2, 4))]
 seasons_file = HD + '/seasons.json'; seasons = json.load(open(seasons_file)) if os.path.exists(seasons_file) else {}; made = {}
 def instance(asset, slot, tex):
-    name, _, tint = slot[3:].partition('__'); s = SETS.get(tex, {}); special = 'clear' if name in ('clear', 'beam') else name if name in ('window', 'water') else 'window' if name == 'glass' else 'leaf' if name.endswith('_ramp') else 'cut' if s.get('cutout') else 'plain'
+    name, _, tint = slot[3:].partition('__'); s = SETS.get(tex, {}); special = 'clear' if name in ('clear', 'beam') else name if name in ('window', 'water') else 'window' if name == 'glass' else 'leaf' if name.endswith('_ramp') or name == 'leaf_flat' else 'cut' if s.get('cutout') else 'plain'
     path = f'{TO}/materials/{asset}'; i = u.load_asset(path) if lib.does_asset_exist(path) else tools.create_asset(asset, TO + '/materials', u.MaterialInstanceConstant, u.MaterialInstanceConstantFactoryNew()); mel.set_material_instance_parent(i, M[special])
     t = texture(tex); n = texture(tex, True) if s.get('bump') else None
     if t: mel.set_material_instance_texture_parameter_value(i, 'Tex', t)

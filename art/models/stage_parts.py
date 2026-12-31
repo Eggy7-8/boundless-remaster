@@ -81,7 +81,7 @@ def leaves(m, bm, bent, sway, mat='leaf_ramp'):
     for i, n in enumerate(N): m.bent[base + i] = n
 def tree(name, seed=1, height=6.6, radius=2.2, trunk=1.5, tiers=5, near=2, bend=.15, warm=0):
     """Black 2's bell of hanging leaves, big enough to stand beside a Pokemon. near: 2 every leaf, 1 fewer, 0 for the far hills."""
-    m = Model(name); r = random.Random(seed); bark = 'bark__b8946e'; put = foliage.leaf if near == 2 else leaf_few; per = (11, 19, 30)[near]; lean = V((r.uniform(-bend, bend), r.uniform(-bend, bend), 0)); bow = lambda z: lean*(z/trunk)**2 if z < trunk else lean*(2*z/trunk - 1)
+    m = Model(name); r = random.Random(seed); bark = 'bark__b8946e'; put = foliage.leaf if near == 2 else leaf_few; per = (11, 18, 26)[near]; lean = V((r.uniform(-bend, bend), r.uniform(-bend, bend), 0)); bow = lambda z: lean*(z/trunk)**2 if z < trunk else lean*(2*z/trunk - 1)
     if near:
         q = .085*height; m.tube([bow(z) + U*(z - .1) for z in (0, trunk*.12, trunk*.35, trunk*.7, trunk, trunk + 1.2)], [q*.80, q*.62, q*.50, q*.45, q*.47, q*.30], bark, 12 if near == 2 else 7)
         for i in range(7 if near == 2 else 4):
@@ -90,7 +90,7 @@ def tree(name, seed=1, height=6.6, radius=2.2, trunk=1.5, tiers=5, near=2, bend=
             for i in range(4): a = i*1.571 + r.random(); d = V((math.cos(a), math.sin(a), 0)); m.tube([bow(trunk*.8) + U*trunk*.8, bow(trunk) + d*.45 + U*(trunk + .35), bow(trunk) + d*radius*.6 + U*(trunk + .8)], [q*.28, q*.20, q*.08], bark, 6)
     crown = height - trunk; W = {4: [.86, 1, .84, .52], 5: [.86, 1.0, .95, .78, .50], 6: [.80, .96, 1, .90, .70, .42]}[tiers]; mid = bow(trunk + crown*.4) + U*(trunk + crown*.40); bm = bmesh.new(); uv = bm.loops.layers.uv.new('u'); bent = {}; core = []
     for k in range(tiers):
-        z0 = trunk + crown*(k + .10)/(tiers + .1); R = radius*W[k]*r.uniform(.95, 1.05); H = crown/tiers; tone = k/(tiers - 1); c = bow(z0) + V((r.uniform(-.1, .1), r.uniform(-.1, .1), 0))*radius*.5; core.append((R*.70, z0 + H*.26, c)); core.append((R*.55, z0 + H*.92, c))
+        z0 = trunk + crown*(k + .10)/(tiers + .1); R = radius*W[k]*r.uniform(.95, 1.05); H = crown/tiers; tone = k/(tiers - 1); c = bow(z0) + V((r.uniform(-.1, .1), r.uniform(-.1, .1), 0))*radius*.5; core.append((R*.70, z0 + H*.26, c)); near and core.append((R*.55, z0 + H*.92, c))
         rows = [(1.02, .42, .6, 1), (.86, .70, .8, 1), (.62, .90, .95, 1), (.34, 1.02, 1, 1.12)]
         for q, (dz, dr, n, ln) in enumerate(rows if near else rows[1::2]):
             q = q if near else 1 + 2*q; n = max(6, round(per*W[k]*n)); off = r.random()*6.28; lump = r.random()*6.28
@@ -100,7 +100,7 @@ def tree(name, seed=1, height=6.6, radius=2.2, trunk=1.5, tiers=5, near=2, bend=
     top = trunk + crown*.94; c = bow(top); n = 9 if near == 2 else 6
     for i in range(n*2 if near else n):
         a = i*2*math.pi/n + (.3 if i < n else .7); k = 1 if i < n else .6; out = V((math.cos(a), math.sin(a), .22)).normalized(); put(bm, uv, c + U*(top + (-.03 if i < n else .03)), out, V((-math.sin(a), math.cos(a), 0)), radius*.36*k, radius*.36*k, .55, min(.95, .88 + warm + r.uniform(-.04, .04)), bent, mid, r.random())
-    leaves(m, bm, bent, lambda p: min(1, max(0, (p.z - trunk*.9)/height))); sides = 12 if near == 2 else 8; rings = [(core[0][0]*.4, core[0][1] - .1, core[0][2])] + core + [(radius*.18, top, c)]; b = bmesh.new(); Q = [[b.verts.new(q + U*z + V((math.cos(t), math.sin(t), 0))*R) for t in (2*math.pi*i/sides for i in range(sides))] for R, z, q in rings]
+    leaves(m, bm, bent, lambda p: min(1, max(0, (p.z - trunk*.9)/height))); sides = (6, 7, 10)[near]; rings = [(core[0][0]*.4, core[0][1] - .1, core[0][2])] + core + [(radius*.18, top, c)]; b = bmesh.new(); Q = [[b.verts.new(q + U*z + V((math.cos(t), math.sin(t), 0))*R) for t in (2*math.pi*i/sides for i in range(sides))] for R, z, q in rings]
     for x, y in zip(Q, Q[1:]): [b.faces.new((x[i], x[(i+1) % sides], y[(i+1) % sides], y[i])) for i in range(sides)]
     b.faces.new(Q[0][::-1]); b.faces.new(Q[-1]); m.add(b, 'flat__0d4440', shade=.25); return part(m, floor=0, reach=.8, ao=1 if near == 2 else 0)
 def bush(name, seed, near=1, tone=.24):
@@ -130,7 +130,7 @@ def rows(r, y0, y1, x0, x1, step, skip=lambda x, y: False):
         x = x0 + r.random()*step
         while x < x1:
             p = (x + r.uniform(-.2, .2)*step, y + r.uniform(-.35, .35)*step)
-            if not skip(*p): L.append(p)
+            if abs(p[0]) < .85*(p[1] + 6.4) + 7 and not skip(*p): L.append(p)      # what no camera sees is not there
             x += step*r.uniform(.78, 1.25)
         y += step*.86
     return L

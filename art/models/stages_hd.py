@@ -50,7 +50,7 @@ def clearing():
         if gap(x, y + 1) and abs(x - 1) < 6.5: continue
         if r.random() < .45: s.add(r.choice(s.bush), (x, y + .5, high(x, y) - .06), r.uniform(0, 360), r.uniform(.62, 1.05))
         for _ in range(3): p = (x + r.uniform(-1.3, 1.3), y - r.uniform(.2, 1.2)); s.add(r.choice(s.fern), (*p, high(*p) - .02), r.uniform(0, 360), r.uniform(.7, 1.2))
-    tufts(s, high, 520, ok=lambda x, y: abs(x - at(y)) > 1.5 or y < 13); ring(s)
+    tufts(s, high, 430, ok=lambda x, y: abs(x - at(y)) > 1.5 or y < 13); ring(s)
     F = [read(f'{REAL}/hd_flowers_{k}.glb') for k in 'abd']
     for cx, cy, n in ((-6.3, 9.6, 9), (7.4, 8.0, 8), (-7.6, 3.4, 7), (8.8, 2.2, 7), (-3.4, 16.5, 8)):
         f = r.choice(F)

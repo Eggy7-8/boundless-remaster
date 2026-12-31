@@ -937,5 +937,11 @@
    "kusa_ramp_autumn",
    "kusa_ramp_winter"
   ]
+ },
+ "leaf_flat": {
+  "metres": 1,
+  "rough": 0.85,
+  "bump": 0,
+  "cutout": false
  }
 }
