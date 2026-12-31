@@ -363,7 +363,7 @@ void ARemasterHUD::DrawShop(const ARemasterGame& G, int S, float X0, float Y0)
 		for (int i = 0; i < 6; i++) Slant(X(8 + i * 8), Y(254), 3 * S, 11, S, 7, Grey);
 		if (!G.ShopCount)
 		{
-			const FString Help = G.Named(G.bShopSell ? TEXT("Left / Right Pocket   {btn:A} Sell   {btn:B} Back") : TEXT("{btn:A} Buy   {btn:B} Back"));
+			const FString Help = G.Named(G.bShopSell ? TEXT("\u2190 \u2192 Pocket   {btn:A} Sell   {btn:B} Back") : TEXT("{btn:A} Buy   {btn:B} Back"));
 			Put(Help, 462 - Wide(Help), 251);
 		}
 
@@ -392,7 +392,7 @@ void ARemasterHUD::DrawShop(const ARemasterGame& G, int S, float X0, float Y0)
 			Mid(TEXT("$") + Total, 240, 176);
 			if (!bSure)
 			{
-				const FString Help = G.Named(TEXT("Up / Down 1   Left / Right 10   {btn:A} OK   {btn:B} Back"));
+				const FString Help = G.Named(TEXT("\u2191 \u2193 1   \u2190 \u2192 10   {btn:A} OK   {btn:B} Back"));
 				Put(Help, 462 - Wide(Help), 251);
 			}
 		}

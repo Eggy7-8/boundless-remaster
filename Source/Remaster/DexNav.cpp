@@ -87,7 +87,7 @@ FVector ARemasterGame::NavAt() const { return Base + FVector(Bent(FVector2D(Nav.
 
 // ---- the screen ----
 
-void ARemasterGame::OpenNav() { bMenu = false; NavPick = 0; Turn(EScreen::Nav); }
+void ARemasterGame::OpenNav() { bMenu = false; NavPick = FMath::Clamp(NavPick, 0, FMath::Max(0, NavKinds(false).Num() + NavKinds(true).Num() - 1)); Turn(EScreen::Nav); } // the same one again
 
 void ARemasterGame::PlayNav(int Along, int Across, int Side)
 {

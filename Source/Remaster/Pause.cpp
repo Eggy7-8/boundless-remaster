@@ -162,6 +162,6 @@ void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
 
 	DrawRect(Sheet, 0, Y(248), W, H - Y(248));
 	DrawRect(Deep, 0, Y(248), W, S);
-	const FString Help = G.Named(TEXT("{btn:A} Choose   {btn:B} Back   R / {btn:X} Registered item"));
+	const FString Help = G.Named(TEXT("{btn:A} Choose   {btn:B} Back"));
 	Put(Help, 468 - Wide(Help), 251);
 }

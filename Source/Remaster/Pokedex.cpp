@@ -117,7 +117,7 @@ void ARemasterHUD::DrawDex(const ARemasterGame& G, int S, float X0, float Y0)
 	const FLinearColor Aqua = Ink(TEXT("5CCFC9")), Deep = Ink(TEXT("1D6264")), Lit = Ink(TEXT("2A918F")), Sheet = Ink(TEXT("171B20")), Shade = Ink(TEXT("000000"), 0.5f);
 	const FPokedex& B = *G.Zukan; const TArray<int>& L = B.Lists[G.DexList]; const bool bPage = G.OnShow == EScreen::DexPage; const float In = 1 - FMath::Square(1 - FMath::Min(1.f, G.Wipe));
 	const TSet<int> Seen = B.Kinds(G.Story.Seen), Caught = B.Kinds(G.Story.Caught); const int Kind = L[G.DexAt], Index = bPage ? G.DexShown : B.Shown(G.Story, Kind);
-	DrawTech(S, X0, Y0, DO_DEX, G.DexWord(G.DexList ? TEXT("national") : TEXT("unova")), G.Named(!bPage ? TEXT("{btn:A} Choose   {btn:L}{btn:R} Page   {btn:B} Back") : TEXT("{btn:X} Where to catch it   {btn:B} Back")));
+	DrawTech(S, X0, Y0, DO_DEX, G.DexWord(G.DexList ? TEXT("national") : TEXT("unova")), G.Named(!bPage ? TEXT("{btn:A} Choose   {btn:L}{btn:R} Page   {btn:B} Back") : TEXT("{btn:L}{btn:R} Other Pok\u00E9mon   {btn:B} Back")));
 	if (!bPage) Tabs({ TEXT("UNOVA"), TEXT("NATIONAL") }, G.DexList, S, X0, Y0);
 
 	// the window at the left with the Pokemon large in it, before a turning ring

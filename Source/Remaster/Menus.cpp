@@ -487,8 +487,14 @@ void ARemasterGame::PlayScreen()
 	}
 	const auto Way = [&](const TCHAR* Name) { return Pressed(FName(FString(TEXT("Gamepad_DPad_")) + Name), Name, FName(FString(TEXT("Gamepad_LeftStick_")) + Name)) ? 1 : 0; };
 	const int Across = Way(TEXT("Right")) - Way(TEXT("Left")), Along = Way(TEXT("Down")) - Way(TEXT("Up")), Side = (Pressed(TEXT("Gamepad_RightShoulder"), TEXT("PageDown")) ? 1 : 0) - (Pressed(TEXT("Gamepad_LeftShoulder"), TEXT("PageUp")) ? 1 : 0), Num = Team().Num();
-	if (OnShow == EScreen::Shop) return PlayShop(Along, Across);
-	if (OnShow == EScreen::Boxes) return PlayBoxes(Along, Across, Side);
+	// a direction that is held goes on by itself; the Pokedex, the maps and the options have their own way or need none
+	const auto Holds = [&](const TCHAR* Name) { return Down(FName(FString(TEXT("Gamepad_DPad_")) + Name), Name, FName(FString(TEXT("Gamepad_LeftStick_")) + Name)) ? 1 : 0; };
+	const int HeldAlong = Holds(TEXT("Down")) - Holds(TEXT("Up")), HeldAcross = Holds(TEXT("Right")) - Holds(TEXT("Left")); const float Before = ListHeld;
+	if (Along || Across || Side || !(HeldAlong || HeldAcross)) ListHeld = 0; else ListHeld += FMath::Min(GetWorld()->GetDeltaSeconds(), 0.1f);
+	const bool bAgain = ListHeld > 0.35f && FMath::FloorToInt((ListHeld - 0.35f) * 14) != FMath::FloorToInt((Before - 0.35f) * 14);
+	const int Down1 = Along ? Along : bAgain ? HeldAlong : 0, Right1 = Across ? Across : bAgain ? HeldAcross : 0;
+	if (OnShow == EScreen::Shop) return PlayShop(Down1, ShopCount ? Right1 : Across);
+	if (OnShow == EScreen::Boxes) return PlayBoxes(Down1, Right1, Side);
 	if (OnShow == EScreen::Options) return PlayOptions(Along, Across);
 	if (OnShow == EScreen::Map) return PlayMap();
 	if (OnShow == EScreen::NewEntry) return; // Registering
@@ -496,14 +502,19 @@ void ARemasterGame::PlayScreen()
 	if (OnShow == EScreen::Dex || OnShow == EScreen::DexPage) return PlayDex(Along, Across, Side);
 	if (OnShow == EScreen::Habitat) return PlayHabitats(Along, Across, Side);
 	if (OnShow == EScreen::Card) return PlayCard(Across);
-	if (OnShow == EScreen::Nav) return PlayNav(Along, Across, Side);
+	if (OnShow == EScreen::Nav) return PlayNav(Down1, Right1, Side);
 	if (OnShow == EScreen::Medals) return PlayMedals(Along, Across, Side);
 	if (OnShow == EScreen::Save) return Turn(EScreen::None); // its question is answered and its message read
 	if (OnShow == EScreen::Party)
 	{
 		if (bDone) { bDone = false; if (Using == 50 || Using == 887) Evolve(Cursor); Using = 0; return Turn(EScreen::Bag); }
 		const int Vertical = Along + (Pressed(TEXT("S"), NAME_None) ? 1 : 0) - (Pressed(TEXT("W"), NAME_None) ? 1 : 0);
-		if (Num) Cursor = FMath::Clamp(Cursor + FMath::Sign(Vertical), 0, Num - 1);
+		if (Num) Cursor = Vertical ? (Cursor + FMath::Sign(Vertical) + Num) % Num : FMath::Clamp(Cursor + (bAgain ? HeldAlong : 0), 0, Num - 1); // a press at the end goes round
+		if (CanLift() && Pressed(TEXT("Gamepad_FaceButton_Left"), TEXT("C"))) // the quick way to another order: lift, move, put down
+		{
+			if (Lifted >= 0 && Lifted != Cursor) Story.Party.Swap(Lifted, Cursor);
+			Lifted = Lifted >= 0 ? -1 : Cursor; Speaker->Play(SE_YES); return;
+		}
 		if (Cancel()) { if (Picking > 0) { Picking = -0xFF; OnShow = EScreen::None; return; } if (Lifted >= 0) Lifted = -1; else if (Using) { Using = 0; Turn(EScreen::Bag); } else Turn(EScreen::None); return; }
 		if (!Confirm() || !Team().IsValidIndex(Cursor)) return;
 		if (Picking > 0) { Picking = -Cursor; OnShow = EScreen::None; return; }
@@ -547,8 +558,17 @@ void ARemasterGame::PlayScreen()
 	}
 	else
 	{
-		if (Across || Side) { Pocket = (Pocket + (Across ? Across : Side) + 5) % 5; InList = Top = 0; }
-		const TArray<int> L = Goods(); InList = FMath::Clamp(InList + Along, 0, FMath::Max(0, L.Num() - 1)); Top = FMath::Clamp(Top, FMath::Max(0, InList - 7), InList);
+		if (Across || Side) // each pocket keeps its place
+		{
+			PocketAt[Pocket] = FIntPoint(InList, Top); Pocket = (Pocket + (Across ? Across : Side) + 5) % 5; InList = PocketAt[Pocket].X; Top = PocketAt[Pocket].Y; Wipe = 0.6f;
+		}
+		if (!Fight && !Lent.Num() && Pressed(TEXT("Gamepad_FaceButton_Left"), TEXT("C"))) // by kind, then by name
+		{
+			if (bByName) Story.Bag.KeySort([&](int A, int B) { return Dex.Items[A] < Dex.Items[B]; }); else Story.Bag.KeySort(TLess<int>());
+			bByName = !bByName; InList = Top = 0; Wipe = 0.6f; Speaker->Play(SE_YES);
+		}
+		const TArray<int> L = Goods(); if (Along && !L.IsValidIndex(InList + Along)) InList = Along > 0 ? 0 : L.Num() - 1; else InList += Down1;
+		InList = FMath::Clamp(InList, 0, FMath::Max(0, L.Num() - 1)); Top = FMath::Clamp(Top, FMath::Max(0, InList - 7), InList);
 		if (Cancel()) { if (Fight) OnShow = EScreen::None; else Turn(EScreen::None); return; }
 		if (!Confirm() || !L.IsValidIndex(InList)) return;
 		if (Fight)
@@ -591,7 +611,7 @@ void ARemasterHUD::Disc(float X, float Y, int R, int S, FLinearColor Ink)
 
 void ARemasterHUD::DrawChoices(const ARemasterGame& G, const TArray<FString>& Choices, int Selected, int S, float Top, float Bottom, FLinearColor Accent)
 {
-	const float Right = Canvas->SizeX;
+	const float Right = Canvas->SizeX; if (G.OnShow == EScreen::Bag || G.OnShow == EScreen::Save) Accent = Hex(TEXT("9DDACD"));
 	const int Room = FMath::Max(1, FMath::FloorToInt((Bottom - Top) / S) / 20), Most = FMath::Min(Room, Choices.Num()), First = FMath::Clamp(Selected - Most / 2, 0, Choices.Num() - Most); // a longer list goes along with the cursor
 	const int Step = FMath::Clamp(FMath::FloorToInt((Bottom - Top) / S) / FMath::Max(1, Most), 20, 23);
 	const int Tall = Step - 3, Lean = 11;
@@ -696,7 +716,7 @@ void ARemasterHUD::DrawParty(const ARemasterGame& G, int S, float X0, float Y0, 
 	}
 	if (!G.Pages.Num())
 	{
-		const FString Help = G.Named(bCanBack ? TEXT("{btn:A} Choose   {btn:B} Back") : TEXT("{btn:A} Choose"));
+		const FString Help = G.Named(FString(TEXT("{btn:A} Choose")) + (G.OnShow == EScreen::Party && G.CanLift() ? G.Lifted >= 0 ? TEXT("   {btn:Y} Put here") : TEXT("   {btn:Y} Move") : TEXT("")) + (bCanBack ? TEXT("   {btn:B} Back") : TEXT("")));
 		Write(Fit(Prompt, 429 - Wide(Help)), X(17), Y(245), S, 99, 1, true);
 		Write(Help, X(462 - Wide(Help)), Y(245), S, 99, 1, true);
 	}
@@ -776,21 +796,13 @@ void ARemasterHUD::DrawLesson(const ARemasterGame& G, int S)
 void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 {
 	const float W = Canvas->SizeX, H = Canvas->SizeY, T = GetWorld()->GetTimeSeconds(); const int S = FMath::Max(1, FMath::FloorToInt(FMath::Min(W / 480, H / 270)));
-	const float X0 = FMath::FloorToFloat((W - 480 * S) / 2), Y0 = FMath::FloorToFloat((H - 270 * S) / 2); const auto X = [&](float V) { return X0 + V * S; }; const auto Y = [&](float V) { return Y0 + V * S; };
-	const TArray<FMon>& Party = G.Mine(); const FDex& Dex = G.Dex; const FLinearColor Dark = Hex(TEXT("24262E")), Deep = Hex(TEXT("16171D")), Rim = Hex(TEXT("4A4D5A")), White = FLinearColor::White; const FIntVector4 Cut(8, 8, 8, 8), Small(4, 4, 4, 4);
+	const float X0 = FMath::FloorToFloat((W - 480 * S) / 2), Y0 = FMath::FloorToFloat((H - 270 * S) / 2 - (G.OnShow == EScreen::Save ? 26 * S * FMath::Square(1 - FMath::Min(1.f, G.Wipe)) : 0)); /* the save panel glides down into its place */ const auto X = [&](float V) { return X0 + V * S; }; const auto Y = [&](float V) { return Y0 + V * S; };
+	const TArray<FMon>& Party = G.Mine(); const FDex& Dex = G.Dex; const FLinearColor Aqua = Hex(TEXT("5CCFC9")), Teal = Hex(TEXT("1D6264")), Lit = Hex(TEXT("2A918F")), Night = Hex(TEXT("101317")), Sheet = Hex(TEXT("171B20")); const float In = 1 - FMath::Square(1 - FMath::Min(1.f, G.Wipe)); // In: how far the screen has come
 	const auto Put = [&](const FString& Text, float Px, float Py, bool bLight = true, float A = 1) { Write(Text, X(Px), Y(Py), S, 999, A, bLight); };
 	const auto Ends = [&](const FString& Text, float Px, float Py, float A = 1) { Put(Text, Px - Wide(Text), Py, true, A); };
 	const auto Mid = [&](const FString& Text, float Px, float Py, bool bLight = true, float A = 1) { Put(Text, FMath::FloorToFloat(Px - Wide(Text) / 2.f), Py, bLight, A); };
 	const auto Life = [&](const FMon& M) { const float P = float(M.Now) / Dex.Most(M); return Hex(P > 0.5f ? TEXT("2FC24A") : P > 0.2f ? TEXT("F0B81E") : TEXT("E0402E")); };
 	const auto Mini = [&](const FMon& M, float Px, float Py) { Picture(FString::Printf(TEXT("mini%d"), M.Face()), TEXT("ui"), FIntRect(0, 0, 32, 32), X(Px), Y(Py), S); };
-	const auto Back = [&](const TCHAR* High, const TCHAR* Low, const TCHAR* Edge) // from one colour to the other, with slanting stripes
-	{
-		for (int i = 0; i < 18; i++) DrawRect(FMath::Lerp(Hex(High), Hex(Low), i / 17.f), 0, FMath::FloorToFloat(H * i / 18), W, FMath::CeilToFloat(H / 18) + 1);
-		for (int i = 0; i < 27; i++) for (const float At : { 0.1f, 0.62f }) DrawRect(Hex(Edge, 0.10f), W * At + (27 - i) * 5 * S, Y(i * 10), 70 * S, 10 * S);
-		DrawRect(Hex(Edge), 0, Y(31), W, S); DrawRect(Hex(Edge), 0, Y(236), W, S);
-	};
-	const auto Foot = [&](const FString& Left, const TCHAR* Right) { if (G.Pages.Num()) return; Panel(X(8), Y(241), 464, 24, S, FIntVector4(3, 8, 3, 8), Dark, Rim); Put(Left, 18, 245); Ends(G.Named(Right), 460, 245); };
-	const auto Head = [&](const TCHAR* Text, const TCHAR* Face) { Panel(X(8), Y(4), 120, 24, S, Cut, Hex(Face), White); Mid(Text, 68, 8); };
 
 	if (G.Lesson) return DrawLesson(G, S);
 	if (G.OnShow == EScreen::Shop) return DrawShop(G, S, X0, Y0);
@@ -806,10 +818,10 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 	if (G.OnShow == EScreen::Medals) return DrawMedals(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Save)
 	{
-		DrawRect(FLinearColor(0, 0, 0, 0.45f), 0, 0, W, H); Panel(X(120), Y(22), 240, 158, S, FIntVector4(12, 12, 12, 12), Dark, Rim); Panel(X(130), Y(29), 84, 22, S, Cut, Hex(TEXT("1E6CB8")), Hex(TEXT("58A8F0"))); Mid(TEXT("SAVE"), 172, 32);
-		DrawRect(Hex(TEXT("3A90E8")), X(130), Y(54), 220 * S, S); Put(G.Story.Name, 134, 59); Ends(Dex.Places.FindRef(G.Zone), 346, 59);
+		DrawRect(FLinearColor(0, 0, 0, 0.45f), 0, 0, W, H); Panel(X(120), Y(22), 240, 158, S, FIntVector4(3, 14, 3, 14), Night, Aqua); Slant(X(130), Y(29), 84 * S, 20, S, 8, Lit); Mid(TEXT("SAVE"), 172, 31);
+		DrawRect(Aqua, X(130), Y(54), 220 * S, S); Put(G.Story.Name, 134, 59); Ends(Dex.Places.FindRef(G.Zone), 346, 59);
 		const TPair<FString, FString> Lines[] = { { TEXT("Badges"), FString::FromInt(G.Story.Badges.Num()) }, { TEXT("Money"), FString::Printf(TEXT("$%d"), G.Story.Money) }, { TEXT("Play time"), Hours(G.Played) } };
-		for (int i = 0; i < 3; i++) { Shape(X(130), Y(78 + i * 20), 220, 18, S, FIntVector4(2, 2, 2, 2), Deep); Put(Lines[i].Key, 137, 79 + i * 20); Ends(Lines[i].Value, 343, 79 + i * 20); }
+		for (int i = 0; i < 3; i++) { Shape(X(130), Y(78 + i * 20), 220, 18, S, FIntVector4(2, 2, 2, 2), Sheet); Put(Lines[i].Key, 137, 79 + i * 20); Ends(Lines[i].Value, 343, 79 + i * 20); }
 		for (int i = 0; i < Party.Num(); i++) Mini(Party[i], 135 + i * 35, 142);
 	}
 	else if (G.OnShow == EScreen::Party)
@@ -820,47 +832,53 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 	}
 	else if (G.OnShow == EScreen::Bag)
 	{
-		const TCHAR* Pockets[] = { TEXT("Items"), TEXT("Medicine"), TEXT("TMs"), TEXT("Berries"), TEXT("Key Items") }; const FLinearColor Gold = Hex(TEXT("E0A81E"));
-		Back(TEXT("2E2A1C"), TEXT("0C0B08"), TEXT("E0A81E")); Head(TEXT("BAG"), TEXT("B8860E")); Picture(TEXT("pockets"), TEXT("ui"), FIntRect(G.Pocket * 24, 0, G.Pocket * 24 + 24, 24), X(134), Y(4), S); Ends(FString::Printf(TEXT("$%d"), G.Story.Money), 468, 9);
-		for (int i = 0; i < 5; i++) { const bool bOn = i == G.Pocket; Panel(X(8 + i * 93), Y(36), 92, 21, S, Small, bOn ? Hex(TEXT("8A6610")) : Dark, bOn ? White : Rim); Mid(Pockets[i], 54 + i * 93, 38, true, bOn ? 1 : 0.6f); }
-		const TArray<int> L = G.Goods(); const auto Item = [&](int I, float Px, float Py, int Size) { Picture(TEXT("items"), TEXT("ui"), FIntRect(0, 0, 32, 32) + FIntPoint(I % 32 * 32, I / 32 * 32), X(Px), Y(Py), Size); };
+		const TCHAR* Pockets[] = { TEXT("Items"), TEXT("Medicine"), TEXT("TMs"), TEXT("Berries"), TEXT("Key Items") };
+		DrawTech(S, X0, Y0, DO_BAG, TEXT("BAG"), G.Pages.Num() ? FString() : G.Named(FString(TEXT("{btn:A} Choose   ")) + (G.Fight ? TEXT("") : TEXT("{btn:Y} Sort   ")) + TEXT("{btn:L}{btn:R} Pocket   {btn:B} Back")));
+		Ends(FString::Printf(TEXT("$%d"), G.Story.Money), 468, 6);
+		for (int i = 0; i < 5; i++)
+		{
+			const bool bOn = i == G.Pocket; const float Px = 8 + i * 93; Slant(X(Px), Y(33), 92 * S, 19, S, 8, bOn ? Lit : Sheet); DrawRect(bOn ? Aqua : Teal, X(Px), Y(52), 92 * S, (bOn ? 2 : 1) * S);
+			const int Left = FMath::FloorToInt((92 - (bOn ? 22 : 0) - Wide(Pockets[i])) / 2.f); if (bOn) Picture(TEXT("pockets"), TEXT("ui"), FIntRect(i * 24, 0, i * 24 + 24, 24), X(Px + Left - 2), Y(30), S);
+			Put(Pockets[i], Px + Left + (bOn ? 22 : 0), 34, true, bOn ? 1 : 0.6f);
+		}
+		const TArray<int> L = G.Goods();
 		for (int i = 0; i < 8 && L.IsValidIndex(G.Top + i); i++)
 		{
-			const int I = L[G.Top + i], Py = 61 + i * 43 / 2; const bool bOn = G.Top + i == G.InList; Panel(X(8), Y(Py), 270, 20, S, FIntVector4(2, 5, 2, 5), bOn ? Hex(TEXT("6A5010")) : Dark, bOn ? White : Rim);
-			const int Taught = G.MachineMove(I); Put(Taught ? Dex.Items[I] + TEXT("  ") + Dex.Moves[Taught].Name : Dex.Items[I], 20, Py + 2); if (G.Pocket != 4) Ends(FString::Printf(TEXT("x%d"), G.Bag().FindRef(I)), 268, Py + 2); else if (I == G.Story.RegisteredItem) Ends(TEXT("Registered"), 268, Py + 2);
+			const int I = L[G.Top + i]; const bool bOn = G.Top + i == G.InList; const float Px = (bOn ? 14 : 8) - FMath::RoundToFloat((1 - In) * (16 + i * 5)), Py = 58 + i * 23; const int Wd = 264;
+			Slant(X(Px), Y(Py), Wd * S, 19, S, 7, bOn ? Hex(TEXT("1B4A4D")) : Sheet); DrawRect(bOn ? Aqua : Teal, X(Px), Y(Py + 19), Wd * S, (bOn ? 2 : 1) * S); if (bOn) Slant(X(Px), Y(Py), 6 * S, 19, S, 7, Aqua);
+			const FString Many = G.Pocket != 4 ? FString::Printf(TEXT("x%d"), G.Bag().FindRef(I)) : G.Named(I == G.Story.RegisteredItem ? TEXT("{btn:X} Registered") : TEXT("")); const int Taught = G.MachineMove(I);
+			Put(Fit(Taught ? Dex.Items[I] + TEXT("  ") + Dex.Moves[Taught].Name : Dex.Items[I], Wd - 34 - Wide(Many)), Px + 16, Py + 2); Ends(Many, Px + Wd - 10, Py + 2);
 		}
-		if (!L.Num()) Put(TEXT("Nothing in here."), 20, 66, true, 0.6f);
-		if (L.Num() > 8) { DrawRect(Deep, X(281), Y(61), 3 * S, 171 * S); DrawRect(Gold, X(281), Y(61 + 171.f * G.Top / L.Num()), 3 * S, 171.f * 8 / L.Num() * S); }
-		Panel(X(288), Y(61), 184, 171, S, Cut, Dark, Rim);
+		if (!L.Num()) Put(TEXT("Nothing in here."), 22, 64, true, 0.6f);
+		if (L.Num() > 8) { DrawRect(Sheet, X(282), Y(58), 3 * S, 180 * S); DrawRect(Aqua, X(282), Y(58 + FMath::RoundToFloat(180.f * G.Top / L.Num())), 3 * S, FMath::RoundToFloat(180.f * 8 / L.Num()) * S); }
+		Panel(X(290), Y(58), 182, 180, S, FIntVector4(3, 14, 3, 14), Night, Teal);
 		if (L.IsValidIndex(G.InList))
 		{
-			const int I = L[G.InList]; Shape(X(348), Y(66), 64, 58, S, Cut, Hex(TEXT("3A3D48"))); Item(I, 356, 71, S * 2); Mid(Dex.Items[I], 380, 126); DrawRect(Rim, X(298), Y(143), 164 * S, S);
-			const TArray<FString> Lines = Fold(Dex.ItemSaid[I], 166); for (int i = 0; i < Lines.Num() && i < 5; i++) Put(Lines[i], 297, 147 + i * 16);
+			const int I = L[G.InList]; Shape(X(349), Y(64), 64, 60, S, FIntVector4(12, 12, 12, 12), Sheet); Picture(TEXT("items"), TEXT("ui"), FIntRect(0, 0, 32, 32) + FIntPoint(I % 32 * 32, I / 32 * 32), X(349), Y(62), S * 2); Mid(Fit(Dex.Items[I], 170), 381, 127); DrawRect(Teal, X(300), Y(145), 162 * S, S);
+			const TArray<FString> Lines = Fold(Dex.ItemSaid[I], 164); for (int i = 0; i < Lines.Num() && i < 5; i++) Put(Lines[i], 299, 149 + i * 17);
 		}
-		Foot(TEXT("Choose an item."), TEXT("{btn:A} Choose   {btn:B} Back"));
 	}
-	else if (Party.IsValidIndex(G.Cursor)) // the summary, after Black 2's own card: a navy blueprint, white slanted plates
+	else if (Party.IsValidIndex(G.Cursor)) // the summary, after Black 2's own card, in black and aqua
 	{
-		const int Grid = 12 * S; DrawRect(Hex(TEXT("12161F")), 0, 0, W, H); for (float V = FMath::Fmod(X0, float(Grid)); V < W; V += Grid) DrawRect(Hex(TEXT("2A3246")), V, 0, S, H); for (float V = FMath::Fmod(Y0, float(Grid)); V < H; V += Grid) DrawRect(Hex(TEXT("2A3246")), 0, V, W, S);
+		DrawTech(S, X0, Y0, DO_PARTY, TEXT("POK\u00C9MON INFO"), G.Pages.Num() ? FString() : G.Named(FString(Party[G.Cursor].IsEgg() ? TEXT("") : G.Leaf == 2 ? TEXT("\u2191 \u2193 Move   \u2190 \u2192 Page   ") : TEXT("\u2190 \u2192 Page   ")) + (Party.Num() > 1 ? TEXT("{btn:L}{btn:R} Other Pok\u00E9mon   ") : TEXT("")) + TEXT("{btn:B} Back")));
 		const FMon& M = Party[G.Cursor];
 		if (M.IsEgg())
 		{
-			const FBreeding& B = Breeding(); DrawRect(Hex(TEXT("1590E0")), 0, Y(5), W, 21 * S); Put(TEXT("POKéMON INFO"), 14, 8);
-			Shape(X(8), Y(32), 288, 203, S, FIntVector4(0, 0, 0, 16), Hex(TEXT("232B4A"))); Shape(X(300), Y(32), 172, 203, S, FIntVector4(0, 0, 0, 40), Hex(TEXT("232B4A")));
-			Shape(X(304), Y(36), 164, 36, S, FIntVector4(0, 0, 14, 0), Hex(TEXT("DCE3EC"))); Put(B.Word(TEXT("name")), 312, 46, false); Shape(X(336), Y(196), 100, 14, S, FIntVector4(6, 6, 6, 6), Hex(TEXT("161C34"))); Front(Dex, M, X(386), Y(204), S, 160, 120, T);
-			const auto Lines = [&](const FString& Text, float Py) { TArray<FString> L; Text.ParseIntoArrayLines(L); Shape(X(16), Y(Py), 272, 14 + 17 * L.Num(), S, FIntVector4(0, 0, 0, 12), Hex(TEXT("DCE3EC"))); for (int i = 0; i < L.Num(); i++) Put(L[i], 28, Py + 6 + 17 * i, false); };
+			const FBreeding& B = Breeding();
+			Shape(X(8), Y(32), 288, 203, S, FIntVector4(0, 0, 0, 16), Night); Shape(X(300), Y(32), 172, 203, S, FIntVector4(0, 0, 0, 40), Night);
+			Shape(X(304), Y(36), 164, 36, S, FIntVector4(0, 0, 14, 0), Hex(TEXT("1A2A2E"))); Put(B.Word(TEXT("name")), 312, 46); Shape(X(336), Y(196), 100, 14, S, FIntVector4(6, 6, 6, 6), Hex(TEXT("060809"))); Front(Dex, M, X(386), Y(204), S, 160, 120, T);
+			const auto Lines = [&](const FString& Text, float Py) { TArray<FString> L; Text.ParseIntoArrayLines(L); Shape(X(16), Y(Py), 272, 14 + 17 * L.Num(), S, FIntVector4(0, 0, 0, 12), Hex(TEXT("1A2A2E"))); for (int i = 0; i < L.Num(); i++) Put(L[i], 28, Py + 6 + 17 * i); };
 			if (M.From) Lines(B.Word(TEXT("memo")).Replace(TEXT("{w8}"), *B.Word(M.From == 1 ? TEXT("couple") : TEXT("hunter"))), 44);
-			Lines(B.Word(FBreeding::Watch(M.Incubation)), 132); Foot(FString(), TEXT("{btn:B} Back"));
+			Lines(B.Word(FBreeding::Watch(M.Incubation)), 132);
 			return;
 		}
-		const FKind& K = Dex.Kinds[M.Index]; const FLinearColor Navy = Hex(TEXT("232B4A")), Blue = Hex(TEXT("0C5A92")), Page = Hex(TEXT("F2F5FA"));
-		DrawRect(Hex(TEXT("1590E0")), 0, Y(5), W, 21 * S); Put(TEXT("POKéMON INFO"), 14, 8);
-		const TCHAR* Leaves[] = { TEXT("INFO"), TEXT("STATS"), TEXT("MOVES") }; for (int i = 0; i < 3; i++) { const bool bOn = i == G.Leaf; Panel(X(262 + i * 70), Y(6), 68, 19, S, Small, bOn ? Page : Blue, bOn ? White : Blue); Mid(Leaves[i], 296 + i * 70, 8, !bOn); }
-		const auto Plate = [&](float Px, float Py, int Pw, int Ph, FIntVector4 Cuts) { Shape(X(Px), Y(Py), Pw, Ph, S, Cuts, Hex(TEXT("DCE3EC"))); };
-		Shape(X(8), Y(32), 288, 203, S, FIntVector4(0, 0, 0, 16), Navy); Shape(X(300), Y(32), 172, 203, S, FIntVector4(0, 0, 0, 40), Navy);
+		const FKind& K = Dex.Kinds[M.Index];
+		const TCHAR* Leaves[] = { TEXT("INFO"), TEXT("STATS"), TEXT("MOVES") }; for (int i = 0; i < 3; i++) { const bool bOn = i == G.Leaf; Slant(X(262 + i * 70), Y(5), 68 * S, 18, S, 7, bOn ? Lit : Sheet); DrawRect(bOn ? Aqua : Teal, X(262 + i * 70), Y(23), 68 * S, (bOn ? 2 : 1) * S); Mid(Leaves[i], 296 + i * 70, 6, true, bOn ? 1 : 0.6f); }
+		const auto Plate = [&](float Px, float Py, int Pw, int Ph, FIntVector4 Cuts) { Shape(X(Px), Y(Py), Pw, Ph, S, Cuts, Hex(TEXT("1A2A2E"))); };
+		Shape(X(8), Y(32), 288, 203, S, FIntVector4(0, 0, 0, 16), Night); Shape(X(300), Y(32), 172, 203, S, FIntVector4(0, 0, 0, 40), Night);
 
 		// the Pokemon itself, moving as in battle
-		Plate(304, 36, 164, 36, FIntVector4(0, 0, 14, 0)); Put(Dex.Name(M), 312, 38, false); if (M.Gender < 2) Icon(33 + M.Gender, X(449), Y(37), S); Put(FString::Printf(TEXT("Lv.%d"), M.Level), 312, 55, false); Shape(X(336), Y(196), 100, 14, S, FIntVector4(6, 6, 6, 6), Hex(TEXT("161C34")));
+		Plate(304, 36, 164, 36, FIntVector4(0, 0, 14, 0)); Put(Dex.Name(M), 312, 38); if (M.Gender < 2) Icon(33 + M.Gender, X(449), Y(37), S); Put(FString::Printf(TEXT("Lv.%d"), M.Level), 312, 55); Shape(X(336), Y(196), 100, 14, S, FIntVector4(6, 6, 6, 6), Hex(TEXT("060809")));
 		if (M.bShiny) FBattleFieldFx::StampRomFx(*this, ERomFx::Star, X(441), Y(62), 16 * S, SHINY_INK);
 		Front(Dex, M, X(386), Y(204), S, 160, 120, T);
 		Mid(M.Item ? Dex.Items[M.Item] : FString(TEXT("No item")), 386, 215);
@@ -869,10 +887,10 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 		{
 			const TCHAR* Ills[] = { TEXT("Healthy"), TEXT("Paralyzed"), TEXT("Asleep"), TEXT("Frozen"), TEXT("Burned"), TEXT("Poisoned") }; const TArray<int>& Grow = Dex.Growth[K.Growth]; const int From = Grow[M.Level], Next = M.Level < 100 ? Grow[M.Level + 1] : From;
 			const TPair<FString, FString> Lines[] = { { TEXT("Species"), K.Name }, { TEXT("Type"), FString() }, { TEXT("Nature"), Dex.Natures[M.Nature] }, { TEXT("Trainer"), G.Story.Name }, { TEXT("Status"), M.Now <= 0 ? TEXT("Fainted") : Ills[(int)M.Status] } };
-			Plate(108, 38, 182, 92, FIntVector4(0, 24, 0, 0)); for (int i = 0; i < 5; i++) { Put(Lines[i].Key, 18, 41 + i * 17); Put(Lines[i].Value, 116, 41 + i * 17, false); }
-			for (int i = 0; i < (K.Types[0] == K.Types[1] ? 1 : 2); i++) { Icon(K.Types[i], X(115 + i * 80), Y(57), S); Put(Dex.Types[K.Types[i]], 134 + i * 80, 58, false); }
-			Put(TEXT("Exp. Points"), 18, 144); Plate(108, 142, 182, 19, FIntVector4(8, 0, 0, 0)); Put(FString::FromInt(M.Exp), 120, 144, false); Put(TEXT("To next level"), 18, 168); Plate(108, 166, 182, 19, FIntVector4(8, 0, 0, 0)); Put(FString::FromInt(FMath::Max(0, Next - M.Exp)), 120, 168, false);
-			Bar(X(108), Y(193), 182 * S, 7 * S, S, Next > From ? float(M.Exp - From) / (Next - From) : 0, Hex(TEXT("3A6AF0")));
+			Plate(108, 38, 182, 92, FIntVector4(0, 24, 0, 0)); for (int i = 0; i < 5; i++) { Put(Lines[i].Key, 18, 41 + i * 17); Put(Lines[i].Value, 116, 41 + i * 17); }
+			for (int i = 0; i < (K.Types[0] == K.Types[1] ? 1 : 2); i++) { Icon(K.Types[i], X(115 + i * 80), Y(57), S); Put(Dex.Types[K.Types[i]], 134 + i * 80, 58); }
+			Put(TEXT("Exp. Points"), 18, 144); Plate(108, 142, 182, 19, FIntVector4(8, 0, 0, 0)); Put(FString::FromInt(M.Exp), 120, 144); Put(TEXT("To next level"), 18, 168); Plate(108, 166, 182, 19, FIntVector4(8, 0, 0, 0)); Put(FString::FromInt(FMath::Max(0, Next - M.Exp)), 120, 168);
+			Bar(X(108), Y(193), 182 * S, 7 * S, S, Next > From ? float(M.Exp - From) / (Next - From) : 0, Aqua);
 		}
 		else if (G.Leaf == 1)
 		{
@@ -880,21 +898,20 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 			Plate(108, 38, 182, 110, FIntVector4(0, 24, 0, 0)); Bar(X(176), Y(45), 80 * S, 7 * S, S, float(M.Now) / Dex.Most(M), Life(M));
 			for (int i = 0; i < 6; i++)
 			{
-				const float Py = 41 + i * 17; Put(Names[i], 18, Py); Put(i ? FString::FromInt(Dex.Stat(M, i)) : FString::Printf(TEXT("%d/%d"), M.Now, Dex.Most(M)), 116, Py, false); if (Up == Down) continue;
+				const float Py = 41 + i * 17; Put(Names[i], 18, Py); Put(i ? FString::FromInt(Dex.Stat(M, i)) : FString::Printf(TEXT("%d/%d"), M.Now, Dex.Most(M)), 116, Py); if (Up == Down) continue;
 				for (int k = 0; k < 4; k++) if (Order[Up] == i) DrawRect(Hex(TEXT("D83A3A")), X(153 - k), Y(Py + 6 + k), (2 * k + 1) * S, S); else if (Order[Down] == i) DrawRect(Hex(TEXT("2F6AD8")), X(150 + k), Y(Py + 6 + k), (7 - 2 * k) * S, S);
 			}
-			Plate(14, 156, 276, 72, FIntVector4(0, 10, 0, 10)); Shape(X(14), Y(156), 66, 18, S, FIntVector4(0, 0, 8, 0), Hex(TEXT("5A6070"))); Put(TEXT("Ability"), 20, 157); Put(Dex.Abilities[M.Ability], 90, 157, false);
-			const TArray<FString> Lines = Fold(Dex.AbilitySaid[M.Ability], 250); for (int i = 0; i < Lines.Num() && i < 3; i++) Put(Lines[i], 26, 177 + i * 16, false);
+			Plate(14, 156, 276, 72, FIntVector4(0, 10, 0, 10)); Shape(X(14), Y(156), 66, 18, S, FIntVector4(0, 0, 8, 0), Teal); Put(TEXT("Ability"), 20, 157); Put(Dex.Abilities[M.Ability], 90, 157);
+			const TArray<FString> Lines = Fold(Dex.AbilitySaid[M.Ability], 250); for (int i = 0; i < Lines.Num() && i < 3; i++) Put(Lines[i], 26, 177 + i * 16);
 		}
 		else for (int i = 0; i < 4; i++)
 		{
-			const float Py = 37 + i * 27; const bool bHas = M.Moves.IsValidIndex(i), bOn = bHas && i == G.Reading; Panel(X(14), Y(Py), 276, 25, S, Cut, bOn ? Hex(TEXT("5A3A88")) : Dark, bOn ? White : Hex(TEXT("7A4AC0"))); if (!bHas) { Mid(TEXT("-----"), 152, Py + 5, true, 0.6f); continue; }
+			const float Py = 37 + i * 27; const bool bHas = M.Moves.IsValidIndex(i), bOn = bHas && i == G.Reading; Panel(X(14), Y(Py), 276, 25, S, FIntVector4(3, 8, 3, 8), bOn ? Hex(TEXT("1B4A4D")) : Sheet, bOn ? Aqua : Teal); if (!bHas) { Mid(TEXT("-----"), 152, Py + 5, true, 0.6f); continue; }
 			const FMove& V = Dex.Moves[M.Moves[i].Move]; Icon(V.Type, X(24), Y(Py + 4), S); Put(V.Name, 45, Py + 5); Ends(FString::Printf(TEXT("PP %d/%d"), M.Moves[i].PP, V.PP), 280, Py + 5); if (!bOn) continue;
-			const TCHAR* Sorts[] = { TEXT("Status"), TEXT("Physical"), TEXT("Special") }; const int Icons[] = { 20, 18, 19 }; Plate(14, 148, 276, 82, FIntVector4(0, 10, 0, 10)); Icon(Icons[V.Category], X(20), Y(150), S); Put(Sorts[V.Category], 39, 151, false);
-			Put(TEXT("Power ") + (V.Power > 1 ? FString::FromInt(V.Power) : FString(TEXT("--"))), 104, 151, false); Put(TEXT("Accuracy ") + (V.Accuracy > 0 && V.Accuracy <= 100 ? FString::FromInt(V.Accuracy) : FString(TEXT("--"))), 184, 151, false);
-			const TArray<FString> Lines = Fold(Dex.MoveSaid[M.Moves[i].Move], 256); for (int k = 0; k < Lines.Num() && k < 3; k++) Put(Lines[k], 24, 172 + k * 17, false);
+			const TCHAR* Sorts[] = { TEXT("Status"), TEXT("Physical"), TEXT("Special") }; const int Icons[] = { 20, 18, 19 }; Plate(14, 148, 276, 82, FIntVector4(0, 10, 0, 10)); Icon(Icons[V.Category], X(20), Y(150), S); Put(Sorts[V.Category], 39, 151);
+			Put(TEXT("Power ") + (V.Power > 1 ? FString::FromInt(V.Power) : FString(TEXT("--"))), 104, 151); Put(TEXT("Accuracy ") + (V.Accuracy > 0 && V.Accuracy <= 100 ? FString::FromInt(V.Accuracy) : FString(TEXT("--"))), 184, 151);
+			const TArray<FString> Lines = Fold(Dex.MoveSaid[M.Moves[i].Move], 256); for (int k = 0; k < Lines.Num() && k < 3; k++) Put(Lines[k], 24, 172 + k * 17);
 		}
-		Foot(G.Leaf == 2 ? TEXT("Up, down: moves") : TEXT("Up, down: other Pokémon"), TEXT("Left, right: pages   {btn:B} Back"));
 	}
 	if (G.Wipe < 1 && G.OnShow != EScreen::Save) DrawRect(FLinearColor(0, 0, 0, 1 - G.Wipe), 0, 0, W, H);
 }

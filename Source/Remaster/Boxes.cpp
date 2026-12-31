@@ -102,14 +102,17 @@ void ARemasterGame::PlayBoxes(int Along, int Across, int Side)
 		if (BoxHeld >= 0) { BoxHeld = -1; return; }
 		return Question(EAsk::Box, BoxSaid(TEXT("goon")), { TEXT("Yes"), TEXT("No") }, 1); // BoxActs empty: this question
 	}
-	if (!Confirm() || BoxAt < 0) return;
+	const bool bGrab = Pressed(TEXT("Gamepad_FaceButton_Left"), TEXT("C")); // lifts and puts down without the list of choices
+	if ((!Confirm() && !bGrab) || BoxAt < 0) return;
 	const int Place = BoxAt >= PARTY ? BoxAt : Story.BoxShown * BOX_SIZE + BoxAt;
 	if (BoxHeld >= 0)
 	{
+		if (bGrab) Speaker->Play(SE_YES);
 		if (BoxHeld == Place || Story.Shift(Dex, BoxHeld, Place)) BoxHeld = -1; else Say({ BoxSaid(TEXT("last")) });
 		return;
 	}
 	const FMon* M = Story.At(Place); if (!M) return;
+	if (bGrab) { BoxHeld = Place; Speaker->Play(SE_YES); return; }
 	BoxActs = { DO_MOVE, Place >= PARTY ? DO_DEPOSIT : DO_WITHDRAW, DO_SUMMARY, DO_RELEASE, DO_BACK };
 	Question(EAsk::Box, FString(), { BoxSaid(TEXT("do_move")), BoxSaid(Place >= PARTY ? TEXT("do_deposit") : TEXT("do_withdraw")), BoxSaid(TEXT("do_summary")), BoxSaid(TEXT("do_release")), BoxSaid(TEXT("do_cancel")) }, 4);
 }
@@ -224,7 +227,7 @@ void ARemasterHUD::DrawBoxes(const ARemasterGame& G, int S, float X0, float Y0) 
 	}
 	if (!G.Pages.Num())
 	{
-		const FString Help = G.Named(TEXT("{btn:A} Choose  {btn:B} Back  {btn:L}{btn:R} Box"));
+		const FString Help = G.Named(G.BoxHeld >= 0 ? TEXT("{btn:Y} Put here  {btn:L}{btn:R} Box  {btn:B} Back") : TEXT("{btn:A} Choose  {btn:Y} Move  {btn:L}{btn:R} Box  {btn:B} Back"));
 		Write(Help, X(462 - Wide(Help)), Y(245), S, 99, 1, true);
 		if (G.BoxHeld >= 0) Write(Fit(TEXT("Move it where?"), 429 - Wide(Help)), X(17), Y(245), S, 99, 1, true);
 	}
