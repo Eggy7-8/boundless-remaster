@@ -20,7 +20,7 @@ def stand(name, M):
             for x, y, z, yaw, size, high in L: stand(k, M @ Matrix.Translation((x, -z, y)) @ Matrix.Rotation(math.radians(-yaw), 4, 'Z') @ Matrix.Diagonal((size, size, high, 1)))
 if '--zone' in opt:
     S = json.load(open('extracted/game/scenes.json', encoding='utf8'))['scenes'][opt['--zone']]
-    for m in S['models']: x, y, z = m['at']; stand(m['mesh'], Matrix.Translation((x, -z, y)) @ Matrix.Rotation(math.radians(-m['yaw']), 4, 'Z'))
+    for m in S['models']: x, y, z = m['at']; stand(m['mesh'], Matrix.Translation((x, -z, y)) @ Matrix.Rotation(math.radians(m['yaw']), 4, 'Z'))
     if '--at' in opt: q = [float(v) for v in opt['--at'].split(',')]; i = [min(max(int(v), 0), n - 1) for v, n in zip(q, (S['w'], S['h']))]; opt['--at'] = f"{q[0]},{-q[1]},{(S['height'][i[1]][i[0]] or 0) + 1}"
     opt.setdefault('--size', '18'); opt.setdefault('--from', '0,-1,.95')
 elif len(a) == 1 and os.path.exists(f'extracted/hd/places/{os.path.basename(a[0])[:-4]}.json') and '/hd/' in a[0].replace(os.sep, '/'): stand(os.path.basename(a[0])[:-4], Matrix()); opt.setdefault('--at', '0,0,1'); opt.setdefault('--size', '50'); a = []

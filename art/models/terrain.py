@@ -103,7 +103,8 @@ class Land:
         bm = bmesh.new(); u = bm.loops.layers.uv.new('u')
         for f in faces:
             g = bm.faces.new([bm.verts.new(p + V((0, 0, up))) for p in f.p])
-            for l, q in zip(g.loops, f.uv): l[u].uv = uv(q) if uv else q
+            q = f.uv; flat = own and not uv and abs(sum(q[i-1][0]*q[i][1] - q[i][0]*q[i-1][1] for i in range(len(q)))) < .012*f.area; t = V((1, 0, 0)) if abs(f.n.z) > .92 else V((-f.n.y, f.n.x, 0)).normalized(); w = V((0, 1, 0)) if abs(f.n.z) > .92 else f.n.cross(t)      # one stripe of the old picture drawn out over a face would smear: the texture lies in metres there
+            for l, q, p in zip(g.loops, f.uv, f.p): l[u].uv = (p.dot(t)/2, p.dot(w)/2) if flat else uv(q) if uv else q
         base = len(s.m.bm.verts); n = len(bm.verts); s.m.add(bm, mat, uv='keep' if own or uv else None); s.m.bent.update((base + i, (None, (1, 1, 1))) for i in range(n))      # big faces: shade in their few corners would spread over all of them
 
 def lip(land, a, b, out, hang, thick=.10, wave=.10, mat='grass', tufts=True):

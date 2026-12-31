@@ -174,7 +174,7 @@ static void Strew(AActor* Stage, UStaticMeshComponent* Land, const FString& Name
 		auto* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(Stage); C->SetupAttachment(Land); C->SetStaticMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->bCastShadowAsTwoSided = true; C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;
 		if (Kind.StartsWith(TEXT("hd_tuft"))) { C->SetCastShadow(false); C->bAffectDistanceFieldLighting = false; C->SetCullDistances(3200, 4200); }
 		TArray<FTransform> All; All.Reserve(K.Count);
-		for (int i = 0; i < K.Count; i++, At += 24) { float V[6]; FMemory::Memcpy(V, &Raw[At], 24); All.Emplace(FRotator(0, -V[3], 0), FVector(V[0], V[2], V[1]) * 100, FVector(V[4], V[4], V[5])); }
+		for (int i = 0; i < K.Count; i++, At += 24) { float V[6]; FMemory::Memcpy(V, &Raw[At], 24); All.Emplace(FRotator(0, V[3], 0), FVector(V[0], V[2], V[1]) * 100, FVector(V[4], V[4], V[5])); }
 		Dress(C); C->RegisterComponent(); C->AddInstances(All, false);
 	}
 }

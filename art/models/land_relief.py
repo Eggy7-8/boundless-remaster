@@ -108,6 +108,11 @@ def plates(slot, merge=9, tol=.72, soft=False, least=3, calm=.35, box=None):
         loops.sort(key=lambda P: -abs(area(P))); T = tessellate_polygon([[V((x, y, 0)) for x, y in P] for P in loops]); F = [p for P in loops for p in P]; tri = [[F[i] for i in t] for t in T]; tri = [t if area(t) > 0 else t[::-1] for t in tri if abs(area(t)) > 1e-9]
         rel = lambda i: float(C[i][0] - C[main][0]); out.append((lin[kind], rel(kind), tri, [(p, q, o if o in (None, -9) else rel(o)) for p, q, o in rim]))
     KNOWN[k] = out; return out
+def flips(slot): m = re.search(r'_(\d+)[a-z]$', slot); n = int(m[1]) if m else 3; return bool(n & 4), bool(n & 8)      # does every second picture lie mirrored (across, up)? The number in the name says so
+def turned(A, x, y):
+    """The plates of a mirrored picture."""
+    if not (x or y): return A
+    g = lambda p: (1 - p[0] if x else p[0], 1 - p[1] if y else p[1]); odd = bool(x) != bool(y); return [(c, r, [[g(p) for p in (t[::-1] if odd else t)] for t in tri], [(g(q), g(p), o) if odd else (g(p), g(q), o) for p, q, o in rim]) for c, r, tri, rim in A]
 def clip(P, poly):
     """P cut to the convex shape poly (turning left)."""
     for i in range(len(poly)):
@@ -136,7 +141,7 @@ def halves(f):
 def relief(land, slot, faces, depth=.05, mat='plaster__ffffff', solid=0, soft=False, merge=9, up=0, calm=.35, tol=.72, least=3, thick=.12, box=None, flat=False):
     verts, polys, cols, uvs = [], [], [], []; size = SETS.get(mat.split('__')[0], {}).get('metres', 2)
     A = plates(slot, merge, tol, soft, least, calm, box); lo = min([r for _, r, _, _ in A] or [0]); hi = max([r for _, r, _, _ in A] or [0]); span = max(25, hi - lo); level = lambda r: 0 if flat else (r - hi)/span*depth
-    paint = plain(mat)
+    paint = plain(mat); mu, mv = flips(slot)
     def put(P, c, uv): i = len(verts); verts.extend(P); polys.append(range(i, i + len(P))); cols.extend([np.clip(np.asarray(c)/paint, 0, 1)]*len(P)); uvs.extend(uv)
     for f in [g for f in faces for g in halves(f)]:
         sg = sum(f.uv[i-1][0]*f.uv[i][1] - f.uv[i][0]*f.uv[i-1][1] for i in range(len(f.uv)))/2; n = f.n; t = V((1, 0, 0)) if abs(n.z) > .92 else V((-n.y, n.x, 0)).normalized(); w = V((0, 1, 0)) if abs(n.z) > .92 else n.cross(t); world = lambda P: [(p.dot(t)/size, p.dot(w)/size) for p in P]
@@ -148,7 +153,7 @@ def relief(land, slot, faces, depth=.05, mat='plaster__ffffff', solid=0, soft=Fa
         for i in range(math.floor(min(us) + .004), math.ceil(max(us) - .004)):
             for j in range(math.floor(min(vs) + .004), math.ceil(max(vs) - .004)):
                 full = all(f.holds(i + x, j + y) for x, y in ((.002, .002), (.998, .002), (.002, .998), (.998, .998)))
-                for c, r, tri, rim in A:
+                for c, r, tri, rim in turned(A, mu and i % 2, mv and j % 2):
                     h = level(r); dark = np.asarray(c)*(1 if flat else 1 + .22*(r - hi)/span)
                     for T in tri:
                         q = [(x + i, y + j) for x, y in T]
@@ -268,11 +273,11 @@ def boards(mat, edge=None, wide=.26, thick=.07):
             if edge:
                 for y in ((lo.y - .02, hi.y - .12) if X else (lo.x - .02, hi.x - .12)): a, b = ((lo.x, y, z), (hi.x, y + .14, z + .10)) if X else ((y, lo.y, z), (y + .14, hi.y, z + .10)); land.m.box(a, b, edge, .02)
     return rule
-def copies(mesh, gap=.12, side=False, tall=None, turn=0, foot=False, least=0):
+def copies(mesh, gap=.12, side=False, tall=None, turn=0, foot=False, least=0, long=0):
     """One copy of a thing for every group of old faces. side: its back or arm is where the upper half leans to; else long things turn with their length. tall: the copy's own height (then it is scaled)."""
     def rule(land, slot, F):
         for g, lo, hi in groups(F, gap):
-            if hi.z - lo.z < least: continue
+            if hi.z - lo.z < least or max(hi.x - lo.x, hi.y - lo.y) < long: continue
             c = (lo + hi)/2; low = [f for f in g if f.middle.z < lo.z + (hi.z - lo.z)*.3] or g; top = [f for f in g if f.middle.z > lo.z + (hi.z - lo.z)*.72] or g; mid = lambda G: sum((f.middle*f.area for f in G), V((0, 0, 0)))/sum(f.area for f in G); a, b = mid(low), mid(top)
             if side:
                 d = b - (a if foot else c); d.z = 0; long_x = hi.x - lo.x > hi.y - lo.y

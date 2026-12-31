@@ -13,7 +13,7 @@ def gate(n):
     m=Model(n);c=-.49
     for s in (-1,1):
         x=c+s*3.01
-        m.lathe([(.61,.19),(.61,1.22),(.48,1.46),(.41,1.53),(.41,3.67),(.48,3.79),(.48,4.02)],(x,0,0),midnight,8,.025)
+        m.lathe([(.66,.19),(.66,.30),(.61,.36),(.61,1.18),(.60,1.22),(.48,1.46),(.41,1.53),(.41,3.67),(.48,3.79),(.48,4.02)],(x,0,0),midnight,8,.025)
         for z,r in ((.35,.624),(1.29,.593),(1.5,.5),(3.72,.49),(3.94,.53)):
             m.cyl((x,0,z),(x,0,z+.085),r,metal('4c5598'),8)
         for j in range(8):
@@ -27,7 +27,7 @@ def gate(n):
         bar(m,(c+3.02*cos(a),-.21,3.91+2.64*sin(a)),(c+3.02*cos(a),.21,3.91+2.64*sin(a)),.075,iron)
     for j in range(5):
         a=(j+1)*pi/6
-        T=put(c+3.02*cos(a),0,3.91+2.63*sin(a),Matrix.Rotation(a-pi/2,4,'Y'))
+        T=put(c+3.02*cos(a)+.20*cos(a),0,3.91+2.63*sin(a)+.20*sin(a),Matrix.Rotation(a-pi/2,4,'Y'))
         color=['2084ff','ff9624','35db66','ff9624','2084ff'][j]
         m.lathe([(.01,-.83),(.65,.15),(.66,.23)],(0,0,0),midnight,5,start=90,M=T)
         for r,z,mat in ((.66,.21,blue),(.53,.25,lamp(color)),(.31,.285,midnight),(.17,.31,lamp(color))):
@@ -91,10 +91,13 @@ def planter(n):
     sweep(m,P,soft([(-.2,.13),(-.02,.13),(-.02,.31),(-.085,.36),(-.085,.77),(-.02,.81),(-.02,.94),(-.26,.94),(-.26,.72)],.032),blue)
     rim(m,P,.87,.13,metal('507bae'),.008,.23)
     lid(m,ellipse(0,0,2.07,2.07,8,pi/8),.68,.15,stucco('584637'))
-    for j in range(32):
-        a=tau*j/13+.21*(j//13);r=1.6-j*.03
-        x,y=cos(a)*r,sin(a)*r
-        m.ball((x,y,1.11+.014*j),.43,'flat__'+('21845c' if j%3 else '3da764'),(.91,.97,.64),n=2)
+    m.lathe([(1.6,.8),(1.5,1.0),(.9,1.3),(0,1.42)],(0,0,0),'flat__0d4440',16)
+    S=[]
+    for k,(q,h,t) in enumerate(((1.62,.93,.18),(1.42,1.07,.32),(1.18,1.2,.46),(.9,1.32,.6),(.6,1.41,.72),(.28,1.47,.84))):
+        L=round(tau*q/.24)
+        for j in range(L):
+            a=tau*(j+k*.4)/L;S.append(((q*cos(a),q*sin(a),h),(cos(a),sin(a),.25),t))
+    leaves(m,S,.36,.32,.5,high=1.7)
     for j in range(17):
         a=tau*j/8;r=1.38 if j<8 else .73 if j<16 else 0
         x,y=r*cos(a),r*sin(a)+.14;z=2.015-.24*r
@@ -168,6 +171,7 @@ def hall(n):
         for (r,z),(q,t),col in zip([(1,3.97),(.96,4.16),(.89,4.32),(.77,4.84),(.62,5.16)],[(.96,4.16),(.89,4.32),(.77,4.84),(.62,5.16),(.51,5.25)],[ice,lamp('ffe349'),midnight,violet,lamp('a657ff')]):
             skin(m,[[(x*k,.55+(y-.55)*k,h) for x,y in P] for k,h in ((r,z),(q,t))],col,True)
         lid(m,ellipse(0,.55,2.08,2.53,8,pi/8),5.08,.16,midnight)
+        doorway(m,c-.77,c+.77,.25,2.035,-4,-1.7)
         portal(m,c,-3.49,1.54,.275,1.76,blue,cyan,depth=1.83)
         for s in (-1,1):panel(m,c+s*1.09,-3.17,1.39,.34,.72,2.26,midnight)
         panel(m,c,-3.31,2.41,2.49,.59,.25,blue)

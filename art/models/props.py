@@ -146,6 +146,51 @@ def hd_lavender(m):
 @prop
 def hd_dish(m):      # a light sunk into the paving
     m.lathe([(.20, 0), (.20, .025), (.15, .03)], (0, 0, 0), 'plaster__a8a49c', 14); m.lathe([(.15, .028), (0, .034)], (0, 0, 0), 'window__fff0c0', 14)
+
+# ---- machines on the roofs of the cities (land_build.py sets them)
+@prop
+def hd_roof_fan(m):
+    g, d = 'metal_painted__b4bac2', 'metal_painted__7c8490'
+    for x in (-.55, .45): m.box((x, -.5, 0), (x + .1, .5, .16), d, .015)
+    m.box((-.7, -.55, .14), (.7, .55, .82), g, .04)
+    for x in (-.35, .35):
+        m.lathe([(.30, .80), (.30, .90), (.27, .92), (.25, .86)], (x, 0, 0), d, 18); m.lathe([(0, .85), (.25, .85)], (x, 0, 0), 'flat__3a4048', 18); m.lathe([(0, .93), (.07, .91), (.07, .86)], (x, 0, 0), g, 10)
+        for a in range(4): m.box((.05, -.05, .87), (.24, .05, .89), g, .005, M=Matrix.Translation((x, 0, 0)) @ Matrix.Rotation(math.radians(20 + 90*a), 4, 'Z'))
+    for i in range(5): m.box((-.6, -.57, .24 + i*.105), (.6, -.54, .30 + i*.105), d, .008)
+@prop
+def hd_roof_box(m):
+    g, d = 'metal_painted__c6cacc', 'metal_painted__868c96'; m.box((-.75, -.5, .1), (.35, .5, 1.0), g, .05); m.box((-.8, -.55, 0), (.4, .55, .1), d, .02); m.box((.3, -.28, .3), (.85, .28, .75), g, .04); m.tube([V((.8, 0, .52)), V((.98, 0, .5)), V((1.05, 0, .36)), V((1.05, 0, 0))], .14, d, 12)
+    for i in range(6): m.box((-.64, -.525, .24 + i*.11), (.22, -.49, .30 + i*.11), d, .008)
+@prop
+def hd_roof_pipe(m):
+    g, d = 'metal_painted__aeb4ba', 'metal_painted__747c88'
+    for x, y, h, r in ((-.35, .1, 1.0, .13), (.15, -.2, .7, .10), (.5, .25, 1.25, .11)): m.lathe([(r*2, 0), (r*2, .05), (r*1.1, .12), (r, .16), (r, h), (r*.9, h + .04)], (x, y, 0), g, 14); m.lathe([(r*1.2, h + .04), (r*1.9, h + .08), (r*1.8, h + .12), (.02, h + .26)], (x, y, 0), d, 14)
+@prop
+def hd_roof_tank(m):
+    w, d = 'planks__a88560', 'metal_painted__545c6a'
+    for x in (-.5, .5):
+        for y in (-.5, .5): m.cyl((x, y, 0), (x*.9, y*.9, .8), .05, d, 8)
+    for s in (-1, 1): m.cyl((-.5, s*.48, .15), (.48, s*.46, .7), .025, d, 6); m.cyl((s*.48, -.5, .15), (s*.46, .48, .7), .025, d, 6)
+    m.box((-.62, -.62, .76), (.62, .62, .86), d, .02); m.lathe([(.66, .86), (.68, 1.0), (.68, 1.9), (.66, 2.0)], (0, 0, 0), w, 20); m.lathe([(.76, 1.98), (.74, 2.03), (.1, 2.42), (0, 2.45)], (0, 0, 0), d, 20)
+    for z in (1.05, 1.42, 1.8): m.lathe([(.685, z), (.71, z + .01), (.71, z + .05), (.685, z + .06)], (0, 0, 0), d, 20)
+@prop
+def hd_roof_house(m):
+    w, d = 'plaster__b8b8b8', 'metal_painted__5c6674'; m.box((-1.0, -.8, 0), (1.0, .8, 1.75), w, .04); m.box((-1.1, -.9, 1.75), (1.1, .9, 1.9), 'plaster__d0d0d0', .03); m.box((-.4, -.86, 0), (.4, -.78, 1.5), d, .02); m.box((-.32, -.88, .05), (.32, -.84, 1.42), 'metal_painted__7c8898', .015); m.ball((.24, -.9, .72), .035, 'metal_painted__d8d8d8', n=2); m.box((-.55, -1.05, 1.5), (.55, -.78, 1.57), d, .02)
+
+@prop
+def hd_tub(m):
+    """A round wooden tub full of leaves and red and yellow flowers."""
+    n = 14
+    for i in range(n): m.box((-.095, -.47, 0), (.095, -.42, .46), 'planks__a88a5c' if i % 2 else 'planks__987a4e', .012, M=around(360*i/n))
+    for z in (.08, .34): m.lathe([(.475, z), (.50, z + .01), (.50, z + .05), (.475, z + .06)], (0, 0, 0), 'metal_painted__54442c', 28)
+    m.lathe([(.44, .02), (.44, .38), (0, .40)], (0, 0, 0), 'flat__4a3a2e', 18); r = random.Random(5)
+    for i in range(26): a = i*2.4; q = .42*math.sqrt((i + .5)/26); m.ball((math.cos(a)*q, math.sin(a)*q, .50 + .16*(1 - q/.42)), r.uniform(.10, .14), 'leaf_flat__' + ('5a9a30', '6cae38', '86c048')[i % 3], scale=(1, 1, .75), n=1, rough=.25, seed=i, sway=lambda p: max(0, p.z - .4)*.4)
+    for i in range(13):
+        a = i*2.4 + .7; q = .38*math.sqrt((i + .5)/13); p = V((math.cos(a)*q, math.sin(a)*q, .66 + .12*(1 - q/.38))); c = ('f06050', 'f8d840')[i % 3 == 2]
+        for k in range(5): t = k*1.2566; m.ball(p + V((math.cos(t)*.038, math.sin(t)*.038, 0)), .032, 'flat__' + c, scale=(1, 1, .5), n=1)
+        m.ball(p + Z*.012, .022, 'flat__fce860', n=1)
+@prop
+def hd_bollard(m): m.lathe([(.27, 0), (.27, .05), (.19, .10), (.17, .40), (.20, .46), (.36, .52), (.40, .60), (.37, .69), (.22, .77), (0, .80)], (0, 0, 0), 'metal_painted__e86450', 18)
 if __name__ == '__main__':
     want = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     for n, f in ALL.items():

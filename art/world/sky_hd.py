@@ -13,25 +13,19 @@ def blur(a, r):
     k = np.exp(-.5*(np.arange(-3*r, 3*r + 1)/r)**2); k /= k.sum(); m = 3*r
     for ax in (0, 1): p = np.pad(a, [(m, m) if i == ax else (0, 0) for i in (0, 1)], mode='edge'); a = sum(w*np.take(p, range(i, i + a.shape[ax]), ax) for i, w in enumerate(k))
     return a
-def cloud(luck, x, y, wide, tall):
-    """A heap of round puffs, flat below, lit from the upper left; painted in a window of its own: (rows, columns, light, where it is)."""
-    puffs = []; n = max(3, round(wide/tall*1.5))
-    for i in range(n):      # big heads side by side, the highest near the middle
-        t = (i + .5)/n*2 - 1 + luck.uniform(-.12, .12); top = tall*(1 - .72*abs(t)**1.5)*luck.uniform(.78, 1.05); r = top*luck.uniform(.36, .46); puffs += [(x + t*wide*.40, y + top - r, r), (x + t*wide*.42 + luck.uniform(-.3, .3)*r, y + r*.55, r*luck.uniform(.95, 1.2))]
-    for times, lo, hi in ((7, .34, .55), (3, .30, .5)):      # smaller ones all over their rims, and on those again
-        for px, py, r in list(puffs):
-            for _ in range(times): a = luck.uniform(-.35, 3.5); puffs.append((px + math.cos(a)*r*.80, max(y + .1*tall, py + math.sin(a)*r*.80), r*luck.uniform(lo, hi)))
-    x0, x1 = (f(p[0] + s*p[2] for p in puffs) for f, s in ((min, -1), (max, 1))); top = max(p[1] + p[2] for p in puffs); c0, c1 = int(x0*PX) - 8, int(x1*PX) + 8; r0, r1 = max(0, int((50 - top)*PY) - 8), min(H, int((50 - y)*PY) + 40); C = np.arange(c0, c1); X = C/PX; Y = 50 - np.arange(r0, r1)/PY
-    Z = np.full((r1 - r0, c1 - c0), -1e3); L = np.zeros(Z.shape)
-    for px, py, r in puffs:
-        i0, i1 = np.searchsorted(-Y, (-py - r, -py + r)); j0, j1 = np.searchsorted(X, (px - r, px + r))
-        if i1 <= i0 or j1 <= j0: continue
-        dx = X[None, j0:j1] - px; dy = Y[i0:i1, None] - py; q = dx*dx + dy*dy; z = np.sqrt(np.maximum(0, r*r - q)); s = (slice(i0, i1), slice(j0, j1)); front = (q < r*r) & (z + r*.25 > Z[s]); Z[s] = np.where(front, z + r*.25, Z[s]); L[s] = np.where(front, .5 + .5*(-.50*dx + .74*dy + .45*z)/r*.55 - .02, L[s])
-    on = ((Z > -999) & True).astype(float)*np.clip((Y[:, None] - y + .10*tall)/(.30*tall), 0, 1)**1.5; up = np.clip((Y[:, None] - y)/tall, 0, 1); return slice(r0, r1), C % W, np.clip(.58*L + .62*up**.6, 0, 1), on
+def lay(x, y, wide, tall, away=0., layers=5):
+    """A cloud: billow before billow, each white at its scalloped rim and blue further down; the foot fades out."""
+    m = tall*.35 + 1; c0, c1 = int((x - wide/2 - m)*PX), int((x + wide/2 + m)*PX); r0, r1 = max(0, int((50 - y - tall*1.25)*PY)), min(H, int((50 - y + tall*.12)*PY)); C = np.arange(c0, c1); X = C/PX; Y = 50 - np.arange(r0, r1)[:, None]/PY; at = np.ix_(range(r0, r1), C % W); shift = luck.uniform(-.16, .16)
+    foot = np.clip((Y - y + tall*.08 + .02*tall*np.sin(X*5/tall))/(.26*tall), 0, 1)**1.4
+    for k in range(layers):
+        d = k/(layers - 1); edge = np.full(X.shape, -99.); high = tall*(1 - .72*d); reach = wide/2*(.50 + .50*d); n = max(4, round(2*reach/(tall*(.27 - .07*d)))); mid = shift*wide*(1 - d) + luck.uniform(-.05, .05)*wide
+        for i in range(n):
+            t = (i + luck.uniform(.2, .8))/n*2 - 1; r = tall*luck.uniform(.13, .29)*(1 - .25*d)*(1 - .45*abs(t)); h = high*(1 - abs(t)**2.8*.9)*luck.uniform(.80, 1.0); q = x + mid + t*reach
+            for px, py, s in ((q, y + h - r, r), *((q + luck.uniform(-1, 1)*r, y + h - r*luck.uniform(.4, 1.1), r*luck.uniform(.35, .6)) for _ in range(4))): dx = X - px; on = np.abs(dx) < s; edge[on] = np.maximum(edge[on], py + np.sqrt(s*s - dx[on]**2))
+        k9 = np.exp(-.5*(np.arange(-60, 61)/22.)**2); k9 /= k9.sum(); calm = np.convolve(np.pad(np.maximum(edge, y), 60, mode='edge'), k9, 'valid'); on = blur((Y < edge).astype(float), 1)*foot; side = np.clip((X - x)/wide + .5, 0, 1)      # the right is turned away from the sun
+        s = np.clip(1.02 - ((.45*edge + .55*calm) - Y)/(tall*(.46 - .12*d)), 0, 1)**.9*(.80 + .20*np.clip((Y - y)/tall*1.6 + .25, 0, 1)) - .16*side; s = blur(s, 2)
+        old = mask[at]*(1 - on); new = on + old; w = on/np.maximum(new, 1e-4); shade[at] = shade[at]*(1 - w) + s*w; far[at] = far[at]*(1 - w) + away*w; mask[at] = new
 luck = random.Random(12); shade = np.zeros((H, W)); mask = np.zeros((H, W)); far = np.zeros((H, W))
-def lay(x, y, wide, tall, away=0.):
-    R, C, L, on = cloud(luck, x, y, wide, tall); on = blur(on, 2 if tall > 3 else 1); s = blur(L, 3); s = blur(.55*s + .45*(np.floor(s*5 + .5)/5), 2); at = np.ix_(range(R.start, R.stop), C)      # broad strokes of the brush, softened
-    shade[at] = shade[at]*(1 - on) + s*on; far[at] = far[at]*(1 - on) + away*on; mask[at] = np.maximum(mask[at], on)
 for i in range(13): lay(i*12.3 + luck.uniform(-4, 4), 6.6 + luck.uniform(-.4, .6), luck.uniform(12, 22), luck.uniform(1.6, 3.6), .66)      # the bank over the horizon
 for x, y, w, t in ((16, 8.4, 36, 12), (49, 9.8, 20, 5.5), (79, 8.2, 44, 14.5), (112, 10.5, 18, 5), (136, 8.6, 32, 10)): lay(x, y, w, t, .08)
 for x, y, w, t in ((36, 29, 17, 3.4), (100, 33, 21, 4), (128, 27.5, 12, 2.4), (62, 37, 11, 2), (152, 36, 16, 3)): lay(x, y, w, t, .22)

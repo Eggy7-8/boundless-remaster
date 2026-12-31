@@ -58,8 +58,16 @@ class Stage:
         if s.m.bm.faces: s.add(part(s.m, **k))
         s.m = Model(s.name + '_own')
     def sky(s): wide, h = 160, 50; q = 2*wide/(h*3.2); s.S['clearing_sky'] = [(np.array([(-wide, 100, -4), (wide, 100, -4), (wide, 100, h - 4), (-wide, 100, h - 4)], float), np.tile((0., -1, 0), (4, 1)), np.array([(0, 1), (q, 1), (q, 0), (0, 0)], float), np.array([(.72, .72, .72, 1)]*4), np.array([0, 1, 2, 0, 2, 3]))]
+    def fewer(s):
+        """Tints go into the vertex colours, so that a stage has a handful of materials and not two hundred."""
+        T = {}
+        for n, L in s.S.items():
+            tex, _, tint = n.partition('__'); c = np.array(linear(tint)) if tint else None
+            if n.startswith('HD_') and tint and tex.split('_')[1] not in ('lamp', 'window', 'water', 'glass') and tint != 'ffffff' and c.max() > .05: L = [(P, N, q, np.column_stack([C[:, :3]*c, C[:, 3]]), I) for P, N, q, C, I in L]; n = tex + '__ffffff' if tex == 'HD_flat' else tex
+            T.setdefault(n, []).extend(L)
+        s.S = T
     def save(s, most=300000):
-        s.flush(floor=0); J = dict(asset=dict(version='2.0', generator='stages_hd.py'), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0, name=s.name)], meshes=[dict(name=s.name, primitives=[])], materials=[], accessors=[], bufferViews=[], buffers=[]); B = bytearray(); total = 0
+        s.flush(floor=0); s.fewer(); J = dict(asset=dict(version='2.0', generator='stages_hd.py'), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0, name=s.name)], meshes=[dict(name=s.name, primitives=[])], materials=[], accessors=[], bufferViews=[], buffers=[]); B = bytearray(); total = 0
         def acc(x, kind, comp, **k):
             J['bufferViews'].append(dict(buffer=0, byteOffset=len(B), byteLength=x.nbytes)); J['accessors'].append(dict(bufferView=len(J['bufferViews']) - 1, componentType=comp, count=len(x), type=kind, **k)); B.extend(x.tobytes()); B.extend(b'\0'*(-len(B) % 4)); return len(J['accessors']) - 1
         for n, L in s.S.items():
@@ -122,7 +130,7 @@ def rock(name, seed, mat='rock_grey', n=3, moss=None, flat=.72, lumps=3):
 def wood(s, kinds, spots, high, light=lambda x, y: 1, size=(.88, 1.12), foot=.05):
     """Trees at spots, each on the ground; their feet are remembered for the ground's shade."""
     for x, y in spots:
-        k = s.r.uniform(*size); q = light(x, y); s.add(s.r.choice(kinds), (x, y, high(x, y) - foot), s.r.uniform(0, 360), k, k*s.r.uniform(.92, 1.1), q if isinstance(q, (int, float)) else 1, (1, 1, 1) if isinstance(q, (int, float)) else q); s.feet.append((x, y, 2.3*k))
+        k = s.r.uniform(*size); q = light(x, y) if callable(light) else light; s.add(s.r.choice(kinds), (x, y, high(x, y) - foot), s.r.uniform(0, 360), k, k*s.r.uniform(.92, 1.1), q if isinstance(q, (int, float)) else 1, (1, 1, 1) if isinstance(q, (int, float)) else q); s.feet.append((x, y, 2.3*k))
 def rows(r, y0, y1, x0, x1, step, skip=lambda x, y: False):
     """Uneven rows, no pattern: (x, y)."""
     y = y0; L = []
@@ -147,17 +155,38 @@ def spread(near, far, step, more=1.22):
     q = step
     while L[0] > far[0]: q *= more; L.insert(0, max(L[0] - q, far[0]))
     return L
-def cliff(s, line, foot, high, mat='cliff_rock', turf='grass', deep=1.5, seed=1):
-    """A rock face along points (x, y) (solid to the left, walking along it), with a lip of turf; foot(x, y) its lower edge."""
-    land = terrain.Land(f'cliff{seed}'); F = []; T = []
-    for (ax, ay), (bx, by) in zip(line, line[1:]):
-        n = max(1, round(math.hypot(bx - ax, by - ay)/2)); d = V((bx - ax, by - ay, 0)).normalized(); o = V((d.y, -d.x, 0))
-        for i in range(n):
-            a, b = (V((ax + (bx - ax)*t, ay + (by - ay)*t, 0)) for t in (i/n, (i + 1)/n)); za, zb = foot(a.x, a.y) - .4, foot(b.x, b.y) - .4; ta, tb = high(a.x, a.y), high(b.x, b.y); F.append(terrain.Face([a + U*za, b + U*zb, b + U*tb, a + U*ta], [(0, 0), (1, 0), (1, 1), (0, 1)], [(1,)*4]*4)); T.append((a + U*ta, b + U*tb, o))
-    land.cliffs[mat] = (mat, F, deep); terrain.cliffs(land)
+def crag(s, line, foot, top, mat='cliff_rock', step=.7, deep=1.4, scale=1.6, lean=.12, light=.8, ink=None, turf=None, seed=1):
+    """A rock face of big round boulders in layers along points (x, y); what lies in front of it is to the right, walking along it. turf: grass that hangs over its edge."""
+    L = [V((*p, 0)) for p in line]; P = []
+    for a, b in zip(L, L[1:]): n = max(1, round((b - a).length/step)); P += [a.lerp(b, i/n) for i in range(n)]
+    P.append(L[-1]); O = []
+    for i in range(len(P)): d = (P[min(i+3, len(P)-1)] - P[max(i-3, 0)]).normalized(); O.append(V((d.y, -d.x, 0)))
+    zs = [(foot(p.x, p.y) - .3, top(p.x, p.y)) for p in P]; m = max(3, round(max(b - a for a, b in zs)/step)); grid = np.zeros((m + 1, len(P), 3)); ink_ = np.ones((m + 1, len(P), 4)); w = kit.SETS.get(mat.split('__')[0], {}).get('metres', 2)*1.6; far = 0; uv = np.zeros((m + 1, len(P), 2))
+    for i, (p, o, (z0, z1)) in enumerate(zip(P, O, zs)):
+        far += (p - P[i-1]).length if i else 0
+        for k in range(m + 1):
+            t = k/m; z = z0 + (z1 - z0)*t; q = V((p.x/scale, p.y/scale, z*1.5/scale + .35*num(p*.5) + seed)); d, _ = noise.voronoi(q); lump = min(1, (d[1] - d[0])*1.7); lump = math.sqrt(lump*(2 - lump)); e = min(1, (m - k)/1.5)*min(1, .3 + k/2); r = deep*(.50*lump + .30*num(V((p.x*.2, p.y*.2, z*.9/scale + seed))) - .10)*e; g = p + o*(r - lean*(z - z0)); grid[k, i] = (g.x, g.y, z + .25*deep*(lump - .5)*e)
+            c = light*(1 - .55*(1 - lump)**1.4)*(.72 + .28*smooth(0, .35, t)); ink_[k, i, :3] = ink(g.x, g.y, z, c) if ink else (c*1.02, c, c*.98 + .02); uv[k, i] = (far/w, -z/w)
+    du, dv = np.gradient(grid, axis=1), np.gradient(grid, axis=0); N = np.cross(du, dv).reshape(-1, 3); N /= np.maximum(1e-9, np.linalg.norm(N, axis=1, keepdims=True)); n = len(P); i = np.arange((m + 1)*n).reshape(m + 1, n); a, b, c, d = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel(); s.S.setdefault('HD_' + mat, []).append((grid.reshape(-1, 3), N, uv.reshape(-1, 2), ink_.reshape(-1, 4), np.stack([a, b, c, a, c, d], 1).ravel()))
     if turf:
-        for a, b, o in T: terrain.lip(land, a, b, o, .42, .10, .20, turf, False)
-    s.add(part(land.m, ao=0))
+        for i in range(0, n - 1, 2): a, b = V(grid[m, i]), V(grid[m, min(n - 1, i + 2)]); terrain.lip(s, a, b, O[i], .55, .12, .22, turf, False)
+def roof(s, mat, xs, ys, high, ink):
+    """A sheet seen from below."""
+    s.sheet(mat, xs, ys, high, ink); P, N, q, C, I = s.S['HD_' + mat][-1]; s.S['HD_' + mat][-1] = (P, -N, q, C, I.reshape(-1, 3)[:, ::-1].ravel())
+def spike(name, seed, h, r, mat, hang=False, sides=10):
+    """Dripstone: rises from the ground, or hangs from (0, 0, 0) down."""
+    m = Model(name); q = random.Random(seed); n = 9; prof = []
+    for i in range(n): t = i/(n - 1); prof.append((max(.0, r*(1 - t)**1.35*(1 + .16*math.sin(i*2.1 + seed)) + (.03*r if i < n - 1 else 0)), h*t))
+    b = bmesh.new(); R = [[b.verts.new((math.cos(a)*x*(1 + .16*num(V((math.cos(a)*2, math.sin(a)*2, z*1.2 + seed)))) + .10*r*math.sin(z*1.7 + seed), math.sin(a)*x*(1 + .16*num(V((math.cos(a)*2 + 5, math.sin(a)*2, z*1.2 + seed)))), -z if hang else z)) for a in (2*math.pi*k/sides for k in range(sides))] for x, z in prof[:-1]]; tip = b.verts.new((0, 0, -h if hang else h))
+    for x, y in zip(R, R[1:]): [b.faces.new((x[i], x[(i+1) % sides], y[(i+1) % sides], y[i])) for i in range(sides)]
+    [b.faces.new((R[-1][i], R[-1][(i+1) % sides], tip)) for i in range(sides)]; bmesh.ops.recalc_face_normals(b, faces=b.faces); m.add(b, mat); return part(m, ao=0)
+def strip(s, mat, pts, wide, z, light=1, closed=False):
+    """A flat painted line on level ground."""
+    L = [V((*p, z)) for p in pts]; L = L + L[:1] if closed else L; b = bmesh.new(); rows = []
+    for i, p in enumerate(L):
+        a, c = (L[i-1] if i else (L[-2] if closed else p)), (L[i+1] if i < len(L)-1 else (L[1] if closed else p)); u, v = (p - a).normalized() if a != p else None, (c - p).normalized() if c != p else None; d = (u + v if u and v else u or v).normalized(); e = V((-d.y, d.x, 0)); k = 1/max(.5, e.dot(V((-(v or u).y, (v or u).x, 0)))); rows.append((b.verts.new(p - e*wide/2*k), b.verts.new(p + e*wide/2*k)))
+    for x, y in zip(rows, rows[1:]): b.faces.new((x[0], y[0], y[1], x[1]))
+    m = Model(s.name + '_line'); m.add(b, mat); q = part(m, ao=0); s.add(q, light=light)
 
 # ---- a picture from the battle's camera
 def look_from(name, out, eye=(0, -6.4, 2.3), down=6, yaw=0, w=1376, h=576, sun=3.4):
@@ -165,7 +194,7 @@ def look_from(name, out, eye=(0, -6.4, 2.3), down=6, yaw=0, w=1376, h=576, sun=3
     for m in bpy.data.materials:
         n = m.name.split('.')[0]
         if n.startswith('HD_'): kit.look(m); continue
-        m.use_nodes = True; t = m.node_tree; t.nodes.clear(); e = t.nodes.new('ShaderNodeEmission'); o = t.nodes.new('ShaderNodeOutputMaterial'); i = t.nodes.new('ShaderNodeTexImage'); f = f'{ROOT}/art/world/sky/{n}.png'; i.image = bpy.data.images.load(f if os.path.exists(f) else f'{ROOT}/extracted/textures/{n}.png'); t.links.new(i.outputs[0], e.inputs[0]); t.links.new(e.outputs[0], o.inputs[0])
+        m.use_nodes = True; t = m.node_tree; t.nodes.clear(); e = t.nodes.new('ShaderNodeEmission'); o = t.nodes.new('ShaderNodeOutputMaterial'); i = t.nodes.new('ShaderNodeTexImage'); f = f'{ROOT}/art/world/sky/{n}.png'; i.image = bpy.data.images.load(f if os.path.exists(f) else f'{ROOT}/extracted/textures/{n}.png'); t.links.new(i.outputs[0], e.inputs[0]); c = t.nodes.new('ShaderNodeMixShader'); t.links.new(i.outputs[1], c.inputs[0]); t.links.new(t.nodes.new('ShaderNodeBsdfTransparent').outputs[0], c.inputs[1]); t.links.new(e.outputs[0], c.inputs[2]); t.links.new(c.outputs[0], o.inputs[0]); m.surface_render_method = 'BLENDED' if 'beam' in n else 'DITHERED'
     c = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(c); sc.camera = c; c.location = eye; c.rotation_euler = (math.radians(90 - down), 0, math.radians(-yaw)); c.data.sensor_fit = 'VERTICAL'; c.data.angle_y = math.radians(35); c.data.clip_end = 400
     l = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN')); sc.collection.objects.link(l); l.data.energy = sun; l.data.color = (1, .95, .87); l.data.angle = .02; l.rotation_euler = V((.62, .45, -.643)).to_track_quat('-Z', 'Y').to_euler(); W = bpy.data.worlds.new('w'); sc.world = W; W.use_nodes = True; W.node_tree.nodes['Background'].inputs[0].default_value = (.45, .62, .88, 1); W.node_tree.nodes['Background'].inputs[1].default_value = .75
     for (x, y), high in ((SPOTS[0][0], 2.3), (SPOTS[1][0], 2.6)): b = bmesh.new(); bmesh.ops.create_icosphere(b, subdivisions=3, radius=1); me = bpy.data.meshes.new('p'); b.to_mesh(me); o = bpy.data.objects.new('p', me); o.scale = (.45, .3, high/2); o.location = (x, y, high/2); sc.collection.objects.link(o)      # where the two stand

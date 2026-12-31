@@ -19,7 +19,7 @@ def rib(m,a,b,w,c,M=None):
 
 def freight(n):
     m=Model(n)
-    body,edge,deep=map(paint,('51ac80','388b67','2b6e58') if n.endswith('41') else ('c08462','a15f48','804735'))
+    body,edge,deep=map(paint,('46a86c','2f8450','225f42') if n.endswith('41') else ('b4654a','96492f','6e3626'))
     m.box((-.673,-1.661,.23),(.673,1.661,1.956),deep,.045)
     for M in (E,W):
         for i in range(12):
@@ -101,6 +101,19 @@ def gable(m,x,w,y0,y1,eave,high,wallmat,roof,trim,tile=(.37,.32),tiled=True):
     if tiled: cap(m,(x,y0,high+.04),(x,y1,high+.04),trim,.063,.42)
     else: m.cyl((x,y0,high),(x,y1,high),.07,trim,10)
 
+def barrel(m,x,w,y0,y1,eave,high,wallmat,roof,trim,tiled=False):
+    P=[(math.sin(a)*w/math.sin(1.18),eave+(high-eave)*(math.cos(a)-math.cos(1.18))/(1-math.cos(1.18))) for a in [1.18*(i/3-1) for i in range(7)]]
+    m.prism([(x+u*.96,z-.10) for u,z in P],y0+.12,y1-.11,wallmat,.02)
+    m.prism([(x+u,z) for u,z in P]+[(x+u*.95,z-.15) for u,z in P[::-1]],y0,y1,roof,.03)
+    for (u,z),(v,t) in zip(P,P[1:]):
+        for y in (y0+.03,y1-.03): rib(m,(x+u,y,z-.03),(x+v,y,t-.03),.15,trim)
+        for j in range(1,6):
+            y=y0+(y1-y0)*j/6
+            rib(m,(x+u,y,z+.01),(x+v,y,t+.01),.05,trim)
+    for u,z in P[1:-1]: m.cyl((x+u,y0,z),(x+u,y1,z),.035,trim,8)
+    m.box((x-.13,y0-.02,high-.03),(x+.13,y1+.02,high+.07),paint('3f74dc'),.03)
+    for s in (-1,1): gutter(m,(x+s*w,y0,eave-.065),(x+s*w,y1,eave-.065),trim,.045)
+
 def masonry(m,a,b,y0,y1,z,front,stone,case,base,opening=(),side_count=3,rows=(.79,2.19)):
     for M,l,r,y,count in ((None,a,b,y0,0),(E,y0,y1,-b,side_count),(W,-y1,-y0,a,side_count),(N,-b,-a,-y1,2)):
         panes=[(l+(i+.5)*(r-l)/count,h,.53,.82) for i in range(count) for h in rows] if M else front
@@ -154,7 +167,7 @@ def works(n):
             for i in range(9):
                 h=.51+i*.295
                 m.box((x-.11,f-.111,h),(x+.11,f+.111,h+.265),zinc if not blue else face,.016,segments=1)
-    gable(m,.5,2.20,-1.61,3.60,3.35,4.55,face,roof,capmat,tiled=False)
+    (barrel if blue else gable)(m,.5,2.20,-1.61,3.60,3.35,4.55,face,roof,capmat,tiled=False)
     m.box((-.78,-1.465,.25),(1.78,-1.35,2.56),iron,.025)
     for x in (-.786,1.786): m.box((x-.07,-1.602,.25),(x+.07,-1.39,2.61),back,.017)
     m.box((-.88,-1.6,2.5),(1.88,-1.39,2.69),zinc,.02)
@@ -171,7 +184,7 @@ def works(n):
         m.box((-.02,-1.68,3.37),(1.02,-1.59,3.69),gold,.027)
         text_lines(m,.03,.97,3.43,3.63,-1.68,light,((0,.31,.39,.62,.68,.98),))
         for f in (-.38,2.37):
-            for s in (-1,1): rib(m,(.5,f,4.588),(.5+s*.31,f,4.435),.147,steel)
+            for s in (-1,1): rib(m,(.5,f,4.63),(.5+s*.42,f,4.60),.147,steel)
     else:
         for x in (-.105,1.105):
             m.box((x-.595,-1.53,.26),(x+.595,-1.46,2.49),paint('854d44'),.02)
@@ -335,15 +348,19 @@ def polygon(r,n=8,angle=math.pi/8):
 
 def reservoir(n):
     m=Model(n)
-    green=paint('65c39e')
-    deep=paint('408f75')
-    rim=paint('50a489')
+    green=paint('62cc9a')
+    deep=paint('3f9a74')
+    rim=paint('54b48a')
     m.lathe([(2.02*math.cos(a),2.724+1.81*math.sin(a)) for a in [math.pi*(i/24-.5) for i in range(25)]],(0,0,0),green,36)
     for z in (1.734,2.66,3.44,4.04):
         m.lathe([(2.02*math.sqrt(1-((z+t-2.724)/1.81)**2)+d,z+t) for t,d in ((-.027,0),(-.02,.017),(.017,.017),(.03,0))],(0,0,0),rim,36)
     m.lathe([(.72,4.376),(.72,4.485),(.59,4.54),(.59,4.818),(.631,4.825),(.632,4.875),(.55,4.875),(.53,4.734),(0,4.734)],(0,0,0),deep,24,.012)
     for i in range(16): m.box((-.024,-.609,4.552),(.024,-.563,4.811),green,.009,M=around(i*22.5),segments=1)
     for i in (-1,0,1): m.box((-.39,-.026+i*.17,4.727),(.39,.026+i*.17,4.77),iron,.012)
+    arc=[V((0,2.05*math.sin(a),2.724+1.84*math.cos(a))) for a in [.36+i*.17 for i in range(10)]]
+    for x in (-.2,.2): m.tube([p+V((x,0,.05)) for p in arc],.045,deep,8)
+    for p in arc[1:]: m.cyl(p+V((-.2,0,.05)),p+V((.2,0,.05)),.026,rim,6,0)
+    m.tube([(.62,.3,4.45),(.62,.9,4.36),*[p+V((.62,.04,-.06)) for p in arc[3:]]],.10,deep,10)
     P=polygon(2.63)
     sweep(m,P,soft([(-.57,1.84),(-.04,1.84),(0,1.89),(0,2.36),(-.56,2.36),(-.57,1.84)],.04,1),deep)
     sweep(m,P,[(0,1.932),(.032,1.974),(.032,2.238),(0,2.262)],rim)
@@ -422,13 +439,12 @@ def stacks(n):
         m.cyl((x,y,h-.162),(x,y,h-.16),.246,coal,16,0)
         # Thin curved trails keep the original long, windblown silhouette.
         dx,dy=((-10.12,4.71),(-7.36,2.51),(-12.44,5.004))[i]
-        for j in range(3):
-            path=[]
-            for k in range(21):
-                t=k/20
-                drift=(j-1)*(.047+.46*t)+.245*math.sin(t*8+i)*t
-                path.append((x+dx*t+drift*.31,y+dy*t+drift,h-.023+.069*math.sin(3*t)+.02*j))
-            m.tube(path,[.024+.048*math.sin(math.pi*k/20) if k<20 else .009 for k in range(21)],render('b6c3cd'),6)
+        r=random.Random(i)
+        for k in range(26):
+            t=k/25
+            f=math.sin(math.pi*min(1,t*.93+.07))**.7
+            y_=.35*math.sin(t*7+i)*t
+            m.ball((x+dx*t+r.uniform(-.1,.1),y+dy*t+y_,h+.10+.16*math.sin(3*t)),.17+.36*f*(.8+.4*r.random()),render('dfe4e8'),(1.35,.85,.62),n=2)
     m.save()
 
 def shed(n):
@@ -459,10 +475,17 @@ def outfalls(n):
     r=random.Random(12)
     for x,y,w,d in ((-12,3.5,.97,4),(-10,3.5,.97,4),(-8.5,.5,1,3),(-7,3.5,.96,4),
                    (-4.75,4.5,1.72,7),(-2.5,4.5,.98,3),(1.5,4.5,1,3),(3.75,4.5,1.72,7),(6,3.5,.99,4),(9,3.5,.99,4)):
-        for j in range(5):
-            t=j*.16
-            path=[(x+w*math.sin(a)*(.345+.97*t), y-d*(.1+t*1.077+.205*math.cos(a)), -.492+r.uniform(-.008,.008)) for a in [i*.213-1.492 for i in range(15)]]
-            m.tube(path,[.009+.026*math.sin(k*math.pi/14) for k in range(15)],'flat__bcece4' if j%2 else 'flat__73c6c8',5)
+        for q,c,z in ((1,'7cc4d0',-.532),(.74,'a4dcde',-.520),(.46,'d0f2ea',-.508)):
+            n_=26
+            pts=[]
+            for i in range(n_):
+                g=2*math.pi*i/n_
+                pts.append((x+w*q*math.sin(g)*(.62-.30*math.cos(g))*(1+.07*math.sin(5*g+x)),y-d*(.42*q-.42*q*math.cos(g))-.02))
+            plate(m,pts,z,'flat__'+c)
+        for j in range(2):
+            t=j*.3
+            path=[(x+w*math.sin(g)*(.80+.3*t),y-d*(.62+.32*t+.22*math.cos(g)),-.500) for g in [i*.18-1.08 for i in range(13)]]
+            m.tube(path,[.006+.03*math.sin(k*math.pi/12) for k in range(13)],'flat__c4ece6',5)
         for j in range(9):
             m.ball((x+w*r.uniform(-.63,.63),y-d*r.uniform(.03,.51),-.492),r.uniform(.048,.132),'flat__d3f3eb',scale=(.79,1.22,.34),n=1)
     m.save(ao=.25,floor=-.71)

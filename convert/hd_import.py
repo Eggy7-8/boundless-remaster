@@ -73,7 +73,7 @@ wind = u.load_asset(TO + '/MPC_FieldWind'); year = u.load_asset(TO + '/hd/MPC_Se
 for n in ('Snow', 'Evening'):
     if n not in [str(s.get_editor_property('parameter_name')) for s in S]: v = u.CollectionScalarParameter(); v.set_editor_property('parameter_name', n); v.set_editor_property('default_value', 0); S.append(v)
 year.set_editor_property('scalar_parameters', S)
-M = {k: master(n, k) for n, k in (('M_HD', 'plain'), ('M_HD_Leaf', 'leaf'), ('M_HD_Cut', 'cut'), ('M_HD_Window', 'window'), ('M_HD_Water', 'water'), ('M_HD_Clear', 'clear'))}
+MASTERS = (('M_HD', 'plain'), ('M_HD_Leaf', 'leaf'), ('M_HD_Cut', 'cut'), ('M_HD_Window', 'window'), ('M_HD_Water', 'water'), ('M_HD_Clear', 'clear'))
 linear = lambda h: [c/12.92 if c <= .04045 else ((c + .055)/1.055)**2.4 for c in (int(h[i:i+2], 16)/255 for i in (0, 2, 4))]
 seasons_file = HD + '/seasons.json'; seasons = json.load(open(seasons_file)) if os.path.exists(seasons_file) else {}; made = {}
 def instance(asset, slot, tex):
@@ -96,9 +96,10 @@ def instance(asset, slot, tex):
     V |= s.get('values', {})
     for k, v in V.items(): mel.set_material_instance_scalar_parameter_value(i, k, v)
     mel.update_material_instance(i); return i
-missing = set()
+missing = set(); looks = json.loads(os.environ.get('HD_SLOTS', '[]')); bare = not looks      # looks: this run makes the materials; else they are only used
 def material(slot):
     if slot in made: return made[slot]
+    if bare: made[slot] = u.load_asset(f'{TO}/materials/MI_{slot}') if lib.does_asset_exist(f'{TO}/materials/MI_{slot}') else None; return made[slot]
     if not slot.startswith('HD_'): made[slot] = u.load_asset(f'{TO}/materials/MI_{slot}') if lib.does_asset_exist(f'{TO}/materials/MI_{slot}') else None; return made[slot]
     name = slot[3:].partition('__')[0]; year = SETS.get(name, {}).get('season') or [name]*4; made[slot] = instance('MI_' + slot, slot, year[0]); names = [slot]
     for k in range(1, 4):
@@ -110,14 +111,14 @@ def material(slot):
 # ---- the models
 pipe = u.InterchangeGenericAssetsPipeline(); pipe.material_pipeline.set_editor_property('import_materials', False); pipe.material_pipeline.texture_pipeline.set_editor_property('import_textures', False); pipe.mesh_pipeline.set_editor_property('collision', False); pipe.mesh_pipeline.set_editor_property('build_nanite', False)
 manager = u.InterchangeManager.get_interchange_manager_scripted(); sub = u.get_editor_subsystem(u.StaticMeshEditorSubsystem) or u.EditorStaticMeshLibrary; done = 0
+if looks: M = {k: master(n, k) for n, k in MASTERS}; [material(s) for s in looks]
 for f in sorted(glob.glob(HD + '/meshes/*.glb')):
     n = os.path.basename(f)[:-4]; path = f'{TO}/hd/meshes/{n}'; mark = md5(f)
-    if only and n not in only: continue
+    if n not in only: continue
     if lib.does_asset_exist(path):
         old = u.load_asset(path)
         if lib.get_metadata_tag(old, 'Source') == mark:
-            for s in old.static_materials: material(str(s.material_slot_name))      # their textures may be new
-            continue
+            os.makedirs(HD + '/done', exist_ok=True); open(f'{HD}/done/{n}', 'w').write(mark); continue
         lib.delete_asset(path)
     p = u.ImportAssetParameters(); p.is_automated = True; p.replace_existing = True; p.override_pipelines = [u.SoftObjectPath(pipe.get_path_name())]; manager.import_asset(TO + '/hd/meshes', u.InterchangeManager.create_source_data(f), p); mesh = u.load_asset(path)
     if not mesh: u.log_error('REMASTER no mesh from ' + n); bad += 1; continue
@@ -133,4 +134,7 @@ for f in sorted(glob.glob(HD + '/meshes/*.glb')):
         for part, size in ((1, 1), (.5, .22), (.22, .09)): x = u.StaticMeshReductionSettings(); x.percent_triangles = part; x.screen_size = size; L.append(x)
         o.reduction_settings = L; sub.set_lods(mesh, o)
     lib.set_metadata_tag(mesh, 'Source', mark); done += 1
-json.dump(seasons, open(seasons_file, 'w')); lib.save_directory(TO, only_if_is_dirty=True, recursive=True); u.log(f'REMASTER hd: {done} models new, {bad} problems; textures not painted yet: {" ".join(sorted(missing)) or "none"}')
+    if lib.save_asset(path, only_if_is_dirty=False): os.makedirs(HD + '/done', exist_ok=True); open(f'{HD}/done/{n}', 'w').write(mark)
+    else: u.log_error('REMASTER not saved: ' + n); bad += 1
+if looks: json.dump(seasons, open(seasons_file, 'w')); lib.save_directory(TO, only_if_is_dirty=True, recursive=True)
+u.log(f'REMASTER hd: {done} models new, {bad} problems; textures not painted yet: {" ".join(sorted(missing)) or "none"}')

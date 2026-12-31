@@ -5,6 +5,7 @@ from house_parts import *
 from math import sin, cos, pi, tau, radians
 import houses_52 as town
 from houses_55 import vending
+from houses_53 import truck, MAKERS as RANCH
 
 def metal(c): return 'metal_painted__' + c
 def stucco(c): return 'plaster__' + c
@@ -40,6 +41,16 @@ def portal(m,x,y,w,b,h,c,trim,M=None,depth=.85):
     panel(m,x,y,b+h+.12,w+.46,.38,.25,c,.04,M,2)
     panel(m,x,y-.17,b+h+.08,w+.08,.08,.07,trim,.014,M)
     panel(m,x,y-.05,b-.028,w,.34,.06,iron,.014,M)
+def doorway(m,x0,x1,z0,z1,y0,y1):
+    """Cuts an opening through everything made so far (feet and shells that run across a door)."""
+    bm=m.bm;lo,hi=(x0,y0,z0),(x1,y1,z1)
+    for axis in range(3):
+        for v in (lo[axis],hi[axis]):
+            n=V((0,0,0));n[axis]=1
+            F=[f for f in bm.faces if all(min(w.co[i] for w in f.verts)<hi[i]-1e-4 and max(w.co[i] for w in f.verts)>lo[i]+1e-4 for i in range(3))]
+            if F:bmesh.ops.bisect_plane(bm,geom=F+list({e for f in F for e in f.edges})+list({w for f in F for w in f.verts}),plane_co=n*v,plane_no=n,dist=1e-5)
+    F=[f for f in bm.faces if all(lo[i]-1e-4<f.calc_center_median()[i]<hi[i]+1e-4 for i in range(3))]
+    bmesh.ops.delete(bm,geom=F,context='FACES')
 def notice(m,x,y,z,c,scale=1):
     T=put(x,y,z)@Matrix.Scale(scale,4)
     for s in (-1,1): panel(m,s*.46,0,.49,.096,.15,.98,c,M=T)
@@ -88,25 +99,16 @@ def sandbag(n):
         m.tube([(x,y,z) for y,z in ((-.46,.16),(-.38,.25),(0,.285),(.38,.25),(.46,.16))],.019,stucco('997959'),6)
     m.save()
 def beams(n):
-    m=Model(n);rust=metal('80553d')
-    for x,y,z,c in ((-.48,0,.01,iron),(.28,0,.01,iron),(.36,.03,.55,rust)):
+    m=Model(n);rust=metal('5e4030');dull=metal('343a48')
+    for x,y,z,c in ((-.48,0,.01,dull),(.28,0,.01,dull),(.36,.03,.55,rust)):
         T=put(x,y,z,around(-2 if z>.1 else 0))
         for h in (.046,.49):panel(m,0,0,h,.59,4.8,.091,c,.018,T,2)
         panel(m,0,0,.27,.11,4.79,.4,c,.016,T)
         for y0 in (-1.68,1.68):
             for s in (-1,1):panel(m,s*.16,y0,.27,.24,.065,.37,c,M=T)
         for j in range(9):
-            panel(m,.21*sin(j*3),j*.48-2,.536,.105+.03*(j%3),.16,.006,rust if c==iron else metal('614334'),.002,T)
+            panel(m,.21*sin(j*3),j*.48-2,.536,.105+.03*(j%3),.16,.006,rust if c==dull else metal('482e24'),.002,T)
     m.save()
-def sea(n):
-    m=Model(n);big=n.endswith('54');w,d,h,y=(1,.75,1.5,-.25) if big else (.5,.5,.5,0)
-    for j,(a,b,r,t) in enumerate(((0,.09,.68,.63),(-.54,-.17,.4,.39),(.52,-.09,.42,.38),(.12,-.55,.4,.31),(-.33,.44,.34,.29))):
-        m.ball((a*w,y+b*d,.16+h*t*.59),1,'rock_grey__'+('94a39f' if not j else '727c7e'),(r*w,r*d,h*t*.93),n=3 if not j else 2,rough=.16,seed=j)
-    P=ellipse(0,y,.97*w,.95*d,32)
-    m.tube([(x,q,.19+.015*sin(i*1.57)) for i,(x,q) in enumerate(P+P[:1])],.034 if big else .023,'glass__c6ecff',6)
-    for v in m.bm.verts:v.co.z=max(.125,v.co.z)
-    m.save()
-
 def ruins(n):
     m=Model(n);pit=n.endswith('38');r=random.Random(54);stone=[stucco(c) for c in ('b59872','cfac81','d7b88e')]
     if pit:
@@ -161,80 +163,113 @@ def terrace(m,P,z,h,c):
     rim(m,P,z,h,c,.02,.17)
     rim(m,P,z+h-.07,.08,c,.055,.21)
 
-def flats(n):
-    m=Model(n);city=n.endswith('94');pool=n.endswith('322');route=n.endswith('321')
-    a,b,u,v=((-2.55,-1.22,3.64,5.96) if pool else (-.45,-3.95,5.45,3.95) if route else (-3.02,-3.45,3.19,3.45))
-    foot=.375 if pool or route else .19
-    P=rect(a,b,u,v);band=2.94 if pool or route else 2.4;trim=pearl if pool else metal('174771') if route else iron
-    for side,(M,l,r,y) in enumerate(faces(a,b,u,v)):
-        front=city and side==0
-        west=route and side==3
-        door=1.5 if front else -.5
-        width=1.14 if front else 1.54
-        holes=[hole(door,0,width,2.02 if front else 2.63)] if front or west else []
-        lights=[]
-        if pool:
-            split=l+(r-l)*.4
-            lights=[(l+.67+i*.85,1.08,.42,1.48) for i in range(2)]+[(split+.48+i*.88,2.22,.42,.43) for i in range(3)]+[(split+1+i,1.02,.47,.83) for i in range(2)]
-            holes=elevation(m,l,r,y,foot,band,concrete,lights,ink,M,glass=pane('879dc4'))
-            boards(m,split,r-.04,.58,2.12,y,['planks__b79260','planks__cbab79'],holes,.31,.05,M)
-        else:
-            wall(m,l,r,foot,band,y,ink,holes,M)
-            count=round((r-l)/.98);dx=(r-l)/count
-            for j in range(count):
-                x=l+(j+.5)*dx
-                if holes and abs(x-door)<width/2+dx*.42:continue
-                panel(m,x,y-.016,(foot+band)/2,dx-.11,.06,band-foot-.45,metal('35495f') if not route else metal('545965'),.02,M)
-                panel(m,x-dx/2+.04,y-.05,(foot+band)/2,.08,.12,band-foot,iron,.014,M)
-            if holes:
-                portal(m,door,y,width,foot,2.02-foot if front else 2.63-foot,steel if front else pearl,iron,M,1.35)
-                if west:panel(m,door,y-.29,2.72,2,.52,.23,pearl,.035,M)
-                else:panel(m,door,y-.15,2.13,1.28,.42,.22,steel,.035,M)
-        for l0,r0 in ([(l,door-width/2),(door+width/2,r)] if front or west else [(l,r)]):
-            panel(m,(l0+r0)/2,y-.02,foot+.09,r0-l0,.14,.18,iron,.016,M)
-    rim(m,P,band-.14,.2,trim,.08)
-    tiers=[(a,band,3.49),(-1,3.49,5.04)] if not (route or pool) else [(a,band,5.36 if route else 5.5)]
-    for x0,z,t in tiers:
-        for side,(M,l,r,y) in enumerate(faces(x0,b,u,v)):
-            count=round((r-l)/1.04);dx=(r-l)/count
-            L=[]
-            for j in range(count):
-                x=l+dx*(j+.5)
-                if route:
-                    for k in range(2):L.append((x,z+.31+k*1.02,.47,.51))
-                else:L.append((x,z+.29,.47,1.38 if pool and j>=count-2 else min(.66,t-z-.43)))
-                panel(m,l+j*dx+.042,y-.018,(t+z)/2,.088,.084,t-z,steel,.014,M)
-            elevation(m,l,r,y,z,t,stucco('777d86') if not pool else concrete,L,iron,M,glass=pane('a3b3d1'))
-        rim(m,rect(x0,b,u,v),t-.135,.15,trim,.07)
-    if pool:
-        # The pool is sunk into the deck, with two opposed ladders.
-        rim(m,P,5.48,.26,pearl)
-        panel(m,.55,2.37,5.34,6.1,7.1,.27,concrete)
-        for y in (-.29,5.04):
-            panel(m,.55,y,5.5,5.74,1.24,.13,stucco('358059'))
-            for j in range(19):
-                for k in (-1,1):
-                    m.ball((.55+(j-9)*.29,y+k*.25,5.57),.22,'flat__'+('42a85a' if (j+k)%3 else '62bd62'),(1,.98,.58),n=2,rough=.17,seed=j)
-            panel(m,.55,y+(.5 if y<1 else -.5),5.63,2.9,.32,.08,'planks__cca370')
-        Q=rect(a,.63,u,4.15);rim(m,Q,5.48,.48,pearl)
-        rim(m,rect(-.97,1.25,2.07,3.54),5.47,.23,aqua,.04,.02)
-        panel(m,.55,2.4,5.53,3.01,2.28,.08,'water')
-        for x1,x2,y1,y2 in ((-2.36,-1,.84,3.95),(2.1,3.45,.84,3.95),(-1,2.1,.84,1.22),(-1,2.1,3.58,3.95)):
-            boards(m,x1,x2,y1,y2,-5.66,['planks__bc976b'],high=.15,M=FLAT)
-        for s in (-1,1):
-            for j in (-1,1):
-                x=.55+s*.88+j*.145
-                m.tube([(x,2.4+s*d,z) for d,z in ((.95,5.55),(.95,5.91),(1,6),(1.23,6),(1.29,5.94),(1.29,5.65))],.035,steel)
-    elif route:
-        terrace(m,P,5.35,.14,blue)
-        terrace(m,rect(a,-2,u,2),5.43,.49,trim)
-        condenser(m,1.61,-.86,5.43,2.1)
-    else:
-        terrace(m,rect(a,b,-1.05,v),3.46,.27,steel)
-        terrace(m,rect(-1.04,b-.1,u+.10,v+.1),5,.48,iron)
-        condenser(m,1.59,-1.46,5.04)
-    m.save()
-
+def strip(m, x0, x1, z0, z1, y, lights, M=None, frame=pearl, dark=metal('34373f')):
+    """A dark band of windows in a pale frame that stands out of the wall. lights: (middle, width)."""
+    m.box((x0, y - .02, z0), (x1, y + .02, z1), dark, .008, M=M)
+    for a, b in (((x0, z0), (x1, z0 + .07)), ((x0, z1 - .07), (x1, z1)), ((x0, z0), (x0 + .07, z1)), ((x1 - .07, z0), (x1, z1))): m.box((a[0], y - .10, a[1]), (b[0], y + .02, b[1]), frame, .018, M=M)
+    m.box((x0 - .03, y - .13, z0 - .05), (x1 + .03, y + .02, z0 + .02), frame, .016, M=M)
+    for x, w in lights:
+        m.box((x - w/2, y - .05, z0 + .11), (x + w/2, y, z1 - .11), steel, .014, M=M); m.box((x - w/2 + .04, y - .065, z0 + .15), (x + w/2 - .04, y, z1 - .15), pane('c4cdea'), .008, M=M)
+def tower_block(n):      # grey, a wide blue rim round every roof, the way in on the west side
+    m = Model(n); X0, X1, Y0, Y1 = -.38, 5.38, -3.88, 3.88; grey, lite, mid, soot = map(stucco, '787980 a6a7ad 5c5d66 3a3c45'.split()); blue1, blue2, navy_ = map(metal, '0a4c7c 1a78b8 06304e'.split())
+    for M, a, b, f in faces(X0, Y0, X1, Y1):
+        H = [(-1.27, 0, .27, 2.6)] if M is W else []
+        wall(m, a, b, .19, 5.4, f, grey, H, M); k = round((b - a)/.96)
+        for i in range(k + 1):
+            x = a + (b - a)*i/k
+            if H and -1.75 < x < .75: continue
+            m.box((max(a - .06, x - .17), f - .09, .35), (min(b + .06, x + .17), f + .02, 2.72), mid if i % 2 else lite, .03, M=M)
+        for u, v in gaps(a, b, H): m.box((u - .08, f - .13, .19), (v + .08, f + .02, .55), lite, .035, M=M)
+        m.box((a - .12, f - .15, 2.70), (b + .12, f + .02, 2.92), blue1, .04, M=M); m.box((a - .09, f - .11, 2.90), (b + .09, f + .02, 3.0), navy_, .02, M=M)
+        L = b - a; q = a + L*.60
+        for z in (3.18, 4.22): strip(m, a + .22, q, z, z + .86, f, [(a + .22 + (q - a - .22)*(i + .5)/(4 if L > 7 else 3), .56) for i in range(4 if L > 7 else 3)], M, lite, soot)
+        for i, (x, z) in enumerate(((.24, 4.42), (.62, 3.92), (.24, 3.34), (.62, 3.10 + .0))):
+            x = q + (b - q)*x + .05; m.box((x - .23, f - .08, z - .02), (x + .23, f + .02, z + .44), lite, .03, M=M); m.box((x - .13, f - .095, z + .08), (x + .13, f + .02, z + .34), soot, .015, M=M); [m.box((x - .13, f - .105, z + .13 + j*.075), (x + .13, f, z + .155 + j*.075), mid, .005, M=M) for j in range(3)]
+        m.box((a - .02, f - .06, 5.10), (b + .02, f + .02, 5.3), mid, .02, M=M)
+    def lidded(R, z):
+        plate(m, R, z - .12, soot); P = soft(R, .06, 2, True); sweep(m, P, soft([(-.02, z - .3), (.10, z - .26), (.10, z - .02), (.05, z + .02), (.10, z + .06), (.10, z + .16), (.0, z + .22), (-.22, z + .22), (-.30, z + .14), (-.30, z - .14)], .03, 2), blue1); sweep(m, P, soft([(.08, z + .055), (.13, z + .055), (.13, z + .15), (.08, z + .15)], .02, 1), blue2); sweep(m, P, [(.085, z - .2), (.115, z - .2), (.115, z - .1), (.085, z - .1)], navy_)
+    for y0, y1 in ((Y0, -1.9), (1.9, Y1)):
+        lidded(rect(X0, y0, X1, y1), 5.30); [m.box((X0 + .3, y0 + .34 + i*(y1 - y0 - .56)/5, 5.16), (X1 - .3, y0 + .34 + (i + .8)*(y1 - y0 - .56)/5, 5.22), stucco('5c5e66'), .02) for i in range(5)]
+    for M, a, b, f in faces(X0, -1.96, X1, 1.96): m.box((a, f, 5.1), (b, f + .1, 5.7), mid, .02, M=M)
+    lidded(rect(X0, -1.96, X1, 1.96), 5.72); blocks(m, X0 + .32, X1 - .32, -1.62, 1.62, -5.6, [stucco('54565e'), stucco('676972')], size=(.52, .52), depth=.025, M=FLAT, bond=0); condenser(m, 1.7, -.45, 5.62, 1.9)
+    m.box((-.98, -.42, .19), (X0, -.27, 2.66), lite, .04); m.box((-.98, 1.27, .19), (X0, 1.42, 2.66), lite, .04); m.box((-1.02, -.5, 2.6), (X0, 1.5, 2.86), lite, .05); m.box((-1.05, -.32, 2.66), (-.9, 1.32, 2.78), blue1, .02); dark_inside(m, -1.27, .27, .3, 2.62, X0 - .5, X0 + .5, M=W)
+    m.save(floor=.2)
+def garden_block(n):      # white frames, dark window bands, a wooden bay, a pool between two gardens on the roof
+    m = Model(n); X0, X1, Y0, Y1 = -2.48, 3.58, -1.16, 5.90; white, grey, mid, soot = map(stucco, 'e2e2e4 b9babf 8c8d95 3c3e46'.split()); wood_ = ['planks__bd945a', 'planks__a87c44']
+    for M, a, b, f in faces(X0, Y0, X1, Y1):
+        L = b - a; s = a + L*.40; wall(m, a, b, .19, 5.6, f, grey, M=M)
+        m.box((a - .10, f - .12, .19), (b + .10, f + .02, .50), mid, .03, M=M)
+        for z0, z1, o in ((2.92, 3.18, .11), (5.0, 5.55, .10)): m.box((a - .09, f - o, z0), (b + .09, f + .02, z1), white, .035, M=M)
+        for x in (a + .02, b - .02, s): m.box((x - .13, f - .10, .4), (x + .13, f + .02, 5.3), white, .035, M=M)
+        for i in range(2): x = a + .62 + i*(s - a - .95)*.75; strip(m, x - .23, x + .23, .72, 2.72, f, [(x, .24)], M, white, soot)
+        k = 4 if L > 6.5 else 3; strip(m, s + .2, b - .22, 2.24, 2.86, f, [(s + .2 + (b - s - .42)*(i + .5)/k, .46) for i in range(k)], M, white, soot)
+        strip(m, a + .25, s + .55, 3.42, 4.12, f, [(a + .25 + (s + .3 - a)*(i + .5)/3, .5) for i in range(3)], M, white, soot); m.box((a + .25, f - .07, 4.34), (s + .55, f + .02, 4.82), soot, .02, M=M); [m.box((a + .30, f - .09, 4.42 + j*.12), (s + .5, f, 4.47 + j*.12), mid, .008, M=M) for j in range(3)]
+        for i in range(3 if L > 6.5 else 2): x = s + 1.05 + i*.92; strip(m, x - .25, x + .25, 3.42, 4.82, f, [(x, .28)], M, white, soot)
+        m.box((s + .16, f - .20, .42), (b - .10, f + .02, 2.12), 'planks__8a6230', .03, M=M); H = [hole(s + (b - s)*q, .92, .50, .82) for q in (.40, .66)]; boards(m, s + .18, b - .12, .46, 2.08, f - .20, wood_, H, .23, .035, M); m.box((s + .10, f - .27, 2.06), (b - .04, f + .02, 2.20), 'planks__d2ac74', .03, M=M)
+        for h in H: window(m, (h[0] + h[2])/2, h[1], .50, .82, f - .275, white, soot, pane('c4cdea'), M=M, bars=(1, 1), edge=.06, deep=.03, out=.03)
+    plate(m, rect(X0, Y0, X1, Y1), 5.36, soot); ya, yb = .67, 4.10
+    for R, z in ((rect(X0, Y0, X1, ya), 5.62), (rect(X0, yb, X1, Y1), 5.62), (rect(X0, ya, X1, yb), 5.88)): sweep(m, soft(R, .05, 2, True), soft([(-.02, 5.3), (.09, 5.34), (.09, z), (.03, z + .07), (-.18, z + .07), (-.22, z), (-.22, 5.3)], .03, 2), white)
+    for a, b in ((Y0, ya), (yb, Y1)):
+        c = (a + b)/2; m.quad([(X0 + .2, a + .2, 5.52), (X1 - .2, a + .2, 5.52), (X1 - .2, b - .2, 5.52), (X0 + .2, b - .2, 5.52)], 'flat__1f6a2c'); r = random.Random(3); S = []
+        for i in range(20):
+            for j in range(4):
+                x, y = X0 + .35 + i*(X1 - X0 - .7)/19, a + .36 + j*(b - a - .72)/3
+                if abs(x - .55) < 1.55 and abs(y - (c + .3*(1 if a < 0 else -1))) < .26: continue
+                for g in range(2): w = r.uniform(0, 6.28); S.append(((x + r.uniform(-.05, .05), y + r.uniform(-.04, .04), 5.56 + r.uniform(0, .05)), (cos(w), sin(w), .5), r.uniform(.72, .97)))
+        leaves(m, S, .27, .22, .4, high=5.9); y = c + .3*(1 if a < 0 else -1); m.box((-.9, y - .20, 5.58), (2.0, y + .20, 5.66), 'planks__d6ad7b', .025); [m.box((x - .07, y - .16, 5.46), (x + .07, y + .16, 5.6), 'planks__8a6230', .02) for x in (-.6, 1.7)]
+    # the pool: a deck of boards, a pale edge, tiles under clear water
+    m.box((X0 + .2, ya + .2, 5.3), (X1 - .2, yb - .2, 5.36), 'planks__8a6230', .01); Q = rect(-.75, 1.42, 1.9, 3.36); pool_ = (-.75, 1.42, 1.9, 3.36)
+    for x0, x1, y0, y1 in ((X0 + .22, -.87, ya + .22, yb - .22), (2.02, X1 - .22, ya + .22, yb - .22), (-.87, 2.02, ya + .22, 1.30), (-.87, 2.02, 3.48, yb - .22)): boards(m, x0, x1, y0, y1, -5.60, ['planks__cfa06a', 'planks__bd8d58'], high=.15, out=.03, M=FLAT)
+    sweep(m, soft(Q, .05, 2, True), soft([(.13, 5.55), (.13, 5.70), (.0, 5.70), (.0, 5.36)], .02, 1), metal('7fe0ee')); blocks(m, -.75, 1.9, 1.42, 3.36, -5.40, ['flat__2a7fb8', 'flat__3f9cd0', 'flat__57b2de'], size=(.33, .33), depth=.01, gap=.012, M=FLAT, bond=0, seed=4)
+    m.quad([(*p, 5.62) for p in Q], 'clear__4ab4e8', sway=lambda v: .35)
+    for x, y, s in ((-.45, 1.42, -1), (1.55, 3.36, 1)):
+        for d in (-.16, .16): m.tube([(x + d, y - s*.16, 5.5), (x + d, y - s*.16, 5.98), (x + d, y - s*.06, 6.06), (x + d, y + s*.18, 6.06), (x + d, y + s*.26, 5.98), (x + d, y + s*.26, 5.6)], .032, pearl, 8)
+    m.save(floor=.2)
+def gaps(a, b, H): return [(a, H[0][0] - .16), (H[0][2] + .16, b)] if H else [(a, b)]
+def office(n):
+    m = Model(n); X0, X1, Y0, Y1 = -3.08, 3.25, -3.38, 3.5; grey, lite, darkg = map(stucco, '8f9094 bcbdc0 5c5e66'.split()); base, field, trim_, high = map(metal, '243442 34495a 3a5472 6d8db4'.split()); door = (.94, 0, 2.06, 2.0) if n.startswith('o6') else None
+    for M, a, b, f, H in ((None, X0, X1, Y0, [door] if door else []), (E, Y0, Y1, -X1, []), (W, -Y1, -Y0, X0, []), (N, -X1, -X0, -Y1, [])):
+        wall(m, a, b, .19, 2.5, f, base, H, M); k = round((b - a)/1.05)
+        for i in range(k):
+            u, v = a + (b - a)*i/k, a + (b - a)*(i + 1)/k
+            if H and v > .84 and u < 2.16: u, v = (u, .80) if u < .8 else (2.20, v) if v > 2.6 else (0, 0)
+            if v - u < .35: continue
+            m.box((u + .10, f - .03, .62), (v - .10, f + .02, 1.92), field, .025, M=M); m.box((u + .20, f - .05, .74), (v - .20, f + .02, 1.80), pane('56748a') if M is None else trim_, .02, M=M); m.box((u - .05, f - .09, .5), (u + .05, f + .02, 2.05), base, .02, M=M)
+        for g in gaps(a, b, H): m.box((g[0], f - .10, .19), (g[1], f + .02, .46), trim_, .03, M=M)
+        m.box((a - .08, f - .12, 2.04), (b + .08, f + .02, 2.30), trim_, .035, M=M); m.box((a - .05, f - .07, 2.28), (b + .05, f + .02, 2.42), high, .02, M=M)
+        # grey floors
+        top = 3.75 if M is W else 5.0; cut = [] 
+        lights = [(x, 2.68, .52, .50) for x in (-2.5, -1.5, -.42, .66, 1.72, 2.72)] + [(x, 4.02, .52, .50) for x in (-.42, .66, 1.72, 2.72)] if M is None else []
+        O = [hole(*w) for w in lights]
+        if M is None: wall(m, a, b, 2.4, 3.5, f, grey, O); wall(m, -1.0, b, 3.5, top, f, grey, O)
+        elif M is N: wall(m, a, b, 2.4, 3.5, f, grey, M=M); wall(m, a, 1.0, 3.5, top, f, grey, M=M)
+        else: wall(m, a, b, 2.4, top, f, grey, M=M)
+        for w in lights: window(m, *w, f, lite, darkg, pane('d6def2'), bars=(1, 1), edge=.08, out=.05)
+        for z in (3.36, 4.68):
+            q = (-1.0, b) if M is None else (a, 1.0) if M is N else (a, b)
+            if z > 4 and M is W: continue
+            u, v = (a, b) if z < 4 else q; m.box((u - .04, f - .07, z), (v + .04, f + .02, z + .13), lite, .025, M=M)
+        for z0, z1, rows in ((2.5, 3.3, (a, b)), (3.86, 4.62, (-1.0, b) if M is None else (a, 1.0) if M is N else (a, b))):
+            if z0 > 3 and M is W: continue
+            k = round((rows[1] - rows[0])/1.06)
+            for i in range(k + 1):
+                x = rows[0] + (rows[1] - rows[0])*i/k
+                if any(abs(x - w[0]) < .4 and z0 < w[1] < z1 for w in lights): continue
+                m.box((max(rows[0], x - .10), f - .055, z0), (min(rows[1], x + .10), f + .02, z1), lite, .025, M=M)
+    m.box((-1.02, Y0, 3.2), (-.9, Y1, 5.0), grey, .02)
+    for i in range(5): y = Y0 + .6 + i*1.4; m.box((-1.09, y - .1, 3.6), (-.95, y + .1, 4.66), lite, .025)
+    # roofs: slabs with low parapets, the blue rim, the ventilator
+    A = rect(X0, Y0, -.98, Y1); B = rect(-.98, Y0 + .02, X1, Y1); plate(m, A, 3.28, darkg); blocks(m, X0 + .22, -1.0, Y0 + .22, Y1 - .22, -3.285, [stucco('c2c3c6'), stucco('b6b7bc')], size=(.6, .6), depth=.025, M=FLAT, bond=0)
+    sweep(m, [(-.98, Y1), (X0, Y1), (X0, Y0), (-.98, Y0)], soft([(-.24, 3.2), (-.24, 3.82), (.07, 3.82), (.07, 3.62), (0, 3.56)][::-1], .03, 2), lite, closed=False)
+    plate(m, B, 4.78, darkg); blocks(m, -.62, 2.88, Y0 + .30, Y1 - .36, -4.785, [stucco('c2c3c6'), stucco('b6b7bc')], size=(.6, .6), depth=.025, M=FLAT, bond=0)
+    sweep(m, soft(B, .06, 2, True), soft([(0, 4.84), (.12, 4.90), (.12, 5.14), (.08, 5.18), (.12, 5.22), (.12, 5.46), (.04, 5.54), (-.28, 5.54), (-.36, 5.46), (-.36, 4.7)], .03, 2), trim_); sweep(m, soft(B, .06, 2, True), soft([(.10, 5.24), (.15, 5.24), (.15, 5.44), (.10, 5.44)], .02, 1), high)
+    m.box((.69, -2.3, 4.78), (2.5, -.69, 5.0), base, .04); hull(m, [(1.6 + s*w, -1.5 + t*d, z) for s in (-1, 1) for t in (-1, 1) for w, d, z in ((.86, .76, 4.98), (.62, .52, 5.30))], metal('8ab0b8'), .05); m.box((1.06, -1.80, 5.28), (2.14, -1.18, 5.33), base, .015)
+    for i in range(6): x = 1.16 + i*.175; m.box((x, -1.74, 5.31), (x + .09, -1.24, 5.37), metal('a4c4ca'), .012)
+    if not door: m.save(floor=.2); return
+    dark_inside(m, .94, 2.06, .25, 2.0, Y0 + .02, -1.6)
+    for x in (.86, 2.14): m.box((x - .085, Y0 - .12, .19), (x + .085, Y0 + .2, 2.04), lite, .025)
+    m.box((.80, Y0 - .52, 2.0), (2.20, Y0 + .02, 2.12), darkg, .025); m.box((.76, Y0 - .56, 2.10), (2.24, Y0 + .02, 2.24), lite, .03); m.box((.9, Y0 - .30, .15), (2.1, Y0 + .1, .30), lite, .025)
+    m.save(floor=.2)
 def cabin(n):
     m=Model(n);green=metal('306761');light=stucco('c7dada')
     for i,(M,a,b,y) in enumerate(faces(-1.86,-1.86,1.86,1.86)):
@@ -253,13 +288,13 @@ def cabin(n):
 
 def building_site(n):
     m=Model(n);open_=n.endswith('33')
-    cream=stucco('cdc9ae');olive=metal('78785c');beam=metal('4e382f')
+    cream=stucco('a9a994' if open_ else 'c9c7b0');olive=metal('78785c');beam=metal('4e382f')
     P=rect(-1.97,-1.95 if open_ else -1.86,1.99,1.99 if open_ else 2.10)
     for i,(M,a,b,y) in enumerate(faces(*P[0],*P[2])):
         L=[(x,2.26 if open_ else 1.98,.53,1.11) for x in (-1.26,0,1.26)]
         if open_:L+=[(x,.48,.49,.98) for x in (-1.33,-.49,.35)]
         H=elevation(m,a,b,y,0,3.73 if open_ else 3.49,cream,L,olive,M,glass='glass__28323a',arched=not open_)
-        blocks(m,a,b,.09,1.78,y,[stucco('b1a383'),stucco('b9af8c')],H,(.91,.38),.026,.045,.02,M=M)
+        blocks(m,a,b,.09,1.78,y,[stucco('8b8b7a'),stucco('979784')] if open_ else [stucco('b1a37c'),stucco('9a8c64')],H,(.91,.38),.026,.045,.02,M=M)
         if open_:panel(m,1.27,y-.02,.87,.75,.12,1.74,blue,.03,M)
     rim(m,P,1.68,.17,olive);rim(m,P,3.43,.1,olive)
     if open_:
@@ -281,10 +316,10 @@ def building_site(n):
             for z in levels:m.cyl((x,y,z-.14),(x,y,z+.08),.081,iron,8,M=M)
         for k,z in enumerate(levels):
             if not open_ and i==k:continue
-            for dy in (-2.26,-2.53):panel(m,0,dy,z,5.68,.25,.102,olive,.015,M)
+            for dy in (-2.26,-2.53):panel(m,0,dy,z,5.68,.25,.102,metal('5a5646'),.015,M)
             for x in (-2.56,-.92,.92,2.56):
                 panel(m,x,-2.45,z,.18,.82,.118,iron,.012,M)
-                for s in (-1,1):panel(m,x+s*.15,-2.45,z+.05,.087,.76,.025,brass,.005,M)
+                for s in (-1,1):panel(m,x+s*.15,-2.45,z+.05,.087,.76,.025,metal('cbbf2c'),.005,M)
             for x in (-1.72,0,1.72):bar(m,(x-.79,-2.62,z),(x+.79,-2.62,z+.53),.026,olive,M)
     T=put(1.33,-2.82,0,Matrix.Rotation(-.058,4,'X')) if open_ else put(-1.95,-2.63,.081,Matrix.Rotation(pi/2,4,'Y') @ Matrix.Rotation(pi/2,4,'Z'))
     length=4.11 if open_ else 2
@@ -320,6 +355,7 @@ def vehicles(n):
             x=-1.68+.21*i
             for y in (-.59,.59):panel(m,x,y,2.788-abs(x+.44)*.126,.074,.85,.042,paint,.011)
         for x in (-2.05,1.36):panel(m,x,0,2.57,.37,.69,.078,steel,.03,put(x,0,2.57)@Matrix.Rotation(-.13 if x<0 else .13,4,'Y')@put(-x,0,-2.57))
+        doorway(m,-.565,.565,.2,2.12,-2,.05)
         portal(m,0,-1.245,1.13,.32,1.8,steel,pearl,depth=1.28)
         panel(m,-.82,-1.25,1.64,.43,.08,.52,paint)
         for i in range(4):panel(m,-.82,-1.296,1.45+i*.11,.38,.06,.04,highlight)
@@ -344,7 +380,7 @@ def vehicles(n):
     m.save()
 
 def bridge(n):
-    m=Model(n);red=metal('ab3423');dark=metal('842824')
+    m=Model(n);red=metal('b4240e');dark=metal('7c140a')
     panel(m,-1.51,.02,-.064,9,8.07,.34,iron)
     for i in range(33):panel(m,-5.87+i*.27,0,.119,.265,6.7,.044,stucco('c4b4a4'),.01)
     for s in (-1,1):
@@ -374,24 +410,35 @@ def bridge(n):
     m.save(floor=-3.46)
 
 def transit(n):
-    m=Model(n)
+    m=Model(n);wallc,lite,deep=map(metal,'3c4f56 6f8a8c 27343c'.split());sky=['window__6cc0ec','window__3f93cc']
     for s in (-1,1):
-        x=1+s*2.52
-        P=[(1+s*q,z) for q,z in ((1.55,.23),(3.47,.23),(3.47,2.2),(2.82,3.44),(1.55,3.44))]
-        m.prism(P,-1.93,5.04,iron,.05)
-        for y in (-1.94,.54,2.84,4.97):
-            m.prism([(1+s*q,z) for q,z in ((1.56,.26),(3.50,.26),(3.50,2.19),(2.84,3.46),(1.56,3.46))],y-.057,y+.057,steel,.045)
-        for y in (-.7,1.7,3.91):panel(m,1+s*3.48,y,1.41,.085,1.93,1.01,pane('6593a7'))
-        panel(m,1+s*1.82,-2.76,1.48,.58,1.73,2.5,iron,.06,seg=2)
+        out=[(1.55,.23),(3.47,.23),(3.47,2.2),(2.82,3.44),(1.55,3.44)]
+        m.prism([(1+s*q,z) for q,z in out],-1.93,5.04,wallc,.05)
+        for y in (-1.94,-.72,.54,1.7,2.84,3.9,4.97):
+            m.prism([(1+s*q,z) for q,z in ((1.56,.26),(3.52,.26),(3.52,2.21),(2.86,3.49),(1.56,3.49))],y-.075,y+.075,lite,.045)
+        for y in (-1.33,-.09,1.12,2.27,3.37,4.43):
+            m.box((1+s*3.44,y-.42,.6),(1+s*3.50,y+.42,1.02),deep,.02);m.box((1+s*3.44,y-.42,1.16),(1+s*3.51,y+.42,1.96),'window__6fa6b8',.025)
+            m.prism([(1+s*q,z) for q,z in ((3.44,2.32),(3.50,2.30),(2.95,3.32),(2.89,3.30))],y-.40,y+.40,deep,.012)
+        for z in (.3,2.12):m.box((1+s*3.40,-1.95,z),(1+s*3.56,5.02,z+.13),lite,.03)
+        panel(m,1+s*1.82,-2.76,1.48,.58,1.73,2.5,wallc,.06,seg=2)
+        for z in (.36,2.5):panel(m,1+s*1.82,-2.8,z,.68,1.8,.17,lite,.035)
         panel(m,1+s*1.82,-3.62,1.33,.24,.056,1.78,blue)
-        panel(m,1+s*1.82,-3.65,2.13,.25,.05,.21,lamp('93cbff'))
-    portal(m,1,-3.39,3,.25,2.67,iron,steel,depth=2.3)
-    panel(m,1,.72,3.28,5.61,8.67,.33,steel,.065,seg=2)
-    panel(m,1,1.67,3.48,4.15,6.75,.11,ink)
-    P=soft([(-1.51,3.56),(.75,4.49),(1.76,4.62),(5,4.62)],.54,5)
-    m.prism(P+[(5,3.48),(-1.51,3.48)],-1,3,'glass__467db5',.032,axis='x')
-    for x in (-1,0,1,2,3):m.tube([(x,y,z) for y,z in P],.055,blue)
-    for y,z in P[::3]+[(2.76,4.62),(3.76,4.62),(4.76,4.62)]:bar(m,(-1,y,z),(3,y,z),.046,aqua)
+        for j in range(5):panel(m,1+s*1.82,-3.65,.62+j*.34,.25,.05,.24,lamp('93cbff' if j>2 else '4a9be0'))
+    portal(m,1,-3.39,3,.25,2.67,wallc,lite,depth=2.3)
+    # the lid that comes out over the way in, its corners cut
+    P=[(-.9,-3.62),(2.9,-3.62),(3.82,-2.7),(3.82,5.05),(-1.82,5.05),(-1.82,-2.7)]
+    lid(m,P,3.1,.34,wallc,.06);sweep(m,soft(P,.06,2,True),soft([(-.02,3.2),(.10,3.22),(.10,3.42),(.0,3.52),(-.34,3.52),(-.42,3.44)],.03,2),lite)
+    lid(m,[(-.4,-3.1),(2.4,-3.1),(3.1,-2.4),(3.1,-1.6),(-1.1,-1.6),(-1.1,-2.4)],3.40,.10,deep,.03)
+    for i in range(5):panel(m,1,-2.86+i*.28,3.53,2.7+min(i,2)*.4,.12,.05,lite,.012)
+    # curved glass in strips between bars
+    P=soft([(-1.51,3.50),(.75,4.49),(1.76,4.62),(5,4.62)],.54,5);Q=[P[0]]
+    for a,b in zip(P,P[1:]):k=max(1,round(math.dist(a,b)/.42));Q+=[(a[0]+(b[0]-a[0])*i/k,a[1]+(b[1]-a[1])*i/k) for i in range(1,k+1)]
+    m.prism(P+[(5,3.48),(-1.51,3.48)],-.97,2.97,metal('24506e'),.032,axis='x')
+    for i,(a,b) in enumerate(zip(Q,Q[1:])):
+        T=put(0,a[0],a[1],Matrix.Rotation(math.atan2(b[1]-a[1],b[0]-a[0]),4,'X'));L=math.dist(a,b)
+        for x in (-1,0,1,2):m.box((x+.05,.025,-.02),(x+.95,L-.025,.035),sky[i%2],.012,M=T,segments=1)
+    for x in (-1,3):m.tube([(x,y,z+.02) for y,z in P],.085,lite)
+    for x in (0,1,2):m.tube([(x,y,z+.02) for y,z in P],.045,blue)
     m.save()
 
 def concourse(n):
@@ -444,9 +491,9 @@ def concourse(n):
         panel(m,0,f-.47,4.99,.62,.08,.37,blue)
     m.save()
 
-MAKERS=dict(o5_1=town.gate,o5_102=bridge,o5_112=vehicles,o5_134=vehicles,o5_148=transit,
+MAKERS=dict(o5_1=town.gate,o5_102=bridge,o5_112=vehicles,o5_134=truck,o5_148=transit,
             o5_151=town.board_sign('green'),o5_153=town.stone_sign,o5_154=town.board_sign('wood'),
-            o5_155=vending,o5_156=town.bin_,o5_24=fountain,o5_261=grey_door,o5_321=flats,o5_322=flats,
+            o5_155=vending,o5_156=town.bin_,o5_24=fountain,o5_261=grey_door,o5_321=tower_block,o5_322=garden_block,
             o5_33=building_site,o5_34=building_site,o5_35=beams,o5_36=sandbag,o5_37=ruins,o5_38=ruins,
-            o5_429=concourse,o5_54=sea,o5_55=sea,o5_56=cone,o5_67=cabin,o5_95=flats)
+            o5_429=concourse,o5_54=RANCH['o53_54'],o5_55=RANCH['o53_55'],o5_56=cone,o5_67=cabin,o5_95=office)
 if __name__=='__main__': main(MAKERS)
