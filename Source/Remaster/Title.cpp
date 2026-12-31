@@ -32,7 +32,7 @@ struct FTitleShow
 	struct FMate { FPiece P; FDex::FPicture Shown; int Kind = 0; FString Tag; int Late = 0; bool bShiny = false; };
 	ARemasterGame& G; TArray<FPiece> All; TArray<FMate> Team; FPiece Hero, Beast; UMaterialInstanceDynamic *Veins = nullptr, *Sky = nullptr, *Pools = nullptr, *Beams = nullptr, *Heart = nullptr;
 	UDirectionalLightComponent* Bolt = nullptr; UPointLightComponent* Cold = nullptr; FDex::FPicture Moves; int Idle = 96, Roar = 312; float Roared = -9, Flash = 0, Strike = 0, NextBolt = 14, NextRoar = 30, Leaving = -1, Listed = 0, Slid = 0; int Going = 0; bool bCried = false, bLanded = false, bStruck = false;
-	FVector Eye = FVector::ZeroVector;
+	FVector Eye = FVector::ZeroVector; float MonCm = MON_CM; // to a pixel of the team's: a small team stands larger
 	FTitleShow(ARemasterGame& Game) : G(Game) {}
 
 	static UMaterialInterface* Mat(const TCHAR* Path) { return LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Boundless/%s"), Path)); }
@@ -110,11 +110,12 @@ struct FTitleShow
 		TArray<FMon> Who; if (G.bSaved) for (const FMon& M : G.Saved.Story.Party) if (!M.IsEgg()) Who.Add(M);
 		if (!Who.Num()) for (const int K : G.Dex.Starters) { FMon M; M.Index = K; M.Level = 5; Who.Add(M); }
 		FVector2D Screen(16, 9); if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Screen); const float Room = 240.f * FMath::Clamp(Screen.X / FMath::Max(Screen.Y, 1.), 1.3, 2.4) - 62; // cm on either side of the player
+		MonCm = MON_CM * (Who.Num() < 5 ? 1.25f : 1);
 		TArray<FMate> Side[2];
 		for (const FMon& M : Who)
 		{
 			const auto* Pair = G.Dex.Pictures.Find(M.Index); if (!Pair || !Pair->IsValidIndex(1)) { UE_LOG(LogRemasterTitle, Warning, TEXT("no picture of %d from behind"), M.Index); continue; }
-			FMate T; T.Kind = M.Index; T.Shown = (*Pair)[1]; T.Tag = FString::Printf(TEXT("%s  Lv.%d"), *G.Dex.Name(M), M.Level); T.Late = Team.Num() * 41 + Side[0].Num() * 23 + Side[1].Num() * 57; T.P.Size.X = T.Shown.Box.Width() * MON_CM; T.P.Lean = M.bShiny || FParse::Param(FCommandLine::Get(), TEXT("Shiny")); Side[Side[0].Num() > Side[1].Num() ? 1 : 0].Add(T);
+			FMate T; T.Kind = M.Index; T.Shown = (*Pair)[1]; T.Tag = FString::Printf(TEXT("%s  Lv.%d"), *G.Dex.Name(M), M.Level); T.Late = Team.Num() * 41 + Side[0].Num() * 23 + Side[1].Num() * 57; T.P.Size.X = T.Shown.Box.Width() * MonCm; T.P.Lean = M.bShiny || FParse::Param(FCommandLine::Get(), TEXT("Shiny")); Side[Side[0].Num() > Side[1].Num() ? 1 : 0].Add(T);
 		}
 		for (int s = 0; s < 2; s++)
 		{
@@ -122,8 +123,8 @@ struct FTitleShow
 			for (int i = 0; i < Row.Num(); i++)
 			{
 				FMate& T = Row[i]; const bool bShiny = T.P.Lean > 0; const FDex::FPicture& Q = T.Shown; const float Deep = i == 1 ? 262 : i == 0 ? 118 : 60, Mid = (X + T.P.Size.X / 2) * (776 - Deep) / 571; X += T.P.Size.X + Lap; const FString Name = FString::Printf(TEXT("%db"), T.Kind);
-				const float Off = ((Q.Box.Min.X + Q.Box.Max.X) / 2.f - Q.Size.X / 2.f) * MON_CM * (s ? -1 : 1); UTexture2D* Tex = bShiny ? ShinyPicture(Name) : LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Boundless/mons/T_%s.T_%s"), *Name, *Name));
-				T.P = Put(Sprite, Tex, FVector2D(Q.Size), MON_CM, FVector(Way * Mid - Off, Deep, (Q.Box.Max.Y - Q.Size.Y) * MON_CM), s == 1, 0, Q.Frames); T.bShiny = bShiny; Team.Add(T);
+				const float Off = ((Q.Box.Min.X + Q.Box.Max.X) / 2.f - Q.Size.X / 2.f) * MonCm * (s ? -1 : 1); UTexture2D* Tex = bShiny ? ShinyPicture(Name) : LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Boundless/mons/T_%s.T_%s"), *Name, *Name));
+				T.P = Put(Sprite, Tex, FVector2D(Q.Size), MonCm, FVector(Way * Mid - Off, Deep, (Q.Box.Max.Y - Q.Size.Y) * MonCm), s == 1, 0, Q.Frames); T.bShiny = bShiny; Team.Add(T);
 			}
 		}
 		UE_LOG(LogRemasterTitle, Display, TEXT("title: %d beside the player%s"), Team.Num(), G.bSaved ? TEXT(", out of the save") : TEXT(""));
@@ -245,7 +246,7 @@ void ARemasterHUD::DrawTitle(const ARemasterGame& G, int S)
 		}
 		if (const int N = Show->Team.Num(); N && G.bSaved && Show->Listed > 0.35f && Gone <= 0) // each of the team in turn
 		{
-			const float Turn = FMath::Fmod(Show->Listed - 0.35f, 1.5f); const auto& M = Show->Team[int((Show->Listed - 0.35f) / 1.5f) % N]; const FVector P = Canvas->Project(M.P.Feet + FVector(0, 0, (M.Shown.Size.Y - M.Shown.Box.Min.Y) * MON_CM + 12)); const float A = FMath::Min(Part(Turn, 0, 0.12f), 1 - Part(Turn, 1.36f, 1.5f)); const int Long = Wide(M.Tag) + 18;
+			const float Turn = FMath::Fmod(Show->Listed - 0.35f, 1.5f); const auto& M = Show->Team[int((Show->Listed - 0.35f) / 1.5f) % N]; const FVector P = Canvas->Project(M.P.Feet + FVector(0, 0, (M.Shown.Size.Y - M.Shown.Box.Min.Y) * Show->MonCm + 12)); const float A = FMath::Min(Part(Turn, 0, 0.12f), 1 - Part(Turn, 1.36f, 1.5f)); const int Long = Wide(M.Tag) + 18;
 			const bool bLeft = M.P.Feet.X < 0; const float Rim = Canvas->Project(STANDS + FVector(bLeft ? -30 : 30, 0, 60)).X, Middle = FMath::RoundToFloat(P.X - Long * S / 2), Nx = FMath::Clamp(bLeft ? FMath::Min(Middle, Rim - Long * S) : FMath::Max(Middle, Rim), 4.f * S, W - (Long + 4) * S), Ny = FMath::RoundToFloat(P.Y - 20 * S + (1 - A) * 5 * S); Shape(Nx, Ny, Long, 18, S, FIntVector4(5, 0, 5, 0), Faint(Night, 0.85f * A)); DrawRect(Faint(Aqua, A), Nx + 5 * S, Ny, (Long - 5) * S, S); Write(M.Tag, Nx + 9 * S, Ny + 2 * S, S, 99, A, true);
 			if (M.bShiny && Turn < 0.9f) for (int i = 0; i < 7; i++) // it glitters
 			{
