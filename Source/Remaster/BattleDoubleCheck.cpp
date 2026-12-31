@@ -77,9 +77,14 @@ int FBattle::CheckDouble(const FDex& D, const FMon& Plain)
 	{ FTest T = Four(TEXT(""), TEXT(""), TEXT("Shadow Tag")); T.B.Turn({ FO::Flee }, {}); Is(TEXT("a trapper keeps both"), T.B.End == EEnd::No && T.B.Shows.Num() == 1 && T.B.Stays(2).Num(), 1); }
 	{ TArray<FMon> P = { Mew, Mew }; FBattle B(D, P, FTwo{ {}, {}, 175 }, 5); Is(TEXT("Lia & Lily bring two at once"), B.Others.Num() == 2 && !B.Down(1) && !B.Down(3) && D.Trainers[175].bTwo, 1); B.Wild.Now = B.Wild2.Now = 0; B.Fallen(); B.SettleTwo(); Is(TEXT("and then two more"), !B.Others.Num() && !B.Down(1) && !B.Down(3), 1); B.Wild.Now = B.Wild2.Now = 0; B.Fallen(); B.SettleTwo(); Is(TEXT("beaten"), (int)B.End, (int)EEnd::Won); }
 
+	// ---- things that are held ----
+	{ FTest T = Four(); T.P[0].Item = Find(D.Items, TEXT("Life Orb")); T.Go(0, Swift); Is(TEXT("Life Orb costs once for two hits"), T.Lost(0), 20); T.P[0].Item = Find(D.Items, TEXT("Normal Gem")); const int A = T.Blow(0, 3, Swift, 100); T.B.Wild.Now = T.B.Wild2.Now = 207; T.B.Luck.Initialize(4); T.Go(0, Swift); const int Two = T.Lost(1) + T.Lost(3); T.B.Wild.Now = T.B.Wild2.Now = 207; T.B.Luck.Initialize(4); T.Go(0, Swift); Is(TEXT("a Gem lifts both hits"), A > 0 && Two * 10 > (T.Lost(1) + T.Lost(3)) * 13, 1); }
+	{ FTest T = Four(); T.B.Mon(2).Item = T.B.Mon(3).Item = Find(D.Items, TEXT("Leftovers")); T.B.Mon(2).Now = T.B.Mon(3).Now = T.B.Mon(0).Now = 100; T.B.After(); Is(TEXT("Leftovers for each that holds them"), T.Hp(0) == 100 && T.Hp(2) == 112 && T.Hp(3) == 112, 1); }
+	{ FTest T = Four(); T.B.Mon(3).Item = Find(D.Items, TEXT("Rocky Helmet")); T.Go(2, Tackle, 3); Is(TEXT("Rocky Helmet hurts the one that touched"), T.Lost(2) * 100 + T.Lost(0), 3400); T.B.Mon(2).Item = Find(D.Items, TEXT("Lagging Tail")); T.B.Pending[2] = Tackle; Is(TEXT("Lagging Tail"), T.B.Hurry(2), -2); }
+
 	// any Pokemon with any Ability, moves and thing, in each kind of pair
 	FRandomStream Luck(3); TArray<int> Kinds, Moves; for (int i = 1; i < D.Kinds.Num(); i++) if (D.Kinds[i].Stats[0] && !D.Kinds[i].Name.IsEmpty() && D.Kinds[i].Learns.Num()) Kinds.Add(i); for (int i = 1; i < D.Moves.Num(); i++) if (!D.Moves[i].Name.StartsWith(TEXT("-")) && !D.Moves[i].Name.IsEmpty()) Moves.Add(i);
-	const int Things[] = { 0, 0, 155, 156, 269, 275, 282, 284, 295, 296, 816 }; int Rounds = 0, Turned = 0, Ends[5] = {};
+	const int Things[] = { 0, 0, 155, 156, 269, 275, 282, 284, 295, 296, 816, 214, 217, 219, 220, 221, 230, 234, 253, 270, 272, 273, 277, 278, 279, 281, 287, 288, 297, 538, 540, 545, 546, 564, 813, 815, 822 }; int Rounds = 0, Turned = 0, Ends[5] = {};
 	const auto Odd = [&] { FMon M = D.Make(Kinds[Luck.RandHelper(Kinds.Num())], Luck.RandRange(20, 60), Luck); do M.Ability = Luck.RandHelper(D.Abilities.Num()); while (D.Abilities[M.Ability].StartsWith(TEXT("-"))); M.Item = Things[Luck.RandHelper(UE_ARRAY_COUNT(Things))]; M.Moves.Reset(); while (M.Moves.Num() < 4) M.Moves.Add({ Moves[Luck.RandHelper(Moves.Num())], 0 }); D.Heal(M); return M; };
 	for (; Rounds < 4000 && !Bad; Rounds++)
 	{

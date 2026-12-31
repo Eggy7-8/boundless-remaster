@@ -251,7 +251,7 @@ int FBattle::CheckField(const FDex& D, const FMon& Plain)
 	{ FTest T(D, One(TEXT("")), One(TEXT(""))); T.B.Mon(0).Now = 1; T.B.Ill(1, EStatus::Burned); T.B.Wild.Moves = { { 33, 35 } }; T.B.Fight(0); Is(TEXT("a turn with a faint ends as others do"), T.B.bMustSwitch && T.Hp(1) == 195, 1); }
 	// any Pokemon with any Ability, moves and thing: no message with a gap, no HP out of bounds, no battle without an end
 	FRandomStream Luck(3); TArray<int> Kinds, Moves; for (int i = 1; i < D.Kinds.Num(); i++) if (D.Kinds[i].Stats[0] && !D.Kinds[i].Name.IsEmpty() && D.Kinds[i].Learns.Num()) Kinds.Add(i); for (int i = 1; i < D.Moves.Num(); i++) if (!D.Moves[i].Name.StartsWith(TEXT("-")) && !D.Moves[i].Name.IsEmpty()) Moves.Add(i);
-	const int Things[] = { 0, 0, 155, 156, 269, 275, 282, 284, 295, 296, 816 }; int Rounds = 0, Turned = 0;
+	const int Things[] = { 0, 0, 155, 156, 269, 275, 282, 284, 295, 296, 816, 214, 217, 219, 220, 221, 230, 234, 253, 270, 272, 273, 277, 278, 279, 281, 287, 288, 297, 538, 540, 545, 546, 564, 813, 815, 822 }; int Rounds = 0, Turned = 0;
 	const auto Odd = [&] { FMon M = D.Make(Kinds[Luck.RandHelper(Kinds.Num())], Luck.RandRange(20, 60), Luck); do M.Ability = Luck.RandHelper(D.Abilities.Num()); while (D.Abilities[M.Ability].StartsWith(TEXT("-"))); M.Item = Things[Luck.RandHelper(UE_ARRAY_COUNT(Things))]; M.Moves.Reset(); while (M.Moves.Num() < 4) M.Moves.Add({ Moves[Luck.RandHelper(Moves.Num())], 0 }); D.Heal(M); return M; };
 	for (; Rounds < 6000 && !Bad; Rounds++)
 	{

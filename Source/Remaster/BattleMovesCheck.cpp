@@ -270,6 +270,38 @@ int FBattle::CheckMoves(const FDex& D, const FMon& Plain)
 		FTest T(D, One(TEXT(""), { TEXT("Sky Drop"), TEXT("Splash") }), Mew); T.B.Vol[0].Sure = 3; T.B.Use(0, 0); Is(TEXT("Sky Drop lifts"), T.B.Vol[1].bLifted && T.B.Goes() && T.Hp(1) == 207 && T.B.Trapped(1), 1); T.B.Use(1, 1); Is(TEXT("it cannot attack up there"), T.Hp(0), 207); T.B.Begin(); T.B.Use(0, 0); Is(TEXT("Sky Drop"), T.Hp(1) < 207 && !T.B.Vol[1].bLifted && !T.B.Goes(), 1);
 		FTest B(D, One(TEXT(""), { TEXT("Sky Drop") }), As(Kindred(TEXT("Pidgey")))); const int Whole = B.Hp(1); B.B.Use(0, 0); B.B.Use(0, 0); Is(TEXT("nothing to a bird"), B.Hp(1) == Whole && !B.B.Vol[1].bLifted, 1); FTest H(D, Mew, As(Kindred(TEXT("Snorlax")))); H.Go(0, Move(TEXT("Sky Drop"))); Is(TEXT("too heavy"), H.Said(TEXT("failed")) && !H.B.Vol[1].bLifted, 1);
 	}
+	// ---- things that are held ----
+	{
+		const struct { const TCHAR* Thing; const TCHAR* Hit; int Of100; bool bIts; } Lifts[] = { { TEXT("Mystic Water"), TEXT("Surf"), 120 }, { TEXT("Charcoal"), TEXT("Surf"), 100 }, { TEXT("Splash Plate"), TEXT("Surf"), 120 }, { TEXT("Muscle Band"), TEXT("Tackle"), 110 }, { TEXT("Wise Glasses"), TEXT("Surf"), 110 }, { TEXT("Life Orb"), TEXT("Surf"), 130 },
+			{ TEXT("Choice Band"), TEXT("Tackle"), 150 }, { TEXT("Choice Band"), TEXT("Surf"), 100 }, { TEXT("Choice Specs"), TEXT("Surf"), 150 }, { TEXT("Expert Belt"), TEXT("Surf"), 100 }, { TEXT("Water Gem"), TEXT("Surf"), 150 }, { TEXT("Assault Vest"), TEXT("Surf"), 67, true }, { TEXT("Assault Vest"), TEXT("Tackle"), 100, true }, { TEXT("Eviolite"), TEXT("Surf"), 100, true } };
+		for (const auto& L : Lifts) { FTest A(D, Mew, Mew), B(D, Mew, Mew); A.B.Mon(L.bIts).Item = Thing(L.Thing); const int Now = Hits(A, L.Hit), Then = Hits(B, L.Hit); Ratio(*FString::Printf(TEXT("%s, %s"), L.Thing, L.Hit), Now, Then, L.Of100); }
+		FMon Small = As(Kindred(TEXT("Snorlax"))); Small.Index = Kindred(TEXT("Munchlax")); FTest E(D, Mew, Small), P(D, Mew, Small); E.B.Wild.Item = Thing(TEXT("Eviolite")); const int Soft = Hits(E, TEXT("Surf")); Ratio(TEXT("Eviolite"), Soft, Hits(P, TEXT("Surf")), 67);
+		FTest G(D, Mew, Mew); G.P[0].Item = Thing(TEXT("Normal Gem")); G.Go(0, Tackle); Is(TEXT("a Gem is used up"), G.P[0].Item, 0); G.P[0].Item = Thing(TEXT("Fire Gem")); G.Go(0, Tackle); Is(TEXT("not by another type"), G.P[0].Item, Thing(TEXT("Fire Gem")));
+	}
+	{
+		FTest T(D, Mew, Mew); T.P[0].Item = Thing(TEXT("Leftovers")); T.P[0].Now = 100; T.End(); Is(TEXT("Leftovers"), T.Hp(0), 112); T.P[0].Item = Thing(TEXT("Black Sludge")); T.P[0].Now = 100; T.End(); Is(TEXT("Black Sludge"), T.Hp(0), 75); T.B.Vol[0].Types[0] = T.B.Vol[0].Types[1] = 3; T.End(); Is(TEXT("Black Sludge for Poison"), T.Hp(0), 87);
+		FTest L(D, Mew, Mew); L.P[0].Item = Thing(TEXT("Life Orb")); L.Go(0, Tackle); Is(TEXT("Life Orb costs a tenth"), L.Hp(0), 187); L.Go(0, Move(TEXT("Growl"))); Is(TEXT("but only an attack does"), L.Hp(0), 187); L.P[0].Ability = Find(D.Abilities, TEXT("Magic Guard")); L.Go(0, Tackle); Is(TEXT("not with Magic Guard"), L.Hp(0), 187);
+		FTest S(D, Mew, Mew); S.P[0].Item = Thing(TEXT("Shell Bell")); S.P[0].Now = 100; S.Go(0, Tackle); Is(TEXT("Shell Bell"), S.Hp(0), 100 + (207 - S.Hp(1)) / 8);
+		FTest H(D, Mew, Mew); H.B.Wild.Item = Thing(TEXT("Rocky Helmet")); H.Go(0, Tackle); Is(TEXT("Rocky Helmet"), H.Hp(0), 207 - 34); H.Go(0, Move(TEXT("Surf"))); Is(TEXT("not without touching"), H.Hp(0), 207 - 34);
+		FTest O(D, Mew, Mew); O.P[0].Item = Thing(TEXT("Flame Orb")); O.B.Wild.Item = Thing(TEXT("Toxic Orb")); O.End(); Is(TEXT("Flame Orb and Toxic Orb"), (int)O.P[0].Status * 10 + (O.B.Wild.Status == EStatus::Poisoned && O.B.Vol[1].Toxic), (int)EStatus::Burned * 10 + 1); Is(TEXT("they hurt only from the next turn on"), O.Hp(0) + O.Hp(1), 414);
+	}
+	{
+		FTest T(D, One(TEXT(""), { TEXT("Tackle"), TEXT("Surf") }), Mew); T.P[0].Item = Thing(TEXT("Choice Scarf")); Is(TEXT("Choice Scarf"), T.B.Pace(0), 228); T.B.Use(0, 0); Is(TEXT("only the first move"), !T.B.Barred(0, Tackle).Num() && T.B.Barred(0, Move(TEXT("Surf"))).Num(), 1); T.P[0].Item = 0; Is(TEXT("free without it"), T.B.Barred(0, Move(TEXT("Surf"))).Num(), 0);
+		T.P[0].Item = Thing(TEXT("Choice Band")); T.B.Clear(0); Is(TEXT("free after going back"), T.B.Barred(0, Move(TEXT("Surf"))).Num(), 0); T.P[0].Item = Thing(TEXT("Assault Vest")); Is(TEXT("Assault Vest and status moves"), T.B.Barred(0, Splash).Num() > 0 && !T.B.Barred(0, Tackle).Num(), 1);
+		T.P[0].Item = Thing(TEXT("Iron Ball")); Is(TEXT("Iron Ball"), T.B.Pace(0), 76); T.P[0].Item = Thing(TEXT("Scope Lens")); Is(TEXT("Scope Lens"), T.B.Critical(0, D.Moves[Tackle]), 8); T.P[0].Item = Thing(TEXT("Wide Lens")); Is(TEXT("Wide Lens"), T.B.Aim(0, D.Moves[Move(TEXT("Hypnosis"))]), 66); // 60 and a tenth, rounded as the game does
+		T.P[0].Item = 0; T.B.Wild.Item = Thing(TEXT("BrightPowder")); Is(TEXT("BrightPowder"), T.B.Aim(0, D.Moves[Tackle]), D.Moves[Tackle].Accuracy * 9 / 10); int Shy = 0, First = 0; FMon Claw = Mew; Claw.Item = Thing(TEXT("King's Rock")); for (int Seed = 0; Seed < 400; Seed++) { FTest K(D, Claw, Mew, Seed); K.Go(0, Tackle); Shy += K.B.bFlinched[1]; K.P[0].Item = Thing(TEXT("Quick Claw")); K.B.Pending[0] = Tackle; First += K.B.Hurry(0) == 5; } Is(TEXT("King's Rock, 10 of 100"), Shy > 22 && Shy < 60, 1); Is(TEXT("Quick Claw, 20 of 100"), First > 55 && First < 106, 1);
+	}
+	{
+		FTest T(D, One(TEXT(""), { TEXT("Splash") }), Mew); T.P[0].Item = Thing(TEXT("White Herb")); T.Go(1, Move(TEXT("Growl"))); T.B.Use(0, 0); Is(TEXT("White Herb"), T.B.Stage[0][ATTACK] * 1000 + T.P[0].Item, 0); T.P[0].Item = Thing(TEXT("Mental Herb")); T.B.Vol[0].Taunted = 3; T.B.Tends(0); Is(TEXT("Mental Herb"), T.B.Vol[0].Taunted * 1000 + T.P[0].Item, 0);
+		T.P[0].Item = Thing(TEXT("Grassy Seed")); T.B.SetLand(ELand::Grassy, 1); Is(TEXT("Grassy Seed"), T.B.Stage[0][DEFENSE] * 1000 + T.P[0].Item, 1000); T.B.Wild.Item = Thing(TEXT("Absorb Bulb")); T.Go(0, Tackle); Is(TEXT("Absorb Bulb waits"), T.B.Stage[1][SPATTACK], 0); T.Go(0, Move(TEXT("Surf"))); Is(TEXT("Absorb Bulb"), T.B.Stage[1][SPATTACK] * 1000 + T.B.Wild.Item, 1000);
+		FTest B(D, Mew, Mew); B.B.Wild.Item = Thing(TEXT("Sticky Barb")); B.Go(0, Tackle); Is(TEXT("Sticky Barb goes over"), B.P[0].Item * 1000 + B.B.Wild.Item, 288000); B.End(); Is(TEXT("Sticky Barb"), B.Hp(0), 182);
+		int Shut = 0; for (int Seed = 0; Seed < 300; Seed++) { FTest C(D, Mew, One(TEXT("Cursed Body")), Seed); C.Go(0, Tackle); Shut += C.B.Vol[0].Disabled == Tackle; } Is(TEXT("Cursed Body, 30 of 100"), Shut > 65 && Shut < 115, 1);
+	}
+	{
+		FMon Low = Mew; Low.Level = 10; Low.Exp = D.Growth[D.Kinds[Low.Index].Growth][10]; for (int& E : Low.EV) E = 0; D.Heal(Low); const auto Wins = [&](int First, int Second) { FTest T(D, Low, Mew); T.P[0].Item = First; T.P[1].Item = Second; T.B.Reward(1); return T.P; };
+		const auto Got = [&](const TArray<FMon>& P, int i) { return P[i].Exp - Low.Exp; }; const TArray<FMon> Plain0 = Wins(0, 0), Egg = Wins(Thing(TEXT("Lucky Egg")), 0), Share = Wins(0, Thing(TEXT("Exp. Share"))), Belt = Wins(Thing(TEXT("Power Bracer")), 0);
+		Ratio(TEXT("Lucky Egg"), Got(Egg, 0), Got(Plain0, 0), 150); Is(TEXT("nothing without Exp. Share"), Got(Plain0, 1), 0); Is(TEXT("Exp. Share halves it"), Got(Share, 0) == Got(Share, 1) && Got(Share, 2) == 0, 1); Ratio(TEXT("Exp. Share"), Got(Share, 1), Got(Plain0, 0), 50); Is(TEXT("Power Bracer"), Belt[0].EV[ATTACK] - Plain0[0].EV[ATTACK], 4);
+	}
 	UE_LOG(LogBattleMoves, Display, TEXT("shields, locks and the other moves: %d checks, %d wrong"), Done, Bad);
 	return Bad;
 }

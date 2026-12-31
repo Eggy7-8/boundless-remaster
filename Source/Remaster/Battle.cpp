@@ -284,6 +284,7 @@ int FBattle::Pace(int Who)
 	const EStatus S = Mon(Who).Status; const ECombatWeather W = Weather(); const bool bQuick = S != EStatus::Well && Has(Who, TEXT("Quick Feet")); int V = FDex::Staged(Base(Who, SPEED), Stage[Who][SPEED]);
 	if (bLight[Who]) V *= 2; if (Sides[Who].Time[Tailwind]) V *= 2; if (Vol[Who].Slow) V /= 2; if (Sides[Who].Time[Swamp]) V /= 4; if (Land == ELand::Electric && Has(Who, TEXT("Surge Surfer"))) V *= 2;
 	if ((W == ECombatWeather::Rain && Any(Who, { TEXT("Swift Swim"), TEXT("Rapid Flow") })) || (W == ECombatWeather::Sun && Has(Who, TEXT("Chlorophyll"))) || (W == ECombatWeather::Sand && Has(Who, TEXT("Sand Rush"))) || (W == ECombatWeather::Hail && Has(Who, TEXT("Slush Rush")))) V *= 2;
+	const int I = Item(Who); if (I == 287) V = V * 3 / 2; else if (I == 278 || I == 215 || (I >= 289 && I <= 294)) V /= 2; else if (HeldBy(Who, 274, { TEXT("Ditto") }) && !Vol[Who].Shape) V *= 2; // Choice Scarf; Iron Ball and what trains; Quick Powder
 	return bQuick ? V * 3 / 2 : S == EStatus::Paralyzed ? V / 2 : V;
 }
 
@@ -317,7 +318,7 @@ int FBattle::Power(int Who, const FMove& V)
 
 int FBattle::Critical(int Who, const FMove& V)
 {
-	const int In[] = { 24, 8, 2, 1 }; return In[FMath::Clamp(V.CritStage + (Vol[Who].bFocused ? 2 : 0) + Any(Who, { TEXT("Super Luck"), TEXT("Deadeye") }), 0, 3)];
+	const int In[] = { 24, 8, 2, 1 }; return In[FMath::Clamp(V.CritStage + (Vol[Who].bFocused ? 2 : 0) + Any(Who, { TEXT("Super Luck"), TEXT("Deadeye") }) + (Holds(Who, 232) || Holds(Who, 326)) + 2 * (HeldBy(Who, 259, { TEXT("Farfetch'd") }) || HeldBy(Who, 256, { TEXT("Chansey") })), 0, 3)];
 }
 
 int FBattle::Picks(int Who)
@@ -432,7 +433,8 @@ int FBattle::Blow(int Who, const FMove& V, int Power, bool bCritical, int Roll, 
 
 int FBattle::Hurry(int Who)
 {
-	const int P = Urgency(Who, Pending[Who]); if (P >= 10 || Berry(Who) != CUSTAP || Mon(Who).Now * (Has(Who, TEXT("Gluttony")) ? 2 : 4) > Dex.Most(Mon(Who))) return P;
+	const int P = Urgency(Who, Pending[Who]); if (Holds(Who, 279) || Holds(Who, 316)) return P - 2; // Lagging Tail, Full Incense
+	if (Pending[Who] && Holds(Who, 217) && !Below(5)) { Both(TEXT("hurries"), Who, Dex.Items[217]); return P + 5; } if (P >= 10 || Berry(Who) != CUSTAP || Mon(Who).Now * (Has(Who, TEXT("Gluttony")) ? 2 : 4) > Dex.Most(Mon(Who))) return P;
 	Both(TEXT("hurries"), Who, Dex.Items[Item(Who)]); Spend(Who); Eaten(Who); return P + 5;
 }
 
@@ -489,10 +491,10 @@ void FBattle::Use(int Who, int Slot)
 	}
 	if (B.bLoves) { Both(TEXT("loves"), Who, Dex.Name(Mon(bDouble ? B.Bond[ByLove] : Who ^ 1))); if (Below(2)) return Both(TEXT("love_stops"), Who); }
 	if (M.Status == EStatus::Paralyzed && Below(4) == 0) return Both(TEXT("numb"), Who);
-	if (Slot >= 0 && !Locked) { int& PP = Slots(Who)[Slot]->PP; if (PP == 0) return Say(Dex.Said[TEXT("empty")]); int By = 1; if (const FMove& V = Dex.Moves[Number]; V.AtFoe()) for (int W : Foes(Who)) By += (!bDouble || V.Target == 4 || V.Target == 5 || W == Facing(Who)) && Has(W, TEXT("Pressure")); PP = FMath::Max(0, PP - By); }
+	if (Slot >= 0 && !Locked) { int& PP = Slots(Who)[Slot]->PP; if (PP == 0) return Say(Dex.Said[TEXT("empty")]); int By = 1; if (const FMove& V = Dex.Moves[Number]; V.AtFoe()) for (int W : Foes(Who)) By += (!bDouble || V.Target == 4 || V.Target == 5 || W == Facing(Who)) && Has(W, TEXT("Pressure")); PP = FMath::Max(0, PP - By); if (!Choice(Who)) B.Choice = Number; }
 	B.Rage = Rage; B.bReady = bReady; B.Biding = Biding; if (Number == B.Last) B.Streak = Streak; B.Last = Number; B.Did.AddUnique(Number); if (Dex.Moves[Number].Effect != Fx::Guard && Dex.Moves[Number].Effect != Fx::Endure && Dex.Moves[Number].Effect != Fx::WideGuard && Dex.Moves[Number].Effect != Fx::QuickGuard) B.Row = 0; const bool bKeen = B.bKeen; const int At = Shows.Num(); const FSaid Flops[] = { Dex.Said[TEXT("failed")], Told(TEXT("avoided"), Facing(Who)), Told(TEXT("unaffected"), Facing(Who)) }; Execute(Who, Number);
 	bWell = true; for (int i = At; i < Shows.Num(); i++) for (const FSaid& F : Flops) if (Shows[i].What == EShow::Say && Shows[i].Pages == F) bWell = false;
-	 if (bKeen) Vol[Who].bKeen = false; Eat(Who);
+	 if (bKeen) Vol[Who].bKeen = false; Eat(Who); for (int W : All(Who)) Tends(W);
 }
 
 bool FBattle::Copyable(int Number) const
@@ -544,8 +546,9 @@ void FBattle::Execute(int Who, int Number, bool bBounced)
 	if (Number == No::FickleBeam && Below(100) < 30) { V.Power *= 2; Both(TEXT("all_out"), Who); }
 	ON_SCOPE_EXIT { if (V.Effect == Fx::SpitUp) Unstock(Who); if (!Down(Who) && (bBursts || V.Effect == Fx::FinalGambit)) Hurt(Who, M.Now); else if (!Down(Who) && (Number == No::MindBlown || Number == No::SteelBeam || Number == No::Chloroblast) && !Has(Who, TEXT("Magic Guard"))) { Hurt(Who, (Dex.Most(M) + 1) / 2); if (!Down(Who)) Eat(Who); } };
 	if (V.Effect == Fx::Delayed) { FSpot& S = Spots[Foe]; S.HitIn = 3; S.HitMove = Number; S.HitKey = Key(Who); S.Seer = M; return Both(Number == No::DoomDesire ? TEXT("doom") : TEXT("foresaw"), Who); }
-	TGuardValue<bool> Spreads(bSpread, To.Num() > 1 && Number != No::DragonDarts), More(bMore, false);
+	TGuardValue<bool> Spreads(bSpread, To.Num() > 1 && Number != No::DragonDarts), More(bMore, false); TGuardValue<int> Gems(Jewel, 0), Lands(Landed, 0);
 	for (int i = 0; i < To.Num() && (!i || !Down(Who)); i++) { bMore = i + 1 < To.Num(); TGuardValue<int> Now(Pair, Who * 4 + To[i]); Reach(Who, V, Number, Previous, bBounced); }
+	if (To.Num() > 1) Pays(Who, V); // the last of them may have dodged
 	if (B.Joined && bDouble) Joined(Who, V);
 }
 
@@ -639,6 +642,7 @@ void FBattle::Strike(int Who, const FMove& V, int Number)
 	if (V.Effect == Fx::OneHit && Below(100) >= Aim(Who, V)) return Dodges(Foe);
 	if (V.Effect == Fx::BrickBreak) for (ESide S : { Reflect, LightScreen, AuroraVeil }) if (Its.Time[S]) { Its.Time[S] = 0; Both(S == Reflect ? TEXT("no_reflect") : S == LightScreen ? TEXT("no_light_screen") : TEXT("no_aurora"), Foe); }
 	if (V.Effect == Fx::Magnitude) Say(Dex.Said[FString::Printf(TEXT("magnitude%d"), V.Power > 110 ? 10 : 4 + V.Power / 20)]);
+	if (Set < 0 && !bStruggle) Shines(Who, V);
 	const int Began = T.Now; const int Many = Below(100), Times = Gang.Num() ? Gang.Num() : V.MaxHits < 2 ? 1 : V.MinHits == V.MaxHits || Has(Who, TEXT("Skill Link")) ? V.MaxHits : Many < 35 ? 2 : Many < 70 ? 3 : Many < 85 ? 4 : 5; int Hits = 0, All = 0; bool bOnDoll = false;
 	const bool bSafe = Sides[Foe].Time[LuckyChant] || Guards(Foe, { TEXT("Battle Armor"), TEXT("Shell Armor") }), bCruel = T.Status == EStatus::Poisoned && Has(Who, TEXT("Merciless")); const EStatus Was = T.Status;
 	while (Hits < Times && T.Now > 0 && M.Now > 0)
@@ -658,6 +662,7 @@ void FBattle::Strike(int Who, const FMove& V, int Number)
 		{
 			By--; if (!bSturdy) { Both(TEXT("hung_on"), Foe, Dex.Items[T.Item]); Spend(Foe); }
 		}
+		else if (By == T.Now && Holds(Foe, 230) && !Below(10)) { By--; Both(TEXT("hung_on"), Foe, Dex.Items[T.Item]); } // Focus Band
 		Hits++; All += By; Shows.Add({ EShow::Hit, Foe, Effect, int(bCritical) }); Hurt(Foe, By); if (bCritical) Say(Dex.Said[TEXT("critical")]);
 		Beaten.FindOrAdd(Key(Foe))++; Vol[Foe].Took = By; Vol[Foe].Stored += By; Vol[Foe].TookBy = V.Category; Vol[Foe].TookFrom = Who; if (bEndured) { if (bSturdy) Tell(Foe); Both(TEXT("endured"), Foe); }
 		if (bSoft) { Both(TEXT("weakened"), Foe, Dex.Items[T.Item]); Spend(Foe); Eaten(Foe); }
@@ -717,6 +722,7 @@ void FBattle::Strike(int Who, const FMove& V, int Number)
 		if (bStruggle || (V.Drain < 0 && !Any(Who, { TEXT("Rock Head"), TEXT("Magic Guard") }))) { Hurt(Who, FMath::Max(1, bStruggle ? (Dex.Most(M) + 2) / 4 : All * -V.Drain / 100)); Both(TEXT("recoil"), Who); if (M.Now > 0) Eat(Who); }
 		B.bRest = V.Flags & 4;
 	}
+	Landed += All; if (!bMore && V.Effect != Fx::Explode && V.Effect != Fx::FinalGambit) Pays(Who, V);
 	if (V.Effect == Fx::Rampage && M.Now > 0)
 	{
 		if (!B.Rage) B.Rage = 2 + Below(2);
@@ -846,7 +852,8 @@ void FBattle::Settle()
 void FBattle::Reward(int From)
 {
 	const FMon& Its = Mon(From); TArray<int> Who; for (int i : Fought[From >> 1]) if (Party[i].Now > 0) Who.Add(i);
-	const int Pool = Dex.Kinds[Its.Index].Exp * Its.Level / 5 * (Trainer ? 3 : 2) / 2; for (int i : Who) Gain(i, FDex::Award(FMath::Max(1, Pool / Who.Num()), Its.Level, Party[i].Level), From);
+	const int Pool = Dex.Kinds[Its.Index].Exp * Its.Level / 5 * (Trainer ? 3 : 2) / 2; TArray<int> Shares; for (int i = 0; i < Party.Num(); i++) if (Party[i].Now > 0 && !Party[i].IsEgg() && Party[i].Item == 216) Shares.Add(i); // Exp. Share: half of it goes to those that hold one
+	const int Half = Shares.Num() ? Pool / 2 : Pool; for (int i = 0; i < Party.Num(); i++) if (const bool bFought = Who.Contains(i), bShares = Shares.Contains(i); bFought || bShares) Gain(i, FDex::Award(FMath::Max(1, (bFought ? Half / Who.Num() : 0) + (bShares ? Half / Shares.Num() : 0)), Its.Level, Party[i].Level), From);
 }
 
 bool FDex::KeepsMove(int Move)
@@ -872,9 +879,9 @@ FSaid FDex::Grow(FMon& M, TArray<int>& Lessons) const
 
 void FBattle::Gain(int For, int Exp, int From)
 {
-	const int At = For == Active ? 0 : For == Member(2) ? 2 : -1; FMon& M = Party[For]; const FKind& K = Dex.Kinds[M.Index]; const TArray<int>& Needs = Dex.Growth[K.Growth]; if (M.Level >= Dex.Cap) return; Exp = FMath::Min(Exp, Needs[Dex.Cap] - M.Exp);
+	const int At = For == Active ? 0 : For == Member(2) ? 2 : -1; FMon& M = Party[For]; const FKind& K = Dex.Kinds[M.Index]; const TArray<int>& Needs = Dex.Growth[K.Growth]; if (M.Level >= Dex.Cap) return; if (M.Item == 231) Exp = Exp * 3 / 2; Exp = FMath::Min(Exp, Needs[Dex.Cap] - M.Exp);
 	int Sum = 0; for (int V : M.EV) Sum += V;
-	for (int i = 0; i < 6; i++) { const int By = FMath::Min3(Dex.Kinds[Mon(From).Index].Evs[i], 255 - M.EV[i], 510 - Sum); M.EV[i] += By; Sum += By; }
+	for (int i = 0; i < 6; i++) { const int Trains[] = { 294, 289, 290, 291, 292, 293 }; const int By = FMath::Min3((Dex.Kinds[Mon(From).Index].Evs[i] + (M.Item == Trains[i] ? 4 : 0)) * (M.Item == 215 ? 2 : 1), 255 - M.EV[i], 510 - Sum); M.EV[i] += By; Sum += By; }
 	M.Now = FMath::Min(M.Now, Dex.Most(M)); M.Exp = FMath::Min(M.Exp + Exp, Needs[100]); Tally.FindOrAdd(26) += Exp; Say(Dex.Said[TEXT("exp")], { Dex.Name(M), FString::FromInt(Exp) });
 	while (M.Level < 100 && M.Exp >= Needs[M.Level + 1])
 	{

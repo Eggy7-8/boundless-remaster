@@ -20,6 +20,8 @@ FSaid FBattle::Barred(int Who, int Number, bool bNow)
 	if (Number == No::Belch && !Ate.Contains(Key(Who))) return No(TEXT("belch_bars"));
 	if (bNow) return {};
 	if (B.Encored && B.Encored != Number) return Told(TEXT("only"), Who, Dex.Moves[B.Encored].Name);
+	if (const int Only = Choice(Who); Only && Only != Number && Known(Who, Only)) return Told(TEXT("only"), Who, Dex.Moves[Only].Name);
+	if (Holds(Who, 813) && !V.Category) return { TEXT("The effects of the Assault Vest prevent\nstatus moves from being used!") };
 	if (B.bTormented && B.Last == Number) return No(TEXT("torment_bars"));
 	if ((Number == No::GigatonHammer || Number == No::BloodMoon) && B.Last == Number) return No(TEXT("twice_bars"));
 	return {};

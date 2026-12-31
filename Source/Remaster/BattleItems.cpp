@@ -111,7 +111,57 @@ void FBattle::Relish(int Who, const FMove& V, int Effect)
 {
 	const int Foe = Facing(Who), H = Berry(Foe), Twice = Has(Foe, TEXT("Ripen")) ? 2 : 1; const FString Name = Dex.Items[Mon(Foe).Item];
 	if (H == ENIGMA && Effect > 16 && !Down(Foe) && !Sated(Foe)) { Both(TEXT("berry"), Foe, Name); Spend(Foe); Restore(Foe, Part(Foe, 4) * Twice); Eaten(Foe); }
+	if (!Down(Foe)) // things that wait for such a hit
+	{
+		const int I = Item(Foe); const auto Up = [&](std::initializer_list<int> Stats, int By) { for (int S : Stats) if (Stage[Foe][S] < 6) { Works(Foe); Spend(Foe); for (int Its : Stats) Change(Foe, Its, By, false, true); return; } };
+		if (I == 545 && V.Type == Water) Up({ SPATTACK }, 1); else if (I == 546 && V.Type == Electric) Up({ ATTACK }, 1); else if (I == 815 && Effect > 16) Up({ ATTACK, SPATTACK }, 2);
+	}
 	if (((H == JABOCA && V.Category == 1) || (H == ROWAP && V.Category == 2)) && !Down(Who) && !Has(Who, TEXT("Magic Guard"))) { Duo(TEXT("hurt_by"), Who, Name); Spend(Foe); Hurt(Who, Part(Who, 8) * Twice); Eaten(Foe); }
+}
+
+// ---- things that work while they are held ----
+
+bool FBattle::HeldBy(int Who, int What, std::initializer_list<const TCHAR*> Kinds) { if (Holds(Who, What)) for (const TCHAR* K : Kinds) if (Dex.Kinds[Mon(Who).Index].Name == K) return true; return false; }
+
+void FBattle::Works(int Who) { const TCHAR* Whose[] = { TEXT(""), TEXT("The wild "), TEXT("The foe's ") }; Say({ FString::Printf(TEXT("%s%s used\nits %s!"), Whose[Side(Who)], *Dex.Name(Mon(Who)), *Dex.Items[Mon(Who).Item]) }); }
+
+int FBattle::Arms(int Who, const FMove& V) // what it adds to the power of a move, 4096 being nothing
+{
+	const int I = Item(Who); if (Jewel == V.Type + 1) return 6144;
+	const struct { int Item, Type; } Lifts[] = { { 222, Bug }, { 233, Steel }, { 237, Ground }, { 238, Rock }, { 239, Grass }, { 240, Dark }, { 241, Fighting }, { 242, Electric }, { 243, Water }, { 244, Flying }, { 245, Poison }, { 246, Ice }, { 247, Ghost }, { 248, Psychic }, { 249, Fire }, { 250, Dragon }, { 251, Normal },
+		{ 254, Water }, { 314, Psychic }, { 315, Rock }, { 317, Water }, { 318, Grass }, { 798, Fairy } };
+	for (const auto& L : Lifts) if (I == L.Item && V.Type == L.Type) return 4915;
+	if (I >= 298 && I <= 313 && V.Type == Sorts[I - 298]) return 4915;
+	return (I == 266 && V.Category == 1) || (I == 267 && V.Category == 2) ? 4505 : 4096;
+}
+
+void FBattle::Shines(int Who, const FMove& V) // a Gem, used up by the first attack of its type
+{
+	const int I = Item(Who); if (Jewel || I < 548 || I > 564 || V.Type != (I == 564 ? int(Normal) : Sorts[I - 548])) return;
+	Say({ FString::Printf(TEXT("The %s strengthened\n%s's power!"), *Dex.Items[I], *V.Name) }); Spend(Who); Jewel = V.Type + 1;
+}
+
+void FBattle::Pays(int Who, const FMove& V)
+{
+	const int By = Landed; Landed = 0; if (!By || Down(Who)) return;
+	if (Holds(Who, 253) && !Sated(Who)) { Both(TEXT("berry"), Who, Dex.Items[253]); Restore(Who, FMath::Max(1, By / 8)); }
+	if (!Holds(Who, 270) || V.bPlain || Has(Who, TEXT("Magic Guard"))) return;
+	const TCHAR* Whose[] = { TEXT(""), TEXT("The wild "), TEXT("The foe's ") }; Say({ FString::Printf(TEXT("%s%s lost\nsome of its HP!"), Whose[Side(Who)], *Dex.Name(Mon(Who))) }); Hurt(Who, Part(Who, 10)); if (!Down(Who)) Eat(Who);
+}
+
+void FBattle::Tends(int Who)
+{
+	if (Down(Who)) return; const int I = Item(Who); FVolatile& B = Vol[Who];
+	if (I == 214) { bool bLow = false; for (int S = ATTACK; S <= EVASION; S++) if (Stage[Who][S] < 0) { bLow = true; Stage[Who][S] = 0; } if (bLow) { Both(TEXT("status_back"), Who, Dex.Items[I]); Spend(Who); } }
+	if (I == 219 && (B.bLoves || B.bTormented || B.Taunted || B.Encored || B.Disabled || B.Unhealed)) { B.bLoves = B.bTormented = false; B.Taunted = B.Encored = B.Disabled = B.Unhealed = 0; Both(TEXT("status_back"), Who, Dex.Items[I]); Spend(Who); }
+	const struct { int Item; ELand What; int Stat; } Seeds[] = { { 819, ELand::Electric, DEFENSE }, { 820, ELand::Psychic, SPDEFENSE }, { 821, ELand::Misty, SPDEFENSE }, { 822, ELand::Grassy, DEFENSE } };
+	for (const auto& S : Seeds) if (I == S.Item && Land == S.What && Stage[Who][S.Stat] < 6) { Works(Who); Spend(Who); return Change(Who, S.Stat, 1, false, true); }
+}
+
+void FBattle::Lasts(int Who)
+{
+	if (Down(Who)) return; const int I = Item(Who);
+	if (I == 272) Afflict(Who, (int)EStatus::Poisoned, -1, true); else if (I == 273) Afflict(Who, (int)EStatus::Burned); else if (I == 288) Aches(Who, 8, TEXT("was_hurt"));
 }
 
 // ---- after a hit ----
@@ -140,6 +190,7 @@ void FBattle::Loots(int Who, const FMove& V)
 		}
 		break;
 	}
+	if (const int Up = Mon(Foe).Item; Up == 288 && V.Flags & CONTACT && !Mon(Who).Item && CanTake(Foe)) { Lose(Foe); Gets(Who, Up); } // the Sticky Barb sticks to it
 	const auto Grabs = [&](int By) { const int I = Mon(Facing(By)).Item; Tell(By); Both(TEXT("took"), Facing(By), Dex.Items[I]); Lose(Facing(By)); Gets(By, I); };
 	if (Has(Who, TEXT("Magician")) && V.Effect != Fx::Fling && !Mon(Who).Item && CanTake(Foe)) Grabs(Who);
 	if (V.Flags & CONTACT && Has(Foe, TEXT("Pickpocket")) && !Down(Foe) && !Mon(Foe).Item && CanTake(Who)) Grabs(Foe);

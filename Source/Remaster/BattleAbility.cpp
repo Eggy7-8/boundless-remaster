@@ -34,7 +34,7 @@ void FBattle::Arrive(int Who)
 	}
 	if (S.bRocks && !Down(Who) && !Has(Who, TEXT("Magic Guard"))) { Both(TEXT("stoned"), Who); Hurt(Who, FMath::Max(1, Dex.Most(M) * Dex.Against(Rock, Types(Who), false) / 128)); if (!Down(Who)) Eat(Who); }
 	if (S.bWeb && Grounded(Who) && !Down(Who)) { Both(TEXT("webbed"), Who); Change(Who, SPEED, -1, true, true); }
-	if (!Down(Who)) { Wakes(Who); if (bDouble) Company(Who); Eat(Who); }
+	if (!Down(Who)) { Wakes(Who); if (bDouble) Company(Who); Eat(Who); for (int W : All()) Tends(W); }
 }
 
 void FBattle::Wakes(int Who)
@@ -118,7 +118,7 @@ FMove FBattle::Shaped(int Who, int Number) // the move as this one uses it now
 	{
 		V.bPlain = true; V.Flinch = 0; if (V.Condition != 8) V.Quality = V.Condition = V.Chance = 0; V.Changes.Reset();
 	}
-	if (V.Category && Has(Who, TEXT("Stench")) && !V.Flinch && !V.bPlain) V.Flinch = 10;
+	if (V.Category && (Has(Who, TEXT("Stench")) || Holds(Who, 221) || Holds(Who, 327)) && !V.Flinch && !V.bPlain) V.Flinch = 10;
 	for (bool bTwice : { Has(Who, TEXT("Serene Grace")), Sides[Who].Time[Rainbow] > 0 }) if (bTwice) { V.Chance *= 2; V.Flinch *= 2; for (auto& C : V.Changes) C.Chance *= 2; }
 	return V;
 }
@@ -213,6 +213,7 @@ void FBattle::Touched(int Who) // it has touched the foe
 	const int Foe = Facing(Who); const auto Gives = [&](EStatus S) { Proves(Foe, [&] { return Afflict(Who, (int)S, Foe); }); };
 	if (Any(Foe, { TEXT("Rough Skin"), TEXT("Iron Barbs") })) Proves(Foe, [&] { return Aches(Who, 8, TEXT("was_hurt")); });
 	if (Down(Foe) && Has(Foe, TEXT("Aftermath")) && !Has(Who, TEXT("Damp"))) Proves(Foe, [&] { return Aches(Who, 4, TEXT("was_hurt")); });
+	if (Holds(Foe, 540) && !Down(Who) && !Has(Who, TEXT("Magic Guard"))) { Duo(TEXT("hurt_by"), Who, Dex.Items[540]); Hurt(Who, Part(Who, 6)); if (!Down(Who)) Eat(Who); } // Rocky Helmet
 	if (Down(Who)) return;
 	const struct { const TCHAR* Name; EStatus S; } Gifts[] = { { TEXT("Static"), EStatus::Paralyzed }, { TEXT("Poison Point"), EStatus::Poisoned }, { TEXT("Flame Body"), EStatus::Burned } };
 	for (const auto& G : Gifts) if (Has(Foe, G.Name) && Below(100) < 30) Gives(G.S);
@@ -233,6 +234,7 @@ void FBattle::Struck(int Who, const FMove& V, int Before, bool bCritical) // one
 	}
 	if (HoldsNamed(Foe, TEXT("Air Balloon"))) { Both(TEXT("popped"), Foe); Spend(Foe); }
 	if (bTouch) Touched(Who);
+	if (Has(Foe, TEXT("Cursed Body")) && !Down(Who) && !Vol[Who].Disabled && !Has(Who, TEXT("Aroma Veil")) && !Beside(Who, { TEXT("Aroma Veil") }) && Known(Who, V.Number) && Below(100) < 30) { Tell(Foe); Vol[Who].Disabled = V.Number; Vol[Who].DisabledFor = 4; Both(TEXT("disabled"), Who, V.Name); }
 	if (Has(Foe, TEXT("Innards Out")) && !Now && !Has(Who, TEXT("Magic Guard")) && !Down(Who)) { Tell(Foe); Both(TEXT("was_hurt"), Who); Hurt(Who, Before); }
 	if (!Down(Who))
 	{
