@@ -56,13 +56,13 @@ for k, s in enumerate(national):
     im.putdata([colours[ink][tiles[t//2] >> 4*(t & 1) & 15] for y in range(64) for x in range(32) for t in [(y//8*4 + x//8)*64 + y % 8*8 + x % 8]]); sheet.paste(im, (k % 64*32, k//64*64))
 
 lists, page, info = lines(478), lines(441), lines(362)
-words = dict(unova=lists[0], national=lists[1], seen=lists[2], caught=lists[3], ht=page[10], wt=page[11], cry=page[181], nowhere=page[128], info=info[50], habitat=info[52])
+words = dict(unova=lists[0], national=lists[1], seen=lists[2], caught=lists[3], ht=page[10], wt=page[11], cry=page[181], nowhere=page[128], info=info[50], habitat=info[52], habitats=info[56], **{'season%d' % i: page[191 + i] for i in range(4)})
 names = [p and p['name'] for p in battle['pokemon']]; name = lambda s: names[s]
 assert unova[:4] == [494, 495, 496, 497] and len(unova) == 301 and name(unova[300]) == 'Genesect'
 assert sorted(national) == [*range(1, 650), *range(OWN, 1086)] and [name(national[n - 1]) for n in (25, 650, 656, 1025)] == ['Pikachu', 'Chespin', 'Froakie', 'Pecharunt']
 assert entries[656 + 54][1] == 'Bubble Frog Pok\u00e9mon' and entries[723][4].startswith('This Pok\u00e9mon can bond') and entries[498][2:4] == ['1\'08"', '21.8 lbs.']
 assert base[1323] == 263 and entries[1309][4].startswith('After losing a territorial struggle') and set(map(int, battle['pictures'])) <= entries.keys()
-assert list(words.values()) == ['UNOVA POK\u00c9DEX', 'NATIONAL POK\u00c9DEX', 'SEEN', 'OBTAINED', 'HT', 'WT', 'CRY', 'Area Unknown', 'INFO', 'HABITAT'] and where[713] == {'Route 19': 'tall grass'}
+assert list(words.values()) == ['UNOVA POK\u00c9DEX', 'NATIONAL POK\u00c9DEX', 'SEEN', 'OBTAINED', 'HT', 'WT', 'CRY', 'Area Unknown', 'INFO', 'HABITAT', 'HABITAT LIST', 'Spring', 'Summer', 'Autumn', 'Winter'] and where[713] == {'Route 19': 'tall grass'}
 letters = load('game/scenes.json')['font']['chars']; assert not {c for e in entries.values() for v in e[1:] for c in v if str(ord(c)) not in letters}
 
 (OUT / 'game' / 'dex.json').write_text(json.dumps(dict(unova=unova, national=national, entries=entries, unknown=[kinds[0], tall[0], heavy[0]], where={s: list(w.items()) for s, w in where.items()}, words=words), ensure_ascii=False), 'utf8')

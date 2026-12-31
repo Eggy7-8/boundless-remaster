@@ -26,7 +26,7 @@ struct FStaging
 	static TUniquePtr<FStaging> Opening(ARemasterGame& G); // nothing when convert/opening.py was not run
 	static TUniquePtr<FStaging> Starters(ARemasterGame& G);
 	static TUniquePtr<FStaging> Crossing(ARemasterGame& G); // Castelia.cpp: the ship comes into Castelia's harbour
-	static TUniquePtr<FStaging> Award(ARemasterGame& G, int Badge); // Castelia.cpp: a badge goes into its case
+	static TUniquePtr<FStaging> Award(ARemasterGame& G, int Badge); // Card.cpp: a badge is won
 protected:
 	ARemasterGame& G; TSharedPtr<FJsonObject> Data; int Step = 0; float Time = 0, Clock = 0, Rate = 1.6f; FShot Lens; bool bCut = true; // Time: since this step began; Rate: how fast the camera follows
 	bool Read(); TArray<FString> Said(const TCHAR* Key) const;

@@ -24,7 +24,9 @@ const TArray<TSharedPtr<FJsonValue>>* ARemasterGame::MapPlace(int I) const // no
 	const auto& P = (*All)[I]->AsArray(); const int Flag = P[SHOWN_BY]->AsNumber(); return Story.Flags.Contains(KNOWN + I) && (!Flag || Story.Flags.Contains(Flag)) ? &P : nullptr;
 }
 
-int ARemasterGame::MapHere() const { int I = -1; const FObj* Here; if (Extra && Extra->TryGetObjectField(TEXT("here"), Here)) (*Here)->TryGetNumberField(FString::FromInt(Zone), I); return I; }
+int ARemasterGame::AreaOf(int Of) const { int I = -1; const FObj* Here; if (Extra && Extra->TryGetObjectField(TEXT("here"), Here)) (*Here)->TryGetNumberField(FString::FromInt(Of), I); return I; }
+FString ARemasterGame::AreaName(int I) const { const auto* P = MapPlace(I); return P ? (*P)[NAME]->AsString() : FString(); }
+int ARemasterGame::MapHere() const { return AreaOf(Zone); }
 
 void ARemasterGame::Learn(const TArray<FString>* Told) // the place we are in, or those that someone names
 {

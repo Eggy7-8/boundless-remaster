@@ -49,7 +49,7 @@ struct FDex
 	FString Player = TEXT("Nate"); bool Load(const FString& Path);
 	int Rolls = 1; bool Shines(FRandomStream& Luck) const { return Luck.RandHelper(8192) < Rolls; } // for a wild one; Rolls: three with the Shiny Charm
 	FMon Make(int Index, int Level, FRandomStream& Luck) const;
-	FMon Meet(FRandomStream& Luck, int Zone = 437, int Kind = 0) const; // out of a zone's grass, surf or fishing table
+	static int Odds(int Kind, int Slot); /* of 100; Kind: 1 surfing, 2 fishing, any other on land */ FMon Meet(FRandomStream& Luck, int Zone = 437, int Kind = 0) const; // out of a zone's grass, surf or fishing table
 	int Stat(const FMon& M, int Which) const;
 	int Most(const FMon& M) const { return Stat(M, HP); }
 	void Heal(FMon& M) const;

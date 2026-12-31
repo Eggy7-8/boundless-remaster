@@ -369,6 +369,6 @@ if __name__ == '__main__':
     story = dict(phrases=phrases, grottos=nimbasa.grottos(rom, sys.argv[1], OUT, sprites), calls={1: ['Mom: ' + mom[0], *mom[1:]]}, tms=tms, commands=COMMANDS['commands'], shared=shared, scripts={f: base64.b64encode(N['scripts'][f]).decode() for f in files}, texts={t: [pages(v) for v in text(N['story'][t])] for t in texts},
                  names={k: [''.join(chr(c) for c in v if c < 0xF000) for v in text(rom.narc('a/0/0/2')[bank])] for k, bank in dict(species=90, items=64, natures=27, classes=383, moves=403).items()})
     (OUT / 'materials.json').write_text(json.dumps(materials, indent=1)); (OUT / 'game' / 'story.json').write_text(json.dumps(story, ensure_ascii=False), 'utf8'); (OUT / 'game' / 'scenes.json').write_text(json.dumps(dict(hero=HERO, cycling_sprite=CYCLING, cycling_music=1012, surfing_sprite=SURFING, surfing_music=1013, fishing_sprite=FISHING, smash_sprite=SMASH, tunes=sorted(tunes), foes=sorted(foes), font=font(rom.narc('a/0/2/3')[0]), sprites=sprites, seasons=season_mats, scenes=scenes), ensure_ascii=False), 'utf8')
-    write_shops(rom, OUT / 'game'); castelia.badges(rom, OUT / 'ui')
+    write_shops(rom, OUT / 'game')
     for z, s in scenes.items(): print(z, s['w'], 'x', s['h'], len(s['models']), 'models', len(s['people']), 'people', len(s['signs']), 'signs', len(s['doors']), 'doors')
     print(len(done), 'meshes', len(materials), 'materials', len(sprites), 'sprites')

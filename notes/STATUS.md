@@ -1,5 +1,11 @@
 # Where it stands (30 Dec 2026)
 
+## 30 December 2026, late night: the badge scene, the Exp. sound, the Habitat List
+
+- The scene in which a badge is won is new (`Card.cpp`, `FAward`; models from `convert/card.py`, `convert/badge_import.py`, `import.ps1 -Badges`): the ROM's own badge in 3D rises, turns, shows its name and leader and flies into its slot. Test word `X:0` to `X:7`. A new material may be black the first time it is seen: open the scene once after an import.
+- The Exp. bar sounds as in the ROM: 1389 while it rises, 1390 when a level is full.
+- Pokedex, third tab: the Habitat List (`Pokedex.cpp`), after Bianca's explanation. Places known, land (tall, dark and rustling grass), water, fishing, by season; each with its chance in percent (`FDex::Odds`, as the battles use them). A range such as 5-10% means that parts of the place differ. All tables compared with the ROM's bytes: 0 differences.
+
 ## 30 December 2026, night: Floccesy Town, long move sounds, the Town Map's known places, the menu's sound
 
 - `edges.py` had laid mirrored ranch over Floccesy Town and Route 20 (it only looked at the zone it was filling). A piece may now hardly touch the map's own ground anywhere in the valley (`ground`).

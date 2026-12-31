@@ -3,7 +3,8 @@
     python card.py ROM
 
 game/card.json: words, badges, leaders, the picture's frames. mons/card.png: the player from the front, straightening up once. ui/leaders.png: eight side by side.
-ui/badges.png: the game's own models of them, seen from the front, 256 by 256 each; below them the dark outlines of those not won."""
+ui/badges.png: the game's own models of them, seen from the front, 256 by 256 each; below them the dark outlines of those not won.
+badges/: the models themselves, for the scene in which one is won (badge_import.py)."""
 import json, struct, sys
 from pathlib import Path
 import numpy as np
@@ -11,10 +12,22 @@ from PIL import Image, ImageFilter
 sys.path[:0] = [str(Path(__file__).parent), str(Path(__file__).parent.parent / 'notes' / 'gemini' / 'pictures')]
 import pictures as P
 from nds import Rom, lz, pages, text
-from nitro import Model, Textures
+from nitro import Model, Textures, glb, normal
 
 OUT = Path(__file__).parent.parent / 'extracted'; SIZE, FINER = 256, 2
 rom = Rom(sys.argv[1]); banks = rom.narc('a/0/0/2'); card = [lz(f) if f[:1] == b'\x11' else f for f in rom.narc('a/0/3/9')]
+
+def solid(f, i):
+    """badges/badge0.glb to badge7.glb, upright, a metre long, their edges sharp and their curves round; the pictures four times as fine."""
+    m, t = Model(f), Textures(f); at = np.array([v[0] for *_, part in m.parts for q in part for v in q]); mid = (at.min(0) + at.max(0))/2; long = np.ptp(at, 0).max(); parts = {}; round_ = {}; (OUT / 'badges').mkdir(exist_ok=True)
+    for k, _, part in m.parts:
+        M = m.materials[k]; key = 'badge%d_%s' % (i, M['tex']); parts.setdefault(key, []).extend([[((v[0][0] - mid[0], mid[2] - v[0][2], v[0][1] - mid[1]), v[1], v[2]) for v in q] for q in part])
+        im = t.image(M['tex'], M['pal']); w, h = im.size; big = Image.new('RGB', (3*w, 3*h)); [big.paste(im, (x*w, y*h)) for x in range(3) for y in range(3)]; big.resize((12*w, 12*h), Image.BICUBIC).crop((4*w, 4*h, 8*w, 8*h)).save(OUT / 'badges' / (key + '.png'))     # it goes on past its edges, as the original's does
+    spot = lambda v: tuple(round(x, 2) for x in v[0]); every = [q for part in parts.values() for q in part if np.linalg.norm(np.cross(np.subtract(q[1][0], q[0][0]), np.subtract(q[2][0], q[0][0]))) > 1e-6]
+    for q in every:
+        for v in q: round_.setdefault(spot(v), []).append(normal([(*v, 0) for v in q]))
+    def way(v, n): s = sum(np.array(o) for o in round_[spot(v)] if np.dot(o, n) > .72); return tuple(float(x) for x in s/np.linalg.norm(s))
+    glb(OUT / 'badges' / ('badge%d.glb' % i), [(k, [[(*v, way(v, normal([(*w, 0) for w in q]))) for v in q] for q in part if q in every]) for k, part in parts.items()], long, True)
 
 def badge(f):
     """The model lies on its back: seen from above."""
@@ -58,6 +71,6 @@ for im, t in P.Pictures(sys.argv[1]).trainer(0):
 w, h = strip[0].size; assert w*len(strip) <= 16384 and 50 < strip[0].getbbox()[3] - strip[0].getbbox()[1] < 90; sheet = Image.new('RGBA', (w*len(strip), h))
 for k, im in enumerate(strip): sheet.paste(im, (k*w, 0))
 sheet.save(OUT / 'mons' / 'card.png'); data['player'] = dict(size=[w, h], box=strip[steps[-2]].getbbox(), frames=len(strip), steps=steps)
-won = [badge(card[56 + i]) for i in range(8)]; both = Image.new('RGBA', (8*SIZE, 2*SIZE))
+won = [badge(card[56 + i]) for i in range(8)]; [solid(card[56 + i], i) for i in range(8)]; both = Image.new('RGBA', (8*SIZE, 2*SIZE))
 for i, im in enumerate(won): assert im.getbbox()[3] - im.getbbox()[1] > 240, i; both.paste(im, (i*SIZE, 0)); both.paste(slot(im), (i*SIZE, SIZE))
 both.save(OUT / 'ui' / 'badges.png'); leaders().save(OUT / 'ui' / 'leaders.png'); (OUT / 'game' / 'card.json').write_text(json.dumps(data, ensure_ascii=False), 'utf8'); print('8 badges,', len(strip), 'pictures of the player')

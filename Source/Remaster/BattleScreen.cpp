@@ -339,7 +339,7 @@ void ARemasterGame::Show(const FShow& S)
 	case EShow::Caught: bWon = true; Speaker->Play(JINGLE_CAUGHT, true); break;
 	case EShow::Exp:
 		F.ExpStart = F.Exp; F.ExpTo = FMath::Clamp(Part(S.A), 0.f, 1.f); F.ExpTime = 0;
-		F.ExpDuration = 0.62f + FMath::Abs(F.ExpTo - F.Exp) * 0.85f;
+		F.ExpDuration = 0.62f + FMath::Abs(F.ExpTo - F.Exp) * 0.85f; if (F.ExpTo > F.Exp) Speaker->Play(SE_EXP, false, F.ExpDuration); // as long as the bar moves, as in Black 2
 		Beat = F.ExpDuration + 0.12f; break;
 	case EShow::Level: F.Promotion = 1; F.ExpDuration = 0; Beat = 1.3f; Scatter(Spot(S.Who, 40), FLinearColor(1, 1, 0.8f), 30, 150, -120); ShotAt = S.Who; ShotLeft = 1.4f; Speaker->Play(JINGLE_LEVEL, true); F.Mon = S.Mon; F.Hp = S.Mon.Now; F.Exp = F.ExpTo = 0; break;
 	case EShow::Learn: StartLesson(S.A, S.B); break;
@@ -419,7 +419,7 @@ void ARemasterGame::Stand(float Seconds)
 		{
 			F.ExpTime += Seconds;
 			F.Exp = FMath::Lerp(F.ExpStart, F.ExpTo, FMath::SmoothStep(0.f, F.ExpDuration, F.ExpTime));
-			if (F.ExpTime >= F.ExpDuration) F.ExpDuration = 0;
+			if (F.ExpTime >= F.ExpDuration) { F.ExpDuration = 0; if (F.ExpTo >= 1 && F.ExpStart < 1) Speaker->Play(SE_EXP_FULL); }
 		}
 		 To(F.Size, F.SizeTo, 4); To(F.Sunk, F.SunkTo, 2.5f); To(F.Act, 0, F.Category == 2 ? 2 : 3.3f); To(F.Hurt, 0, 3); To(F.Dodge, 0, 1.35f); F.EffectTime += Seconds;
 		const FDex::FPicture& Q = PictureOf(Dex, F.Seen(), Who); const FIntRect& Box = Q.Box; const float Tall = PIXEL * F.Size * (1 - F.Sunk) / FMath::Cos(FMath::DegreesToRadians(LOW)), Wide = PIXEL * F.Size * (1 - F.Sunk * 0.6f);

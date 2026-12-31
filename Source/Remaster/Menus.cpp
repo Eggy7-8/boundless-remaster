@@ -487,6 +487,7 @@ void ARemasterGame::PlayScreen()
 	if (OnShow == EScreen::Map) return PlayMap();
 	if (OnShow == EScreen::Name) return PlayNaming();
 	if (OnShow == EScreen::Dex || OnShow == EScreen::DexPage) return PlayDex(Along, Across, Side);
+	if (OnShow == EScreen::Habitat) return PlayHabitats(Along, Across, Side);
 	if (OnShow == EScreen::Card) return PlayCard(Across);
 	if (OnShow == EScreen::Nav) return PlayNav(Along, Across);
 	if (OnShow == EScreen::Medals) return PlayMedals(Along, Across, Side);
@@ -805,6 +806,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 	if (G.OnShow == EScreen::Map) return DrawMap(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Name) return DrawNaming(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Dex || G.OnShow == EScreen::DexPage) return DrawDex(G, S, X0, Y0);
+	if (G.OnShow == EScreen::Habitat) return DrawHabitats(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Card) return DrawCard(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Nav) return DrawNav(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Medals) return DrawMedals(G, S, X0, Y0);

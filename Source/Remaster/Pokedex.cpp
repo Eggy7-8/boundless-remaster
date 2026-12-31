@@ -1,5 +1,5 @@
-// The Pokedex: who counts as seen and caught, the list in Unova's and in the national order, and each one's page. Its words and orders: extracted/game/dex.json, by convert/pokedex.py.
-// shortcut: the national list is open from the start, as Boundless's added Pokemon stand only there; no search, no forms page, no Habitat List, until asked for.
+// The Pokedex: who counts as seen and caught, the list in Unova's and in the national order, each one's page, and the Habitat List: who lives where. Its words and orders: extracted/game/dex.json, by convert/pokedex.py.
+// shortcut: the national list is open from the start, as Boundless's added Pokemon stand only there; no search, no forms page, until asked for.
 #include "RemasterGame.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Canvas.h"
@@ -67,7 +67,7 @@ void ARemasterGame::Register(int Index) // a catch. The first of its kind gets t
 
 void ARemasterGame::OpenDex(int Index) // the list, or at once the page of this one
 {
-	const TArray<int>* L = Zukan->Lists; DexHeld = 0;
+	const TArray<int>* L = Zukan->Lists; DexHeld = 0; Nature.bFrom = false;
 	if (Index)
 	{
 		const int Kind = Zukan->Entries[Index].Of; DexList = L[0].Contains(Kind) ? 0 : 1; DexAt = L[DexList].Find(Kind); DexShown = Index; Leaf = 0;
@@ -84,7 +84,7 @@ void ARemasterGame::PlayDex(int Along, int Across, int Side)
 	{
 		if (Across) Leaf = FMath::Clamp(Leaf + Across, 0, 1);
 		if (Fight) { if (Confirm() || Cancel()) OnShow = EScreen::None; return; }
-		if (Cancel()) return Turn(EScreen::Dex);
+		if (Cancel()) return Turn(Nature.bFrom ? EScreen::Habitat : EScreen::Dex);
 		if (Confirm()) { Speaker->Cry(DexShown); return; }
 		const int By = Side ? Side : Along; if (!By) return;
 		const TSet<int> Seen = Zukan->Kinds(Story.Seen); int To = DexAt; do To += By; while (L.IsValidIndex(To) && !Seen.Contains(L[To]));
@@ -98,6 +98,7 @@ void ARemasterGame::PlayDex(int Along, int Across, int Side)
 	const float Was = DexHeld; if (Along || Side || !(Way || Flip)) DexHeld = 0; else DexHeld += FMath::Min(GetWorld()->GetDeltaSeconds(), 0.1f);
 	int By = Along + Side * ROWS; if (!By && DexHeld > 0) By = Way ? Way * (Gone(DexHeld, 16, 14) - Gone(Was, 16, 14)) : Flip * ROWS * (Gone(DexHeld, 7, 0) - Gone(Was, 7, 0));
 	if (Along && !L.IsValidIndex(DexAt + Along)) DexAt = Along > 0 ? 0 : L.Num() - 1; else DexAt = FMath::Clamp(DexAt + By, 0, L.Num() - 1); // a press at the end goes round
+	if (Across && HasHabitats() && DexList == (Across > 0)) return OpenHabitats();
 	if (Across) { DexList ^= 1; DexAt = Zukan->Lists[DexList].Find(Kind); if (DexAt < 0) return OpenDex(); }
 	if (Cancel()) return Turn(EScreen::None);
 	if (Confirm()) if (const int Index = Zukan->Shown(Story, Zukan->Lists[DexList][DexAt])) { DexShown = Index; Leaf = 0; Speaker->Cry(Index); Turn(EScreen::DexPage); }
@@ -119,6 +120,17 @@ void ARemasterHUD::DrawTech(int S, float X0, float Y0, int Sign, const FString& 
 	Icon(Sign, X(14), Y(5), S); Write(Title, X(35), Y(6), S, 99, 1, true); Write(Help, X(468 - Wide(Help)), Y(248), S, 99, 1, true);
 }
 
+void ARemasterHUD::Tabs(const TArray<FString>& Names, int On, int S, float X0, float Y0)
+{
+	for (int i = 0; i < Names.Num(); i++)
+	{
+		const bool bOn = i == On; const float Px = 466 - (Names.Num() - i) * 80;
+		Slant(X0 + Px * S, Y0 + 5 * S, 74 * S, 17, S, 8, Ink(bOn ? TEXT("2A918F") : TEXT("171B20"))); DrawRect(Ink(bOn ? TEXT("5CCFC9") : TEXT("1D6264")), X0 + Px * S, Y0 + 22 * S, 74 * S, (bOn ? 2 : 1) * S); Write(Names[i], X0 + (Px + 41 - Wide(Names[i]) / 2) * S, Y0 + 6 * S, S, 999, bOn ? 1 : 0.55f, true);
+	}
+}
+
+static TArray<FString> ListTabs(const ARemasterGame& G) { TArray<FString> R = { TEXT("UNOVA"), TEXT("NATIONAL") }; if (G.HasHabitats()) R.Add(G.DexWord(TEXT("habitat"))); return R; }
+
 void ARemasterHUD::DrawDex(const ARemasterGame& G, int S, float X0, float Y0)
 {
 	const float T = GetWorld()->GetTimeSeconds(); const auto X = [&](float V) { return X0 + FMath::RoundToFloat(V) * S; }; const auto Y = [&](float V) { return Y0 + V * S; };
@@ -128,13 +140,8 @@ void ARemasterHUD::DrawDex(const ARemasterGame& G, int S, float X0, float Y0)
 	const TSet<int> Seen = B.Kinds(G.Story.Seen), Caught = B.Kinds(G.Story.Caught); const int Kind = L[G.DexAt], Index = bPage ? G.DexShown : B.Shown(G.Story, Kind);
 	DrawTech(S, X0, Y0, DO_DEX, G.DexWord(G.DexList ? TEXT("national") : TEXT("unova")), G.Named(!bPage ? TEXT("{btn:A} Choose   {btn:L}{btn:R} Page   {btn:B} Back") : G.Fight ? TEXT("{btn:A} Go on") : TEXT("{btn:B} Back")));
 
-	// two tabs at the upper right: the other list, or the page's other leaf
-	const FString Tabs[] = { bPage ? G.DexWord(TEXT("info")) : TEXT("UNOVA"), bPage ? G.DexWord(TEXT("habitat")) : TEXT("NATIONAL") };
-	for (int i = 0; i < 2; i++)
-	{
-		const bool bOn = i == (bPage ? G.Leaf : G.DexList); const float Px = 306 + i * 80;
-		Slant(X(Px), Y(5), 74 * S, 17, S, 8, bOn ? Lit : Sheet); DrawRect(bOn ? Aqua : Deep, X(Px), Y(22), 74 * S, (bOn ? 2 : 1) * S); Put(Tabs[i], Px + 41 - Wide(Tabs[i]) / 2, 6, bOn ? 1 : 0.55f);
-	}
+	// at the upper right: the other lists, or the page's other leaf
+	if (bPage) Tabs({ G.DexWord(TEXT("info")), G.DexWord(TEXT("habitat")) }, G.Leaf, S, X0, Y0); else Tabs(ListTabs(G), G.DexList, S, X0, Y0);
 
 	// the window at the left with the Pokemon large in it, before a turning ring
 	for (int i = 0; i < 200; i++) { const float Left = X0 + 8 * S, Long = (176 - i / 8) * S; DrawRect(Ink(TEXT("12181C"), 0.92f), Left, Y(36 + i), Long, S); DrawRect(Deep, Left + Long, Y(36 + i), 2 * S, S); }
@@ -203,6 +210,133 @@ void ARemasterHUD::DrawDex(const ARemasterGame& G, int S, float X0, float Y0)
 	if (G.Wipe < 1 && G.Wipe < 0.5f) DrawRect(FLinearColor(0, 0, 0, 1 - 2 * G.Wipe), 0, 0, Canvas->SizeX, Canvas->SizeY);
 }
 
+// ---- the Habitat List: every place the player knows of where Pokemon live, and who they are ----
+
+bool ARemasterGame::HasHabitats() const { return Zukan && (Story.Flags.Contains(HABITATS) || Story.Vars.FindRef(0x4153) >= 2); } // the second: Bianca added it before we kept note of that
+
+TArray<ARemasterGame::FDweller> ARemasterGame::Dwellers(int Area, int Way, int Season, bool* bSeasons) const
+{
+	TArray<FDweller> R; const TMap<int, FDex::FGrass>* Tables[] = { &Dex.Wild, &Dex.DarkWild, &Dex.Shaking, &Dex.SurfWild, &Dex.Rippling, &Dex.FishWild };
+	for (int k = 0; k < 6; k++) if (Way < 0 || k == Way) for (const auto& Z : *Tables[k])
+	{
+		if (AreaOf(Z.Key) != Area) continue;
+		const auto& All = Z.Value.Seasons; if (bSeasons && All.Num() == 4) *bSeasons = true;
+		for (int i = 0; i < All.Num(); i++)
+		{
+			if (Season >= 0 && All.Num() == 4 && i != Season) continue;
+			TArray<FDweller> Here; const auto Of = [](TArray<FDweller>& In, int Index) { return In.FindByPredicate([&](const FDweller& D) { return D.Index == Index; }); };
+			for (int s = 0; s < All[i].Slots.Num(); s++)
+			{
+				const FDex::FMeet& M = All[i].Slots[s]; if (!M.Index) continue;
+				FDweller* D = Of(Here, M.Index); if (!D) D = &Here.Add_GetRef({ M.Index, 0, 0, M.Low, M.High });
+				D->Least = D->Most += FDex::Odds(k < 3 ? 0 : k < 5 ? 1 : 2, s); D->Low = FMath::Min(D->Low, M.Low); D->High = FMath::Max(D->High, M.High);
+			}
+			for (const FDweller& N : Here) if (FDweller* D = Of(R, N.Index)) *D = { N.Index, FMath::Min(D->Least, N.Least), FMath::Max(D->Most, N.Most), FMath::Min(D->Low, N.Low), FMath::Max(D->High, N.High) }; else R.Add(N);
+		}
+	}
+	return R;
+}
+
+TArray<int> ARemasterGame::Habitats() const // along the story's way
+{
+	static constexpr int WAY[] = { 427, 437, 614, 446, 445, 448, 456, 500, 495, 326, 157, 503, 329, 383, 253, 331, 333, 506 }; TArray<int> R; const auto Add = [&](int Of) { if (const int I = AreaOf(Of); I >= 0 && MapPlace(I)) R.AddUnique(I); };
+	for (const int Z : WAY) Add(Z);
+	for (const auto* Table : { &Dex.Wild, &Dex.DarkWild, &Dex.Shaking, &Dex.SurfWild, &Dex.Rippling, &Dex.FishWild }) for (const auto& Z : *Table) Add(Z.Key);
+	return R;
+}
+
+int ARemasterGame::Counted(const TArray<FDweller>& Some, bool bCaught) const
+{
+	const TSet<int> Has = Zukan ? Zukan->Kinds(bCaught ? Story.Caught : Story.Seen) : TSet<int>(); int N = 0;
+	for (const FDweller& D : Some) if (const FPokedex::FEntry* E = Zukan ? Zukan->Entries.Find(D.Index) : nullptr) N += Has.Contains(E->Of);
+	return N;
+}
+
+void ARemasterGame::Browse(int Way) // to the next page there is; Way 0: stays if there is this one
+{
+	const TArray<int> All = Habitats(); if (!All.IsValidIndex(Nature.Area)) return;
+	for (int i = 0; i < 6; i++) { Nature.Page = (Nature.Page + Way + 6) % 6; if (Dwellers(All[Nature.Area], Nature.Page, Nature.Season).Num()) return; if (!Way) Way = 1; }
+}
+
+void ARemasterGame::OpenHabitats() // where the player is, if anyone lives there
+{
+	Nature = {}; Nature.Season = SeasonNow(); Nature.Area = FMath::Max(0, Habitats().Find(MapHere())); Browse(0); Turn(EScreen::Habitat);
+}
+
+static constexpr int ABREAST = 7;
+
+void ARemasterGame::PlayHabitats(int Along, int Across, int Side)
+{
+	const TArray<int> All = Habitats(); bool bSeasons = false; const TArray<FDweller> Here = All.Num() ? Dwellers(All[Nature.Area], Nature.Page, Nature.Season, &bSeasons) : TArray<FDweller>();
+	if (!Nature.bIn && Cancel()) return Turn(EScreen::None);
+	if (!Nature.bIn && Across) { const int Kind = Zukan->Lists[DexList][DexAt]; DexList = Across < 0; DexAt = Zukan->Lists[DexList].Find(Kind); return OpenDex(); }
+	if (!Here.Num()) return;
+	if (Side) { Browse(Side); Nature.Pick = 0; Wipe = 0.4f; return; }
+	if (bSeasons && Pressed(TEXT("Gamepad_FaceButton_Top"), TEXT("C"))) { Nature.Season = (Nature.Season + 1) % 4; Nature.Pick = 0; Browse(0); Wipe = 0.4f; return; }
+	if (!Nature.bIn)
+	{
+		if (Along) { Nature.Area = (Nature.Area + Along + All.Num()) % All.Num(); Nature.Page = Nature.Pick = 0; Browse(0); }
+		else if (Confirm()) { Nature.bIn = true; Nature.Pick = 0; }
+		return;
+	}
+	if (Cancel()) { Nature.bIn = false; return; }
+	if (Across) Nature.Pick = (Nature.Pick + Across + Here.Num()) % Here.Num();
+	if (const int To = Nature.Pick + Along * ABREAST; Along && To >= 0 && To / ABREAST <= (Here.Num() - 1) / ABREAST) Nature.Pick = FMath::Min(To, Here.Num() - 1);
+	if (!Confirm()) return;
+	const FPokedex::FEntry* E = Zukan->Entries.Find(Here[Nature.Pick].Index); const int Index = E ? Zukan->Shown(Story, E->Of) : 0; if (!Index) { Speaker->Play(SE_BUMP); return; }
+	OpenDex(Index); Nature.bFrom = true;
+}
+
+void ARemasterHUD::DrawHabitats(const ARemasterGame& G, int S, float X0, float Y0)
+{
+	const float T = GetWorld()->GetTimeSeconds(), In = 1 - FMath::Square(1 - FMath::Min(1.f, G.Wipe)); const auto X = [&](float V) { return X0 + FMath::RoundToFloat(V) * S; }; const auto Y = [&](float V) { return Y0 + V * S; };
+	const auto Put = [&](const FString& Text, float Px, float Py, float A = 1) { Write(Text, X(Px), Y(Py), S, 999, A, true); }; const auto Ends = [&](const FString& Text, float Px, float Py, float A = 1) { Put(Text, Px - Wide(Text), Py, A); };
+	const FLinearColor Aqua = Ink(TEXT("5CCFC9")), Deep = Ink(TEXT("1D6264")), Lit = Ink(TEXT("2A918F")), Sheet = Ink(TEXT("171B20")), Shade = Ink(TEXT("000000"), 0.5f);
+	const FPokedex& B = *G.Zukan; const TArray<int> All = G.Habitats(); const auto& N = G.Nature; const int Area = All.IsValidIndex(N.Area) ? All[N.Area] : -1; bool bSeasons = false; const auto Here = G.Dwellers(Area, N.Page, N.Season, &bSeasons);
+	const auto Stamp = [&](const TArray<ARemasterGame::FDweller>& Who, float Px, float Py) { if (!Who.Num()) return; if (G.Counted(Who, true) == Who.Num()) Icon(23, X(Px), Y(Py), S); else if (G.Counted(Who, false) == Who.Num()) { Disc(X(Px + 8), Y(Py + 8), 6, S, Aqua); Disc(X(Px + 8), Y(Py + 8), 3, S, Sheet); } }; // all met; all caught
+	DrawTech(S, X0, Y0, DO_DEX, B.Words[TEXT("habitats")], G.Named(FString(TEXT("{btn:L}{btn:R} Other kinds   ")) + (bSeasons ? TEXT("{btn:X} Season   ") : TEXT("")) + (N.bIn ? TEXT("{btn:A} Page   {btn:B} Back") : TEXT("{btn:A} Choose   {btn:B} Back")))); Tabs(ListTabs(G), 2, S, X0, Y0);
+
+	// the places
+	const int Top = FMath::Clamp(N.Area - ROWS / 2, 0, FMath::Max(0, All.Num() - ROWS));
+	for (int i = 0; i < ROWS && Top + i < All.Num(); i++)
+	{
+		const int I = All[Top + i]; const bool bOn = Top + i == N.Area; const float Px = 10 + (bOn ? 8 : 0), Py = 35 + i * 22.5f;
+		Slant(X(Px + 2), Y(Py + 2), 168 * S, 20, S, 8, Shade); Slant(X(Px), Y(Py), 168 * S, 20, S, 8, bOn && !N.bIn ? Lit : bOn ? Ink(TEXT("1B5B5E")) : Sheet); DrawRect(bOn ? Aqua : Deep, X(Px), Y(Py + 20), 168 * S, S);
+		if (I == G.MapHere()) DrawRect(Aqua, X(Px + 7), Y(Py + 8), 3 * S, 5 * S); // the player is here
+		Put(G.AreaName(I), Px + 15, Py + 2, bOn ? 1 : 0.8f); Stamp(G.Dwellers(I, -1, -1), Px + 143, Py + 2);
+	}
+	if (All.Num() > ROWS) { const float Tall = 202.f * ROWS / All.Num(); DrawRect(Sheet, X(4), Y(36), 2 * S, 202 * S); DrawRect(Aqua, X(4), Y(36 + (202 - Tall) * Top / (All.Num() - ROWS)), 2 * S, Tall * S); }
+	if (Area < 0) { Put(TEXT("No place with wild Pok\u00e9mon is known yet."), 206, 120, 0.7f); return; }
+
+	// how they are met there: three kinds, and under them the pages of this one
+	const TCHAR* Kinds[] = { TEXT("Land"), TEXT("Water"), TEXT("Fishing") }; const auto KindOf = [](int P) { return P < 3 ? 0 : P < 5 ? 1 : 2; }; bool Has[6], bAny[3] = {}; for (int p = 0; p < 6; p++) { Has[p] = G.Dwellers(Area, p, N.Season).Num() > 0; bAny[KindOf(p)] |= Has[p]; }
+	bool bOpen = false, bSand = Area == G.AreaOf(157); for (const auto* Table : { &G.Dex.Wild, &G.Dex.DarkWild, &G.Dex.Shaking }) for (const auto& Z : *Table) if (const FObj* Scene = nullptr; G.AreaOf(Z.Key) == Area && G.Data->GetObjectField(TEXT("scenes"))->TryGetObjectField(FString::FromInt(Z.Key), Scene)) bOpen |= (*Scene)->GetBoolField(TEXT("outside"));
+	const TCHAR* Names[] = { bSand ? TEXT("Sand") : bOpen ? TEXT("Tall grass") : TEXT("Cave"), TEXT("Dark grass"), !bOpen ? TEXT("Dust cloud") : Has[0] ? TEXT("Rustling grass") : TEXT("Flying shadow"), TEXT("Surfing"), TEXT("Rippling water"), TEXT("Fishing") };
+	for (int k = 0; k < 3; k++)
+	{
+		const bool bOn = k == KindOf(N.Page); const float Px = 204 + k * 88; Slant(X(Px), Y(35), 84 * S, 19, S, 7, bOn ? Lit : Sheet); DrawRect(bOn ? Aqua : Deep, X(Px), Y(54), 84 * S, S);
+		Put(Kinds[k], Px + 45 - Wide(Kinds[k]) / 2, 37, bOn ? 1 : bAny[k] ? 0.7f : 0.3f);
+	}
+	float Along = 210; for (int p = 0; p < 6; p++) if (Has[p] && KindOf(p) == KindOf(N.Page)) { Put(Names[p], Along, 58, p == N.Page ? 1 : 0.5f); if (p == N.Page) DrawRect(Aqua, X(Along), Y(74), Wide(Names[p]) * S, S); Along += Wide(Names[p]) + 12; }
+
+	// who lives there and how often one meets it: a shadow until seen, a Ball once caught
+	for (int i = 0; i < Here.Num(); i++)
+	{
+		const auto& D = Here[i]; const bool bOn = N.bIn && i == N.Pick, bSeen = G.Counted({ D }, false) > 0; const float Px = 206 + i % ABREAST * 37 + (1 - In) * (20 + i * 3), Py = 82 + i / ABREAST * 44;
+		Shape(X(Px + 2), Y(Py + 2), 35, 40, S, FIntVector4(5, 2, 5, 2), Shade); Panel(X(Px), Y(Py), 35, 40, S, FIntVector4(5, 2, 5, 2), bOn ? Lit : bSeen ? Sheet : Ink(TEXT("2B3A42")), bOn ? Aqua : Deep);
+		const int Beat = bOn && bSeen && FMath::Frac(T * 3) >= 0.5f ? 32 : 0; Picture(FString::Printf(TEXT("mini%d"), D.Index), TEXT("ui"), FIntRect(0, Beat, 32, Beat + 32), X(Px + 2), Y(Py - 6), S, bSeen ? 1 : 0);
+		if (G.Counted({ D }, true)) Icon(23, X(Px + 21), Y(Py - 2), S);
+		const FString Often = D.Least == D.Most ? FString::Printf(TEXT("%d%%"), D.Most) : FString::Printf(TEXT("%d-%d%%"), D.Least, D.Most); Put(Often, Px + 18 - Wide(Often) / 2, Py + 24, 0.95f);
+	}
+	Slant(X(204), Y(216), 260 * S, 20, S, 8, Sheet); DrawRect(Aqua, X(204), Y(236), 260 * S, S);
+	if (N.bIn && Here.IsValidIndex(N.Pick))
+	{
+		const auto& D = Here[N.Pick]; Put(G.Counted({ D }, false) ? G.Dex.Kinds[D.Index].Name : TEXT("-----"), 218, 218); Ends(D.Low == D.High ? FString::Printf(TEXT("Lv.%d"), D.Low) : FString::Printf(TEXT("Lv.%d-%d"), D.Low, D.High), 452, 218, 0.8f);
+	}
+	else { Put(FString::Printf(TEXT("%s %d/%d   %s %d/%d"), *B.Words[TEXT("seen")], G.Counted(Here, false), Here.Num(), *B.Words[TEXT("caught")], G.Counted(Here, true), Here.Num()), 218, 218, 0.85f); if (bSeasons) Ends(B.Words[FString::Printf(TEXT("season%d"), N.Season)], 452, 218); }
+	if (G.Wipe < 0.5f) DrawRect(FLinearColor(0, 0, 0, 1 - 2 * G.Wipe), 0, 0, Canvas->SizeX, Canvas->SizeY);
+}
+
 // ---- -DexCheck: seen and caught, and versions 7 and 8 of the saved game ----
 
 void ARemasterGame::CheckDex(const FObj& Scenes)
@@ -222,6 +356,14 @@ void ARemasterGame::CheckDex(const FObj& Scenes)
 		Fight = MakeUnique<FBattle>(Dex, Story.Party, Make(504), 1); Fight->Shows.Reset();
 		Register(504); Is(Fight->Shows.Num() == 2 && Fight->Shows[1].What == EShow::Dex && Fight->Shows[1].A == 504 && !Fight->Shows[0].Pages[0].Contains(TEXT("{w")), TEXT("the first catch opens its page"));
 		Register(504); Is(Fight->Shows.Num() == 2 && Story.Caught.Contains(504), TEXT("the second one does not")); Fight.Reset();
+	}
+	{
+		const int Way = AreaOf(437); bool bFour = false; const auto Land = Dwellers(Way, 0, 0), All = Dwellers(Way, -1, -1); Story = FStory(); Is(!HasHabitats() && !Habitats().Num(), TEXT("no Habitat List at first")); Story.Vars.Add(0x4153, 2); Is(HasHabitats(), TEXT("a save past Bianca's gift has the list"));
+		const auto Lives = [](const TArray<FDweller>& In, int Index) { return In.ContainsByPredicate([&](const FDweller& D) { return D.Index == Index; }); };
+		Is(Lives(Land, 504) && !Lives(Dwellers(Way, 5, 0), 504) && All.Num() > Land.Num() && !Dwellers(-2, -1, -1).Num(), TEXT("who lives on Route 19")); Dwellers(AreaOf(446), 3, 0, &bFour); Is(bFour, TEXT("Route 20's water has seasons"));
+		for (int p = 0; p < 6; p++) { int Sum = 0; for (const FDweller& D : Dwellers(Way, p, 0)) Sum += D.Most; Is(Sum == (p == 1 ? 0 : 100), TEXT("the chances of a page make 100")); }
+		Story.Flags.Add(0xF000 + Way); Is(Habitats().Num() == 1 && Habitats()[0] == Way, TEXT("only known places are listed")); for (const FDweller& D : All) { Is(Counted(All, false) < All.Num(), TEXT("not all met yet")); Story.Seen.Add(D.Index); } Is(Counted(All, false) == All.Num() && !Counted(All, true), TEXT("all met, none caught"));
+		Story = Kept;
 	}
 	FSaved G; G.Zone = 427; G.Story = Kept; G.Story.Id = 40321; G.Story.Began = FDateTime(2026, 12, 29, 14, 5).GetTicks(); G.Story.Stored.Add(33, Make(733));
 	const auto Same = [](const TSet<int>& A, const TSet<int>& B) { return A.Num() == B.Num() && A.Includes(B); };

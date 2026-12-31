@@ -1,7 +1,7 @@
-"""What Castelia City has of its own: streets that bend (the ROM's rails), the Gym's three floors and its cocoons, the badges' pictures and the ship of the crossing. Used by aspertia.py."""
+"""What Castelia City has of its own: streets that bend (the ROM's rails), the Gym's three floors and its cocoons and the ship of the crossing. Used by aspertia.py."""
 import math, struct
 from nds import overlays
-from nitro import Model, Textures
+from nitro import Model
 
 FX = lambda v: v/4096/16
 # zone -> the ROM's rail file, chains of its lines in the order they are walked, the way they go on the screen (4 left, 3 down), and the tile of a chain's first step
@@ -100,27 +100,3 @@ def cocoons(rom):
 def cameras(rom):
     """zone's number of a camera -> how far down it looks, how many tiles away it is."""
     d = rom.narc('a/0/5/9')[0]; return [(round(struct.unpack_from('<H', d, p + 4)[0]*360/65536, 1), struct.unpack_from('<I', d, p)[0]/16) for p in range(0, len(d), 44)]
-
-def alone(im, shine):
-    """A badge off its dark ground, which reaches it from the edge; its white shine becomes what one sees through."""
-    W, H = im.size; p = im.load(); back = p[0, 0]
-    if shine:
-        for y in range(H):
-            for x in range(W): p[x, y] = (255, 255, 255, max(0, min(255, (p[x, y][0] - back[0])*255//(255 - back[0]))))
-        return im
-    todo = [(x, y) for x in range(W) for y in (0, H - 1)] + [(x, y) for y in range(H) for x in (0, W - 1)]
-    while todo:
-        x, y = todo.pop()
-        if 0 <= x < W and 0 <= y < H and p[x, y] == back: p[x, y] = (0, 0, 0, 0); todo += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
-    return im
-
-def badges(rom, out):
-    """ui/badges.png: a row for each badge, as its case shows it: dark, itself, glowing, white; and the case's two halves."""
-    from PIL import Image
-    N = rom.narc('a/1/1/6'); sheet = Image.new('RGBA', (256, 1024))
-    for i, f in enumerate((17, 29, 33, 37, 41, 45, 49, 53)):
-        T = Textures(N[f])
-        for k in range(4):
-            name = next(n for n in T.tex if n.lower() == 'badge_%02d.%d' % (i + 1, k + 1)); im = T.image(name, name + '_pl'); assert im.size == (64, 128), (name, im.size); sheet.paste(alone(im, k == 3), (k*64, i*128))
-    sheet.save(out / 'badges.png')
-    for name, tex in (('case', 'case_back'), ('lid', 'case_front16')): T.image(tex, tex + '_pl').save(out / ('badge_%s.png' % name))

@@ -68,15 +68,15 @@ void USpeaker::Music(int Id, bool bGoOn, float Out, bool bBoth)
 	Next = V; bBlend = bBoth; Goal = 0; Step = 1 / FMath::Max(1.f, Out * RATE);
 }
 
-float USpeaker::Add(FHeld Clip, bool bJingle, int Stop)
+float USpeaker::Add(FHeld Clip, bool bJingle, int Stop, float Fade)
 {
 	if (!Clip) return 0;
-	FVoice V; V.Clip = Clip; if (Stop < Clip->Frames()) V.Stop = Stop; FScopeLock Hold(&Lock);
+	FVoice V; V.Clip = Clip; if (Stop < Clip->Frames()) V.Stop = Stop; V.Fade = Fade * RATE; FScopeLock Hold(&Lock);
 	if (bJingle) Jingle = V; else { if (Voices.Num() > 11) Voices.RemoveAt(0); Voices.Add(V); }
 	return float(V.Stop ? V.Stop : Clip->Frames()) / RATE;
 }
 
-float USpeaker::Play(int Id, bool bJingle) { UE_LOG(LogRemasterSound, Verbose, TEXT("sound %d"), Id); return Add(Get(FString::FromInt(Id), true), bJingle); }
+float USpeaker::Play(int Id, bool bJingle, float Long) { UE_LOG(LogRemasterSound, Verbose, TEXT("sound %d"), Id); return Add(Get(FString::FromInt(Id), true), bJingle, Long * RATE, 0.06f); }
 float USpeaker::Move(int Move) { const int* Id = Moves.Find(Move); if (!Id) return 0; UE_LOG(LogRemasterSound, Verbose, TEXT("sound %d of move %d"), *Id, Move); return Add(Get(FString::FromInt(*Id), true), false, MOVE_LONG * RATE); }
 float USpeaker::Cry(int Index) { UE_LOG(LogRemasterSound, Verbose, TEXT("cry %d"), Index); return Add(Get(FString::Printf(TEXT("cry%d"), Index), true), false); }
 
@@ -99,7 +99,7 @@ int32 USpeaker::OnGeneratePCMAudio(TArray<uint8>& Out, int32 Samples) // on the 
 			const auto Tune = [&](FVoice& V, float Gain) { if (!V.Clip) return; Take(V, Gain * Tunes); if (V.Clip->To && V.At >= V.Clip->To) V.At = V.Clip->From; else if (V.At >= V.Clip->Frames()) V.Clip.Reset(); };
 			const bool bTwo = bBlend && Goal == 0; Tune(Now, bTwo ? FMath::Sqrt(Volume) : Volume); if (bTwo) Tune(Next, FMath::Sqrt(1 - Volume));
 		}
-		for (int k = Voices.Num() - 1; k >= 0; k--) { FVoice& V = Voices[k]; Take(V, V.Stop ? Effects * FMath::Min(1.f, (V.Stop - V.At) / (MOVE_FADE * RATE)) : Effects); if (V.At >= (V.Stop ? V.Stop : V.Clip->Frames())) Voices.RemoveAt(k); }
+		for (int k = Voices.Num() - 1; k >= 0; k--) { FVoice& V = Voices[k]; Take(V, V.Stop ? Effects * FMath::Min(1.f, (V.Stop - V.At) / V.Fade) : Effects); if (V.At >= (V.Stop ? V.Stop : V.Clip->Frames())) Voices.RemoveAt(k); }
 		if (Shower.Clip && (Heard > 0 || Wet > 0)) { const float Goes = Wet; Heard = FMath::FInterpConstantTo(Heard, Goes, 1, 5.f / RATE); Take(Shower, Heard * Effects); if (Shower.At >= Shower.Clip->Frames()) Shower.At = 0; }
 		To[i * 2] = (int16)FMath::Clamp(L, -32767.f, 32767.f); To[i * 2 + 1] = (int16)FMath::Clamp(R, -32767.f, 32767.f);
 	}

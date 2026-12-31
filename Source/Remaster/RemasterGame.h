@@ -45,7 +45,7 @@ enum class EWeather : uint8 { Clear, Rain, Fog, Leaves, Petals, Snow, Sun, Sand,
 struct FSpark { FVector At, Go; float Left, Life, Size, Fall; FLinearColor Ink; int Kind; }; // Kind: 0 a square, 1 dust, 2 a thin ray, 3 a spike of a burst; Size in cm
 enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer, Name, Target }; // Offer: change before the trainer's next one comes? Name: does the caught one get a nickname? Target: whom of four the move goes at
 struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
-enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop, Boxes, Options, Map, Name, Dex, DexPage, Card, Nav, Medals };
+enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop, Boxes, Options, Map, Name, Dex, DexPage, Card, Nav, Medals, Habitat };
 enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit, Shop, Trade, Box, KeyItem, FieldMove, Own }; // what the question on the screen is about
 enum { DO_FIGHT = 21, DO_NEW = 23, DO_DEX = 25, DO_PARTY, DO_BAG, DO_RESUME, DO_CARD = DO_RESUME /* its icon; the one stands only on the title, the other only in the field */, DO_SAVE, DO_BUTTONS, DO_QUIT = 32, NAV_ITEM = 431, MEDAL_ITEM = 627 /* these two by their item */, MEDAL_FX = 0x4E /* from here on a script's effect shows a Medal */ }; // the menu's rows, by their icon; DO_BUTTONS: the layout on the title, all options in the game
 struct FSavedPerson
@@ -105,6 +105,10 @@ public:
 	int BoxMode = -1, BoxAt = 0, BoxHeld = -1; FString BoxSaid(const TCHAR* What) const; TArray<FString> Hints, OfferHints; // Hints: of the story's question, what each row is for
 	// the Pokedex: Pokedex.cpp. DexList: 0 Unova's, 1 the national one; DexAt: the place in it, -1 not opened yet; DexShown: whose page, forms too; DexHeld: seconds a direction is held
 	TSharedPtr<struct FPokedex> Zukan; int DexList = 0, DexAt = -1, DexShown = 0; float DexHeld = 0; FString DexWord(const TCHAR* What) const; FIntPoint DexTotals(int List) const; // seen, caught
+	// its Habitat List. Page: the table, 0 tall grass, 1 dark grass, 2 rustling grass, 3 surfing, 4 rippling water, 5 fishing; bIn: the cursor is among the Pokemon; bFrom: the page was opened there
+	struct FDweller { int Index, Least, Most, Low, High; }; // Least, Most: its chance of 100 where it is met, by part of the place; Low, High: its levels
+	struct { int Area = -1, Page = 0, Season = 0, Pick = 0; bool bIn = false, bFrom = false; } Nature; bool HasHabitats() const; TArray<int> Habitats() const; TArray<FDweller> Dwellers(int Area, int Page, int Season, bool* bSeasons = nullptr) const; // Page, Season: -1 for all of them
+	int Counted(const TArray<FDweller>& Some, bool bCaught) const; void OpenHabitats(); void Browse(int Way); void PlayHabitats(int Along, int Across, int Side); int AreaOf(int Of) const; FString AreaName(int I) const;
 	TSharedPtr<struct FCard> Card; int CardSide = 0, CardPick = 0; double CardTurned = -9, CardSince = 0; // the Trainer Card: Card.cpp. CardPick: the badge
 	TArray<int> Goods(int FromPocket = INDEX_NONE) const; // in this pocket
 	// FieldItems.cpp
@@ -294,7 +298,7 @@ private:
 	UPROPERTY() TObjectPtr<USpeaker> Speaker; int FieldTune = -1; float SoundLeft = 0, Bumped = 0; bool bWon = false, bTook = false; TArray<uint8> Recorded; bool bRecords = false; // FieldTune: what plays here outside battles; SoundLeft: seconds of the last sound a script waits for; Recorded: -Record writes what would be heard
 	TSharedPtr<struct FEvolve> Evolving; TArray<int> Levels; // Evolve.cpp; Levels: the party's before a battle
 	void Evolve(int Member, int Stone = 0); void Ripen(); void Stroll(); void PlayEvolve(float Seconds); bool AimEvolve(); void EndEvolve(); // Ripen: after a battle; Stroll: a step was walked
-	bool Choosing() const; void Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was); uint32 Spot() const { return HashCombine(HashCombine(Row + Cursor * 64, Pocket + InList * 8), Leaf + Reading * 8 + (int)Board * 64 + bMoveCard * 4096 + ShopRow * 997 + ShopPocket * 7993 + ShopCount * 65537 + DexAt * 31 + DexList * 8191 + CardPick * 127); }
+	bool Choosing() const; void Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was); uint32 Spot() const { return HashCombine(HashCombine(Row + Cursor * 64, Pocket + InList * 8), Leaf + Reading * 8 + (int)Board * 64 + bMoveCard * 4096 + ShopRow * 997 + ShopPocket * 7993 + ShopCount * 65537 + DexAt * 31 + DexList * 8191 + CardPick * 127 + Nature.Area * 1009 + Nature.Page * 12289 + Nature.Season * 24593 + Nature.Pick * 49157 + Nature.bIn * 98317); }
 	FSaved Saved; bool bSaved = false, bSavedFromBackup = false, bDone = false; EAsk Asked = EAsk::No; int MenuAt = 0;
 	FString SaveNotice; FSaveFileState SaveSource, OwnSave, OwnBackup, AskedSave, AskedBackup, DamagedMain; // identities of the files read, written or offered for replacement
 	FString SaveFile() const; bool ReadSave(const FString& PathOverride = {}); ESaveResult WriteSave(bool bApproved, const FString& PathOverride = {}); void Resume(); void CheckSaves();
@@ -343,7 +347,7 @@ private:
 	void DrawShop(const ARemasterGame& G, int S, float X0, float Y0);
 	void DrawSheet(int S, float X0, float Y0, const FString& Title, int Sign, const FString& Help); void DrawLock(float X, float Y, int S, FLinearColor Ink); void DrawOptions(const ARemasterGame& G, int S, float X0, float Y0); void DrawMap(const ARemasterGame& G, int S, float X0, float Y0); void DrawNaming(const ARemasterGame& G, int S, float X0, float Y0);
 	void DrawBoxes(const ARemasterGame& G, int S, float X0, float Y0);
-	void DrawTech(int S, float X0, float Y0, int Sign, const FString& Title, const FString& Help); void DrawDex(const ARemasterGame& G, int S, float X0, float Y0); void DrawCard(const ARemasterGame& G, int S, float X0, float Y0);
+	void DrawTech(int S, float X0, float Y0, int Sign, const FString& Title, const FString& Help); void DrawDex(const ARemasterGame& G, int S, float X0, float Y0); void DrawHabitats(const ARemasterGame& G, int S, float X0, float Y0); void Tabs(const TArray<FString>& Names, int On, int S, float X0, float Y0); void DrawCard(const ARemasterGame& G, int S, float X0, float Y0);
 	void DrawChoices(const ARemasterGame& G, const TArray<FString>& Choices, int Selected, int S, float Top, float Bottom, FLinearColor Accent);
 	void Front(const FString& Name, const TCHAR* Folder, FIntRect Frame, FIntRect Box, float X, float FeetY, int Big, int S, int MaxW, int MaxH);
 	void Front(const FDex& Dex, const FMon& M, float X, float FeetY, int S, int MaxW, int MaxH, float Time);

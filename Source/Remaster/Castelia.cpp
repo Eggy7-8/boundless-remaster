@@ -1,4 +1,4 @@
-// Castelia City: its streets on curves, Burgh's threads, the crowds of the avenues, and two films: the ship coming into the harbour, a badge going into its case (convert/castelia.py).
+// Castelia City: its streets on curves, Burgh's threads, the crowds of the avenues, and the ship coming into the harbour (convert/castelia.py).
 #include "Staging.h"
 #include "RemasterGame.h"
 #include "Camera/CameraComponent.h"
@@ -162,53 +162,3 @@ struct FCrossing : FStaging // from the open sea into the harbour, on the harbou
 	virtual void Draw(ARemasterHUD& On, int S) override {}
 };
 TUniquePtr<FStaging> FStaging::Crossing(ARemasterGame& G) { TUniquePtr<FCrossing> O = MakeUnique<FCrossing>(G); if (!O->Begin()) return nullptr; return O; }
-
-// ---- the badge ----
-
-struct FAward : FStaging
-{
-	int Badge; FAward(ARemasterGame& Game, int Number) : FStaging(Game), Badge(Number) { UE_LOG(LogRemasterCastelia, Display, TEXT("badge %d"), Number + 1); }
-	static constexpr float OPENS = 0.45f, SHINES = 1, FLIES = 2.8f, LANDS = 3.2f, LONG = 4.8f;
-	virtual bool Tick(float Seconds) override { Time += Seconds; if (G.Confirm() && Time > SHINES + 0.8f) Time = FMath::Max(Time, Time < FLIES ? FLIES : LONG - 0.3f); return Time < LONG; }
-	virtual FShot Shot() const override { return {}; }
-	virtual void Look(float Seconds) override {} // the field stays as it was, behind it all
-	virtual void Draw(ARemasterHUD& On, int S) override
-	{
-		const float W = On.Canvas->SizeX, H = On.Canvas->SizeY, K = FMath::Max(1, FMath::FloorToInt(H * 0.76f / 256)), All = FMath::Clamp((LONG - Time) / 0.3f, 0.f, 1.f);
-		const auto Ease = [](float T) { T = FMath::Clamp(T, 0.f, 1.f); return 1 - FMath::Cube(1 - T); }; const auto Ink = [&](float R, float Gr, float B, float A = 1) { return FLinearColor(R, Gr, B, A * All); };
-		UTexture2D* Sheet = On.Art(TEXT("badges")); UTexture2D* Lid = On.Art(TEXT("badge_lid")); if (!Sheet || !Lid) return;
-		const float Side = 256 * K, X = FMath::RoundToFloat((W - Side) / 2), Y = FMath::RoundToFloat((H - Side) / 2 + 12 * K + (1 - Ease(Time / 0.4f)) * H * 0.7f), Open = Ease((Time - OPENS) / 0.5f);
-		On.DrawRect(Ink(0.005f, 0.006f, 0.012f, 0.8f * Ease(Time / 0.35f)), 0, 0, W, H);
-		const auto Put = [&](int Which, int State, FVector2D Mid, float Big, float A, float Thin = 1) { const float Bw = 64 * K * Big * Thin, Bh = 128 * K * Big; On.DrawTexture(Sheet, Mid.X - Bw / 2, Mid.Y - Bh / 2, Bw, Bh, State / 4.f, Which / 8.f, 0.25f, 0.125f, Ink(1, 1, 1, A)); };
-		const auto Slot = [&](int i) { return FVector2D(X + (32 + i % 4 * 64) * K, Y + (64 + i / 4 * 128) * K); };
-		const auto Star = [&](FVector2D P, float R, float A) { const float D = S; R = FMath::GridSnap(R, D); On.DrawRect(Ink(1, 1, 1, A), P.X - R, P.Y - D / 2, 2 * R, D); On.DrawRect(Ink(1, 1, 1, A), P.X - D / 2, P.Y - R, D, 2 * R); On.DrawRect(Ink(1, 1, 0.8f, A), P.X - D, P.Y - D, 2 * D, 2 * D); };
-		// the case and what lies in it
-		On.DrawRect(Ink(0, 0, 0, 0.4f), X + 4 * K, Y + 5 * K, Side, Side); On.DrawRect(Ink(0.012f, 0.015f, 0.016f), X, Y, Side, Side); On.DrawRect(Ink(0.03f, 0.03f, 0.03f), X + 3 * K, Y + 3 * K, Side - 6 * K, Side - 6 * K);
-		for (int i = 0; i < 8; i++) { On.DrawRect(Ink(0.017f, 0.018f, 0.02f), Slot(i).X - 28 * K, Slot(i).Y - 58 * K, 56 * K, 116 * K); const bool bHas = G.Story.Badges.Contains(i) && (i != Badge || Time >= LANDS); Put(i, bHas ? 1 : 0, Slot(i), 1, bHas ? 1 : 0.55f); }
-		if (Open < 1) { const float High = Side * FMath::Cos(Open * PI / 2); On.DrawTexture(Lid, X, Y, Side, High, 0, 0, 1, 1, Ink(1 - 0.5f * Open, 1 - 0.5f * Open, 1 - 0.5f * Open)); }
-		else { On.DrawRect(Ink(0.07f, 0.41f, 0.66f), X, Y - 14 * K, Side, 12 * K); On.DrawRect(Ink(0.022f, 0.028f, 0.028f), X, Y - 2 * K, Side, 2 * K); } // the lid, seen from its edge
-		if (Time < SHINES) return;
-		// the new one: a light, then itself, then to its place
-		const FVector2D Mid(W / 2, H / 2); const float Fly = FMath::SmoothStep(FLIES, LANDS, Time), Pop = Ease((Time - SHINES) / 0.35f), White = 1 - FMath::SmoothStep(SHINES + 0.45f, SHINES + 1.f, Time);
-		const FVector2D At = FMath::Lerp(Mid, Slot(Badge), Fly); const float Big = FMath::Lerp(Pop * 2 + 0.06f * FMath::Sin(Time * 3), 1.f, Fly);
-		if (Fly < 1)
-		{
-			On.DrawRect(Ink(0, 0, 0, 0.55f * Pop * (1 - Fly)), 0, 0, W, H); TArray<FCanvasUVTri> Rays;
-			for (int i = 0; i < 14; i++)
-			{
-				const float A = 2 * PI * i / 14 + Time * 0.35f, Wide = i % 2 ? 0.07f : 0.13f, Long = H * (i % 2 ? 0.42f : 0.62f) * Pop; FCanvasUVTri& T = Rays.AddDefaulted_GetRef(); const FLinearColor C = Ink(1, 0.93f, 0.62f, 0.34f * (1 - Fly));
-				T.V0_Pos = At; T.V1_Pos = At + FVector2D(FMath::Cos(A - Wide), FMath::Sin(A - Wide)) * Long; T.V2_Pos = At + FVector2D(FMath::Cos(A + Wide), FMath::Sin(A + Wide)) * Long; T.V0_UV = T.V1_UV = T.V2_UV = FVector2D::ZeroVector; T.V0_Color = C; T.V1_Color = T.V2_Color = FLinearColor(C.R, C.G, C.B, 0);
-			}
-			if (On.Canvas->DefaultTexture && On.Canvas->DefaultTexture->GetResource()) { FCanvasTriangleItem Item(Rays, On.Canvas->DefaultTexture->GetResource()); Item.BlendMode = SE_BLEND_Translucent; On.Canvas->DrawItem(Item); }
-			Put(Badge, 3, At, Big * 1.06f, 0.35f + 0.65f * White); Put(Badge, 1, At, Big, 1 - White); Put(Badge, 3, At, Big, White);
-		}
-		else if (const float Left = 1 - (Time - LANDS) / 0.5f; Left > 0) Put(Badge, 3, At, 1 + 0.25f * (1 - Left), Left);
-		FRandomStream Rand(77 + Badge); // sparkles, each at its own time
-		for (int i = 0; i < 26; i++)
-		{
-			const bool bLate = i >= 14; const float From = bLate ? LANDS + Rand.FRand() * 0.8f : SHINES + 0.2f + Rand.FRand() * 1.5f, T = (Time - From) / Rand.FRandRange(0.35f, 0.7f), A = Rand.FRand() * 2 * PI, R = Rand.FRandRange(0.35f, 1.f) * (bLate ? 60 : 110) * K; const int Size = Rand.RandRange(3, 7);
-			if (T > 0 && T < 1) Star((bLate ? Slot(Badge) : Mid) + FVector2D(FMath::Cos(A) * 0.7f, FMath::Sin(A)) * R * (0.85f + 0.3f * T), Size * S * FMath::Sin(T * PI), FMath::Sin(T * PI));
-		}
-	}
-};
-TUniquePtr<FStaging> FStaging::Award(ARemasterGame& G, int Badge) { return MakeUnique<FAward>(G, Badge); }

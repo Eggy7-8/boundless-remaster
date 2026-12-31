@@ -5,6 +5,7 @@
 
 class ARemasterGame; class FJsonObject;
 
+constexpr int HABITATS = 0xF100; // a flag of our own, past those of the Town Map: the Pokedex has its Habitat List
 constexpr int BOXES = 24, BOX_SIZE = 30, PARTY = 10000; // a place for a Pokemon: box * BOX_SIZE + slot, or PARTY + its place in the party
 
 // What the story remembers

@@ -1111,6 +1111,7 @@ void ARemasterGame::RunScript(float Seconds)
 	else if (T.StartsWith(TEXT("E:")) || T.StartsWith(TEXT("J:")) || T.StartsWith(TEXT("JB:"))) ControllerStep(T);
 	else if (T.StartsWith(TEXT("K:"))) { ScriptKey = *T.Mid(2); Press(ScriptKey, true); ScriptWait = 0.05f; }
 	else if (T.StartsWith(TEXT("O:"))) Begin(FCString::Atoi(*T.Mid(2))); // a script by its number
+	else if (T.StartsWith(TEXT("X:"))) Staging = FStaging::Award(*this, FCString::Atoi(*T.Mid(2))); // a badge's scene
 	else if (T.StartsWith(TEXT("Z:")) && !Fight && !bTitle && !Staging && !Runner.On())
 	{
 		TArray<FString> Target; T.Mid(2).ParseIntoArray(Target, TEXT(","));

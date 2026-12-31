@@ -172,8 +172,8 @@ def normal(t):
     (ax, ay, az), (bx, by, bz), (cx, cy, cz) = (v[0] for v in t); ux, uy, uz = bx-ax, by-ay, bz-az; vx, vy, vz = cx-ax, cy-ay, cz-az
     n = (uy*vz - uz*vy, uz*vx - ux*vz, ux*vy - uy*vx); l = sqrt(sum(x*x for x in n)); return tuple(x/l for x in n) if l else (0, 1, 0)
 
-def glb(path, parts, unit):
-    """parts: [(material name, triangles)], one .glb with a primitive each; `unit` DS units to a metre."""
+def glb(path, parts, unit, soft=False):
+    """parts: [(material name, triangles)], one .glb with a primitive each; `unit` DS units to a metre; soft: each corner has a direction of its own."""
     data = bytearray(); views = []; acc = []; prims = []; mats = []
     def put(raw, target=34962): 
         data.extend(b'\0' * (-len(data) % 4)); views.append(dict(buffer=0, byteOffset=len(data), byteLength=len(raw), target=target)); data.extend(raw); return len(views) - 1
@@ -181,7 +181,7 @@ def glb(path, parts, unit):
         verts = {}; idx = []
         for t in tris:
             n = normal(t)
-            for p, uv, c, _ in t: idx.append(verts.setdefault((tuple(x/unit for x in p), uv, c, n), len(verts)))
+            for p, uv, c, own in t: idx.append(verts.setdefault((tuple(x/unit for x in p), uv, c, own if soft else n), len(verts)))
         vs = list(verts)
         if not vs: continue
         def a(rows, f, kind, comp, **k): acc.append(dict(bufferView=put(b''.join(struct.pack(f, *r) for r in rows)), componentType=comp, count=len(rows), type=kind, **k)); return len(acc) - 1

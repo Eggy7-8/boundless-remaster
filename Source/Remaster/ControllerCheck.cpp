@@ -22,6 +22,7 @@ bool ARemasterGame::IsControllerCheckpoint(const FString& Name) const
 	if (Name == TEXT("Map")) return OnShow == EScreen::Map;
 	if (Name == TEXT("Options")) return OnShow == EScreen::Options;
 	if (Name == TEXT("Dex")) return OnShow == EScreen::Dex;
+	if (Name == TEXT("Habitat")) return OnShow == EScreen::Habitat && !Nature.bIn;
 	if (Name == TEXT("DexPage")) return OnShow == EScreen::DexPage;
 	return false;
 }

@@ -157,14 +157,17 @@ FMon FDex::Make(int Index, int Level, FRandomStream& Luck) const
 
 const FDex::FGrass::FPool& FDex::FGrass::Pool() const { return Seasons[Seasons.Num() == 4 ? SeasonNow() : 0]; }
 
+int FDex::Odds(int Kind, int Slot)
+{
+	static const int Grass[] = { 20, 20, 10, 10, 10, 10, 5, 5, 4, 4, 1, 1 }, Surf[] = { 60, 30, 5, 4, 1 }, Fish[] = { 40, 40, 15, 4, 1 };
+	const TArrayView<const int> All = Kind == 1 ? MakeArrayView(Surf) : Kind == 2 ? MakeArrayView(Fish) : MakeArrayView(Grass); return All.IsValidIndex(Slot) ? All[Slot] : 0;
+}
+
 FMon FDex::Meet(FRandomStream& Luck, int Zone, int Kind) const
 {
 	const TMap<int, FGrass>& Table = Kind == 1 ? SurfWild : Kind == 2 ? FishWild : Kind == 3 && DarkWild.Contains(Zone) ? DarkWild : Wild;
 	const TArray<FMeet>& Slots = Table[Table.Contains(Zone) ? Zone : 437].Pool().Slots;
-	static const int GrassOdds[] = { 20, 20, 10, 10, 10, 10, 5, 5, 4, 4, 1, 1 };
-	static const int SurfOdds[] = { 60, 30, 5, 4, 1 }, FishOdds[] = { 40, 40, 15, 4, 1 };
-	const int* Odds = Kind == 1 ? SurfOdds : Kind == 2 ? FishOdds : GrassOdds;
-	int Roll = Luck.RandHelper(100), i = 0; while (i + 1 < Slots.Num() && Roll >= Odds[i]) Roll -= Odds[i++];
+	int Roll = Luck.RandHelper(100), i = 0; while (i + 1 < Slots.Num() && Roll >= Odds(Kind, i)) Roll -= Odds(Kind, i++);
 	FMon M = Make(Slots[i].Index, Luck.RandRange(Slots[i].Low, Slots[i].High), Luck);
 	const int (&H)[3] = Kinds[M.Index].Held; Roll = Luck.RandHelper(100); M.Item = H[0] && H[0] == H[1] ? H[0] : Roll < 50 ? H[0] : Roll < 55 ? H[1] : 0; M.bShiny = Shines(Luck); return M;
 }

@@ -395,7 +395,6 @@ void FRunner::Step()
 	case 0x105: Var(A[0]) = 0; if (bNow || !S.Party.IsValidIndex(A[1]) || S.Party[A[1]].IsEgg()) return; Answer = A[0]; Game.OpenNaming(A[1]); Wait = EWait::Name; return; // 1: it has a nickname
 	case 0x110: Var(A[0]) = A[2] == 0x75 && S.Party.IsValidIndex(A[1]) && !S.Party[A[1]].Nick.IsEmpty(); return; // shortcut: only whether it has a nickname, 0 for all else (the first nature); when a script needs more
 	case 0x10D: Var(A[0]) = 0; return;                        // shortcut: always the first Pokemon; when Pokemon of one type are asked for
-	case 0x2CF: Var(A[3]) = 0; return;                        // shortcut: no Habitat List is full; when the Pokedex counts them
 	case 0x116: { const int At = S.Party.IndexOfByPredicate([&](const FMon& M) { return !M.IsEgg() && M.Moves.ContainsByPredicate([&](const FSlot& Q) { return Q.Move == A[1]; }); }); Var(A[0]) = At == INDEX_NONE ? 6 : At; return; } // who knows this move; 6: nobody
 	case 0x184: S.Difficulty = A[0] > 2 ? 1 : A[0]; return;
 	case 0x2AF: Var(A[0]) = S.Difficulty; return;
@@ -471,6 +470,8 @@ void FRunner::Step()
 	case 0x10E: case 0x2EA: { FMon M = Game.Dex.Make(A[1], Op == 0x10E ? A[3] : A[2], Game.Luck); if (Op == 0x10E && A[4] > 0) M.Ability = Game.Dex.Kinds[M.Index].Abilities[FMath::Clamp(A[4] - 1, 0, 2)]; S.Keep(Game.Dex, M); Var(A[0]) = 1; UE_LOG(LogStory, Display, TEXT("%s joins, level %d"), *Name(TEXT("species"), A[1]), M.Level); return; }
 	case 602: case 604: case 605: case 607: Game.Perform(Op, A[0], A[1], A[2]); return;
 	// Hidden Grottos: which one, and the way back out of it, are kept with the story's other numbers. shortcut: the one Bianca shows, with its first Pokemon; when the others are made
+	case 719: { const int Area = Game.AreaOf(A[0]); const auto All = Game.Dwellers(Area, -1, -1); Var(A[3]) = All.Num() && Game.Counted(All, false) == All.Num(); return; } // is that Habitat List filled up? By seeing them all
+	case 720: S.Flags.Add(HABITATS); return;
 	case 741: S.Vars.Add(HOLLOW, A[0]); return;
 	case 659: { const FIntPoint Out = Game.Hero.At + Zero; S.Vars.Add(HOLLOW + 1, Out.X); S.Vars.Add(HOLLOW + 2, Out.Y); S.Vars.Add(HOLLOW + 3, Game.Zone); return Move(518, 15, 26, 0); }
 	case 662: return Move(S.Vars.FindRef(HOLLOW + 3), S.Vars.FindRef(HOLLOW + 1), S.Vars.FindRef(HOLLOW + 2), 1);
