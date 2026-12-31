@@ -11,14 +11,14 @@ BEAT = 0.407; OPENS = 1.6
 #       from   shot      its second  speed  what else (flash 0-1: white at its start; punch: how much closer it starts)
 CUT = [(OPENS, 'look', .25, 1, {}), (4.38, 'plaza', 0, 1, dict(flash=.6, punch=.05)), (4.82, 'nimbasa', 0, 1, dict(flash=.6, punch=.05)), (5.27, 'dawn', 0, 1, dict(flash=.5)), (9.05, 'tower', .2, 1, dict(melt=.5)), (12.7, 'walk', .2, 1, dict(melt=.5)),
        (16.38, 'run', .3, 1, dict(flash=.6, punch=.06)), (18.02, 'street', .3, 1, dict(flash=.25)), (19.65, 'desert', .3, 1, dict(flash=.25)), (21.28, 'ship', 3.0, 1.35, dict(flash=.25)), (24.5, 'park', .2, 1, dict(flash=.25)),
-       (26.3, 'lapse', 0, 1, dict(flash=.7)), (29.4, 'season0', .6, 1, dict(flash=.3)), (31.0, 'season1', 2.2, 1, dict(flash=.3)), (32.65, 'season2', 3.8, 1, dict(flash=.3)), (34.3, 'bridge', .1, 1, dict(flash=.3)), (36.5, 'harbour', .1, 1, dict(flash=.4)), (38.6, 'driftveil', .1, 1, dict(flash=.25)), (40.6, 'complex', .1, 1, dict(flash=.25)),
+       (26.3, 'lapse', 0, 1, dict(flash=.7)), (29.4, 'season0', .1, 1, dict(flash=.3)), (31.0, 'season1', .1, 1, dict(flash=.3)), (32.65, 'season2', .1, 1, dict(flash=.3)), (34.3, 'bridge', .1, 1, dict(flash=.3)), (36.5, 'harbour', .1, 1, dict(flash=.4)), (38.6, 'driftveil', .1, 1, dict(flash=.25)), (40.6, 'complex', .1, 1, dict(flash=.25)),
        (42.55, 'HEROES', 0, 1, {}), (49.5, 'elesa', .7, 1, dict(flash=.8)), (51.1, 'elesa', 3.45, 1.1, dict(flash=.3)), (53.5, 'elesa', 8.25, 1.05, dict(flash=.3)), (55.1, 'claw', .1, 1, dict(punch=.05)),
        (56.2, 'appear', 1.0, 1, dict(flash=.6)), (58.6, 'catch', 1.0, 1.15, {}), (60.7, 'catch', 7.4, 1, {}),
-       (63.0, 'evolve', .1, 1, dict(flash=.3)), (64.2, 'evolve', 6.3, 1, {}), (69.2, 'pair', 1.5, 1, dict(flash=.3)), (71.2, 'pair', 6.0, 1, {}), (72.9, 'badge', .85, 1, dict(flash=.3)),
+       (63.0, 'evolve', .1, 1, dict(flash=.3)), (64.2, 'evolve', 7.2, 1, {}), (69.2, 'pair', 1.5, 1, dict(flash=.3)), (71.2, 'pair', 6.0, 1, {}), (72.9, 'badge', .85, 1, dict(flash=.3)),
        (76.1, 'frigate', 0, 1, dict(melt=.5)), (79.1, 'plasma', .2, 1, dict(melt=.4)), (81.75, 'BLACK', 0, 1, {}), (83.18, 'title', .45, .56, {}), (86.57, 'title', 2.35, 1, dict(punch=.05))]
 FAST = [('strike', 0), ('hydro', 0), ('bridge', .4), ('comet', 0), ('evolve', 0), ('flame', 0), ('run', .6), ('claw', 0), ('ship', 6.5), ('leaf', 0), ('elesa', 9.0), ('thunder', 0), ('desert', .6), ('blitz', 0), ('badge', 1.5), ('beam', 0), ('quake', 0)]      # two beats each; what is 0 starts just before its blow
 LAST = (107.2, 107.94, 108.66, 109.12, 109.70, 109.99)
-SAYS = [(5.75, 8.7, 'THE SAME UNOVA'), (9.5, 12.3, 'REBUILT TILE BY TILE'), (13.1, 16.1, 'WAITING FOR YOU'), (26.7, 29.1, 'DAY TO NIGHT'), (29.8, 34.0, 'SEASON TO SEASON'), (36.9, 42.2, 'CITY TO CITY'), (57.0, 58.5, 'FIND THEM'), (61.0, 62.8, 'CATCH THEM'), (63.4, 65.6, 'RAISE THEM'), (71.4, 72.8, 'FIGHT BESIDE THEM'), (76.7, 78.9, 'BUT UNDER THE ICE'), (79.6, 81.7, 'SOMETHING IS AWAKE'), (116.6, 120.6, 'UNOVA IS ONLY THE BEGINNING')]
+SAYS = [(5.75, 8.7, 'THE SAME UNOVA', .5), (9.5, 12.3, 'REBUILT TILE BY TILE', .2), (13.1, 16.1, 'WAITING FOR YOU', .84), (26.7, 29.1, 'DAY TO NIGHT', .5), (29.8, 34.0, 'SEASON TO SEASON', .5), (36.9, 42.2, 'CITY TO CITY', .5), (57.0, 58.5, 'FIND THEM', .84), (60.9, 62.8, 'CATCH THEM', .17), (64.4, 66.9, 'RAISE THEM', .84), (71.4, 72.8, 'FIGHT BESIDE THEM', .2), (76.7, 78.9, 'BUT UNDER THE ICE', .5), (79.6, 81.7, 'SOMETHING IS AWAKE', .2), (116.6, 120.6, 'UNOVA IS ONLY THE BEGINNING', .5)]      # the last: how far down
 
 def part(t, a, b): return min(1., max(0., (t - a)/(b - a)))
 def out(t): return 1 - (1 - t)**3
@@ -71,9 +71,9 @@ def slant(im, box, colour, lean=.21):      # the logo's box: leaning to the righ
     x0, y0, x1, y1 = box; s = lean*(y1 - y0); ImageDraw.Draw(im).polygon([(x0 + s, y0), (x1 + s, y0), (x1, y1), (x0, y1)], fill=colour)
 @functools.lru_cache(8)
 def shade(w, h): return Image.fromarray((np.clip(1 - np.hypot(*np.meshgrid(np.linspace(-1, 1, w//8), np.linspace(-1, 1, h//8))), 0, 1)**.8*150).astype('u1')).resize((w, h), Image.BICUBIC)
-def say(im, t, a, b, text):      # a line of light uncovers the words, and closes over them again
-    go, end = out(part(t, a, a + .45)), part(t, b - .3, b); px = int(H*.092); m = words(text, px, 'SemiBold', .2); w = m.width; x, y = (W - w)/2, H*.5 - m.height/2; big = shade(int(w*1.5), px*5)
-    ink(im, big, ((W - big.width)/2, H/2 - big.height/2), (0, 0, 0), go*(1 - end)); cut = int(w*go); from_ = int(w*end**2)
+def say(im, t, a, b, text, down):      # a line of light uncovers the words, and closes over them again
+    go, end = out(part(t, a, a + .45)), part(t, b - .3, b); px = int(H*.1); m = words(text, px, 'SemiBold', .2); w = m.width; x, y = (W - w)/2, H*down - m.height/2; big = shade(int(w*1.5), px*5)
+    ink(im, big, ((W - big.width)/2, H*down - big.height/2), (0, 0, 0), go*(1 - end)); cut = int(w*go); from_ = int(w*end**2)
     if cut > from_: ink(im, m.crop((from_, 0, cut, m.height)), (x + from_, y), WHITE)
     d = ImageDraw.Draw(im); thick = max(1, H//360)
     if go < 1: d.rectangle((x + cut, y - px*.25, x + cut + thick, y + m.height + px*.25), fill=AQUA)
@@ -151,7 +151,7 @@ def mark(t):      # BOUND slams in, LESS breaks out
 def world():
     w = Image.open(EX / 'map' / 'world.png'); s = Image.new('RGBA', (w.width + 3000, w.height + 1200), (13, 42, 84, 255)); s.alpha_composite(w, (1500, 600)); return s.convert('RGB')
 def atlas(t):      # from Unova out to everything that is still dark
-    go = soft(part(t, .1, 5.2)); high = 600*(2650/600)**go; w = high*W/H; cx, cy = 1500 + 825 + (1700 - 825)*go, 600 + 1465 + (1290 - 1465)*go; im = world().resize((W, H), Image.BICUBIC, (cx - w/2, cy - high/2, cx + w/2, cy + high/2), reducing_gap=2)
+    go = soft(part(t, .1, 5.2)); high = 600*(2600/600)**go; w = high*W/H; cx, cy = 1500 + 825 + (1646 - 825)*go, 600 + 1465 + (1290 - 1465)*go; im = world().resize((W, H), Image.BICUBIC, (cx - w/2, cy - high/2, cx + w/2, cy + high/2), reducing_gap=2)
     a = part(t, 5.3, 5.8)*(1 - part(t, 8, 8.4)); im = tint(im, (0, 0, 0), max(1 - part(t, 0, .8), .25, part(t, 5, 5.6)))
     if a > 0:
         for i, l in enumerate(('A fan project in progress, made for love of the games.', 'Not affiliated with or endorsed by Nintendo, Game Freak, Creatures or The Pokémon Company.')): m = words(l, int(H*.032), 'Medium', .04); ink(im, m, ((W - m.width)/2, H*(.46 + .065*i)), (205, 214, 226), a)
@@ -169,8 +169,8 @@ def picture(t):
     if (m := more.get('melt')) and u < m: b = cut[i - 1]; im = Image.blend(take(b[1], int((b[2] + (t - b[0])*b[3])*rate(b[1]))), im, soft(u/m))
     im = tint(im, WHITE, more.get('flash', 0)*(1 - part(u, 0, .22))**2)
     if 81.45 < t < 81.75: im = tint(im, (0, 0, 0), part(t, 81.45, 81.75))
-    for a, b, text in SAYS:
-        if a < t < b: im = im.copy(); say(im, t, a, b, text)
+    for a, b, text, down in SAYS:
+        if a < t < b: im = im.copy(); say(im, t, a, b, text, down)
     for a, b, text in ((LAST[1], LAST[2], 'YOUR TEAM'), (LAST[2], LAST[3], 'YOUR HERO'), (LAST[3], LAST[4], 'YOUR UNOVA')):
         if a <= t < b: im = im.copy(); shout(im, t - a, text)
     return im
@@ -194,7 +194,7 @@ def sound(path):
     def rise(long): s = beat(long); p = s/long; a = through(rnd.normal(size=(len(s), 2)), 300, 1800); b = through(rnd.normal(size=(len(s), 2)), 1800, 9000); tone = np.sin(2*np.pi*(90*s + 160*long*p**3/3))*p**2*.25; return ((a*(1 - p)[:, None] + b*p[:, None])*(p**2.5)[:, None]*.5 + tone[:, None]).astype('f4')
     def whoosh(long=.5): s = beat(long); return (through(rnd.normal(size=(len(s), 2)), 500, 5000)*(np.sin(np.pi*s/long)**3)[:, None]*.4).astype('f4')
     put(0, clip('s0'), .92)
-    town = clip('1104')[:int(12.4*RATE)]; put(-LEAD + .4, through(town, 420, 3000), .62, 1.0)      # out of a very small speaker
+    town = clip('1104')[:int(12.4*RATE)]; small = through(town, 420, 3000); level = lambda x, to: x*to/np.sqrt((x**2).mean()); put(-LEAD + .4, level(small, .1), 1, 1.0)      # out of a very small speaker
     for k in range(7): put(-3.6 + k*.72 - k*k*.012, boom(.6, 46), .16 + .07*k)
     put(OPENS - 3.2, rise(3.2), .8); put(OPENS, boom(3), .95); put(OPENS, clip('2015'), .6)
     for m, g in ((4.38, .6), (4.82, .6), (5.27, .75), (16.38, .7), (26.3, .8), (42.55, .6), (49.5, .8), (56.2, .6), (83.18, 1), (86.57, .8), (93.38, .9), (LAST[1], .8), (LAST[2], .8), (LAST[3], .8), (LAST[4], .9), (LAST[5], 1), (115.9, .55)): put(m, boom(), g*.75)
@@ -202,22 +202,22 @@ def sound(path):
     for k in range(3): put(76.6 + k*1.63, boom(1.4, 30), .5)
     put(81.6, rise(1.5), .5); put(83.18, clip(json.loads((EX / 'sound' / 'sound.json').read_text())['moves'].get('87', 1706)), .8); put(LAST[5], clip('2015'), .5); put(82.0, whoosh(1.1), .4)
     for i in range(17): put(42.55 + i*BEAT - .06, whoosh(.22), .35)
-    for a, b, text in SAYS: put(a - .05, whoosh(.55), .28)
+    for a, *_ in SAYS: put(a - .05, whoosh(.55), .28)
     cut = plan()
     for (a, shot, first, speed, more), (b, *_) in zip(cut, cut[1:]):
         if not shot[0].islower() or shot == 'look' or a >= LAST[1]: continue
         for s, kind, n in heard(shot):
             m = a + (s - first)/speed
             if a - 1e-6 <= m < b and n not in (1356, 1352, 1370, 1376): put(m, clip(f'cry{n}' if kind == 'cry' else n)[:int(3.5*RATE)], (.95 if n == 646 else .6) if kind == 'cry' else .5, .15)
-    put(114.2, through((rnd.normal(size=(int(9.5*RATE), 2))*np.sin(np.linspace(0, np.pi, int(9.5*RATE)))[:, None]).astype('f4'), 60, 320), .16)
-    mix *= .9/np.percentile(np.abs(mix), 99.7); mix = np.where(np.abs(mix) > .7, np.sign(mix)*(.7 + .28*np.tanh((np.abs(mix) - .7)/.28)), mix); mix[-int(.4*RATE):] *= np.linspace(1, 0, int(.4*RATE))[:, None]
+    put(115.7, level(clip('1104')[:int(8.2*RATE)].copy(), .085), 1, 3.0); put(114.2, through((rnd.normal(size=(int(9.5*RATE), 2))*np.sin(np.linspace(0, np.pi, int(9.5*RATE)))[:, None]).astype('f4'), 60, 320), .16)
+    mix *= 0.6/np.percentile(np.abs(mix), 99.7); mix = np.where(np.abs(mix) > .6, np.sign(mix)*(.6 + .27*np.tanh((np.abs(mix) - .6)/.27)), mix); mix[-int(.4*RATE):] *= np.linspace(1, 0, int(.4*RATE))[:, None]
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(RATE), '-ac', '2', '-i', '-', '-c:a', 'pcm_s16le', str(path)], input=mix.astype('f4').tobytes(), check=True)
 
 def make(full, times=None):
     setup(full); OUT.mkdir(exist_ok=True); name = OUT / ('Boundless Remaster trailer.mp4' if full else 'draft.mp4'); sound(OUT / 'sound.wav'); n = int((LEAD + END)*FPS)
     enc = ['-c:v', 'libx264', '-preset', 'slow' if full else 'veryfast', '-crf', '16' if full else '20', '-pix_fmt', 'yuv420p', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709']
     p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-i', str(OUT / 'sound.wav'), *enc, '-c:a', 'aac', '-b:a', '320k', '-movflags', '+faststart', '-shortest', str(name)], stdin=subprocess.PIPE)
-    with ProcessPoolExecutor(8 if full else 10) as pool:
+    with ProcessPoolExecutor(8) as pool:
         for k in range(0, n, 240):      # not all at once: a picture is 15 MB
             for b in pool.map(drawn, [(full, i) for i in range(k, min(n, k + 240))], chunksize=6): p.stdin.write(b)
     p.stdin.close(); assert p.wait() == 0; print(name, n, 'pictures')
