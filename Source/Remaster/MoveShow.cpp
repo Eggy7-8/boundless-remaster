@@ -460,8 +460,8 @@ void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
 				for (int Step = 0; Step < 4; ++Step)
 				{
 					const FVector Low = FMath::Lerp(Base, Peak, Step / 4.0), High = FMath::Lerp(Base, Peak, (Step + 1) / 4.0);
-					Line(Low, High, 7 - Step * 2, Ink.Edge);
-					Line(Low, High, Step < 2 ? 3 : 1, Ink.Main);
+					Line(Low, High, 4 - Step, Ink.Edge);
+					Line(Low, High, Step < 2 ? 2 : 1, Ink.Main);
 				}
 				if (I % 3 != 0) Stamp(Peak + FVector(FMath::Cos(Angle) * Up * 0.3, 0, Up * 0.26), Stone, 1 + (I % 4 == 0));
 			}
