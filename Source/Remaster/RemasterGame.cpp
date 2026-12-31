@@ -163,9 +163,12 @@ void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a 
 	{
 	TArray<TSharedPtr<FJsonValue>> Models = Layer->GetArrayField(TEXT("models")); const TArray<TSharedPtr<FJsonValue>>* More = nullptr;
 	if (Edges && Edges->TryGetArrayField(FString::FromInt(Layer->GetIntegerField(TEXT("zone"))), More)) Models.Append(*More); // the land goes on past the map's end: convert/edges.py
+	bool bFiller = false;
 	for (const auto& V : Models)
 	{
 		const FObj M = V->AsObject(); const FString Name = M->GetStringField(TEXT("mesh")); const auto& P = M->GetArrayField(TEXT("at"));
+		if (!M->HasField(TEXT("door"))) bFiller = Name.StartsWith(TEXT("o")) && Name.EndsWith(TEXT("_0")) && FMath::Fmod(P[0]->AsNumber(), 32.) == 16 && FMath::Abs(FMath::Fmod(P[2]->AsNumber(), 32.) - 16) <= 0.5; // the ROM's maps of open sea have an area's first model, a Center, left lying in their middle
+		if (bFiller) continue; // and the door that follows it
 		if (const TArray<TSharedPtr<FJsonValue>>* Only; M->TryGetArrayField(TEXT("only"), Only) && (Story.Vars.FindRef(0x4031 + int((*Only)[0]->AsNumber())) != 0) != ((*Only)[1]->AsNumber() != 0)) continue; // a piece of map from before or after something has happened
 		FVector Placement(P[0]->AsNumber(),P[2]->AsNumber(),P[1]->AsNumber());
 		if (Shared)
