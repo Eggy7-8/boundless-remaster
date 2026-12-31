@@ -172,7 +172,7 @@ void ARemasterGame::PlayEvolve(float Seconds)
 		{
 			if (E.Quads[i]) E.Quads[i]->DestroyComponent();
 			const auto* Q = Dex.Pictures.Find(E.Kinds[i]); E.Quads[i] = E.bHatch && i == 0 ? nullptr : Figure(Q ? FString::Printf(TEXT("%df"), E.Kinds[i]) : FString()); E.Looks[i] = Q ? E.Quads[i]->CreateDynamicMaterialInstance(0) : nullptr;
-			if (Q) { E.Looks[i]->SetScalarParameterValue(TEXT("Frames"), (*Q)[0].Frames); Dye(E.Looks[i], M, FString::Printf(TEXT("%df"), E.Kinds[i])); E.Tall = FMath::Max(E.Tall, (*Q)[0].Box.Height() * 5.f); }
+			if (Q) { E.Looks[i]->SetScalarParameterValue(TEXT("Frames"), (*Q)[0].Frames); Dye(E.Looks[i], M, FString::Printf(TEXT("%df"), E.Kinds[i])); E.Tall = FMath::Max(E.Tall, (*Q)[0].Box.Height() * CmOf(E.Kinds[i], 1)); }
 		}
 		E.Glow->SetRelativeLocation(Spot(1, E.Tall * 0.45f) + FVector(0, 130, 0));
 		E.Go(E.bHatch ? EStep::HatchShake : EStep::Words);
@@ -187,8 +187,8 @@ void ARemasterGame::PlayEvolve(float Seconds)
 	for (int i = 0; i < 2; i++)
 	{
 		const auto* Both = Dex.Pictures.Find(E.Kinds[i]); if (!Both) continue;
-		const FDex::FPicture& Q = (*Both)[0]; const float High = Q.Box.Height(), Other = Dex.Pictures.Contains(E.Kinds[!i]) ? Dex.Pictures[E.Kinds[!i]][0].Box.Height() : High;
-		const float Size = 5 * FMath::Lerp(1.f, FMath::Lerp(High, Other, i ? 1 - Way : Way) / High, bChange ? 1.f : 0.f) * (1 + 0.05f * Full * FMath::Sin(E.Clock * 5)), Up = Size / FMath::Cos(FMath::DegreesToRadians(E.Down)); // the shapes meet at one height
+		const FDex::FPicture& Q = (*Both)[0]; const float Own = CmOf(E.Kinds[i], 1), High = Q.Box.Height() * Own, Other = Dex.Pictures.Contains(E.Kinds[!i]) ? Dex.Pictures[E.Kinds[!i]][0].Box.Height() * CmOf(E.Kinds[!i], 1) : High; // each as large as in battle
+		const float Size = Own * FMath::Lerp(1.f, FMath::Lerp(High, Other, i ? 1 - Way : Way) / High, bChange ? 1.f : 0.f) * (1 + 0.05f * Full * FMath::Sin(E.Clock * 5)), Up = Size / FMath::Cos(FMath::DegreesToRadians(E.Down)); // the shapes meet at one height
 		FVector P = Spot(1, (Q.Box.Max.Y - Q.Size.Y / 2.f) * Up); P.X -= ((Q.Box.Min.X + Q.Box.Max.X) / 2.f - Q.Size.X / 2.f) * Size;
 		E.Quads[i]->SetRelativeTransform(FTransform(FRotationMatrix::MakeFromXZ(FVector(1, 0, 0), FVector(0, 1, 0)).ToQuat(), P, FVector(Q.Size.X * Size, Q.Size.Y * Up, 100) / 100)); E.Quads[i]->SetVisibility(i == On);
 		E.Looks[i]->SetScalarParameterValue(TEXT("Frame"), Q.At(E.Clock * 60 * (1 - 0.6f * Full))); E.Looks[i]->SetScalarParameterValue(TEXT("Pale"), Full); E.Looks[i]->SetScalarParameterValue(TEXT("Glow"), FMath::Max(Full * 0.3f, bDim ? 0.14f : 0.f));

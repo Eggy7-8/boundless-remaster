@@ -107,9 +107,9 @@ EBattleStage StageFor(int Zone, bool bFieldOutside = true, bool bOnWater = false
 }
 }
 
-float ARemasterGame::Cm(int Who) const
+float ARemasterGame::CmOf(int Kind, int Who) const
 {
-	const int Kind = Fighters[Who].Seen(); const FPokedex::FEntry* E = Zukan ? Zukan->Entries.Find(Kind) : nullptr; if (!E) return PIXEL;
+	const FPokedex::FEntry* E = Zukan ? Zukan->Entries.Find(Kind) : nullptr; if (!E) return PIXEL;
 	const FIntRect& Box = PictureOf(Dex, Kind, Who).Box; const float Size = Who & 1 ? FMath::Clamp(300 * FMath::Pow(E->Metres() / 1.2f, 0.6f), 140.f, 470.f) : FMath::Clamp(215 * FMath::Pow(E->Metres() / 1.2f, 0.45f), 115.f, 310.f); // the span is narrowed, so that the tiny are seen and the giants fit; more so on the near side
 	return FMath::Min(Size / FMath::Sqrt(FMath::Max(1.f, float(Box.Area()))), Who & 1 ? 480.f / FMath::Max3(1, Box.Width(), Box.Height()) : FMath::Min(400.f / FMath::Max(1, Box.Width()), 258.f / FMath::Max(1, Box.Height()))); // near: its head stays under its plate
 }

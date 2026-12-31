@@ -163,7 +163,7 @@ public:
 	FDex Dex; TUniquePtr<FBattle> Fight; FFighter Fighters[4]; TSharedPtr<struct FBattleFieldFx> BattleFx; EBoard Board = EBoard::None; bool bMoveCard = false; int LastItem = 0, LastFor = 0; void UseInBattle(int Item); void UseLast(); int LastLeft() const; bool Shortcuts(); // the last item used in a battle, on whom, how many are left
 	TArray<FCell> Cells() const; // what can be chosen, two in a row
 	const TArray<FMon>& Mine() const { return Lent.Num() ? Lent : Story.Party; }
-	float Cm(int Who) const; float Tall(int Who) const; // of the one that is out: cm to a pixel of its picture, by its height in the Pokedex; how high it stands
+	float CmOf(int Kind, int Who) const; float Cm(int Who) const { return CmOf(Fighters[Who].Seen(), Who); } float Tall(int Who) const; // of a kind on that side, of the one that is out: cm to a pixel of its picture, by its height in the Pokedex; how high it stands
 	FVector Spot(int Who, float Up) const; 
 	// two against two: BattleScreenTwo.cpp. Asking: which of the two is asked, 0 or 2; Orders: what they were told; Foe2, Ally: the second trainer, and the one beside the player
 	int Asking = 0, LastMove[2] = {}, Foe2 = 0, Ally = 0; bool bPaired = false; FMon Met2; FBattle::FOrder Orders[2]; static const int PLACES[4]; // as they stand on the screen, the other side above
