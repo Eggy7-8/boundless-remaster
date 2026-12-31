@@ -325,6 +325,7 @@ void ARemasterGame::Show(const FShow& S)
 	case EShow::Leave: F.SizeTo = 0; Scatter(Spot(S.Who, 90), FLinearColor(1, 0.25f, 0.2f), 16, 160, 0); Beat = 0.35f; break;
 	case EShow::Act: StartMoveShow(S); break;
 	case EShow::Hit: Speaker->Play(S.A > 16 ? SE_STRONG : S.A < 16 ? SE_WEAK : SE_HIT); F.Hurt = 1; F.bCriticalTag = S.B != 0; F.Impact = 1; HitMoveShow(S); break;
+	case EShow::Dodge: if (!Options.bScenes) break; F.Dodge = 1; Speaker->Play(SE_THROW); Puff(Spot(S.Who, 8), 70); Beat = 0.5f; break;
 	case EShow::Stat: Speaker->Play(S.A ? 1566 : 1568); for (int i = 0; i < 18; i++) Sparks.Add({ Spot(S.Who, S.A ? 0 : 170) + FVector(Any(-90.f, 90.f), 40, 0), FVector(0, 0, S.A ? 190 : -190), 0.8f, 0.8f, Any(4.f, 9.f), 0, S.A ? FLinearColor(1, 0.5f, 0.15f) : FLinearColor(0.25f, 0.5f, 1), 0 }); Shine(S.A ? 20 : 21); Beat = 0.68f; break;
 	case EShow::Hp: if (S.A < F.Mon.Now && F.Impact <= 0) { F.bCriticalTag = false; F.Impact = 1; } if (S.A > F.Mon.Now) { F.Recovery = 1; Shine(19); Speaker->Play(SE_HEAL); } Beat = 0.25f + FMath::Abs(F.Hp - S.A) / Dex.Most(F.Mon) / 1.5f; F.Mon.Now = S.A; break;
 	case EShow::Status: F.Mon.Status = (EStatus)S.A; break;
@@ -420,7 +421,7 @@ void ARemasterGame::Stand(float Seconds)
 			F.Exp = FMath::Lerp(F.ExpStart, F.ExpTo, FMath::SmoothStep(0.f, F.ExpDuration, F.ExpTime));
 			if (F.ExpTime >= F.ExpDuration) F.ExpDuration = 0;
 		}
-		 To(F.Size, F.SizeTo, 4); To(F.Sunk, F.SunkTo, 2.5f); To(F.Act, 0, F.Category == 2 ? 2 : 3.3f); To(F.Hurt, 0, 3); F.EffectTime += Seconds;
+		 To(F.Size, F.SizeTo, 4); To(F.Sunk, F.SunkTo, 2.5f); To(F.Act, 0, F.Category == 2 ? 2 : 3.3f); To(F.Hurt, 0, 3); To(F.Dodge, 0, 1.35f); F.EffectTime += Seconds;
 		const FDex::FPicture& Q = PictureOf(Dex, F.Seen(), Who); const FIntRect& Box = Q.Box; const float Tall = PIXEL * F.Size * (1 - F.Sunk) / FMath::Cos(FMath::DegreesToRadians(LOW)), Wide = PIXEL * F.Size * (1 - F.Sunk * 0.6f);
 		if (F.Mon.Status != EStatus::Frozen && F.SunkTo == 0) F.Time += Seconds * (F.Mon.Status == EStatus::Well ? 60 : 30); // slower when it is not well
 		if (F.Look) F.Look->SetScalarParameterValue(TEXT("Frame"), Q.At(F.Time));
@@ -433,6 +434,11 @@ void ARemasterGame::Stand(float Seconds)
 			if (WildEntry <= Seconds) Scatter(Spot(Who, 8), FLinearColor(0.78f, 0.69f, 0.45f), 14, 80, -90);
 		}
 		if (F.Lunge > 0) P += (Spot(F.Whom, 0) + FVector(bIts ? 68 : -68, 45, 0) - Spot(Who, 0)) * FMath::InterpEaseInOut(0.f, 1.f, F.Lunge, 1.6f) + FVector(0, 0, FMath::Sin(PI * F.Lunge) * 130); else if (F.Category != 1) P.Z += FMath::Abs(FMath::Sin(2 * PI * F.Act)) * 14;
+		if (F.Dodge > 0) // a quick hop aside, a moment there, and back
+		{
+			const float T = 1 - F.Dodge, Away = FMath::SmoothStep(0.f, 0.22f, T) * (1 - FMath::SmoothStep(0.62f, 1.f, T));
+			P.X += (bIts ? 1 : -1) * (Fight->bDouble ? 120 : 165) * Away; P.Z += 70 * FMath::Sin(PI * FMath::Min(1.f, T / 0.3f)) + 35 * FMath::Sin(PI * FMath::Clamp((T - 0.62f) / 0.38f, 0.f, 1.f));
+		}
 		P.X += FMath::Sin(Clock * 60) * 9 * F.Hurt + (bIts ? 45 : -45) * FMath::Sin(PI * F.Hurt); // thrown back a little
 		F.Quad->SetRelativeTransform(FTransform(Upright(), P, FVector(Q.Size.X * Wide, Q.Size.Y * Tall, 100) / 100)); F.Quad->SetVisibility(F.Size > 0.02f && F.Sunk < 0.98f && (F.Hurt <= 0 || FMath::Fmod(Clock, 0.12f) < 0.07f));
 	}

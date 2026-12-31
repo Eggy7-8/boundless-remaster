@@ -184,8 +184,8 @@ void FBattle::Lands(int Who) { if (Grounded(Who)) return; Falls(Who); Vol[Who].b
 void FBattle::Lifts(int Who, const FMove& V)
 {
 	const int Foe = Facing(Who); if (Down(Foe) || Vol[Foe].Doll || Weight(Foe) >= 2000 || Rooms[Heavy]) return Say(Dex.Said[TEXT("failed")]);
-	if (Away(Foe) != EAway::Here && !Reaches(Who, V)) return Both(TEXT("avoided"), Foe); if (Shuts(Who, V)) return;
-	if (const int Chance = Aim(Who, V); Chance <= 100 && Below(100) >= Chance) return Both(TEXT("avoided"), Foe);
+	if (Away(Foe) != EAway::Here && !Reaches(Who, V)) return Dodges(Foe); if (Shuts(Who, V)) return;
+	if (const int Chance = Aim(Who, V); Chance <= 100 && Below(100) >= Chance) return Dodges(Foe);
 	Duo(TEXT("sky_drop"), Who); Vol[Who].Locked = V.Number; Vol[Who].bReady = true; Vol[Foe].bLifted = true; Vol[Foe].Bond[ByLift] = Who; Vol[Foe].Locked = 0; Pending[Foe] = 0; Shows.Add({ EShow::Hide, Who, 1 }); Shows.Add({ EShow::Hide, Foe, 1 });
 }
 
@@ -345,7 +345,7 @@ void FBattle::Comes(int Who) // what was foreseen or wished for
 	{
 		const FMove V = Dex.Moves[S.HitMove]; const bool bHere = !Down(From) && Key(From) == S.HitKey; TGuardValue<int> Moving(Mover, From);
 		Both(TEXT("took_attack"), Who, V.Name); const int Effect = HitType(From, V);
-		if (!Effect) Both(TEXT("unaffected"), Who); else if (Away(Who) != EAway::Here || Below(100) >= Aim(From, V)) Both(TEXT("avoided"), Who);
+		if (!Effect) Both(TEXT("unaffected"), Who); else if (Away(Who) != EAway::Here || Below(100) >= Aim(From, V)) Dodges(Who);
 		else
 		{
 			const bool bCritical = Below(24) == 0 && !Sides[Who].Time[LuckyChant] && !Guards(Who, { TEXT("Battle Armor"), TEXT("Shell Armor") }); const int (&Own)[2] = Dex.Kinds[S.Seer.Index].Types; const int Roll = Below(16);

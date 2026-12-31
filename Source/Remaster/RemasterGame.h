@@ -39,7 +39,7 @@ struct FFighter
 	FMon Mon; float Hp = 0, Exp = 0, ExpTo = 0; // what the bars show
 	float Size = 0, SizeTo = 0, Sunk = 0, SunkTo = 0, Act = 0, Hurt = 0; int Category = 0, Effect = -1, Shape = 0; int Seen() const { return Shape ? Shape : Mon.Index; } float EffectTime = 0; // Effect: row of notes/gemini/effects/effects.json; Act, Hurt: what is left of a move, of a blow
 	UStaticMeshComponent* Quad = nullptr; UStaticMeshComponent* Earth = nullptr; UMaterialInstanceDynamic* Look = nullptr; float Time = 0; // Earth: the patch it stands on
-	float Came = -1, Lunge = 0, LungeTo = 0, Stayed = 0; bool bDown = false; int Whom = 0; // Whom: at whom it jumps; Came: seconds since its Ball was thrown, -1 when it stands; Lunge: how far it has jumped at the other one
+	float Dodge = 0; float Came = -1, Lunge = 0, LungeTo = 0, Stayed = 0; bool bDown = false; int Whom = 0; // Whom: at whom it jumps; Dodge: what is left of its leap out of a move's way; Came: seconds since its Ball was thrown, -1 when it stands; Lunge: how far it has jumped at the other one
 };
 enum class EWeather : uint8 { Clear, Rain, Fog, Leaves, Petals, Snow, Sun, Sand, Count };
 struct FSpark { FVector At, Go; float Left, Life, Size, Fall; FLinearColor Ink; int Kind; }; // Kind: 0 a square, 1 dust, 2 a thin ray, 3 a spike of a burst; Size in cm
@@ -197,7 +197,7 @@ private:
 	UPROPERTY() TObjectPtr<AActor> Field; // the zone's own stage, while a battle has its own
 	UPROPERTY() TObjectPtr<AActor> Eye;
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
-	TSharedPtr<FJsonObject> Data;
+	TSharedPtr<FJsonObject> Data, Edges;
 	int Width = 0, Depth = 0; FBox2D Room; bool bOutside = true;
 	FIntPoint Origin; int ScriptFile = 0, TextFile = 0; // the zone's first tile and files, as the ROM numbers them
 	TMap<FString, TArray<FString>> SeasonMats;

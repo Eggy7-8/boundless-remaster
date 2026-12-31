@@ -1,5 +1,11 @@
 # Where it stands (30 Dec 2026)
 
+## 30 December 2026, evening: land past the maps' ends, dodging, the Center's Balls
+
+- `convert/edges.py` (5 seconds, after `aspertia.py`; part of `all.sh`) finds what the 21:9 picture sees past the end of each outdoor map and mirrors the nearest piece of land there: `extracted/game/edges.json`, read by `ARemasterGame::Build`. Still open: zones with a camera of their own (28, 30, 37, 500, part of 501). Aspertia's surroundings stay by hand.
+- A move that misses shows its target leaping aside (`EShow::Dodge`); not when asleep, frozen or already out of sight, nor with battle scenes off.
+- Each Ball on the Center's machine sounds with 1384, which the ROM's own code plays there (overlay 33).
+
 ## 30 December 2026: the maps of Unova and of the world
 
 - The user's plan: every main Pokemon region in this style. At the start the player chooses a region; its Champion may travel on to any other, in any order. For now only Unova.

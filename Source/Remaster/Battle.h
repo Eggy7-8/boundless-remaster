@@ -86,7 +86,7 @@ struct FBattleFieldSnap
 	bool operator==(const FBattleFieldSnap& O) const { return FMemory::Memcmp(this, &O, sizeof(O)) == 0; }
 	bool operator!=(const FBattleFieldSnap& O) const { return !(*this == O); }
 };
-enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Caught, Exp, Level, Stat, Beaten, Learn, Weather, Dex, Hide, Shape, Places, Field }; // Beaten: the trainer, who comes back into the picture
+enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Caught, Exp, Level, Stat, Beaten, Learn, Weather, Dex, Hide, Shape, Places, Field, Dodge }; // Beaten: the trainer, who comes back into the picture
 struct FShow { EShow What; int Who = 0, A = 0, B = 0; FSaid Pages; FMon Mon; int Move = 0; }; // Who: 0 the player's, 1 the other one, two against two also 2 and 3 beside them; A of a Hit: how well it works, 16 is plain; A and B of Learn: party member and new move; A of Dex: whose page; A of Hide: gone into the air or the ground, or back; A of Shape: whose looks it takes; Places: Who and the one beside it change them; Move: of an Act; Mon: as it was then, for Come and Level
 
 class FBattle
@@ -177,6 +177,7 @@ private:
 	bool Sleeps(int Who) { return Mon(Who).Status == EStatus::Asleep || Has(Who, TEXT("Comatose")); }
 	int Key(int Who) { return Who & 1 ? 100 + Mon(Who).Tag : Who && Partner ? 200 + Helper.Tag : Member(Who); }
 	void Say(const FSaid& What, const TArray<FString>& Names = {});
+	void Dodges(int Who) { if (Away(Who) == EAway::Here && Mon(Who).Status != EStatus::Asleep && Mon(Who).Status != EStatus::Frozen) Shows.Add({ EShow::Dodge, Who }); Both(TEXT("avoided"), Who); }
 	void Both(const TCHAR* What, int Who, const FString& Second = FString()) { Say(Dex.Both[What][Side(Who)], { Dex.Name(Mon(Who)), Second }); }
 	void Duo(const TCHAR* What, int Who, const FString& Third = FString()) { const int Its = Facing(Who); Say(Dex.Both[What][(Who ^ Its) & 1 ? (!(Who & 1) ? Side(1) : Trainer ? 5 : 3) : !(Who & 1) ? 0 : Trainer ? 6 : 4], { Dex.Name(Mon(Who)), Dex.Name(Mon(Its)), Third }); } // of both that are out
 	FSaid Told(const TCHAR* What, int Who, const FString& Second = FString());

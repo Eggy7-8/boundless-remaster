@@ -63,6 +63,7 @@ void ARemasterGame::BeginPlay()
 		Data.Reset(); UE_LOG(LogRemaster, Error, TEXT("extracted/game is missing or broken: run convert/aspertia.py"));
 		return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
 	}
+	if (!Read(TEXT("edges.json"), Edges)) UE_LOG(LogRemaster, Warning, TEXT("no land past the maps' ends: run convert/edges.py"));
 	for (const auto& Pair : Tale->GetObjectField(TEXT("scripts"))->Values) FBase64::Decode(Pair.Value->AsString(), StoryFiles.Add(FCString::Atoi(*FString(Pair.Key))).Code);
 	for (const auto& Pair : Tale->GetObjectField(TEXT("commands"))->Values) { const auto& V = Pair.Value->AsArray(); Commands.Add(FCString::Atoi(*FString(Pair.Key)), { V[0]->AsString(), V[1]->AsString() }); }
 	const FObj Letters = Data->GetObjectField(TEXT("font")); const auto& C = Letters->GetArrayField(TEXT("cell"));
@@ -158,19 +159,23 @@ void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a 
 	else TerrainScenes.Add(S);
 	TSet<FString> BuiltModels;
 	for (const FObj& Layer : TerrainScenes)
-	for (const auto& V : Layer->GetArrayField(TEXT("models")))
+	{
+	TArray<TSharedPtr<FJsonValue>> Models = Layer->GetArrayField(TEXT("models")); const TArray<TSharedPtr<FJsonValue>>* More = nullptr;
+	if (Edges && Edges->TryGetArrayField(FString::FromInt(Layer->GetIntegerField(TEXT("zone"))), More)) Models.Append(*More); // the land goes on past the map's end: convert/edges.py
+	for (const auto& V : Models)
 	{
 		const FObj M = V->AsObject(); const FString Name = M->GetStringField(TEXT("mesh")); const auto& P = M->GetArrayField(TEXT("at"));
 		if (const TArray<TSharedPtr<FJsonValue>>* Only; M->TryGetArrayField(TEXT("only"), Only) && (Story.Vars.FindRef(0x4031 + int((*Only)[0]->AsNumber())) != 0) != ((*Only)[1]->AsNumber() != 0)) continue; // a piece of map from before or after something has happened
 		FVector Placement(P[0]->AsNumber(),P[2]->AsNumber(),P[1]->AsNumber());
 		if (Shared)
 		{
+			if (Name.EndsWith(TEXT("_far"))) continue; // painted flat, for the view from Aspertia's lookout only
 			const int Id = Layer->GetIntegerField(TEXT("zone"));
 			Placement += FVector(FVector2D(WorldTile(Layer)),0);
 			// The gateway map contains simplified copies of the ranch props. Only the ranch owns them.
 			if (Id != 445 && !Name.StartsWith(TEXT("map")) && Placement.X >= 96 && Placement.X < 160 && Placement.Y >= 608 && Placement.Y < 636) continue;
 			if (Name == TEXT("map285") || Name == TEXT("map376")) Placement.Z -= 0.08;
-			const FString Key = Name + TEXT("/") + Placement.ToString() + FString::Printf(TEXT("/%g/%d"), M->GetNumberField(TEXT("yaw")),int(M->HasField(TEXT("mirror"))));
+			const FString Key = Name + TEXT("/") + Placement.ToString() + FString::Printf(TEXT("/%g/%d"), M->GetNumberField(TEXT("yaw")),int(M->HasField(TEXT("mirror")))) + (M->HasField(TEXT("flip")) ? TEXT("/flip") : TEXT(""));
 			if (BuiltModels.Contains(Key)) continue;
 			BuiltModels.Add(Key);
 		}
@@ -185,22 +190,13 @@ void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a 
 		}
 		C->SetRelativeLocation(Placement * TILE);
 		if (M->HasField(TEXT("mirror"))) C->SetRelativeScale3D(FVector(-1, 1, 1));
+		if (const TArray<TSharedPtr<FJsonValue>>* Flip; M->TryGetArrayField(TEXT("flip"), Flip)) C->SetRelativeScale3D(FVector((*Flip)[0]->AsNumber(), (*Flip)[1]->AsNumber(), 1));
 		C->SetRelativeRotation(FRotator(0, -M->GetNumberField(TEXT("yaw")), 0)); C->bCastShadowAsTwoSided = true; if (M->HasField(TEXT("shadeless"))) C->SetCastShadow(false); C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid; ApplySeason(C, SeasonMats); C->RegisterComponent();
-		// Floccesy and Route 19 stop at world row 704. Reflect their wooded fringe
-		// behind the last row, below the playable surface, with no collision or events.
-		if (Shared && (Name==TEXT("map282") || Name==TEXT("map283")) && Placement.Y==688)
-		{
-			UStaticMeshComponent* Fringe=Add<UStaticMeshComponent>(Stage);
-			Fringe->SetStaticMesh(Mesh); Fringe->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-			Fringe->ComponentTags.Add(TerrainTag); Fringe->SetAbsolute(true,false,false);
-			Fringe->SetRelativeLocation(FVector(Placement.X,720,Placement.Z-.05)*TILE);
-			Fringe->SetRelativeScale3D(FVector(1,-1,1)); Fringe->bCastShadowAsTwoSided=true;
-			ApplySeason(Fringe,SeasonMats); Fringe->RegisterComponent();
-		}
 		const TArray<TSharedPtr<FJsonValue>>* Glows; if (M->TryGetArrayField(TEXT("lamps"), Glows)) for (const auto& G : *Glows)
 		{
 			const auto& At = G->AsArray(); Lamp(C, FVector(At[0]->AsNumber(), At[2]->AsNumber(), At[1]->AsNumber()));
 		}
+	}
 	}
 }
 
@@ -879,6 +875,7 @@ void ARemasterGame::Tick(float Seconds)
 	{
 		const float Before = HealFx.Time;
 		HealFx.Time += Seconds;
+		for (int I = 0; I < HealFx.Count; ++I) if (const float Lands = 1.22f + I * 0.32f; Before < Lands && HealFx.Time >= Lands) Speaker->Play(SE_OUT); // each Ball put down, with the ROM's own sound for it (overlay 33)
 		if (Before < HealFx.Dur-3.4f && HealFx.Time >= HealFx.Dur-3.4f) Speaker->Play(1300,true);
 		if (HealFx.Time >= HealFx.Dur) EndHealing();
 	} if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);

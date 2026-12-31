@@ -228,12 +228,13 @@ void ARemasterGame::StartMoveShow(const FShow& S)
 	const float Sound = Speaker->Move(S.Move);
 	Beat = !M.Category ? 0.46f : bLunge ? 0.30f : M.Category == 2 ? 0.56f : 0.48f;
 	Beat += FMath::Clamp((Sound - Beat) * 0.18f, 0.f, 0.10f);
-	int Whom = S.Who ^ 1; for (int i = Showing; i < Fight->Shows.Num() && Fight->Shows[i].What != EShow::Act; i++) if (const FShow& Then = Fight->Shows[i]; Then.What == EShow::Hit && Then.Who != S.Who) { Whom = Then.Who; break; }
+	int Whom = S.Who ^ 1; bool bDodged = false; for (int i = Showing; i < Fight->Shows.Num() && Fight->Shows[i].What != EShow::Act; i++) if (const FShow& Then = Fight->Shows[i]; (Then.What == EShow::Hit || Then.What == EShow::Dodge) && Then.Who != S.Who) { Whom = Then.Who; bDodged = Then.What == EShow::Dodge; break; }
 	MoveShow = { S.Move, S.Who, Clock, Beat, Whom }; Fighters[S.Who].Whom = Whom;
 	FFighter& F = Fighters[S.Who]; F.Act = 1; F.Category = M.Category;
 	if (bLunge) { F.LungeTo = 1; F.Stayed = Look == ELook::Dash || Look == ELook::Roll ? 0.2f : 0; }
 	ShotAt = M.OnSelf() || Look == ELook::Tail || Look == ELook::Focus || Look == ELook::Shield ? S.Who : bLunge ? Whom : -1;
 	ShotLeft = Beat + (M.Category ? 0.55f : 0.26f);
+	if (bDodged) { Beat -= 0.16f; ShotAt = -1; } // it leaps before the move arrives, with both in the picture
 }
 
 void ARemasterGame::HitMoveShow(const FShow& S)

@@ -548,13 +548,13 @@ void FBattle::Reach(int Who, const FMove& V, int Number, int Previous, bool bBou
 	if (V.AtFoe() || V.Target == 11)
 	{
 		const int Back = V.Flags & BOUNCES && !bBounced && bDouble && V.Target == 11 && !(Vol[Foe].Guard == No::MagicCoat || Guards(Foe, { TEXT("Magic Bounce") })) && Mate(Foe) >= 0 ? Mate(Foe) : Foe; // what is strewn on the ground can be thrown back by either
-		if (V.AtFoe() && Away(Foe) != EAway::Here && !Reaches(Who, V)) { Both(TEXT("avoided"), Foe); B.Streak = 0; if (V.Effect == Fx::Crash) Crash(Who); return; }
+		if (V.AtFoe() && Away(Foe) != EAway::Here && !Reaches(Who, V)) { Dodges(Foe); B.Streak = 0; if (V.Effect == Fx::Crash) Crash(Who); return; }
 		if (V.AtFoe() && Shuts(Who, V)) { B.Streak = 0; if (V.Effect == Fx::Crash) Crash(Who); return; }
 		if (V.Flags & BOUNCES && !bBounced && Vol[Back].Guard == No::MagicCoat) { TGuardValue<int> Returns(Chosen[Back], Who); Both(TEXT("coat_back"), Back, V.Name); return Execute(Back, Number, true); }
 		if (V.Flags & BOUNCES && !bBounced && Guards(Back, { TEXT("Magic Bounce") })) { TGuardValue<int> Returns(Chosen[Back], Who); Tell(Back); Both(TEXT("bounced"), Who, V.Name); return Execute(Back, Number, true); }
 		if (V.AtFoe() && Blocks(Who, V)) { if (V.Effect == Fx::Crash) Crash(Who); return; }
 		if (V.AtFoe() && !V.Category && Covers(Who, V)) return Fail();
-		const int Chance = Aim(Who, V); if (V.AtFoe() && V.Effect != Fx::OneHit && Chance <= 100 && Below(100) >= Chance) { Both(TEXT("avoided"), Foe); B.Streak = 0; if (V.Effect == Fx::Crash) Crash(Who); return; }
+		const int Chance = Aim(Who, V); if (V.AtFoe() && V.Effect != Fx::OneHit && Chance <= 100 && Below(100) >= Chance) { Dodges(Foe); B.Streak = 0; if (V.Effect == Fx::Crash) Crash(Who); return; }
 	}
 	if (V.Category > 0) return Strike(Who, V, Number);
 	if (Together(Who, V) || Special(Who, V)) return;
@@ -629,7 +629,7 @@ void FBattle::Strike(int Who, const FMove& V, int Number)
 	TArray<int> Gang; if (V.Effect == Fx::BeatUp) { Gang = { M.Index }; for (int i : Reserve(Who)) { const FMon& X = Rest(Who)[i]; if (X.Status == EStatus::Well) Gang.Add(X.Index); } }
 	if (Number == No::SpectralThief && Raised(Foe)) { for (int S = ATTACK; S <= EVASION; S++) if (int& Up = Stage[Foe][S]; Up > 0) { Stage[Who][S] = FMath::Min(6, Stage[Who][S] + Up); Up = 0; } Shows.Add({ EShow::Stat, Who, 1 }); Both(TEXT("stole_stages"), Who); }
 	const int Set = Fixed(Who, V), Effect = Set < 0 ? Sort : PLAIN; if (!Set || (V.Effect == Fx::OneHit && T.Level > M.Level)) return Say(Dex.Said[TEXT("failed")]);
-	if (V.Effect == Fx::OneHit && Below(100) >= Aim(Who, V)) return Both(TEXT("avoided"), Foe);
+	if (V.Effect == Fx::OneHit && Below(100) >= Aim(Who, V)) return Dodges(Foe);
 	if (V.Effect == Fx::BrickBreak) for (ESide S : { Reflect, LightScreen, AuroraVeil }) if (Its.Time[S]) { Its.Time[S] = 0; Both(S == Reflect ? TEXT("no_reflect") : S == LightScreen ? TEXT("no_light_screen") : TEXT("no_aurora"), Foe); }
 	if (V.Effect == Fx::Magnitude) Say(Dex.Said[FString::Printf(TEXT("magnitude%d"), V.Power > 110 ? 10 : 4 + V.Power / 20)]);
 	const int Began = T.Now; const int Many = Below(100), Times = Gang.Num() ? Gang.Num() : V.MaxHits < 2 ? 1 : V.MinHits == V.MaxHits || Has(Who, TEXT("Skill Link")) ? V.MaxHits : Many < 35 ? 2 : Many < 70 ? 3 : Many < 85 ? 4 : 5; int Hits = 0, All = 0; bool bOnDoll = false;
