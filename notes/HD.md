@@ -41,3 +41,4 @@ New models are imported to /Game/Boundless/hd/meshes/NAME; the game takes those 
 - cliff_top: rock seen from above, big rounded boulders packed close, calm; brown b48b46, joints 7c5c34 (land_routes.py uses gake_michi with a tint until then: gake_futa, ga_s_futa)
 - cliff_sand: like cliff_rock in light sandstone cfaa66 (ga_s01a, iwa01; now sand with a tint)
 - leaf_flat: plain white leaf surface, 4 px will do; hd_import.py must give it the moving leaf material (its colour is in the vertex colours: firs, lime trees, hedges, plants in pots)
+See-through: `clear__RRGGBB` (water in basins, glass one looks through; the colour's alpha, kit's `sway=`, is how solid: give 1) and `beam__RRGGBB` (cones of light). `lamp__RRGGBB` glows always, `window` only in the evening.

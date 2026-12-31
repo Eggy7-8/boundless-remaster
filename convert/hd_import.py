@@ -25,7 +25,7 @@ def master(name, kind):
         if lib.get_metadata_tag(m, 'Source') == mark: return m
         mel.delete_all_material_expressions(m)
     else: m = tools.create_asset(name, TO, u.Material, u.MaterialFactoryNew())
-    m.set_editor_property('two_sided', kind in ('leaf', 'cut', 'water')); m.set_editor_property('blend_mode', u.BlendMode.BLEND_MASKED if kind == 'cut' else u.BlendMode.BLEND_OPAQUE); m.set_editor_property('used_with_instanced_static_meshes', True)
+    m.set_editor_property('two_sided', kind in ('leaf', 'cut', 'water', 'clear')); m.set_editor_property('blend_mode', u.BlendMode.BLEND_MASKED if kind == 'cut' else u.BlendMode.BLEND_TRANSLUCENT if kind == 'clear' else u.BlendMode.BLEND_OPAQUE); m.set_editor_property('used_with_instanced_static_meshes', True)
     new = lambda c, x, y: mel.create_material_expression(m, c, x, y); join = mel.connect_material_expressions
     def scalar(n, v): s = new(u.MaterialExpressionScalarParameter, -1400, 600); s.set_editor_property('parameter_name', n); s.set_editor_property('default_value', v); return s, ''
     def vector(n, v): s = new(u.MaterialExpressionVectorParameter, -1400, 700); s.set_editor_property('parameter_name', n); s.set_editor_property('default_value', u.LinearColor(*v)); return s, ''
@@ -60,6 +60,7 @@ float s = Snow * SnowOn * smoothstep(.45, .75, Up.z + (q.n(p*2.7) - .5)*.35); re
     else: put(custom('return Base * Glow;', 3, Base=base, Glow=scalar('Glow', 0)), P.MP_EMISSIVE_COLOR)
     put(base, P.MP_BASE_COLOR); put(custom('return lerp(Rough, .30, Wet * saturate(Up.z));', 1, Rough=scalar('Rough', .85), Wet=wet, Up=up), P.MP_ROUGHNESS); put(custom('return Shine + Wet*.25;', 1, Shine=scalar('Shine', .22), Wet=wet), P.MP_SPECULAR)
     if kind != 'leaf': put((bump, 'RGB'), P.MP_NORMAL)
+    if kind == 'clear': put(custom('return Alpha * A;', 1, Alpha=scalar('Alpha', .45), A=alpha), P.MP_OPACITY); m.set_editor_property('translucency_lighting_mode', u.TranslucencyLightingMode.TLM_SURFACE)
     if kind == 'cut': put((pic, 'A'), P.MP_OPACITY_MASK)
     if kind in ('leaf', 'cut'):
         put(custom("""float f = dot(Pos.xy, float2(0.006, 0.004)); float2 w = float2(sin(f + T*1.5) + .35*sin(f*5 + T*3.7), cos(f*.8 + T*1.1) + .3*cos(f*4 + T*4.1)); float3 o = float3(w * Sway, 0);
@@ -72,11 +73,11 @@ wind = u.load_asset(TO + '/MPC_FieldWind'); year = u.load_asset(TO + '/hd/MPC_Se
 for n in ('Snow', 'Evening'):
     if n not in [str(s.get_editor_property('parameter_name')) for s in S]: v = u.CollectionScalarParameter(); v.set_editor_property('parameter_name', n); v.set_editor_property('default_value', 0); S.append(v)
 year.set_editor_property('scalar_parameters', S)
-M = {k: master(n, k) for n, k in (('M_HD', 'plain'), ('M_HD_Leaf', 'leaf'), ('M_HD_Cut', 'cut'), ('M_HD_Window', 'window'), ('M_HD_Water', 'water'))}
+M = {k: master(n, k) for n, k in (('M_HD', 'plain'), ('M_HD_Leaf', 'leaf'), ('M_HD_Cut', 'cut'), ('M_HD_Window', 'window'), ('M_HD_Water', 'water'), ('M_HD_Clear', 'clear'))}
 linear = lambda h: [c/12.92 if c <= .04045 else ((c + .055)/1.055)**2.4 for c in (int(h[i:i+2], 16)/255 for i in (0, 2, 4))]
 seasons_file = HD + '/seasons.json'; seasons = json.load(open(seasons_file)) if os.path.exists(seasons_file) else {}; made = {}
 def instance(asset, slot, tex):
-    name, _, tint = slot[3:].partition('__'); s = SETS.get(tex, {}); special = name if name in ('window', 'water') else 'window' if name == 'glass' else 'leaf' if name.endswith('_ramp') else 'cut' if s.get('cutout') else 'plain'
+    name, _, tint = slot[3:].partition('__'); s = SETS.get(tex, {}); special = 'clear' if name in ('clear', 'beam') else name if name in ('window', 'water') else 'window' if name == 'glass' else 'leaf' if name.endswith('_ramp') else 'cut' if s.get('cutout') else 'plain'
     path = f'{TO}/materials/{asset}'; i = u.load_asset(path) if lib.does_asset_exist(path) else tools.create_asset(asset, TO + '/materials', u.MaterialInstanceConstant, u.MaterialInstanceConstantFactoryNew()); mel.set_material_instance_parent(i, M[special])
     t = texture(tex); n = texture(tex, True) if s.get('bump') else None
     if t: mel.set_material_instance_texture_parameter_value(i, 'Tex', t)
@@ -88,6 +89,8 @@ def instance(asset, slot, tex):
     if name in ('grass', 'dirt_path', 'sand'): V['Vary'] = .12
     if name == 'flat': V['Vary'] = .0
     if name == 'glass': V['Bright'] = 0
+    if name == 'clear': V |= dict(Alpha=.45, Rough=.2, Shine=.5, SnowOn=0)
+    if name == 'beam': V |= dict(Alpha=.16, Glow=1, SnowOn=0)
     if name == 'lamp': V |= dict(Glow=1)
     if special in ('window', 'water'): V.pop('Rough'); V |= dict(Rough=.18 if special == 'window' else .28, Shine=.4)
     V |= s.get('values', {})
