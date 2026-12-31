@@ -15,6 +15,7 @@ import castelia, driftveil, nimbasa
 
 OUT = Path(__file__).parent.parent / 'extracted'
 CITY, CENTER = 427, 435
+HABITAT = {"It's a mode in the Pok\u00e9dex!": "It's a mode in the DexNav!", 'To use it, open up the Pok\u00e9dex\nand tap the Habitat List button': 'To use it, open up the DexNav\nand press {btn:L} or {btn:R}', 'on the lower left of the Touch Screen!': 'to switch to the Habitat List!'}      # what Bianca says of it
 ROOMS = [428, 429, 430, 431, 432, 433, 434, CENTER, 436, 489, 438,    # homes, Center, school, Gym, gate
          437, 439, 440, 441, 442, 443, 446, 444, 445, 614,          # Route 19, Floccesy Town, its rooms, Route 20, the ranch's gate, the ranch, Pledge Grove
          447, 448, 449, 450, 451, 452, 453, 454, 455, 502, 456, 457,     # Virbank City's gate, itself, its homes, the way to the studios, Center, Gym and stage, the Complex
@@ -367,6 +368,8 @@ if __name__ == '__main__':
     phrases = {k: [''.join(map(chr, v)) for v in (text(rom.narc('a/0/0/2')[bank])[i] for i in some)] for k, bank, some in ((2, 164, (1, 16, 17, 14, 15, 35)), (3, 169, (10, 8, 1, 2, 4, 13)))}; assert phrases[2][0] == 'HELLO' and phrases[3][0] == 'WOW'
     story = dict(phrases=phrases, grottos=nimbasa.grottos(rom, sys.argv[1], OUT, sprites), tms=tms, commands=COMMANDS['commands'], shared=shared, scripts={f: base64.b64encode(N['scripts'][f]).decode() for f in files}, texts={t: [pages(v) for v in text(N['story'][t])] for t in texts},
                  names={k: [''.join(chr(c) for c in v if c < 0xF000) for v in text(rom.narc('a/0/0/2')[bank])] for k, bank in dict(species=90, items=64, natures=27, classes=383, moves=403).items()})
+    for was, now in HABITAT.items():      # the Habitat List is in the DexNav here
+        page, = (p for p in story['texts'][651] if was in p); page[page.index(was)] = now
     (OUT / 'materials.json').write_text(json.dumps(materials, indent=1)); (OUT / 'game' / 'story.json').write_text(json.dumps(story, ensure_ascii=False), 'utf8'); (OUT / 'game' / 'scenes.json').write_text(json.dumps(dict(hero=HERO, cycling_sprite=CYCLING, cycling_music=1012, surfing_sprite=SURFING, surfing_music=1013, fishing_sprite=FISHING, smash_sprite=SMASH, tunes=sorted(tunes), foes=sorted(foes), font=font(rom.narc('a/0/2/3')[0]), sprites=sprites, seasons=season_mats, scenes=scenes), ensure_ascii=False), 'utf8')
     write_shops(rom, OUT / 'game')
     for z, s in scenes.items(): print(z, s['w'], 'x', s['h'], len(s['models']), 'models', len(s['people']), 'people', len(s['signs']), 'signs', len(s['doors']), 'doors')
