@@ -1,5 +1,12 @@
 # Where it stands (30 Dec 2026)
 
+## 30 December 2026, night: Floccesy Town, long move sounds, the Town Map's known places, the menu's sound
+
+- `edges.py` had laid mirrored ranch over Floccesy Town and Route 20 (it only looked at the zone it was filling). A piece may now hardly touch the map's own ground anywhere in the valley (`ground`).
+- A move's sound lasts 1.5 seconds at most and fades (`USpeaker::Move`); the ROM's go on for up to 5.
+- The Town Map shows only places the player was in or that a text named (the rest lies under a dark mist, `ARemasterHUD::Cloud`; `Learn` in `TownMap.cpp`; flags 0xF000 + the place's number in `options.json`, so that order must stay). The original shows them all and hides only N's Castle, the Plasma Frigate, the Abyssal Ruins and Unity Tower. Saves from before are credited up to the furthest place that shows in them (`Recall`).
+- The menu was silent in every real game: `bAsked` of the title stayed set after "Continue". Tests with `-At` skip the title, so they never showed it; test sounds and menus through the title too (no `-At`, `-Save=` a copy).
+
 ## 30 December 2026, evening: land past the maps' ends, dodging, the Center's Balls
 
 - `convert/edges.py` (5 seconds, after `aspertia.py`; part of `all.sh`) finds what the 21:9 picture sees past the end of each outdoor map and mirrors the nearest piece of land there: `extracted/game/edges.json`, read by `ARemasterGame::Build`. Still open: zones with a camera of their own (28, 30, 37, 500, part of 501). Aspertia's surroundings stay by hand.

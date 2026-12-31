@@ -2,6 +2,7 @@
 #include "RemasterGame.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Canvas.h"
+#include "Engine/Texture2D.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -15,13 +16,40 @@ static const struct FRegion { const TCHAR* Name; float X, Y, Reach; } Regions[] 
 	{ TEXT("Orre"), 710, 770, 105 }, { TEXT("Isle of Armor"), 325, 313, 50 }, { TEXT("Crown Tundra"), 165, 545, 75 }, { TEXT("Sevii Islands"), 1140, 1120, 85 }, { TEXT("Faraway Island"), 235, 930, 70 } };
 static FVector2D Worldly(FVector2D P) { return { 322 + P.X * 0.8, 662 + P.Y * 1.09 }; } // where a spot of Unova's map lies in the world's
 
-const TArray<TSharedPtr<FJsonValue>>* ARemasterGame::MapPlace(int I) const // nothing for one that the story still hides
+constexpr int KNOWN = 0xF000; // + a place's number: a flag the ROM has no use for, set once the player was there or was told of it
+
+const TArray<TSharedPtr<FJsonValue>>* ARemasterGame::MapPlace(int I) const // nothing for one that is not known yet, or that the story still hides
 {
 	const TArray<TSharedPtr<FJsonValue>>* All; if (!Extra || !Extra->TryGetArrayField(TEXT("places"), All) || !All->IsValidIndex(I)) return nullptr;
-	const auto& P = (*All)[I]->AsArray(); const int Flag = P[SHOWN_BY]->AsNumber(); return !Flag || Story.Flags.Contains(Flag) ? &P : nullptr;
+	const auto& P = (*All)[I]->AsArray(); const int Flag = P[SHOWN_BY]->AsNumber(); return Story.Flags.Contains(KNOWN + I) && (!Flag || Story.Flags.Contains(Flag)) ? &P : nullptr;
 }
 
 int ARemasterGame::MapHere() const { int I = -1; const FObj* Here; if (Extra && Extra->TryGetObjectField(TEXT("here"), Here)) (*Here)->TryGetNumberField(FString::FromInt(Zone), I); return I; }
+
+void ARemasterGame::Learn(const TArray<FString>* Told) // the place we are in, or those that someone names
+{
+	const TArray<TSharedPtr<FJsonValue>>* All; if (!Extra || !Extra->TryGetArrayField(TEXT("places"), All)) return;
+	if (!Told) { if (const int I = MapHere(); I >= 0) Story.Flags.Add(KNOWN + I); return; }
+	const FString Text = FString::Join(*Told, TEXT(" ")).Replace(TEXT("\n"), TEXT(" "));
+	for (int i = 0; i < All->Num(); i++)
+	{
+		const FString Name = (*All)[i]->AsArray()[NAME]->AsString(); int At = -1;
+		while ((At = Text.Find(Name, ESearchCase::CaseSensitive, ESearchDir::FromStart, At + 1)) >= 0) if (const int End = At + Name.Len(); End >= Text.Len() || !FChar::IsAlnum(Text[End])) { Story.Flags.Add(KNOWN + i); break; } // not Route 2 in Route 20
+	}
+}
+
+void ARemasterGame::Recall() // a save from before places were noted: every place up to the furthest that shows in it
+{
+	for (int i = 0; i < 0x100; i++) if (Story.Flags.Contains(KNOWN + i)) return;
+	static constexpr int WAY[] = { 428, 437, 439, 446, 445, 448, 456, 566, 28, 495, 326, 490, 62, 329, 253, 96, 191, 331, 194, 107 }; // the story's own order, a zone of each
+	const FObj Scenes = Data->GetObjectField(TEXT("scenes")), Here = Extra ? Extra->GetObjectField(TEXT("here")) : nullptr; if (!Here) return;
+	const auto Place = [&](int Of) { int I = -1; Here->TryGetNumberField(FString::FromInt(Of), I); return I; };
+	TSet<int> Been = { Place(Saved.Zone), Place(Story.RestZone) }; int Last = -1;
+	for (const auto& S : Scenes->Values) for (const auto& V : S.Value->AsObject()->GetArrayField(TEXT("people"))) if (const int Runs = V->AsObject()->GetIntegerField(TEXT("script")); Runs >= 3000 && Runs < 7000 && Story.Beaten.Contains((Runs - 3000) % 2000)) Been.Add(Place(FCString::Atoi(*FString(S.Key))));
+	for (int i = 0; i < UE_ARRAY_COUNT(WAY); i++) if (Been.Contains(Place(WAY[i]))) Last = i;
+	for (int i = 0; i <= Last; i++) Been.Add(Place(WAY[i]));
+	for (const int I : Been) if (I >= 0) Story.Flags.Add(KNOWN + I);
+}
 
 bool ARemasterGame::OpenMap()
 {
@@ -58,6 +86,22 @@ void ARemasterHUD::DrawLock(float X, float Y, int S, FLinearColor Ink) // 7 wide
 	DrawRect(Ink, X + 2 * S, Y, 3 * S, S); DrawRect(Ink, X + S, Y + S, S, 3 * S); DrawRect(Ink, X + 5 * S, Y + S, S, 3 * S); DrawRect(Ink, X, Y + 4 * S, 7 * S, 5 * S); DrawRect(FLinearColor(0.01f, 0.012f, 0.016f, Ink.A), X + 3 * S, Y + 5 * S, S, 2 * S);
 }
 
+void ARemasterHUD::Cloud(const ARemasterGame& G) // a dark mist over all of Unova that is not near a known place; one texel to a pixel of the ROM's map
+{
+	const TArray<TSharedPtr<FJsonValue>>* All; if (!G.Extra->TryGetArrayField(TEXT("places"), All)) return;
+	TArray<FVector2D> Known; int Key = 0; for (int i = 0; i < All->Num(); i++) if (const auto* P = G.MapPlace(i)) { Known.Add({ (*P)[AT_X]->AsNumber(), (*P)[AT_Y]->AsNumber() }); Key = HashCombine(Key, i + 1); }
+	if (Clouds && Key == CloudsFor) return;
+	constexpr int Wide = SHEET_WIDE, High = SHEET_HIGH; TArray<FColor> Ink; Ink.SetNumUninitialized(Wide * High);
+	for (int Y = 0; Y < High; Y++) for (int X = 0; X < Wide; X++)
+	{
+		const FVector2D At(X - PAST_LEFT, Y - PAST_TOP); double Near = 1e9; for (const FVector2D& K : Known) Near = FMath::Min(Near, FVector2D::Distance(At, K));
+		const float Puff = FMath::PerlinNoise2D(At / 26) + 0.5f * FMath::PerlinNoise2D(At / 11 + FVector2D(40, 7)), Rim = FMath::Clamp(FMath::Min3(X, Y, FMath::Min(Wide - 1 - X, High - 1 - Y)) / 16.f, 0.f, 1.f), Lit = 1 + 0.45f * Puff * Rim; // plain at the rim, which goes on past the sheet
+		Ink[Y * Wide + X] = FColor(uint8(26 * Lit), uint8(42 * Lit), uint8(56 * Lit), uint8(255 * FMath::SmoothStep(14.f, 21.f, float(Near) + 4 * Puff)));
+	}
+	if (!Clouds) { Clouds = UTexture2D::CreateTransient(Wide, High, PF_B8G8R8A8); Clouds->Filter = TF_Bilinear; Clouds->AddressX = Clouds->AddressY = TA_Clamp; }
+	auto& Mip = Clouds->GetPlatformData()->Mips[0]; FMemory::Memcpy(Mip.BulkData.Lock(LOCK_READ_WRITE), Ink.GetData(), Ink.Num() * 4); Mip.BulkData.Unlock(); Clouds->UpdateResource(); CloudsFor = Key;
+}
+
 void ARemasterHUD::DrawMap(const ARemasterGame& G, int S, float X0, float Y0)
 {
 	const auto Ink = [](const TCHAR* Digits, float A = 1) { FLinearColor C(FColor::FromHex(Digits)); C.A = A; return C; }; const float W = Canvas->SizeX, H = Canvas->SizeY, T = GetWorld()->GetTimeSeconds();
@@ -74,7 +118,8 @@ void ARemasterHUD::DrawMap(const ARemasterGame& G, int S, float X0, float Y0)
 	const auto Lay = [&](UMaterialInterface* Sheet, FVector2D At, float Big, float Wide, float Tall) { const FVector2D From = At - FVector2D(W, High) / 2 / Big; DrawMaterial(Sheet, 0, Top, W, High, From.X / Wide, From.Y / Tall, W / Big / Wide, High / Big / Tall); };
 	const float Clear = 1 - FMath::SmoothStep(0.12f, 0.5f, Out); const FVector2D Back = Eye + (Look - Worldly(Eye)) / 0.93;
 	if (Clear < 1) Lay(Sheets[1], Look, Scale, WORLD_WIDE, WORLD_HIGH);
-	if (Clear > 0) { Sheets[0]->SetScalarParameterValue(TEXT("Show"), Clear); Lay(Sheets[0], Back + FVector2D(PAST_LEFT, PAST_TOP), Mine, SHEET_WIDE, SHEET_HIGH); }
+	if (Clear > 0) { Sheets[0]->SetScalarParameterValue(TEXT("Show"), Clear); Lay(Sheets[0], Back + FVector2D(PAST_LEFT, PAST_TOP), Mine, SHEET_WIDE, SHEET_HIGH);
+		Cloud(G); const FVector2D From = Back + FVector2D(PAST_LEFT, PAST_TOP) - FVector2D(W, High) / 2 / Mine; if (Clouds) DrawTexture(Clouds, 0, Top, W, High, From.X / SHEET_WIDE, From.Y / SHEET_HIGH, W / Mine / SHEET_WIDE, High / Mine / SHEET_HIGH, FLinearColor(1, 1, 1, Clear), BLEND_Translucent); }
 
 	const int Small = FMath::Max(1, S - 2); const auto Round = [](FVector2D P) { return FVector2D(FMath::RoundToFloat(P.X), FMath::RoundToFloat(P.Y)); };
 	const auto Tag = [&](const FString& Text, FVector2D At, FLinearColor Plate, bool bLocked, float A = 1) // a small plate with a name, its middle at At

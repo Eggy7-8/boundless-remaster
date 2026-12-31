@@ -135,7 +135,7 @@ public:
 	UTexture2D* AvatarArt(int Sprite) const;
 	struct FOptions { int Speed = 1, Music = 10, Sounds = 10; bool bScenes = true, bSet = false, bWindow = false; } Options;
 	FObj Extra; EScreen MapBack = EScreen::None; FVector2D MapAt = FVector2D::ZeroVector, WorldAt = FVector2D::ZeroVector, MapEye = FVector2D::ZeroVector; bool bWorld = false; float MapOut = 0; FNameBoard Namer; int NamingAt = -1; // NamingAt: who in the party, -1 the one just caught
-	FString Word(const TCHAR* Key) const; const TArray<TSharedPtr<FJsonValue>>* MapPlace(int I) const; int MapHere() const;
+	FString Word(const TCHAR* Key) const; const TArray<TSharedPtr<FJsonValue>>* MapPlace(int I) const; int MapHere() const; void Learn(const TArray<FString>* Told = nullptr); void Recall();
 
 	// The clerk keeps the field script waiting while the counter is open.
 	int ShopClerk = 0, ShopPocket = 0, ShopRow = 0, ShopTop = 0, ShopItem = 0, ShopCount = 0;
@@ -357,5 +357,5 @@ private:
 	int Wide(const FString& Text) const;
 	void Write(const FString& Text, float X, float Y, int Scale, int Count, float Alpha, bool bLight = false);
 	UTexture2D* Art(const TCHAR* Name, const TCHAR* Folder = TEXT("ui"));
-	UPROPERTY() TMap<FName, TObjectPtr<UTexture2D>> Arts; UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Sheets[2]; // the maps of Unova and of the world: TownMap.cpp
+	UPROPERTY() TMap<FName, TObjectPtr<UTexture2D>> Arts; UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Sheets[2]; UPROPERTY() TObjectPtr<UTexture2D> Clouds; int CloudsFor = -1; void Cloud(const ARemasterGame& G); // the maps of Unova and of the world: TownMap.cpp
 };

@@ -239,7 +239,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	if (!Blend) Sparks.Reset();
 	ReadWeather(S);
 	FieldTune = Visit && Visit->bVisit ? Visit->Tune : S->GetIntegerField(TEXT("music")); Speaker->Music(FieldMusic(), true, Blend > 0 ? Blend : 0.4f, Blend > 0);
-	Zone = NewZone; Width = S->GetIntegerField(TEXT("w")); Depth = S->GetIntegerField(TEXT("h"));
+	Zone = NewZone; Learn(); Width = S->GetIntegerField(TEXT("w")); Depth = S->GetIntegerField(TEXT("h"));
 	Blocked = Strings(S, TEXT("blocked")); Heights.Reset(); People.Reset(); Signs.Reset(); Doors.Reset(); Triggers.Reset(); Waiting.Reset(); Placed.Reset(); Spotter = -1; Beside.Reset(); ReadStreets(S, Was); ReadCoaster(S); ReadRunway(S); ReadMine(S);
 	for (const auto& V : S->GetArrayField(TEXT("beside"))) { const FObj O = V->AsObject(); Beside.Add({ (int)O->GetIntegerField(TEXT("to")), (int)O->GetIntegerField(TEXT("x")), (int)O->GetIntegerField(TEXT("z")) }); }
 	Origin = { S->GetIntegerField(TEXT("x0")), S->GetIntegerField(TEXT("z0")) }; ScriptFile = S->GetIntegerField(TEXT("script")); TextFile = S->GetIntegerField(TEXT("text"));
@@ -678,9 +678,9 @@ bool ARemasterGame::Choosing() const // a cursor is on the screen
 
 void ARemasterGame::Ring(bool bChoosing, bool bReading, bool bOpen, uint32 Was) // the clicks of menus and texts; the rest is as it was before this picture
 {
-	const bool bMoved = Spot() + Page * 7919 + Pages.Num() != Was;
-	if (bChoosing) { if (Confirm()) Speaker->Play(SE_YES); else if (Cancel() || (bOpen && !bMenu && !bAsked)) Speaker->Play(SE_NO); else if (bMoved) Speaker->Play(SE_MOVE); }
-	else if (!bOpen && (bMenu || bAsked)) { Speaker->Play(SE_OPEN); Speaker->Play(SE_YES); } // the ROM's is a soft hiss that starts late, lost under the music: with a click in front
+	const bool bMoved = Spot() + Page * 7919 + Pages.Num() != Was, bNow = bMenu || (bTitle && bAsked); // bAsked stays set after the title
+	if (bChoosing) { if (Confirm()) Speaker->Play(SE_YES); else if (Cancel() || (bOpen && !bNow)) Speaker->Play(SE_NO); else if (bMoved) Speaker->Play(SE_MOVE); }
+	else if (!bOpen && bNow) { Speaker->Play(SE_OPEN); Speaker->Play(SE_YES); } // the ROM's is a soft hiss that starts late, lost under the music: with a click in front
 	else if (bReading && bMoved && (Confirm() || Cancel())) Speaker->Play(SE_PAGE);
 }
 
@@ -879,7 +879,7 @@ void ARemasterGame::Tick(float Seconds)
 		if (Before < HealFx.Dur-3.4f && HealFx.Time >= HealFx.Dur-3.4f) Speaker->Play(1300,true);
 		if (HealFx.Time >= HealFx.Dur) EndHealing();
 	} if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);
-	const bool bChoosing = Choosing(), bReading = Pages.Num() && !Fight && !bChoosing, bOpen = bMenu || bAsked; const uint32 Was = Spot() + Page * 7919 + Pages.Num();
+	const bool bChoosing = Choosing(), bReading = Pages.Num() && !Fight && !bChoosing, bOpen = bMenu || (bTitle && bAsked); const uint32 Was = Spot() + Page * 7919 + Pages.Num();
 	ON_SCOPE_EXIT { Ring(bChoosing, bReading, bOpen, Was); if (OnShow == EScreen::Party || (Fight && Board == EBoard::Party)) { Camera->PostProcessSettings.DepthOfFieldFocalDistance = 30; Camera->PostProcessSettings.DepthOfFieldSensorWidth = 400; } }; // the game behind the Pokemon screen is out of focus; Look and Frame set both anew at every picture
 	MenuOpen = FMath::Clamp(MenuOpen + (bMenu || (bTitle && bAsked) ? Seconds : -Seconds) * 8, 0.f, 1.f);
 	if (!Fight) { Drift(Seconds); TickNav(Seconds); if (Banner >= 0 && (Banner += Seconds) > 3.4f) Banner = -1; if (SeasonBanner >= 0 && (SeasonBanner += Seconds) > 2.0f) SeasonBanner = -1; }

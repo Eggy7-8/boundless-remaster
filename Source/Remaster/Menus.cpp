@@ -313,7 +313,7 @@ ESaveResult ARemasterGame::WriteSave(bool bApproved, const FString& PathOverride
 void ARemasterGame::Resume()
 {
 	if (bSavedFromBackup) OwnBackup = SaveSource; else OwnSave = SaveSource;
-	bTitle = false; MenuOpen = 0; Guests.Reset(); Story = Saved.Story; Played = Saved.Played; Load(Saved.Zone, Saved.At, Saved.Facing, &Saved);
+	bTitle = false; MenuOpen = 0; Guests.Reset(); Story = Saved.Story; Played = Saved.Played; Recall(); Load(Saved.Zone, Saved.At, Saved.Facing, &Saved);
 	if (bSavedFromBackup) Say({ TEXT("Loaded your backup save.") });
 	UE_LOG(LogRemasterMenu, Display, TEXT("goes on: zone %d at %d,%d, %d in the party, %d kinds of item, %d flags"), Zone, Hero.At.X, Hero.At.Y, Story.Party.Num(), Story.Bag.Num(), Story.Flags.Num());
 }

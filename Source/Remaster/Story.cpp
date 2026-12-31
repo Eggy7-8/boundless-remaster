@@ -119,7 +119,7 @@ void FRunner::Message(int Text, int Number)
 	const TArray<FString> What = Pages(Text == OWN_TEXT ? Places.Last().Text : Text, Number); if (!What.Num()) return;
 	// with a question right after it, the last page stays until that is answered
 	const TArray<uint8>& D = Game.StoryFiles[Places.Last().File].Code; const int At = Places.Last().At, Op = At + 1 < D.Num() ? D[At] | D[At + 1] << 8 : 0;
-	Game.Say(What);
+	Game.Say(What); Game.Learn(&What);
 	// Some scripts put the speaker before the first line, others identify the actor.
 	int Colon;
 	if (What[0].FindChar(':', Colon) && Colon > 0 && Colon <= 20 && !What[0].Left(Colon).Contains(TEXT("\n")) && !What[0].Left(Colon).Contains(TEXT("{")))

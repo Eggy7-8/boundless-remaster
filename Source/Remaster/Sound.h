@@ -15,7 +15,7 @@ class USpeaker : public USoundWaveProcedural
 {
 	GENERATED_BODY()
 public:
-	static constexpr int RATE = 32728;
+	static constexpr int RATE = 32728; static constexpr float MOVE_LONG = 1.5f, MOVE_FADE = 0.5f;
 	void Begin(AActor* Owner); void End();
 	void Music(int Id, bool bGoOn = false, float Out = 0.4f, bool bBoth = false); // bGoOn: where it was when it last stopped; Out: seconds the old one takes to fade; bBoth: the new one rises meanwhile
 	void WarmMusic(int Id);
@@ -24,7 +24,7 @@ public:
 	float Cry(int Index);
 	void Loud(int Tunes, int Effects) { MusicGain = Tunes * Tunes / 100.f; EffectGain = Effects * Effects / 100.f; } // the options: 0 to 10
 	void Hush() { FScopeLock Hold(&Lock); Voices.Reset(); } // cuts all effects off
-	float Move(int Move) { const int* Id = Moves.Find(Move); return Id ? Play(*Id) : 0; }
+	float Move(int Move); // at most MOVE_LONG seconds: some of the ROM's go on for 5, long after our show is over
 	void Rain(float Loud) { Wet = Loud; } // 0 to 1, as the rain outside
 	virtual int32 OnGeneratePCMAudio(TArray<uint8>& Out, int32 Samples) override;
 	bool Check(); // that a loop has no gap and a jingle holds the tune
@@ -33,10 +33,10 @@ private:
 	std::atomic<float> MusicGain{1.f}, EffectGain{1.f};
 	UPROPERTY() TObjectPtr<class UAudioComponent> Voice; // held, or the garbage collector ends the sound after a minute
 	struct FClip { TArray<int16> Data; int From = 0, To = 0; int Frames() const { return Data.Num() / 2; } }; using FHeld = TSharedPtr<FClip, ESPMode::ThreadSafe>; // From, To: the loop
-	struct FVoice { FHeld Clip; int Id = -1, At = 0; };
+	struct FVoice { FHeld Clip; int Id = -1, At = 0, Stop = 0; }; // Stop: the frame it has faded out by, or 0
 	static FHeld ReadClip(const FString& Path);
 	int WarmedId = -1; TFuture<FHeld> WarmedClip;
-	FHeld Get(const FString& Name, bool bKeep); float Add(FHeld Clip, bool bJingle);
+	FHeld Get(const FString& Name, bool bKeep); float Add(FHeld Clip, bool bJingle, int Stop = 0);
 	TMap<FString, FHeld> Kept; TMap<int, FIntPoint> Loops; TMap<int, int> Moves, Left; // Left: where each tune was
 	FCriticalSection Lock; FVoice Now, Next, Jingle; TArray<FVoice> Voices; float Volume = 1, Goal = 1, Step = 1; bool bBlend = false; // the music's; under Lock
 	FVoice Shower; std::atomic<float> Wet{0}; float Heard = 0; // the rain's

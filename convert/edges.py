@@ -57,8 +57,13 @@ def field(zone, S):      # the pieces of map as they stand, and what is seen fro
         run = int(2*half*FINE); total = np.cumsum(np.pad(row, ((0, 0), (run, 0))), 1); seen |= total[:, run:] - total[:, :-run] > 0
     return parts, land, seen, walk, pad
 
+def ground(parts, shape, pad):      # the cells of the map itself, 32 tiles square, without the trees that hang over its rim: a piece on them would lie over paths and houses
+    out = np.zeros(shape, bool)
+    for mesh, x, z, *_ in parts: a, b, r = int((z + pad)*FINE), int((x + pad)*FINE), 13*FINE; out[max(0, a - r):a + r, max(0, b - r):b + r] = True
+    return out
+
 def fill(zone, S):
-    parts, land, seen, walk, pad = field(zone, S); before = int((seen & ~land).sum()/FINE**2); added = []; whole = lambda m: re.fullmatch(r'map\d+', m)
+    parts, land, seen, walk, pad = field(zone, S); real = ground(parts, land.shape, pad); before = int((seen & ~land).sum()/FINE**2); added = []; whole = lambda m: re.fullmatch(r'map\d+', m)
     level = S[str(zone)].get('pitch') is None and 'bend' not in S[str(zone)]; pool = [(*k, h, 1) for k, h in parts.items() if whole(k[0])]; tried = {}
     def reflections(p):
         mesh, x, z, fx, fz, high, deep = p
@@ -72,7 +77,7 @@ def fill(zone, S):
         for p in pool:
             for r in reflections(p):
                 if r not in tried: tried[r] = put(land.shape, r[0], r[1] + pad, r[2] + pad, r[3], r[4])
-                won = (holes & tried[r]).sum(); score = won - .2*(land & seen & tried[r]).sum()
+                won = (holes & tried[r]).sum(); score = won - .2*(land & seen & tried[r]).sum() - 2*(real & tried[r]).sum()
                 if won >= 2*FINE**2 and (best is None or score > best[0]): best = score, r
         if not best: break
         r = best[1]; land |= tried[r]; added.append(r); pool.append(r) if r[6] < 4 else None
