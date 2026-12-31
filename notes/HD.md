@@ -35,3 +35,6 @@ Signs keep their meaning (a Center's sign, the Gym's emblem): model the emblem a
 ## Textures wanted
 (name: what; colours)
 - c12_tile, c12_tile02, c12_tile02_b, c12_tile03, c12_tile04, c12_tile05, c12_tile06, c12_tile06_b, c12_tile07, c12_tile07_b: Aspertia's paving, same pattern and same lie as extracted/textures/t210_C12_tile*_3o.png
+
+## In the game
+New models are imported to /Game/Boundless/hd/meshes/NAME; the game takes those first (ModelPath in RemasterGame.cpp) and the ROM's otherwise. extracted/hd/places/NAME.bin lists what stands on a piece of land (drawn as copies: Strew). Seasons: list.json's `season`; snow lies by itself on what looks up in winter; HD_window shines in the evening (MPC_Season).

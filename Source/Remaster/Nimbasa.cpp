@@ -23,7 +23,7 @@ constexpr float TILE = 100, RATE = 30;
 TArray<UStaticMeshComponent*> Models(AActor* Stage, const TArray<TSharedPtr<FJsonValue>>& Names, FVector At, USceneComponent* To) // Driftveil.cpp too
 {
 	TArray<UStaticMeshComponent*> R;
-	for (const auto& V : Names) if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), *V->AsString(), *V->AsString())))
+	for (const auto& V : Names) if (UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *ModelPath(V->AsString())))
 	{
 		auto* C = NewObject<UStaticMeshComponent>(Stage); C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(To ? To : Stage->GetRootComponent()); C->SetStaticMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->bCastShadowAsTwoSided = true; C->SetRelativeLocation(At); C->RegisterComponent(); R.Add(C);
 	}

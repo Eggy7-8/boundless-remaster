@@ -57,7 +57,7 @@ void ARemasterGame::TickLiving(float Seconds)
 	if (LivingIn != Stage) // a new place: does it have trees
 	{
 		LivingIn = Stage; bTrees = false; TInlineComponentArray<UStaticMeshComponent*> All(Stage.Get());
-		for (const UStaticMeshComponent* C : All) if (C->GetStaticMesh()) for (const FStaticMaterial& M : C->GetStaticMesh()->GetStaticMaterials()) bTrees |= M.MaterialSlotName.ToString().Contains(TEXT("_ki0"));
+		for (const UStaticMeshComponent* C : All) if (C->GetStaticMesh()) for (const FStaticMaterial& M : C->GetStaticMesh()->GetStaticMaterials()) bTrees |= M.MaterialSlotName.ToString().Contains(TEXT("_ki0")) || M.MaterialSlotName == TEXT("HD_leaf_ramp");
 	}
 	if (DoorOpen > 0 && Going < 0) // it shuts behind who has come out
 	{

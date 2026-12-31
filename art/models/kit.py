@@ -22,7 +22,7 @@ def look(m):
     b.inputs['Roughness'].default_value = s.get('rough', .85); b.inputs['Specular IOR Level'].default_value = .25
     mix = lambda a, z: (lambda n: (setattr(n, 'data_type', 'RGBA'), setattr(n, 'blend_type', 'MULTIPLY'), setattr(n.inputs[0], 'default_value', 1), t.links.new(a, n.inputs[6]), t.links.new(z, n.inputs[7]) if hasattr(z, 'links') else setattr(n.inputs[7], 'default_value', z), n.outputs[2])[-1])(t.nodes.new('ShaderNodeMix'))
     v = t.nodes.new('ShaderNodeVertexColor'); out = mix(v.outputs[0], (*c, 1))
-    if tex in ('glass', 'window'): out = mix(v.outputs[0], (*linear('8fb8d8' if tex == 'glass' else 'cfe0ea'), 1)); b.inputs['Roughness'].default_value = .12
+    if tex in ('glass', 'window'): out = mix(v.outputs[0], (*linear(tint or ('8fb8d8' if tex == 'glass' else 'cfe0ea')), 1)); b.inputs['Roughness'].default_value = .12
     if tex == 'water': out = mix(v.outputs[0], (*linear('3f8fd8'), 1)); b.inputs['Roughness'].default_value = .1
     if s and os.path.exists(f'{TEX}/{tex}.png'):
         i = t.nodes.new('ShaderNodeTexImage'); i.image = bpy.data.images.load(f'{TEX}/{tex}.png', check_existing=True); out = mix(out, i.outputs[0])

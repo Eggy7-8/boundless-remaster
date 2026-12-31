@@ -1,38 +1,905 @@
 {
- "leaf_ramp": {
-  "metres": 1,
-  "rough": 0.8,
-  "bump": 0,
-  "cutout": false,
-  "season": [
-   "leaf_ramp_spring",
-   "leaf_ramp",
-   "leaf_ramp_autumn",
-   "leaf_ramp_winter"
-  ]
- },
- "grass_ramp": {
-  "metres": 1,
-  "rough": 0.85,
-  "bump": 0,
-  "cutout": false,
-  "season": [
-   "grass_ramp",
-   "grass_ramp",
-   "grass_ramp_autumn",
-   "grass_ramp_winter"
-  ]
- },
- "kusa_ramp": {
-  "metres": 1,
-  "rough": 0.85,
-  "bump": 0,
-  "cutout": false,
-  "season": [
-   "kusa_ramp",
-   "kusa_ramp",
-   "kusa_ramp_autumn",
-   "kusa_ramp_winter"
-  ]
- }
+  "grass": {
+    "metres": 2,
+    "rough": 0.94,
+    "bump": 0.014,
+    "cutout": false,
+    "season": [
+      "grass",
+      "grass",
+      "grass",
+      "grass"
+    ]
+  },
+  "dirt_path": {
+    "metres": 2,
+    "rough": 0.92,
+    "bump": 0.016,
+    "cutout": false,
+    "season": [
+      "dirt_path",
+      "dirt_path",
+      "dirt_path",
+      "dirt_path"
+    ]
+  },
+  "cliff_rock": {
+    "metres": 2,
+    "rough": 0.93,
+    "bump": 0.068,
+    "cutout": false,
+    "season": [
+      "cliff_rock",
+      "cliff_rock",
+      "cliff_rock",
+      "cliff_rock"
+    ]
+  },
+  "rock_grey": {
+    "metres": 2,
+    "rough": 0.83,
+    "bump": 0.032,
+    "cutout": false,
+    "season": [
+      "rock_grey",
+      "rock_grey",
+      "rock_grey",
+      "rock_grey"
+    ]
+  },
+  "town_paving": {
+    "metres": 2,
+    "rough": 0.77,
+    "bump": 0.012,
+    "cutout": false,
+    "season": [
+      "town_paving",
+      "town_paving",
+      "town_paving",
+      "town_paving"
+    ]
+  },
+  "town_paving_b": {
+    "metres": 3,
+    "rough": 0.81,
+    "bump": 0.012,
+    "cutout": false,
+    "season": [
+      "town_paving_b",
+      "town_paving_b",
+      "town_paving_b",
+      "town_paving_b"
+    ]
+  },
+  "stone_wall": {
+    "metres": 2,
+    "rough": 0.88,
+    "bump": 0.034,
+    "cutout": false,
+    "season": [
+      "stone_wall",
+      "stone_wall",
+      "stone_wall",
+      "stone_wall"
+    ]
+  },
+  "bark": {
+    "metres": 2,
+    "rough": 0.93,
+    "bump": 0.028,
+    "cutout": false,
+    "season": [
+      "bark",
+      "bark",
+      "bark",
+      "bark"
+    ]
+  },
+  "roof_tiles": {
+    "metres": 1.5,
+    "rough": 0.61,
+    "bump": 0.026,
+    "cutout": false,
+    "season": [
+      "roof_tiles",
+      "roof_tiles",
+      "roof_tiles",
+      "roof_tiles"
+    ]
+  },
+  "planks": {
+    "metres": 2,
+    "rough": 0.79,
+    "bump": 0.009,
+    "cutout": false,
+    "season": [
+      "planks",
+      "planks",
+      "planks",
+      "planks"
+    ]
+  },
+  "plaster": {
+    "metres": 2,
+    "rough": 0.91,
+    "bump": 0.002,
+    "cutout": false,
+    "season": [
+      "plaster",
+      "plaster",
+      "plaster",
+      "plaster"
+    ]
+  },
+  "brick": {
+    "metres": 2,
+    "rough": 0.88,
+    "bump": 0.014,
+    "cutout": false,
+    "season": [
+      "brick",
+      "brick",
+      "brick",
+      "brick"
+    ]
+  },
+  "sand": {
+    "metres": 2,
+    "rough": 0.95,
+    "bump": 0.009,
+    "cutout": false,
+    "season": [
+      "sand",
+      "sand",
+      "sand",
+      "sand"
+    ]
+  },
+  "metal_painted": {
+    "metres": 2,
+    "rough": 0.41,
+    "bump": 0.001,
+    "cutout": false,
+    "season": [
+      "metal_painted",
+      "metal_painted",
+      "metal_painted",
+      "metal_painted"
+    ]
+  },
+  "water_caustic": {
+    "metres": 2,
+    "rough": 0.15,
+    "bump": 0,
+    "cutout": false,
+    "season": [
+      "water_caustic",
+      "water_caustic",
+      "water_caustic",
+      "water_caustic"
+    ]
+  },
+  "leaf_clump": {
+    "metres": 2,
+    "rough": 0.87,
+    "bump": 0,
+    "cutout": true,
+    "season": [
+      "leaf_clump",
+      "leaf_clump",
+      "leaf_clump_autumn",
+      "leaf_clump"
+    ]
+  },
+  "leaf_clump_autumn": {
+    "metres": 2,
+    "rough": 0.87,
+    "bump": 0,
+    "cutout": true,
+    "season": [
+      "leaf_clump_autumn",
+      "leaf_clump_autumn",
+      "leaf_clump_autumn",
+      "leaf_clump_autumn"
+    ]
+  },
+  "grass_tuft": {
+    "metres": 2,
+    "rough": 0.87,
+    "bump": 0,
+    "cutout": true,
+    "season": [
+      "grass_tuft",
+      "grass_tuft",
+      "grass_tuft",
+      "grass_tuft"
+    ]
+  },
+  "grass_tall": {
+    "metres": 2,
+    "rough": 0.87,
+    "bump": 0,
+    "cutout": true,
+    "season": [
+      "grass_tall",
+      "grass_tall",
+      "grass_tall",
+      "grass_tall"
+    ]
+  },
+  "flowers": {
+    "metres": 2,
+    "rough": 0.87,
+    "bump": 0,
+    "cutout": true,
+    "season": [
+      "flowers",
+      "flowers",
+      "flowers",
+      "flowers"
+    ]
+  },
+  "c12_tile": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "c12_tile",
+      "c12_tile",
+      "c12_tile",
+      "c12_tile"
+    ],
+    "own": true
+  },
+  "c12_tile02": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "c12_tile02",
+      "c12_tile02",
+      "c12_tile02",
+      "c12_tile02"
+    ],
+    "own": true
+  },
+  "c12_tile02_b": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "c12_tile02_b",
+      "c12_tile02_b",
+      "c12_tile02_b",
+      "c12_tile02_b"
+    ],
+    "own": true
+  },
+  "c12_tile03": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "c12_tile03",
+      "c12_tile03",
+      "c12_tile03",
+      "c12_tile03"
+    ],
+    "own": true
+  },
+  "c12_tile04": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "c12_tile04",
+      "c12_tile04",
+      "c12_tile04",
+      "c12_tile04"
+    ],
+    "own": true
+  },
+  "c12_tile05": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "c12_tile05",
+      "c12_tile05",
+      "c12_tile05",
+      "c12_tile05"
+    ],
+    "own": true
+  },
+  "c12_tile06": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "c12_tile06",
+      "c12_tile06",
+      "c12_tile06",
+      "c12_tile06"
+    ],
+    "own": true
+  },
+  "c12_tile06_b": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "c12_tile06_b",
+      "c12_tile06_b",
+      "c12_tile06_b",
+      "c12_tile06_b"
+    ],
+    "own": true
+  },
+  "c12_tile07": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "c12_tile07",
+      "c12_tile07",
+      "c12_tile07",
+      "c12_tile07"
+    ],
+    "own": true
+  },
+  "c12_tile07_b": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "c12_tile07_b",
+      "c12_tile07_b",
+      "c12_tile07_b",
+      "c12_tile07_b"
+    ],
+    "own": true
+  },
+  "h02_hasi2": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "h02_hasi2",
+      "h02_hasi2",
+      "h02_hasi2",
+      "h02_hasi2"
+    ],
+    "own": true
+  },
+  "h02_hasi3": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "h02_hasi3",
+      "h02_hasi3",
+      "h02_hasi3",
+      "h02_hasi3"
+    ],
+    "own": true
+  },
+  "c3_road2": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "c3_road2",
+      "c3_road2",
+      "c3_road2",
+      "c3_road2"
+    ],
+    "own": true
+  },
+  "c3bay_yuka3": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.012,
+    "cutout": false,
+    "season": [
+      "c3bay_yuka3",
+      "c3bay_yuka3",
+      "c3bay_yuka3",
+      "c3bay_yuka3"
+    ],
+    "own": true
+  },
+  "michi02b": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.012,
+    "cutout": false,
+    "season": [
+      "michi02b",
+      "michi02b",
+      "michi02b",
+      "michi02b"
+    ],
+    "own": true
+  },
+  "michi02a_1o": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "michi02a_1o",
+      "michi02a_1o",
+      "michi02a_1o",
+      "michi02a_1o"
+    ],
+    "own": true
+  },
+  "sabaku01": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.012,
+    "cutout": false,
+    "season": [
+      "sabaku01",
+      "sabaku01",
+      "sabaku01",
+      "sabaku01"
+    ],
+    "own": true
+  },
+  "c3_sanbashi2": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "c3_sanbashi2",
+      "c3_sanbashi2",
+      "c3_sanbashi2",
+      "c3_sanbashi2"
+    ],
+    "own": true
+  },
+  "c3_sanbashi": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "c3_sanbashi",
+      "c3_sanbashi",
+      "c3_sanbashi",
+      "c3_sanbashi"
+    ],
+    "own": true
+  },
+  "michi01b": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.012,
+    "cutout": false,
+    "season": [
+      "michi01b",
+      "michi01b",
+      "michi01b",
+      "michi01b"
+    ],
+    "own": true
+  },
+  "c3_road": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "c3_road",
+      "c3_road",
+      "c3_road",
+      "c3_road"
+    ],
+    "own": true
+  },
+  "c3bay_yuka1": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.012,
+    "cutout": false,
+    "season": [
+      "c3bay_yuka1",
+      "c3bay_yuka1",
+      "c3bay_yuka1",
+      "c3bay_yuka1"
+    ],
+    "own": true
+  },
+  "sabaku_el_1o": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.012,
+    "cutout": false,
+    "season": [
+      "sabaku_el_1o",
+      "sabaku_el_1o",
+      "sabaku_el_1o",
+      "sabaku_el_1o"
+    ],
+    "own": true
+  },
+  "c3bay_yuka1_2": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.012,
+    "cutout": false,
+    "season": [
+      "c3bay_yuka1_2",
+      "c3bay_yuka1_2",
+      "c3bay_yuka1_2",
+      "c3bay_yuka1_2"
+    ],
+    "own": true
+  },
+  "kaidan01a": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "kaidan01a",
+      "kaidan01a",
+      "kaidan01a",
+      "kaidan01a"
+    ],
+    "own": true
+  },
+  "sabaku_e01": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.012,
+    "cutout": false,
+    "season": [
+      "sabaku_e01",
+      "sabaku_e01",
+      "sabaku_e01",
+      "sabaku_e01"
+    ],
+    "own": true
+  },
+  "c3_line": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "c3_line",
+      "c3_line",
+      "c3_line",
+      "c3_line"
+    ],
+    "own": true
+  },
+  "c3_bayroad": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "c3_bayroad",
+      "c3_bayroad",
+      "c3_bayroad",
+      "c3_bayroad"
+    ],
+    "own": true
+  },
+  "c3_yuka": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.012,
+    "cutout": false,
+    "season": [
+      "c3_yuka",
+      "c3_yuka",
+      "c3_yuka",
+      "c3_yuka"
+    ],
+    "own": true
+  },
+  "h02_hasi4": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "h02_hasi4",
+      "h02_hasi4",
+      "h02_hasi4",
+      "h02_hasi4"
+    ],
+    "own": true
+  },
+  "h02_mizo": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "h02_mizo",
+      "h02_mizo",
+      "h02_mizo",
+      "h02_mizo"
+    ],
+    "own": true
+  },
+  "d0yuka_001": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.012,
+    "cutout": false,
+    "season": [
+      "d0yuka_001",
+      "d0yuka_001",
+      "d0yuka_001",
+      "d0yuka_001"
+    ],
+    "own": true
+  },
+  "d0yuka_002": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.012,
+    "cutout": false,
+    "season": [
+      "d0yuka_002",
+      "d0yuka_002",
+      "d0yuka_002",
+      "d0yuka_002"
+    ],
+    "own": true
+  },
+  "17kabe00": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "17kabe00",
+      "17kabe00",
+      "17kabe00",
+      "17kabe00"
+    ],
+    "own": true
+  },
+  "gake_michi": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.012,
+    "cutout": false,
+    "season": [
+      "gake_michi",
+      "gake_michi",
+      "gake_michi",
+      "gake_michi"
+    ],
+    "own": true
+  },
+  "17miti00": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.012,
+    "cutout": false,
+    "season": [
+      "17miti00",
+      "17miti00",
+      "17miti00",
+      "17miti00"
+    ],
+    "own": true
+  },
+  "out70_yuka12": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "out70_yuka12",
+      "out70_yuka12",
+      "out70_yuka12",
+      "out70_yuka12"
+    ],
+    "own": true
+  },
+  "17kabe01": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "17kabe01",
+      "17kabe01",
+      "17kabe01",
+      "17kabe01"
+    ],
+    "own": true
+  },
+  "17miti01": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "17miti01",
+      "17miti01",
+      "17miti01",
+      "17miti01"
+    ],
+    "own": true
+  },
+  "in27yuka001": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.012,
+    "cutout": false,
+    "season": [
+      "in27yuka001",
+      "in27yuka001",
+      "in27yuka001",
+      "in27yuka001"
+    ],
+    "own": true
+  },
+  "17kabe03": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "17kabe03",
+      "17kabe03",
+      "17kabe03",
+      "17kabe03"
+    ],
+    "own": true
+  },
+  "17miti2_00": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "17miti2_00",
+      "17miti2_00",
+      "17miti2_00",
+      "17miti2_00"
+    ],
+    "own": true
+  },
+  "17miti2_01": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "17miti2_01",
+      "17miti2_01",
+      "17miti2_01",
+      "17miti2_01"
+    ],
+    "own": true
+  },
+  "c3_bayblock2": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "c3_bayblock2",
+      "c3_bayblock2",
+      "c3_bayblock2",
+      "c3_bayblock2"
+    ],
+    "own": true
+  },
+  "out9_michi6": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "out9_michi6",
+      "out9_michi6",
+      "out9_michi6",
+      "out9_michi6"
+    ],
+    "own": true
+  },
+  "out9_michi7_1o": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "out9_michi7_1o",
+      "out9_michi7_1o",
+      "out9_michi7_1o",
+      "out9_michi7_1o"
+    ],
+    "own": true
+  },
+  "r04_b_yu02": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "r04_b_yu02",
+      "r04_b_yu02",
+      "r04_b_yu02",
+      "r04_b_yu02"
+    ],
+    "own": true
+  },
+  "r04_b_yu04": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "r04_b_yu04",
+      "r04_b_yu04",
+      "r04_b_yu04",
+      "r04_b_yu04"
+    ],
+    "own": true
+  },
+  "17miti02": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "17miti02",
+      "17miti02",
+      "17miti02",
+      "17miti02"
+    ],
+    "own": true
+  },
+  "out56_dekki1": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "out56_dekki1",
+      "out56_dekki1",
+      "out56_dekki1",
+      "out56_dekki1"
+    ],
+    "own": true
+  },
+  "out56_dekki2": {
+    "metres": 2,
+    "rough": 0.9,
+    "bump": 0.03,
+    "cutout": false,
+    "season": [
+      "out56_dekki2",
+      "out56_dekki2",
+      "out56_dekki2",
+      "out56_dekki2"
+    ],
+    "own": true
+  }
 }

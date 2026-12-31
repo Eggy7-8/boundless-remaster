@@ -131,7 +131,7 @@ struct FCrossing : FStaging // from the open sea into the harbour, on the harbou
 	FCrossing(ARemasterGame& Game) : FStaging(Game) {}
 	bool Begin()
 	{
-		const FObj* S; UStaticMesh* Hull = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Boundless/meshes/ship.ship")); if (!Hull || !G.Data->GetObjectField(TEXT("scenes"))->TryGetObjectField(TEXT("28"), S)) return false;
+		const FObj* S; UStaticMesh* Hull = LoadObject<UStaticMesh>(nullptr, *ModelPath(TEXT("ship"))); if (!Hull || !G.Data->GetObjectField(TEXT("scenes"))->TryGetObjectField(TEXT("28"), S)) return false;
 		G.FieldLook = G.Camera->PostProcessSettings; G.Field = G.Stage; G.Field->SetActorHiddenInGame(true); if (G.Day) G.Day->SetActorHiddenInGame(true);
 		Home = G.Base; G.Base = FVector::ZeroVector; Lamps = MoveTemp(G.Lamps); G.Lamps.Reset(); bIndoors = !G.bOutside; G.bOutside = true; G.Build(*S); G.Light();
 		Ship = NewObject<UStaticMeshComponent>(G.Stage); Ship->SetMobility(EComponentMobility::Movable); Ship->SetupAttachment(G.Stage->GetRootComponent()); Ship->SetStaticMesh(Hull); Ship->SetCollisionEnabled(ECollisionEnabled::NoCollision); Ship->bCastShadowAsTwoSided = true; Ship->RegisterComponent();

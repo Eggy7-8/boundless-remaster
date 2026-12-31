@@ -2,7 +2,7 @@
 #pragma once
 #include "CoreMinimal.h"
 
-enum { SHINY_CHARM = 632 }; using FSaid = TArray<FString>; // a message's pages, with {w0}, {w1} for names and numbers
+enum { SHINY_CHARM = 632 }; FString ModelPath(const FString& Name); using FSaid = TArray<FString>; // a message's pages, with {w0}, {w1} for names and numbers
 enum { HP, ATTACK, DEFENSE, SPATTACK, SPDEFENSE, SPEED, ACCURACY, EVASION }; // as the ROM's moves number the stats
 enum class ECombatWeather : uint8 { Clear, Sun, Rain, Sand, Hail }; // as the ROM numbers them
 enum class EStatus : uint8 { Well, Paralyzed, Asleep, Frozen, Burned, Poisoned }; // as its moves number them

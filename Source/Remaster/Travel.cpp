@@ -13,7 +13,7 @@ static void AddZoneSprites(const FObj& Scene, const FObj& Sprites, TArray<FSoftO
 		const FObj Person = V->AsObject();
 		if (Window && !Window->Contains(SceneTile(Person))) continue;
 		const int Sprite = Person->GetIntegerField(TEXT("sprite"));
-		if (Sprite >= 8195 && Sprite <= 8197) Paths.AddUnique(FSoftObjectPath(TEXT("/Game/Boundless/meshes/boulder.boulder")));
+		if (Sprite >= 8195 && Sprite <= 8197) Paths.AddUnique(FSoftObjectPath(*ModelPath(TEXT("boulder"))));
 		else if (Sprites->HasField(FString::FromInt(Sprite)))
 			Paths.AddUnique(FSoftObjectPath(FString::Printf(TEXT("/Game/Boundless/materials/MI_sprite_%d.MI_sprite_%d"), Sprite, Sprite)));
 	}
@@ -24,7 +24,7 @@ void ARemasterGame::ZoneAssets(const FObj& Scene, const FObj& Sprites, TArray<FS
 	for (const auto& V : Scene->GetArrayField(TEXT("models")))
 	{
 		const FString Name = V->AsObject()->GetStringField(TEXT("mesh"));
-		Paths.AddUnique(FSoftObjectPath(FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), *Name, *Name)));
+		Paths.AddUnique(FSoftObjectPath(ModelPath(Name)));
 	}
 	if (Sprites) AddZoneSprites(Scene, Sprites, Paths);
 }

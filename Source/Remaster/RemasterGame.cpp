@@ -7,7 +7,11 @@
 #include "Components/PointLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Misc/PackageName.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Canvas.h"
 #include "Engine/StaticMesh.h"
@@ -76,6 +80,7 @@ void ARemasterGame::BeginPlay()
 	}
 	const TSharedPtr<FJsonObject>* SeasonObj = nullptr;
 	if (Data->TryGetObjectField(TEXT("seasons"), SeasonObj)) for (const auto& P : (*SeasonObj)->Values) { TArray<FString>& List = SeasonMats.Add(FString(P.Key)); for (const auto& V : P.Value->AsArray()) List.Add(V->AsString()); }
+	if (FObj New; Read(TEXT("../hd/seasons.json"), New)) for (const auto& P : New->Values) { TArray<FString>& List = SeasonMats.Add(FString(P.Key)); for (const auto& V : P.Value->AsArray()) List.Add(V->AsString()); }
 	if (!Dex.Load(FPaths::ProjectContentDir() / TEXT("../extracted/battle/battle.json")))
 	{
 		Data.Reset(); UE_LOG(LogRemaster, Error, TEXT("extracted/battle is missing or broken: run convert/battle.py"));
@@ -149,6 +154,31 @@ FIntPoint WorldTile(const FObj& Scene)
 const FName TerrainTag(TEXT("ContinuousTerrain"));
 }
 
+FString ModelPath(const FString& Name) // the new model where there is one (notes/HD.md), else the ROM's
+{
+	static TMap<FString, FString> Known; if (const FString* P = Known.Find(Name)) return *P;
+	const FString New = TEXT("/Game/Boundless/hd/meshes/") + Name; return Known.Add(Name, (FPackageName::DoesPackageExist(New) ? New : TEXT("/Game/Boundless/meshes/") + Name) + TEXT(".") + Name);
+}
+
+// What stands on a new piece of land (trees, grass, flowers, lamps), drawn as copies: art/models/terrain.py writes the list
+static void Strew(AActor* Stage, UStaticMeshComponent* Land, const FString& Name, TMap<FString, UStaticMesh*>& Meshes, TFunctionRef<void(UStaticMeshComponent*)> Dress)
+{
+	struct FKind { ANSICHAR Mesh[32]; int32 Count; };
+	TArray<uint8> Raw; const FString File = FPaths::ProjectContentDir() / TEXT("../extracted/hd/places") / Name + TEXT(".bin");
+	if (!IFileManager::Get().FileExists(*File) || !FFileHelper::LoadFileToArray(Raw, *File)) return;
+	for (int64 At = 0; At + (int64)sizeof(FKind) <= Raw.Num();)
+	{
+		FKind K; FMemory::Memcpy(&K, &Raw[At], sizeof(K)); At += sizeof(K); K.Mesh[31] = 0; if (K.Count < 0 || At + int64(K.Count) * 24 > Raw.Num()) { UE_LOG(LogRemaster, Error, TEXT("broken: %s"), *File); return; }
+		const FString Kind(K.Mesh); UStaticMesh** Found = Meshes.Find(Kind); UStaticMesh* Mesh = Found ? *Found : Meshes.Add(Kind, LoadObject<UStaticMesh>(nullptr, *ModelPath(Kind)));
+		if (!Mesh) { UE_LOG(LogRemaster, Error, TEXT("no model %s"), *Kind); At += int64(K.Count) * 24; continue; }
+		auto* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(Stage); C->SetupAttachment(Land); C->SetStaticMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->bCastShadowAsTwoSided = true; C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;
+		if (Kind.StartsWith(TEXT("hd_tuft"))) { C->SetCastShadow(false); C->bAffectDistanceFieldLighting = false; C->SetCullDistances(3200, 4200); }
+		TArray<FTransform> All; All.Reserve(K.Count);
+		for (int i = 0; i < K.Count; i++, At += 24) { float V[6]; FMemory::Memcpy(V, &Raw[At], 24); All.Emplace(FRotator(0, -V[3], 0), FVector(V[0], V[2], V[1]) * 100, FVector(V[4], V[4], V[5])); }
+		Dress(C); C->RegisterComponent(); C->AddInstances(All, false);
+	}
+}
+
 void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a stage of their own
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(BuildFieldGeometry);
@@ -184,7 +214,7 @@ void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a 
 			BuiltModels.Add(Key);
 		}
 		UStaticMesh** Found = Meshes.Find(Name);
-		UStaticMesh* Mesh = Found ? *Found : Meshes.Add(Name, LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), *Name, *Name)));
+		UStaticMesh* Mesh = Found ? *Found : Meshes.Add(Name, LoadObject<UStaticMesh>(nullptr, *ModelPath(Name)));
 		if (!Mesh) { UE_LOG(LogRemaster, Error, TEXT("no model %s"), *Name); continue; }
 		UStaticMeshComponent* C = Add<UStaticMeshComponent>(Stage); C->SetStaticMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		if (Shared)
@@ -196,6 +226,7 @@ void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a 
 		if (M->HasField(TEXT("mirror"))) C->SetRelativeScale3D(FVector(-1, 1, 1));
 		if (const TArray<TSharedPtr<FJsonValue>>* Flip; M->TryGetArrayField(TEXT("flip"), Flip)) C->SetRelativeScale3D(FVector((*Flip)[0]->AsNumber(), (*Flip)[1]->AsNumber(), 1));
 		C->SetRelativeRotation(FRotator(0, -M->GetNumberField(TEXT("yaw")), 0)); C->bCastShadowAsTwoSided = true; if (M->HasField(TEXT("shadeless"))) C->SetCastShadow(false); if (M->HasField(TEXT("door"))) { C->ComponentTags.Add(TEXT("door")); C->SetMobility(EComponentMobility::Movable); } C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Rigid; ApplySeason(C, SeasonMats); C->RegisterComponent();
+		Strew(Stage, C, Name, Meshes, [&](UStaticMeshComponent* Of) { if (Shared) Of->ComponentTags.Add(TerrainTag); ApplySeason(Of, SeasonMats); });
 		const TArray<TSharedPtr<FJsonValue>>* Glows; if (M->TryGetArrayField(TEXT("lamps"), Glows)) for (const auto& G : *Glows)
 		{
 			const auto& At = G->AsArray(); Lamp(C, FVector(At[0]->AsNumber(), At[2]->AsNumber(), At[1]->AsNumber()));
@@ -281,7 +312,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	if (LooksDown) Slope = LooksDown;
 	const FBox Box = Stage->GetComponentsBoundingBox(true); Room = FBox2D(FVector2D(Box.Min), FVector2D(Box.Max));
 	Buddy = FFigure(); Hero = FFigure(); Hero.At = Hero.From = At; Hero.Facing = Facing; Hero.Id = 255; Dress(Hero, FieldSprite());
-	if (bSurfing) { SurfMount = NewObject<UStaticMeshComponent>(Stage); SurfMount->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Boundless/meshes/hero_ride.hero_ride"))); SurfMount->SetCollisionEnabled(ECollisionEnabled::NoCollision); SurfMount->SetMobility(EComponentMobility::Movable); SurfMount->RegisterComponent(); }
+	if (bSurfing) { SurfMount = NewObject<UStaticMeshComponent>(Stage); SurfMount->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *ModelPath(TEXT("hero_ride")))); SurfMount->SetCollisionEnabled(ECollisionEnabled::NoCollision); SurfMount->SetMobility(EComponentMobility::Movable); SurfMount->RegisterComponent(); }
 	const auto Scripts = [&](const TCHAR* Key) { for (const auto& V : S->GetArrayField(Key)) AtOnce((int)V->AsNumber()); };
 	if (Visit && Visit->bVisit)
 	{
@@ -535,6 +566,7 @@ void ARemasterGame::Daylight()
 	UTexture* OverTex = LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("/Game/Boundless/textures/T_clearing_%s_%s.T_clearing_%s_%s"), WeatherSky, Which, WeatherSky, Which));
 	for (auto* Air : Painted) { Air->SetTextureParameterValue(TEXT("Tex"), ClearTex); Air->SetTextureParameterValue(TEXT("Overcast"), OverTex); Air->SetScalarParameterValue(TEXT("OvercastMix"), Overcast); }
 	for (UPointLightComponent* L : Lamps) { L->SetIntensity(2600 * Dark); L->SetVisibility(Dark > 0.02f); }
+	if (auto* Year = LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Boundless/hd/MPC_Season.MPC_Season"))) { auto* W = GetWorld()->GetParameterCollectionInstance(Year); W->SetScalarParameterValue(TEXT("Evening"), Dark); W->SetScalarParameterValue(TEXT("Snow"), Season == 3 ? 1 : 0); } // windows light up, snow lies
 }
 
 void ARemasterGame::Light()
@@ -573,7 +605,7 @@ void ARemasterGame::Dress(FFigure& F, int Sprite)
 	if (Sprite >= 8195 && Sprite <= 8197)
 	{
 		F.Sprite = Sprite; F.Frames = 1; F.Size = FVector2D(1, 1);
-		F.Quad = Add<UStaticMeshComponent>(Stage); F.Quad->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Boundless/meshes/boulder.boulder")));
+		F.Quad = Add<UStaticMeshComponent>(Stage); F.Quad->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *ModelPath(TEXT("boulder"))));
 		F.Quad->SetCollisionEnabled(ECollisionEnabled::NoCollision); F.Quad->bCastShadowAsTwoSided = true;
 		F.Quad->SetRelativeScale3D(FVector(0.55f)); F.Quad->RegisterComponent(); Pose(F, false); return;
 	}

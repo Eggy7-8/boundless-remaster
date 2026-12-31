@@ -239,7 +239,7 @@ void ARemasterGame::MountSurf(int PartyIdx, FIntPoint To)
 	{
 		SurfMount = NewObject<UStaticMeshComponent>(Stage);
 		SurfMount->SetMobility(EComponentMobility::Movable); SurfMount->SetupAttachment(Stage->GetRootComponent());
-		SurfMount->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Boundless/meshes/hero_ride.hero_ride")));
+		SurfMount->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *ModelPath(TEXT("hero_ride"))));
 		SurfMount->SetCollisionEnabled(ECollisionEnabled::NoCollision); SurfMount->SetCastShadow(true); SurfMount->RegisterComponent();
 	}
 	Hero.From = Hero.At; Hero.At = To; Hero.Hop = Hero.HopFor = 0.34f; Hero.Speed = 1 / 0.34f; Hero.Moving = 1; Follow(Hero.From);

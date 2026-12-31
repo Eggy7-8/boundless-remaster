@@ -135,7 +135,7 @@ void ARemasterGame::BattleAssets(TArray<FSoftObjectPath>& Paths) const
 {
 	const int Place = int(StageFor(Zone, bOutside, bSurfing || WildKind > 0, &Dex));
 	const TCHAR* Mesh = STAGE_MESHES[Place];
-	Paths.AddUnique(FSoftObjectPath(FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), Mesh, Mesh)));
+	Paths.AddUnique(FSoftObjectPath(ModelPath(FString(Mesh))));
 	for (const TCHAR* Name : { STAGE_STANDS[Place], TEXT("ball") })
 		Paths.AddUnique(FSoftObjectPath(FString::Printf(TEXT("/Game/Boundless/materials/MI_mon_%s.MI_mon_%s"), Name, Name)));
 }
@@ -151,7 +151,7 @@ void ARemasterGame::Clearing() // the battle's own stage; the zone's waits, hidd
 	if (!bSky) for (auto* M : TInlineComponentArray<UStaticMeshComponent*>(Stage)) M->DestroyComponent(); // hide the field room's void quad
 	const TCHAR* Mesh = STAGE_MESHES[(int)Kind];
 	UStaticMeshComponent* Woods = NewObject<UStaticMeshComponent>(Stage); Woods->SetMobility(EComponentMobility::Movable); Woods->SetupAttachment(Stage->GetRootComponent()); Woods->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Woods->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Boundless/meshes/%s.%s"), Mesh, Mesh))); Woods->SetRelativeLocation(ARENA); Woods->bCastShadowAsTwoSided = true; Woods->SetCastShadow(bSky); ApplySeason(Woods, Dex.SeasonMats); Woods->RegisterComponent();
+	Woods->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *ModelPath(FString(Mesh)))); Woods->SetRelativeLocation(ARENA); Woods->bCastShadowAsTwoSided = true; Woods->SetCastShadow(bSky); ApplySeason(Woods, Dex.SeasonMats); Woods->RegisterComponent();
 	if (bSky)
 	{
 		Sun->SetRelativeRotation(FRotator(-40, -36, 0));

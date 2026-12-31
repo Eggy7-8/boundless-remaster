@@ -14,7 +14,8 @@ class Face:
     def middle(s): return sum(s.p, V((0, 0, 0)))/len(s.p)
     def at(s, u, v):
         """The place in space of a point of the picture."""
-        (a, b, c), (d, e, f) = s.uv[:3], s.p[:3]; m = (b[0]-a[0])*(c[1]-a[1]) - (c[0]-a[0])*(b[1]-a[1]); x = ((u-a[0])*(c[1]-a[1]) - (c[0]-a[0])*(v-a[1]))/(m or 1e-9); y = ((b[0]-a[0])*(v-a[1]) - (u-a[0])*(b[1]-a[1]))/(m or 1e-9); return d + (e - d)*x + (f - d)*y
+        if not hasattr(s, 'base'): q = s.uv; s.base = max(((0, i, j) for i in range(1, len(q) - 1) for j in range(i + 1, len(q))), key=lambda k: abs((q[k[1]][0]-q[0][0])*(q[k[2]][1]-q[0][1]) - (q[k[2]][0]-q[0][0])*(q[k[1]][1]-q[0][1])))      # three corners that are not in one line
+        (a, b, c), (d, e, f) = [s.uv[i] for i in s.base], [s.p[i] for i in s.base]; m = (b[0]-a[0])*(c[1]-a[1]) - (c[0]-a[0])*(b[1]-a[1]); x = ((u-a[0])*(c[1]-a[1]) - (c[0]-a[0])*(v-a[1]))/(m or 1e-9); y = ((b[0]-a[0])*(v-a[1]) - (u-a[0])*(b[1]-a[1]))/(m or 1e-9); return d + (e - d)*x + (f - d)*y
     def holds(s, u, v):
         r = 0; q = s.uv
         for i in range(len(q)): a, b = q[i], q[(i+1) % len(q)]; k = (b[0]-a[0])*(v-a[1]) - (b[1]-a[1])*(u-a[0]); r |= 1 if k > 1e-5 else 2 if k < -1e-5 else 0
@@ -95,7 +96,7 @@ def groups(faces, gap=.12):
     return B
 
 class Land:
-    def __init__(s, name): s.name = name; s.m = Model(name); s.places = {}; s.r = random.Random(name); s.cliffs = []; s.lips = []; s.grass = []; s.late = []
+    def __init__(s, name): s.name = name; s.m = Model(name); s.places = {}; s.r = random.Random(name); s.cliffs = {}; s.lips = []; s.grass = []; s.late = []
     def put(s, mesh, p, yaw=0, size=1, high=None): s.places.setdefault(mesh, []).append([round(p[0], 3), round(p[2], 3), round(-p[1], 3), round(yaw % 360, 1), round(size, 3), round(high or size, 3)])
     def faces(s, faces, mat, own=False, up=0, uv=None):
         """The same faces with a new surface. own: keep the picture's own place (for patterns), else it lies on the world in metres."""
@@ -103,9 +104,9 @@ class Land:
         for f in faces:
             g = bm.faces.new([bm.verts.new(p + V((0, 0, up))) for p in f.p])
             for l, q in zip(g.loops, f.uv): l[u].uv = uv(q) if uv else q
-        s.m.add(bm, mat, uv='keep' if own or uv else None)
+        base = len(s.m.bm.verts); n = len(bm.verts); s.m.add(bm, mat, uv='keep' if own or uv else None); s.m.bent.update((base + i, (None, (1, 1, 1))) for i in range(n))      # big faces: shade in their few corners would spread over all of them
 
-def lip(land, a, b, out, hang, thick=.10, wave=.10, mat='grass'):
+def lip(land, a, b, out, hang, thick=.10, wave=.10, mat='grass', tufts=True):
     """The turf's rounded edge from a to b: comes forward (out) and hangs down a little, wavy, with real thickness."""
     a, b = V(a), V(b); L = (b - a).length; n = max(1, round(L/.12)); bm = bmesh.new(); rows = []; z = V((0, 0, 1))
     for i in range(n + 1):
@@ -117,7 +118,7 @@ def lip(land, a, b, out, hang, thick=.10, wave=.10, mat='grass'):
         bm.normal_update()
         if sum(f.normal.z for f in bm.faces) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
     land.m.add(bm, mat)
-    for i in range(round(L*2.2)):
+    for i in range(round(L*2.2) if tufts else 0):
         p = a.lerp(b, land.r.random()) + out*.06; land.put('hd_tuft_' + land.r.choice('abc'), p - V((0, 0, .02)), land.r.uniform(0, 360), land.r.uniform(.55, .95))
 
 # ---- the rules
@@ -125,13 +126,23 @@ def ground(mat, own=False, **k): return lambda land, slot, F: land.faces(F, mat,
 def meadow(land, slot, F):
     land.faces(F, 'grass'); land.grass += [f for f in F if f.n.z > .75]
 def drop(land, slot, F): pass
-def trees(kind='hd_tree_', n='abc'):
-    def rule(land, slot, F):
-        for f, i, j, p in cells(F): land.put(kind + land.r.choice(n), p - V((0, 0, .19)), land.r.uniform(0, 360), land.r.uniform(.94, 1.05), land.r.uniform(.93, 1.08))
+def forest(land, slot, F):
+    """Roots of a tree; its crown's slot says which kind it is."""
+    if not hasattr(land, 'crowns'):
+        land.crowns = {}
+        for k, kind in ((r'ki02bx', 'hd_fir_'), (r'54ki02bx', 'hd_oak_')):
+            for s, G in land.S.items():
+                if re.fullmatch(k, key(s)):
+                    for f, i, j, p in cells(G): land.crowns[round(p.x), round(p.y)] = kind
+    for f, i, j, p in cells(F):
+        near = [land.crowns[q] for q in ((round(p.x) + a, round(p.y) + b) for a in (0, -1, 1) for b in (0, -1, 1)) if q in land.crowns]; kind = 'hd_oak_' if key(slot).startswith('54') else near[0] if near else 'hd_tree_'
+        land.put(kind + land.r.choice('ab' if kind == 'hd_oak_' else 'abc'), p - V((0, 0, .19)), land.r.uniform(0, 360), land.r.uniform(.94, 1.05), land.r.uniform(.93, 1.08))
+def rock(mat='cliff_rock', deep=1.0):
+    def rule(land, slot, F): land.cliffs.setdefault(mat, (mat, [], deep))[1].extend(F)
     return rule
-def cliff(land, slot, F): land.cliffs += F
+cliff = rock()
 def cliff_top(land, slot, F):
-    land.cliffs += F
+    cliff(land, slot, F)
     for f in F: land.lips.append(f)
 def flowers(kind, many=3, up=0):
     def rule(land, slot, F):
@@ -200,40 +211,44 @@ def pickets(land, slot, F):
         for z in (.18, h*.62): m.box((0, .015, z - .03), (L, .045, z + .03), 'planks__d8d8d2', .01, **k)
         for i in range(n): x = (i + .5)*w; q = w*.40; m.prism([(x-q, .02), (x+q, .02), (x+q, h - .08), (x+q*.5, h - .01), (x, h + .01), (x-q*.5, h - .01), (x-q, h - .08)], -.02, .02, 'planks__f4f4ee', .01, **k)
 RULES = [
-    (r'grass01ax|siba01|d2grass01ax', meadow), (r'C12_tile\w*', lambda l, s, F: l.faces(F, key(s).lower(), True)), (r'michi01b|michi02b', ground('dirt_path')), (r'michi01a', path_edge),
-    (r'ki02c|54ki02c|C12_ki02', trees()), (r'ki0[23][abd]x|54ki02[abd].*|C12_ki01', drop), (r'kisetu_yuki', drop), (r'ue_grass0[01]', tufts),
-    (r'gake1_\w+', cliff_top), (r'gake01a2?|yamagake01|c12_gake01|dansa01a|gake_futa', cliff), (r'hana01_1', flowers('hd_flowers_', 3)), (r'kisetu_hana', flowers('hd_flowers_', 4)),
-    (r'kusa_ec3s?', tall_grass), (r'kusa_ec[12]s?', drop), (r'ike01|mizu_sita2|sea_mizu1|kawa_soko', water), (r'C12_ight', lamp), (r'C12_l_hikari', drop), (r'C12_kadan01', planter), (r'C12_kadan02|c12_flower', planted),
-    (r'c12_tesuri', ornate), (r'c12_tesuri02', railing('metal_painted__c4c8cc')), (r'saku01a|C12_saku01', pickets)]
+    (r'grass01ax|siba01|d2grass01ax', meadow), (r'michi01b', ground('dirt_path')), (r'michi01a', path_edge),
+    (r'ki02c|54ki02c|C12_ki02', forest), (r'ki0[23][abd]x|54ki02[abd].*|C12_ki01', drop), (r'kisetu_yuki', drop), (r'ue_grass0[01]', tufts),
+    (r'gake1_1', cliff_top), (r'gake1_\w+|gake01a2?|yamagake01|c12_gake01|dansa01a|gake_futa', cliff), (r'hana01_1', flowers('hd_flowers_', 3)), (r'kisetu_hana', flowers('hd_flowers_', 4)),
+    (r'kusa_ec3s?', tall_grass), (r'kusa_ec[12]s?', drop), (r'ike01|sea_mizu1|kawa_soko', water), (r'C12_ight', lamp), (r'C12_l_hikari', drop), (r'C12_kadan01', planter), (r'C12_kadan02|c12_flower', planted),
+    (r'c12_tesuri', ornate), (r'c12_tesuri02', railing('metal_painted__c4c8cc')), (r'C12_saku01', pickets)]
+sys.modules['terrain'] = sys.modules[__name__]      # land_*.py say 'from terrain import *'
 for f in sorted(glob.glob(os.path.dirname(os.path.abspath(__file__)) + '/land_*.py')): RULES = importlib.import_module(os.path.basename(f)[:-3]).RULES + RULES
 
 def cliffs(land):
-    """All rock faces of the piece as one: cut fine, pushed into round lumps and ledges; its borders stay where they were."""
-    if not land.cliffs: return
-    bm = bmesh.new()
-    for f in land.cliffs:
-        try: bm.faces.new([bm.verts.new(p) for p in f.p])
-        except ValueError: pass
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.02); bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4]); size = .22
-    for _ in range(7):
-        long = [e for e in bm.edges if e.calc_length() > size*1.5]
-        if not long: break
-        bmesh.ops.subdivide_edges(bm, edges=long, cuts=1, use_grid_fill=True)
-    bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4]); bmesh.ops.recalc_face_normals; bm.normal_update()
-    far = {v: 0 for v in bm.verts if v.is_boundary}; ring = list(far)      # how far from the border, in steps
-    for k in range(1, 4):
-        nxt = []
-        for v in ring:
-            for e in v.link_edges:
-                w = e.other_vert(v)
-                if w not in far: far[w] = k; nxt.append(w)
-        ring = nxt
-    move = {}
-    for v in bm.verts:
-        p = v.co; q = V((p.x, p.y, p.z*1.35)); d, _ = noise.voronoi(q*1.15 + V((3, 7, 1))); lump = min(1, (d[1] - d[0])*1.9); e, _ = noise.voronoi(q*2.6); small = min(1, (e[1] - e[0])*2.2); ledge = noise.noise(V((p.x*.35, p.y*.35, p.z*1.8)))
-        n = V((v.normal.x, v.normal.y, v.normal.z*.3)); move[v] = n*((.17*math.sqrt(lump) + .05*small + .10*ledge - .05)*min(1, far.get(v, 4)/3))
-    for v, d in move.items(): v.co += d
-    land.m.add(bm, 'cliff_rock')
+    """All rock faces of one material as one: cut fine, pushed into round boulders in layers, dark in the joints; the borders stay where they were."""
+    for mat, F, deep in land.cliffs.values():
+        bm = bmesh.new()
+        for f in F:
+            try: bm.faces.new([bm.verts.new(p) for p in f.p])
+            except ValueError: pass
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.02); bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4]); size = .17 if len(F) < 400 else .21 if len(F) < 1200 else .27
+        for _ in range(8):
+            long = [e for e in bm.edges if e.calc_length() > size*1.5]
+            if not long: break
+            bmesh.ops.subdivide_edges(bm, edges=long, cuts=1, use_grid_fill=True)
+        bmesh.ops.triangulate(bm, faces=bm.faces); bm.normal_update()
+        far = {v: 0 for v in bm.verts if v.is_boundary}; ring = list(far)      # how far from the border, in steps
+        for k in range(1, 3):
+            nxt = []
+            for v in ring:
+                for e in v.link_edges:
+                    w = e.other_vert(v)
+                    if w not in far: far[w] = k; nxt.append(w)
+            ring = nxt
+        move, dark = {}, {}
+        for v in bm.verts:
+            p = v.co; q = V((p.x*.8, p.y*.8, p.z*1.35 + .35*noise.noise(p*.5))); d, _ = noise.voronoi(q + V((3, 7, 1))); lump = min(1, (d[1] - d[0])*1.7); lump = math.sqrt(lump*(2 - lump)); layer = noise.noise(V((p.x*.25, p.y*.25, p.z*2.1))); fine = noise.noise(p*3.1)
+            t = min(1, far.get(v, 3)/2); n = V((v.normal.x, v.normal.y, v.normal.z*.35)); move[v] = n*deep*((.36*lump + .10*layer + .02*fine - .18)*t); dark[v] = .42*(1 - lump)**1.5*t
+        for v, d in move.items(): v.co += d
+        order = [dark[v] for v in bm.verts]; base = len(land.m.bm.verts); many = len(land.m.bm.faces); land.m.add(bm, mat); land.m.bm.verts.ensure_lookup_table(); land.m.bm.faces.ensure_lookup_table()
+        for f in land.m.bm.faces[many:]:      # the picture twice as large: slabs, not splinters
+            for l in f.loops: l[land.m.uv].uv *= .5
+        for i, x in enumerate(order): land.m.bm.verts[base + i][land.m.dark] = x
     for a, b, out in edges(land.lips):
         o = V((out.x, out.y, 0))
         if o.length < .05: f = next(f for f in land.lips if a in f.p); o = V((f.n.x, f.n.y, 0))
@@ -248,15 +263,20 @@ def scatter(land, many=1.3):
                 if noise.noise(V((p.x*.35, p.y*.35, 2))) + land.r.random()*.6 > .12: land.put('hd_tuft_' + land.r.choice('abc'), p - V((0, 0, .015)), land.r.uniform(0, 360), land.r.uniform(.5, .95))
 
 def build(name):
-    land = Land(name); S = read(f'{ROOT}/extracted/meshes/{name}.glb'); kept = []
+    land = Land(name); S = land.S = read(f'{ROOT}/extracted/meshes/{name}.glb'); kept = []
     for slot, F in S.items():
-        rule = next((r for p, r in RULES if re.fullmatch(p, key(slot), re.I)), None) if not slot.startswith('C12_c12') else None
+        rule = next((r for p, r in RULES if re.fullmatch(p, key(slot), re.I)), None)
         if rule: rule(land, slot, F)
-        else: kept.append(slot); keep(land, slot, F)
+        else: keep(land, slot, F); kept.append(slot)
     cliffs(land); scatter(land); [f(land) for f in land.late]
-    ob = land.m.save(ao=1 if len(land.m.bm.verts) < 2e5 else 0, floor=-99); os.makedirs(PLACES, exist_ok=True); json.dump(land.places, open(f'{PLACES}/{name}.json', 'w')); print(f'LAND {name}: {sum(map(len, land.places.values()))} things on it; without a rule: {" ".join(sorted({key(k) for k in kept})) or "none"}', flush=True); return ob
+    if not land.m.bm.faces: land.m.box((0, 0, -40), (.01, .01, -39.99), 'flat__808080', 0)      # only the old sky was in it; the place keeps its file
+    ob = land.m.save(ao=1 if len(land.m.bm.verts) < 2e5 else 0, floor=-99); os.makedirs(PLACES, exist_ok=True); json.dump(land.places, open(f'{PLACES}/{name}.json', 'w')); open(f'{PLACES}/{name}.bin', 'wb').write(b''.join(struct.pack('<32si', k.encode(), len(L)) + np.array(L, '<f4').tobytes() for k, L in land.places.items())); print(f'LAND {name}: {sum(map(len, land.places.values()))} things on it; without a rule of their own (made by measure): {" ".join(sorted({key(k) for k in kept})) or "none"}', flush=True); return ob
 def keep(land, slot, F):
-    """No rule yet: the old faces with the old picture (slot name without HD_: see save)."""
-    land.faces(F, 'old__' + slot, True)
+    """No rule of its own: made by measure (land_relief.py)."""
+    sys.modules['land_relief'].anything(land, slot, F)
 if __name__ == '__main__':
-    for n in sys.argv[sys.argv.index('--') + 1:]: clear(); build(n)
+    import traceback; bad = []
+    for n in sys.argv[sys.argv.index('--') + 1:]:      # one piece with a fault does not stop the others
+        try: clear(); build(n)
+        except Exception: traceback.print_exc(); bad.append(n)
+    if bad: print('FAILED', *bad, flush=True); sys.exit(1)
