@@ -140,7 +140,7 @@ public:
 	// Options.cpp, TownMap.cpp and Nickname.cpp; Extra: extracted/game/options.json. MapAt: the cursor on the Town Map, in the ROM's map's pixels, Cursor the place under it; bWorld: all regions are shown, WorldAt the cursor there; MapOut: 0 Unova to 1 the world; MapEye: what the middle of the screen shows
 	TArray<FString> Avatars;
 	int Avatar = 0;
-	UTexture2D* AvatarArt(int Sprite) const;
+	UTexture2D* AvatarArt(int Sprite) const; int OwnBack() const { return Avatars.IsValidIndex(Avatar) ? Dex.Throws.FindRef(Avatars[Avatar]) : 0; }
 	struct FOptions { int Speed = 1, Music = 10, Sounds = 10; bool bScenes = true, bSet = false, bWindow = false; } Options;
 	FObj Extra; EScreen MapBack = EScreen::None; FVector2D MapAt = FVector2D::ZeroVector, WorldAt = FVector2D::ZeroVector, MapEye = FVector2D::ZeroVector; bool bWorld = false; float MapOut = 0; FNameBoard Namer; int NamingAt = -1; // NamingAt: who in the party, -1 the one just caught
 	FString Word(const TCHAR* Key) const; const TArray<TSharedPtr<FJsonValue>>* MapPlace(int I) const; int MapHere() const; void Learn(const TArray<FString>* Told = nullptr); void Recall();
@@ -196,7 +196,7 @@ private:
 	void FinishChoice(); void BattleMessage(const FSaid& What);
 	void MovePause(const TArray<FCell>& Cells, FIntPoint Direction);
 	void Clearing(); FPostProcessSettings FieldLook; // the camera's, for after the battle
-	void Title(); void PlayTitle(float Seconds); void PlayBoot(float Seconds); float Boot = -1; /* seconds of the logo at the start */ void NewGame(); void Begun(); TUniquePtr<FStaging> Staging; struct FGuest { int Kind; UMaterialInstanceDynamic* Look; }; TArray<FGuest> Guests; UMaterialInstanceDynamic* Lit = nullptr; // the Pokemon on the title screen; Lit: the ice of the one far off
+	void Title(); void PlayTitle(float Seconds); void AimTitle(float Seconds); void PlayBoot(float Seconds); float Boot = -1; /* seconds of the logo at the start */ void NewGame(); void Begun(); TUniquePtr<FStaging> Staging; friend struct FTitleShow; TSharedPtr<struct FTitleShow> TitleShow; // what stands and moves on the title screen
 	void Frame(FVector At, float Down, float Sharp, float Blur, float Yaw = 0);
 	UStaticMeshComponent* Figure(const FString& Name);
 
@@ -344,6 +344,7 @@ private:
 	bool DrawFieldSpark(const FSpark& P, FVector At, float Cm, float Rest, FLinearColor Ink, int S); void DrawWeather(const ARemasterGame& G, int S); void DrawBoot(const ARemasterGame& G); void DrawSparks(const ARemasterGame& G, int S); void DrawParade(const ARemasterGame& G, int S); void DrawVersus(const ARemasterGame& G, int S); void DrawClosing(float Part); void DrawPlace(const ARemasterGame& G, int S); void DrawSeason(const ARemasterGame& G, int S);
 	void DrawMoveShow(const ARemasterGame& G); bool DrawEvolve(const ARemasterGame& G, int S);
 	void Trainer(const ARemasterGame& G, int Look, float X, float FeetY, int Big, float Time, int Rows = 999);
+	bool Self(const ARemasterGame& G, float Mid, float Feet, int Big, int Most, int Rows, float Light = 1); // the avatar from the front, by title.py: Most wide, its upper Rows; false: there is none (Options.cpp)
 	void DrawScreen(const ARemasterGame& G);
 	void DrawPause(const ARemasterGame& G, float Alpha);
 	double PauseSince = 0, PauseSeen = -9; // when the pause menu came up, and when it was last drawn

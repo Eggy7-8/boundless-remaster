@@ -76,7 +76,7 @@ void ARemasterHUD::DrawCard(const ARemasterGame& G, int S, float X0, float Y0)
 		for (int i = 0; i < 160; i++) { DrawRect(Aqua, X(326 - i / 8), Y(66 + i), 2 * S, S); DrawRect(Deep, X(326 - i / 8 + 115), Y(66 + i), S, S); }
 		Shape(X(340), Y(210), 76, 9, S, FIntVector4(4, 4, 4, 4), Shade);
 		const FDex::FPicture& Q = C.Player; const int F = Q.At(FMath::Min(float(Now - G.CardSince) * 60, Q.Long - 1.f));
-		Front(TEXT("card"), TEXT("mons"), FIntRect(F * Q.Size.X, 0, (F + 1) * Q.Size.X, Q.Size.Y), Q.Box, X(378), Y(215), S * 2, S, 112, 146);
+		if (!G.Avatar || !Self(G, X(378), Y(215), S, 112, 146)) Front(TEXT("card"), TEXT("mons"), FIntRect(F * Q.Size.X, 0, (F + 1) * Q.Size.X, Q.Size.Y), Q.Box, X(378), Y(215), S * 2, S, 112, 146);
 		return;
 	}
 	const auto Pin = [&](int i, bool bWon, float Px, float Py, float Size) { if (Pins) DrawTexture(Pins, X0 + Px * S, Y0 + Py * S, Size * S, Size * S, i / 8.f, bWon ? 0 : 0.5f, 1 / 8.f, 0.5f); };

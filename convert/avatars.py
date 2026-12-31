@@ -1,6 +1,7 @@
 """Prepare local field avatar strips from the player's supplied games."""
 from pathlib import Path
 from PIL import Image
+import hoenn
 from nds import Rom
 from nitro import Textures
 
@@ -27,6 +28,8 @@ def export(source):
         for offset, suffix in [(1,'bike'),(2,'surf'),(8,'fish')]:
             if idx in (209,218) or offset < 3:
                 emit(sprites[idx+offset], name+'.'+suffix)
+    for name in hoenn.HEADS:
+        for style in hoenn.STYLES: hoenn.strip(name, style, Image.open(out / (hoenn.HEADS[name][0] + '.png')).convert('RGBA')).save(out / f'{name} {style}.png')
     johto = next(source.parent.glob('*SoulSilver*.nds'), None)
     if johto:
         sprites = Rom(johto).narc('a/0/8/1')
@@ -34,6 +37,12 @@ def export(source):
             order = [start + face + step for start in (0, 0 if idx == 170 else 16)
                      for face in (0,4,8,12) for step in (0,1,3)]
             emit(sprites[idx], name, order)
+    look = lambda name: Image.open(out / (name + '.png')).convert('RGBA')
+    for name in hoenn.RIDERS:
+        for how in ('bike', 'surf') if (out / (name + '.png')).exists() else ():
+            hoenn.riding(name, look(name), look('Hilbert.' + how), look('Hilbert')).save(out / f'{name}.{how}.png')
+    for name in hoenn.FISHERS:
+        if (out / (name + '.png')).exists(): hoenn.fishing(name, look(name), look('Nate.fish'), look('Nate')).save(out / (name + '.fish.png'))
 
 
 if __name__ == '__main__':

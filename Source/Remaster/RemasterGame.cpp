@@ -121,7 +121,7 @@ void ARemasterGame::BeginPlay()
 	Load(Start[0], { Start[1], Start[2] }, SOUTH); Fade = 1;
 }
 
-void ARemasterGame::NewGame() { bRiding = bRepelExpired = false; bTitle = false; MenuOpen = 0; Guests.Reset(); OwnSave = {}; OwnBackup = {}; Staging = FStaging::Opening(*this); if (!Staging) Begun(); }
+void ARemasterGame::NewGame() { bRiding = bRepelExpired = false; bTitle = false; MenuOpen = 0; TitleShow.Reset(); OwnSave = {}; OwnBackup = {}; Staging = FStaging::Opening(*this); if (!Staging) Begun(); }
 void ARemasterGame::Begun() { Story.Began = FDateTime::Now().GetTicks(); Load(428, { 13, 5 }, SOUTH); Fade = 1; Begin(17); } // the player's room; Mom comes home
 
 // ---- the scene ----
@@ -821,7 +821,7 @@ void ARemasterGame::Look(float Seconds)
 	if (Staging) return Staging->Look(Seconds);
 	if (Fight) return Aim();
 	if (AimEvolve()) return;
-	if (bTitle) return Frame(FVector(0, 640, 200), 4, 690, 9);
+	if (bTitle) return AimTitle(Seconds);
 	FVector At = Place(Hero); const FVector2D Goal = bAway ? Watched : FVector2D(At) / TILE;
 	const float High = bAway ? WatchedHigh : At.Z / TILE;
 	if (WatchFor > 0) { const float Part = FMath::Min(1.f, Seconds / WatchFor); Eyes = FMath::Lerp(Eyes, Goal, Part); CameraHeight = FMath::Lerp(CameraHeight, High, Part); WatchFor -= Seconds; } else Eyes = bAway || !Runner.On() ? Goal : FMath::Vector2DInterpTo(Eyes, Goal, Seconds, 8);
@@ -1136,7 +1136,7 @@ void ARemasterGame::RunScript(float Seconds)
 
 UTexture2D* ARemasterHUD::Art(const TCHAR* Name, const TCHAR* Folder)
 {
-	if (!FCString::Strcmp(Folder, TEXT("shiny")) || !FCString::Strcmp(Folder, TEXT("calls"))) return ShinyPicture(Name, Folder);
+	if (!FCString::Strcmp(Folder, TEXT("shiny")) || !FCString::Strcmp(Folder, TEXT("calls")) || !FCString::Strcmp(Folder, TEXT("backs"))) return ShinyPicture(Name, Folder);
 	TObjectPtr<UTexture2D>& T = Arts.FindOrAdd(Name); if (!T) T = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Boundless/%s/T_%s.T_%s"), Folder, Name, Name)); return T;
 }
 

@@ -25,7 +25,7 @@ struct FCall : FStaging
 		for (const auto& V : (*Q)->GetArrayField(TEXT("who"))) Who.Add(FMath::Clamp(int(V->AsNumber()), 0, int(NOBODY)));
 		for (const auto& V : (*Q)->GetArrayField(TEXT("lines"))) { FLine& L = Lines.AddDefaulted_GetRef(); L.Who = FMath::Clamp(int(V->AsArray()[0]->AsNumber()), 0, int(NOBODY)); for (const auto& P : V->AsArray()[1]->AsArray()) L.Words.Add(P->AsString().Replace(TEXT("{w0}"), *G.Story.Name)); }
 		if (!Who.Num() || !Lines.Num()) return false;
-		const FString Me = G.Avatars.IsValidIndex(G.Avatar) ? G.Avatars[G.Avatar] : FString(); Own = Me == TEXT("Nate") ? 2 : Me == TEXT("Rosa") ? 1 : Me == TEXT("Lyra") ? 15 : -1; // the others have no picture for this in the ROM: they are seen as in the field
+		const FString Me = G.Avatars.IsValidIndex(G.Avatar) ? G.Avatars[G.Avatar] : FString(); Own = Me == TEXT("Nate") ? 2 : Me == TEXT("Rosa") ? 1 : Me == TEXT("Lyra") ? 15 : -1; // the others have no picture for this in the ROM: they are seen as on the title
 		G.FadeTo = 0; /* the story has put out the light for the call; here the field shows behind it */ Who.Add(SELF); Room = CallRoom(G.Zone, G.bOutside, G.Dex); G.Speaker->Play(CLICK); UE_LOG(LogRemasterCall, Display, TEXT("call %d, %d on it"), Number, Who.Num()); return true;
 	}
 	virtual bool Tick(float Seconds) override
@@ -58,6 +58,7 @@ struct FCall : FStaging
 			const float Beat = FMath::Fmod(Clock + (Face + 1) * 0.83f, 3.1f); const int Eyes = Beat < 0.05f || (Beat > 0.12f && Beat < 0.17f) ? 1 : Beat < 0.12f ? 2 : 0, Turn = int(Clock * 9) & 3, Mouth = !bMoves ? 0 : Turn == 3 ? 1 : Turn;
 			if (Eyes || Mouth) On.Picture(TEXT("faces"), TEXT("calls"), FIntRect(P.X + 128 + Eyes * 64, P.Y + Mouth * 64, P.X + 192 + Eyes * 64, P.Y + Mouth * 64 + 64), X + (32 - From) * S, Y + (66 - CUT) * S, S, Light);
 		}
+		else if (On.Self(G, X + Wide / 2.f * S, Y + HIGH * S, 2 * S, Wide / 2, 68, Light)) {}
 		else if (UTexture2D* T = G.AvatarArt(-1)) On.DrawTexture(T, X + (Wide / 2 - 48) * S, Y + (HIGH - 96) * S, 96 * S, 96 * S, SOUTH * 3 / 24.f, 0, 1 / 24.f, 1, FLinearColor(Light, Light, Light));
 		for (int y = 0; y < HIGH; y += 3) On.DrawRect(FLinearColor(0, 0, 0, 0.10f), X, Y + y * S, Wide * S, S); // the screen's own lines
 		if (Static > 0) for (int y = 0; y < HIGH; y += 2) for (int x = 0; x < Wide;) { const int Long = FMath::RandRange(2, 14); if (FMath::FRand() < Static) { const float V = FMath::FRand() * 0.55f; On.DrawRect(FLinearColor(V * 0.75f, V, V, 1), X + x * S, Y + y * S, FMath::Min(Long, Wide - x) * S, 2 * S); } x += Long; }

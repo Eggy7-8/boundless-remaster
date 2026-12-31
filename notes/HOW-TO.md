@@ -30,7 +30,7 @@ Paths: engine `C:\Users\blake\Epic Games\UE_5.9`, this project `C:\Users\blake\D
    Pokemon, moves, trainers and encounters, into `extracted/data/`: the same with `convert\data.py`.
    The wild battle, into `extracted/battle/` and `extracted/mons/`: the same with `convert\battle.py`, always after `aspertia.py`.
    Music, effects and cries, into `extracted/sound/` (30 seconds the first time, then only what is missing): the same with `convert\sound.py`, after `battle.py`.
-   The title screen's art: the same with `convert\title.py`, always after `battle.py`.
+   The title screen's art, and how the avatars throw: the same with `convert\title.py`, always after `battle.py` and `avatars.py`; its materials alone: `convert\import.ps1 -Title`.
    Professor Juniper's opening and Bianca's case: the same with `convert\opening.py`, always after `title.py`; then `convert\sound.py`.
    The options' words, the Town Map and the words for nicknames: the same with `convert\options.py`, always after `aspertia.py`.
    The maps themselves are drawn by `convert\map_art.py` (about 30 seconds, called by `options.py`; the world comes from `art/world/regions.png`). After a change: `options.py`, then `convert\import.ps1 -Maps` (30 seconds, only the maps).

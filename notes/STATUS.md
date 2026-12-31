@@ -1,5 +1,14 @@
 # Where it stands (30 Dec 2026)
 
+## 30 December 2026, last: a new title screen, Brendan and May, avatars that stay themselves
+
+- **Title screen** (`Title.cpp`, `FTitleShow`): the player's avatar and the save's own party (shiny ones too; the three first partners before there is a save) from behind on wet stone, before Black Kyurem, whose ice lights up. Opening of 6 seconds: lightning, it wakes, roars, the camera draws back over the team, the logo lands; any press skips it. Menu along the bottom; each of the team hops in turn with name and level. Continue and New game: it roars and the camera rushes in. Test scripts without `-At` still begin with `W2 A W0.5 A`; the first seconds are only seen with `-Boot`.
+- Art: `convert/title.py` (into `extracted/title`, read while the game runs; whole-body views from behind are the ROM's trainers with head and back redrawn, `convert/trainers.py`); materials `convert/title_import.py`, alone with `import.ps1 -Title` (25 seconds). The logo is unchanged.
+- **Six new avatars** (`convert/hoenn.py`): Brendan and May in Ruby's red, Sapphire's blue, Emerald's green. Heads drawn there, on Hilbert's and Hilda's steps. All avatars without pictures of their own now ride, surf and fish as themselves (their head on Hilbert's or Nate's body, in their colours) instead of turning into Nate.
+- In battle every avatar throws the first Ball: Hilbert, Hilda and Red as in the ROM, the others from their title picture, leaning row by row (`throws()` in `title.py`, `extracted/backs`, `FDex::Throws`). They also stand in the band before a Leader's battle.
+- Seen from the front (`front NAME.png`, `ARemasterHUD::Self`) they are also on the Trainer Card, in the options, on calls and in the professor's opening. Lucas is drawn on Red's body.
+- Tests: `-Avatar=May Ruby` chooses one without touching the player's settings.
+
 ## 30 December 2026, night: calls, where people go when they leave, Pledge Grove, Route 20, double battles
 
 - Calls on the Xtransceiver have a picture of their own (`Call.cpp`, story command 0x155): everybody on it in a pane with the ROM's own portrait, blinking and talking, before the ROM's backdrops, with static as it opens. Pictures and words: `convert/call.py` (8 calls; part of `all.sh`, no import needed). The field stays visible behind, though the script blacks it out. Professor Juniper's call is in now. Not made: N's call (9). Players without a portrait in the ROM are seen as in the field.
@@ -140,9 +149,7 @@ Aspertia City (zone 427) and its rooms: walking, collisions, doors, stairs, peop
   Running Shoes, Town Map. `convert/aspertia.py` writes the scripts, texts and triggers (`extracted/game/story.json`, `scenes.json`);
   `convert/commands.json` lists each command's name and operands. A command the game does not do yet is skipped by its size and logged once
   as "left out". Unknown ones (1000 and 1011, from Boundless's own plugins) stop that script: seen only in the Center's and the city's setup.
-- **Title screen** (`Title.cpp`, art from `convert/title.py`): after the user's picture `pictures/gamma-emerald/10-title.webp`. Nate from behind and
-  five Pokemon in the rain, Black Kyurem glowing far off, among ruins. Continue, New game, Buttons, Quit. The ROM's picture of Nate ends at the thighs, so he
-  stands close to the camera. Test scripts without `-At` start here: begin them with `W2 A W0.5 A`.
+- **Title screen**: see the top.
 - **Icons** in battle (types, commands, male and female) are ChatGPT's, `notes/chatgpt/icons.png`; `battle.py` copies them to `extracted/ui/`.
 - **Wild battle**: "Wild battle" in the menu, in the city. `convert/battle.py` takes the grass of Route 19, moves, types, growth, messages and the
   animated pictures from the ROM; `Battle.cpp` has the rules and no pictures, `BattleScreen.cpp` the show. With no Pokemon yet, one is lent.

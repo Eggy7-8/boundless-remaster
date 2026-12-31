@@ -103,7 +103,7 @@ enum { DARK, HELLO, NAME, TOSS, POKEMON, RESEARCH, YOU, ENTER, ASK, TYPE, RIGHT,
 
 struct FOpening : FStaging
 {
-	FDex::FPicture Hers, Its; int Kind = 0; FVector2D Ball, His; UStaticMeshComponent *Juniper = nullptr, *Guest = nullptr, *Nate = nullptr, *Thrown = nullptr; UMaterialInstanceDynamic *JuniperLook = nullptr, *GuestLook = nullptr;
+	FDex::FPicture Hers, Its; int Kind = 0; FVector2D Ball, His; float HisCm = HIS; UStaticMeshComponent *Juniper = nullptr, *Guest = nullptr, *Nate = nullptr, *Thrown = nullptr; UMaterialInstanceDynamic *JuniperLook = nullptr, *GuestLook = nullptr;
 	FNameBoard Name; float Board = 0, Came = -1, Walked = 0, Black = 1; bool bTossed = false; // Came: seconds since the Pokemon left its Ball
 
 	FOpening(ARemasterGame& Game) : FStaging(Game) {}
@@ -120,7 +120,9 @@ struct FOpening : FStaging
 		if (G.Stage) G.Stage->Destroy(); G.Lamps.Reset(); G.Sparks.Reset(); G.Build(Data->GetObjectField(TEXT("room")));
 		const auto Figure = [&](const FString& Name, int Frames, UMaterialInstanceDynamic*& Look) { UStaticMeshComponent* C = G.Figure(Name); Look = C->CreateDynamicMaterialInstance(0); Look->SetScalarParameterValue(TEXT("Frames"), Frames); return C; }; UMaterialInstanceDynamic* None;
 		const FObj J = Data->GetObjectField(TEXT("juniper")), P = Data->GetObjectField(TEXT("shown")); Hers = Picture(J); Its = Picture(P); Kind = P->GetIntegerField(TEXT("kind")); const auto& B = J->GetArrayField(TEXT("ball")); Ball = FVector2D(B[0]->AsNumber(), B[1]->AsNumber()); const auto& H = Data->GetArrayField(TEXT("player")); His = FVector2D(H[0]->AsNumber(), H[1]->AsNumber());
-		Juniper = Figure(TEXT("juniper"), Hers.Frames, JuniperLook); Guest = Figure(FString::Printf(TEXT("%df"), Kind), Its.Frames, GuestLook); Nate = Figure(TEXT("player"), 1, None); Thrown = G.Figure(TEXT("ball")); Lights();
+		Juniper = Figure(TEXT("juniper"), Hers.Frames, JuniperLook); Guest = Figure(FString::Printf(TEXT("%df"), Kind), Its.Frames, GuestLook); Nate = Figure(TEXT("player"), 1, None);
+		if (G.Avatar > 0 && G.Avatars.IsValidIndex(G.Avatar)) if (UTexture2D* T = ShinyPicture(TEXT("front ") + G.Avatars[G.Avatar], TEXT("title"))) { None->SetTextureParameterValue(TEXT("Tex"), T); HisCm = HIS * His.Y / T->GetSizeY(); His = FVector2D(T->GetSizeX(), T->GetSizeY()); } // the one chosen
+		Thrown = G.Figure(TEXT("ball")); Lights();
 		Name.Typed = G.Story.Name; G.Speaker->Music(1008); return true;
 	}
 
@@ -193,7 +195,7 @@ struct FOpening : FStaging
 			const float Was = Came; Came += Seconds; const float Fallen = FMath::Clamp(Came / DROP, 0.f, 1.f); if (Was < DROP && Came >= DROP) { G.Speaker->Play(SE_BUMP); Dust(GUEST, 1); }
 			const float Cm = ITS * FMath::Min(1.f, 0.3f + Came * 4); GuestLook->SetScalarParameterValue(TEXT("Frame"), Its.At(Clock * 60)); Stand(Guest, FVector2D(Its.Size), Cm, GUEST + FVector(0, 0, 85 * (1 - Fallen * Fallen) - (Its.Size.Y - Its.Box.Max.Y) * Cm));
 		}
-		if (Walked > 0) Stand(Nate, His, HIS, PLAYER + FVector(560 * FMath::Square(1 - Walked), 0, 0)); else Nate->SetVisibility(false);
+		if (Walked > 0) Stand(Nate, His, HisCm, PLAYER + FVector(560 * FMath::Square(1 - Walked), 0, 0)); else Nate->SetVisibility(false);
 	}
 
 	virtual void Draw(ARemasterHUD& On, int S) override;

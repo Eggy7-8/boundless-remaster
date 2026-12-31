@@ -208,7 +208,7 @@ wind = wind_collection()
 clouds(); around(); T = textures('textures'); S = textures('sprites')
 for k, x in textures('ui').items():
     if k.startswith('boot_') or k == 'badges': x.set_editor_property('mip_gen_settings', u.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE); x.set_editor_property('filter', u.TextureFilter.TF_TRILINEAR)      # drawn smooth, at any size
-W = textures('mons'); [exec(open(f'{os.path.dirname(SRC)}/convert/{f}_import.py', encoding='utf8').read()) for f in ('map', 'badge')]
+W = textures('mons'); [exec(open(f'{os.path.dirname(SRC)}/convert/{f}_import.py', encoding='utf8').read()) for f in ('map', 'badge', 'title')]
 B = u.BlendMode; base = dict(opaque=master('M_Opaque', B.BLEND_OPAQUE), cutout=master('M_Cutout', B.BLEND_MASKED), glass=master('M_Glass', B.BLEND_TRANSLUCENT)); sky_mat = master('M_Sky', B.BLEND_OPAQUE, sky=True); figure = master('M_Sprite', B.BLEND_MASKED, True); reflect_master()
 def field_material(name):
     if re.search(r'_(kawa_soko|ike01|kawa01[ab]|c13_kawa0[13]|mizu_sita2|sea_mizu1|17water01)_', name, re.I): return 'water'

@@ -1,6 +1,6 @@
 # extracted/ -> Unreal assets, without a window. Models that did not change are left as they are.
-param([switch]$Maps, [switch]$Badges)     # -Maps: only the Town Map and the world's; -Badges: only the badges' models
-$one = if ($Maps) { 'map_import' } elseif ($Badges) { 'badge_import' }
+param([switch]$Maps, [switch]$Badges, [switch]$Title)     # -Maps: only the Town Map and the world's; -Badges: only the badges' models; -Title: only the title screen's light
+$one = if ($Maps) { 'map_import' } elseif ($Badges) { 'badge_import' } elseif ($Title) { 'title_import' }
 $root = Split-Path $PSScriptRoot; $log = "$root\Saved\Logs\import.log"; $t = Get-Date
 if (-not $one) { python "$PSScriptRoot\field_art.py" }
 if (-not $one -and $LASTEXITCODE) { throw "Field texture conversion failed" }

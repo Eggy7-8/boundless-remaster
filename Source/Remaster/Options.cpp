@@ -34,6 +34,13 @@ UTexture2D* ARemasterGame::AvatarArt(int Sprite) const
 	return Cache.Add(Path,T);
 }
 
+bool ARemasterHUD::Self(const ARemasterGame& G, float Mid, float Feet, int Big, int Most, int Rows, float Light)
+{
+	if (!G.Avatars.IsValidIndex(G.Avatar)) return false; UTexture2D* T = ShinyPicture(TEXT("front ") + G.Avatars[G.Avatar], TEXT("title")); if (!T) return false;
+	const int W = T->GetSizeX(), H = T->GetSizeY(), Wide = FMath::Min(W, Most), Tall = FMath::Min(H, Rows), From = (W - Wide) / 2;
+	DrawTexture(T, FMath::RoundToFloat(Mid - Wide * Big / 2.f), Feet - Tall * Big, Wide * Big, Tall * Big, float(From) / W, 0, float(Wide) / W, float(Tall) / H, FLinearColor(Light, Light, Light)); return true;
+}
+
 void ARemasterGame::ReadOptions()
 {
 	const auto Number = [&](const TCHAR* Key, int& V, int Most) { GConfig->GetInt(Section(), Key, V, GGameUserSettingsIni); V = FMath::Clamp(V, 0, Most); }; const auto Flag = [&](const TCHAR* Key, bool& V) { GConfig->GetBool(Section(), Key, V, GGameUserSettingsIni); };
@@ -41,7 +48,7 @@ void ARemasterGame::ReadOptions()
 	IFileManager::Get().FindFiles(Files, *(FPaths::ProjectDir() / TEXT("extracted/avatars/*.png")), true, false);
 	Files.Sort(); Avatars = {TEXT("Nate")};
 	for (const FString& File : Files) if (!FPaths::GetBaseFilename(File).Contains(TEXT("."))) Avatars.AddUnique(FPaths::GetBaseFilename(File));
-	FString Selected; GConfig->GetString(Section(), TEXT("Avatar"), Selected, GGameUserSettingsIni);
+	FString Selected; GConfig->GetString(Section(), TEXT("Avatar"), Selected, GGameUserSettingsIni); if (Testing()) FParse::Value(FCommandLine::Get(), TEXT("Avatar="), Selected);
 	Avatar = FMath::Max(0, Avatars.IndexOfByKey(Selected));
 	Number(TEXT("TextSpeed"), Options.Speed, 2); Number(TEXT("Music"), Options.Music, 10); Number(TEXT("Sounds"), Options.Sounds, 10);
 	Flag(TEXT("MoveScenes"), Options.bScenes); Flag(TEXT("SetStyle"), Options.bSet); Flag(TEXT("Window"), Options.bWindow); Flag(TEXT("PlayStationLayout"), bPlayStationLayout);
@@ -142,7 +149,7 @@ void ARemasterHUD::DrawOptions(const ARemasterGame& G, int S, float X0, float Y0
 	if (G.Cursor == ROW_AVATAR) if (UTexture2D* T = G.AvatarArt(231))
 	{
 		const int Frame = 3 + int(GetWorld()->GetTimeSeconds()*5) % 3;
-		DrawTexture(T, X(396), Y(209), 32*S, 32*S, Frame/24.f, 0, 1.f/24, 1, FLinearColor::White);
+		Self(G, X(372), Y(244), S, 60, 36); DrawTexture(T, X(406), Y(209), 32*S, 32*S, Frame/24.f, 0, 1.f/24, 1, FLinearColor::White);
 	}
 	if (G.Wipe < 1) DrawRect(FLinearColor(0, 0, 0, 1 - G.Wipe), 0, 0, Canvas->SizeX, Canvas->SizeY);
 }

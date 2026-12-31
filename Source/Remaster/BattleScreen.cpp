@@ -228,12 +228,12 @@ void ARemasterGame::Open()
 	Fight = Pairing(Seed, Outside); if (!Fight) Fight = Foe ? MakeUnique<FBattle>(Dex, Team(), Foe, Seed, Outside) : MakeUnique<FBattle>(Dex, Team(), bMet ? Met : Dex.Meet(Luck, Zone, WildKind), Seed, Outside); bMet = false; WeatherOnStage.Reset();
 	if (Outside != ECombatWeather::Clear) { WeatherOnStage = Outside; FMemory::Memzero(WeatherMix); WeatherMix[Outside == ECombatWeather::Rain ? (int)EWeather::Rain : Outside == ECombatWeather::Hail ? (int)EWeather::Snow : (int)EWeather::Sand] = 0.75f; }
 	Fight->Place = Where == EBattleStage::Cave || Where == EBattleStage::Mine ? FBattle::InCave : Where == EBattleStage::Water ? FBattle::OnWater : Where == EBattleStage::Marsh ? FBattle::InPuddle : Where == EBattleStage::Desert ? FBattle::OnPlain : Where == EBattleStage::Clearing || Where == EBattleStage::Ranch || Where == EBattleStage::Lostlorn ? FBattle::InGrass : FBattle::InTown;
-	Fight->bDemo = bDemo; Fight->bSet = Options.bSet; bToName = false; Thrower[0] = bDemo ? 1000 : Avatars.IsValidIndex(Avatar) && Avatars[Avatar] == TEXT("Rosa") ? 2001 : Avatars.IsValidIndex(Avatar) && Avatars[Avatar] == TEXT("Lyra") ? 2238 : 0; Thrower[1] = Fight->Partner ? Backs(Fight->Partner) : -1; bDemo = false;
+	Fight->bDemo = bDemo; Fight->bSet = Options.bSet; bToName = false; Thrower[0] = bDemo ? 1000 : OwnBack(); Thrower[1] = Fight->Partner ? Backs(Fight->Partner) : -1; bDemo = false;
 	Levels.Reset(); for (const FMon& M : Story.Party) Levels.Add(M.Level);
 	Clearing(); // shortcut: also in caves, rooms and on beaches; when the story gets to one
 	const TCHAR* Stand = STAGE_STANDS[(int)Where];
 	for (int Who = 0; Who < (Fight->bDouble ? 4 : 2); Who++) { FFighter& F = Fighters[Who]; F = FFighter(); F.Earth = Figure(Stand); F.Earth->SetRelativeLocationAndRotation(Spot(Who, 2) - FVector(0, 20, 0), FRotator::ZeroRotator); const float Wide = (Who & 1 ? 3.1f : 3.5f) * (Fight->bDouble ? 0.74f : 1.f); F.Earth->SetRelativeScale3D(FVector(Wide, Wide, 1)); /* with four out, two patches lie side by side and must not meet */ F.Earth->SetCastShadow(false); F.Earth->SetVisibility(true); }
-	const auto Person = [&](int Look) -> UStaticMeshComponent* { if (!Dex.Faces.Contains(Look)) return nullptr; UStaticMeshComponent* C = Figure(FString::Printf(TEXT("t%d"), Look)); C->CreateDynamicMaterialInstance(0)->SetScalarParameterValue(TEXT("Frames"), Dex.Faces[Look][0].Frames); return C; };
+	const auto Person = [&](int Look) -> UStaticMeshComponent* { if (!Dex.Faces.Contains(Look)) return nullptr; const FString Name = FString::Printf(TEXT("t%d"), Look); UStaticMeshComponent* C = Figure(Look < 3000 ? Name : FString(TEXT("t0"))); UMaterialInstanceDynamic* D = C->CreateDynamicMaterialInstance(0); D->SetScalarParameterValue(TEXT("Frames"), Dex.Faces[Look][0].Frames); if (Look >= 3000) D->SetTextureParameterValue(TEXT("Tex"), ShinyPicture(Name, TEXT("backs"))); return C; };
 	for (int i = 0; i < 2; i++) { const int By = i ? Foe2 : Foe; Face[i] = By ? Person(Dex.Trainers[By].Look) : nullptr; FaceAt[i] = FaceTo[i] = 1; Me[i] = Person(Thrower[i]); MeAt[i] = MeTo[i] = 0; MeTime[i] = -1; } FaceTime = 0;
 	LastPrompt = FocusKey = -1; WildEntry = 0; Sparks.Reset(); MoveShow = MoveHit = {}; Jolt = ShotLeft = 0; bCut = true; Parade = Face[0] ? 0 : -1;
 	Ball = Figure(TEXT("ball")); Ball2 = Figure(TEXT("ball")); BallTime = -1; Board = EBoard::None; Showing = 0; Beat = 0.5f; Rest = 0; FMemory::Memzero(Picked); LastMove[0] = LastMove[1] = Asking = 0; Pages.Reset(); Log.Reset();
@@ -666,7 +666,7 @@ void ARemasterHUD::DrawSparks(const ARemasterGame& G, int S) // squares of the l
 void ARemasterHUD::Trainer(const ARemasterGame& G, int Look, float X, float FeetY, int Big, float Time, int Rows) // X: the middle; Rows: only so many from the top, ending at FeetY
 {
 	const FDex::FPicture& Q = G.Dex.Faces[Look][0]; const int F = Q.At(FMath::Min(Time * 60, Q.Long - 1.f)), Low = FMath::Min(Q.Box.Max.Y, Q.Box.Min.Y + Rows);
-	Picture(FString::Printf(TEXT("t%d"), Look), TEXT("mons"), FIntRect(F * Q.Size.X, 0, (F + 1) * Q.Size.X, Low), FMath::RoundToFloat(X - (Q.Box.Min.X + Q.Box.Max.X) / 2.f * Big), FeetY - Low * Big, Big);
+	Picture(FString::Printf(TEXT("t%d"), Look), Look < 3000 ? TEXT("mons") : TEXT("backs"), FIntRect(F * Q.Size.X, 0, (F + 1) * Q.Size.X, Low), FMath::RoundToFloat(X - (Q.Box.Min.X + Q.Box.Max.X) / 2.f * Big), FeetY - Low * Big, Big);
 }
 
 void ARemasterHUD::DrawParade(const ARemasterGame& G, int S) // the trainer before racing stripes
@@ -704,7 +704,7 @@ void ARemasterHUD::DrawVersus(const ARemasterGame& G, int S) // the band over th
 	DrawRect(FLinearColor::Black, 0, Top - 3 * S, W, 3 * S); DrawRect(FLinearColor::Black, 0, Top + Tall, W, 3 * S);
 	const FTrainer& Who = G.Dex.Trainers[G.Foe]; const int Big = FMath::Max(1, FMath::RoundToInt(Tall * 1.25f / 58)), Rows = 58; const float Side = H * 0.52f;
 	if (T > 0.5f) Trainer(G, Who.Look, Mid + Side + (1 - In(0.5f, 0.3f)) * W * 0.6f, Top + Tall, Big, T - 0.5f, Rows);
-	if (T > 0.75f && G.Dex.Faces.Contains(0)) Trainer(G, 0, Mid - Side - (1 - In(0.75f, 0.3f)) * W * 0.6f, Top + Tall, Big, 0, Rows);
+	if (const int Own = G.OwnBack(); T > 0.75f && G.Dex.Faces.Contains(Own)) Trainer(G, Own, Mid - Side - (1 - In(0.75f, 0.3f)) * W * 0.6f, Top + Tall, Big, 0, Rows);
 	if (T > 0.3f) { const int V = FMath::RoundToInt(S * (5 + 9 * (1 - In(0.3f, 0.2f)))); const FString Text = TEXT("VS"); const float X = Mid - Wide(Text) * V / 2, Y = Top + Tall / 2 - 8 * V; Slant(X - 14 * S, Top + Tall / 2 - 24 * S, Wide(Text) * V + 14 * S, 48, S, 14, FLinearColor(0.01f, 0.01f, 0.015f)); Write(Text, X, Y, V, 9, 1, true); }
 	if (T > 0.8f) { Write(G.Story.Name, Mid - Side - Wide(G.Story.Name) * S, Top + Tall + 8 * S, 2 * S, 9, 1, true); Write(Who.Name, Mid + Side - Wide(Who.Name) * S, Top + Tall + 8 * S, 2 * S, 99, 1, true); }
 	const float White = In(1.95f, 0.25f); if (White > 0) DrawRect(FLinearColor(1, 1, 1, White), 0, 0, W, H);
