@@ -212,7 +212,7 @@ int FBattle::CheckMoves(const FDex& D, const FMon& Plain)
 	const auto Kindred = [&](const TCHAR* Name, int From = 0) { for (int i = From; i < D.Kinds.Num(); i++) if (D.Kinds[i].Name == Name) return i; Bad++; UE_LOG(LogBattleMoves, Error, TEXT("check: no %s"), Name); return 1; }; const auto As = [&](int Kind) { FMon M = Mew; M.Index = Kind; D.Heal(M); return M; };
 	const auto Ratio = [&](const TCHAR* What, int Now, int Then, int Percent) { const int Got = Now * 100 / FMath::Max(1, Then); Is(What, FMath::Abs(Got - Percent) <= 7 ? Percent : Got, Percent); };
 	{
-		FTest T(D, Mew, Mew); T.Go(0, Move(TEXT("Pay Day"))); Is(TEXT("Pay Day"), T.B.Coins, 250); T.Go(1, Move(TEXT("Pay Day"))); Is(TEXT("not the foe's"), T.B.Coins, 250);
+		FTest T(D, Mew, Mew); T.Go(0, Move(TEXT("Pay Day"))); Is(TEXT("Pay Day"), T.B.Coins, 250); T.Go(1, Move(TEXT("Pay Day"))); Is(TEXT("not the foe's"), T.B.Coins, 250); Is(TEXT("no Amulet Coin"), T.B.Rich(), 0); T.B.Party[0].Item = Thing(TEXT("Amulet Coin")); Is(TEXT("Amulet Coin"), T.B.Rich(), 1);
 		int Ill = 0, Shy = 0; for (int Seed = 0; Seed < 400; Seed++) { FTest A(D, Mew, Mew, Seed); A.Go(0, Move(TEXT("Twineedle"))); Ill += A.B.Wild.Status == EStatus::Poisoned; FTest B(D, Mew, Mew, Seed); B.Go(0, Move(TEXT("DoubleIronBash"))); Shy += B.B.bFlinched[1]; } Is(TEXT("Twineedle, 36 of 100"), Ill > 115 && Ill < 175, 1); Is(TEXT("Double Iron Bash, 51 of 100"), Shy > 170 && Shy < 240, 1);
 		int All = 0; for (int Seed = 0; Seed < 300; Seed++) { FTest A(D, Mew, Mew, Seed); A.Go(0, Move(TEXT("Population Bomb"))); All += A.B.Beaten.FindRef(A.B.Key(1)) == 10; } Is(TEXT("Population Bomb seldom hits ten times"), All > 70 && All < 145, 1); // 0.9 to the tenth: 105
 	}

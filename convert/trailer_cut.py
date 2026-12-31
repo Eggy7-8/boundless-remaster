@@ -217,7 +217,7 @@ def make(full, times=None):
     setup(full); OUT.mkdir(exist_ok=True); name = OUT / ('Boundless Remaster trailer.mp4' if full else 'draft.mp4'); sound(OUT / 'sound.wav'); n = int((LEAD + END)*FPS)
     enc = ['-c:v', 'libx264', '-preset', 'slow' if full else 'veryfast', '-crf', '16' if full else '20', '-pix_fmt', 'yuv420p', '-vf', 'scale=out_color_matrix=bt709:out_range=tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709']
     p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-i', str(OUT / 'sound.wav'), *enc, '-c:a', 'aac', '-b:a', '320k', '-movflags', '+faststart', '-shortest', str(name)], stdin=subprocess.PIPE)
-    with ProcessPoolExecutor(8) as pool:
+    with ProcessPoolExecutor(5) as pool:
         for k in range(0, n, 240):      # not all at once: a picture is 15 MB
             for b in pool.map(drawn, [(full, i) for i in range(k, min(n, k + 240))], chunksize=6): p.stdin.write(b)
     p.stdin.close(); assert p.wait() == 0; print(name, n, 'pictures')

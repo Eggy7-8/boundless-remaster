@@ -266,7 +266,7 @@ FSaid FBattle::Told(const TCHAR* What, int Who, const FString& Second) { return 
 
 void FBattle::Enter(int To, bool bDragged, int Who)
 {
-	Clear(Who); (Who ? Active2 : Active) = To; bFaintSeen[Who] = false; Vol[Who].Toxic = Toxic.Contains(To); for (TSet<int>& F : Fought) F.Add(To); if (!bDragged) Say(Dex.Said[TEXT("go")], { Dex.Name(Mon(Who)) }); Shows.Add({ EShow::Come, Who, To, 0, {}, Mon(Who) });
+	Been.Add(Who ? Active2 : Active); Been.Add(To); Clear(Who); (Who ? Active2 : Active) = To; bFaintSeen[Who] = false; Vol[Who].Toxic = Toxic.Contains(To); for (TSet<int>& F : Fought) F.Add(To); if (!bDragged) Say(Dex.Said[TEXT("go")], { Dex.Name(Mon(Who)) }); Shows.Add({ EShow::Come, Who, To, 0, {}, Mon(Who) });
 }
 
 void FBattle::Clear(int Who)

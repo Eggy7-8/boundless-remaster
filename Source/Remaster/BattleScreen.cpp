@@ -215,8 +215,8 @@ int ARemasterGame::Tune() const { return CupTune ? CupTune : !Foe ? TUNE_WILD : 
 void ARemasterGame::Settle() // the money of a battle that is over; still to be said
 {
 	const auto Tell = [&](const TCHAR* What, int Sum) { FSaid P = Dex.Said[What]; for (FString& S : P) { S.ReplaceInline(TEXT("{w0}"), *Story.Name); S.ReplaceInline(TEXT("{w1}"), *FString::FromInt(Sum)); } Fight->Shows.Add({ EShow::Say, 0, 0, 0, P }); };
-	if (Fight->End == FBattle::EEnd::Won && Foe) { int Sum = 0; for (int By : { Foe, Foe2 }) if (By) { const FTrainer& T = Dex.Trainers[By]; Sum += T.Money * 4 * T.Team.Last()[1]; } Story.Money += Sum; if (Sum) Tell(TEXT("won"), Sum); }
-	if (Fight->End == FBattle::EEnd::Won && Fight->Coins) { Story.Money += Fight->Coins; Tell(TEXT("picked_up"), Fight->Coins); }
+	if (Fight->End == FBattle::EEnd::Won && Foe) { int Sum = 0; for (int By : { Foe, Foe2 }) if (By) { const FTrainer& T = Dex.Trainers[By]; Sum += T.Money * 4 * T.Team.Last()[1]; } if (Fight->Rich()) Sum *= 2; Story.Money += Sum; if (Sum) Tell(TEXT("won"), Sum); }
+	if (Fight->End == FBattle::EEnd::Won && Fight->Coins) { if (Fight->Rich()) Fight->Coins *= 2; Story.Money += Fight->Coins; Tell(TEXT("picked_up"), Fight->Coins); }
 	if (Fight->End != FBattle::EEnd::Lost || Lent.Num()) return;
 	const int By[] = { 8, 16, 24, 36, 48, 64, 80, 100, 120 }; int Level = 1; for (const FMon& M : Story.Party) Level = FMath::Max(Level, M.Level);
 	const int Sum = FMath::Min(Story.Money, Level * By[FMath::Min(8, Story.Badges.Num())]); Story.Money -= Sum; Tell(Foe ? TEXT("paid") : TEXT("panic"), Sum); Tell(TEXT("lost"), 0);

@@ -117,11 +117,12 @@ public:
 	bool bDemo = false; // Bianca's lesson: the other one is never knocked out, and their Ball holds
 	TMap<int, int> Tally; void Note(int Who, int What) { if (!(Who & 1)) Tally.FindOrAdd(What)++; } // what the Medals count of the player's moves
 	TArray<FShow> Shows; TArray<FBattleFieldSnap> FieldSnaps; FBattleFieldSnap VisualNow() const; void PushField(); int Active = 0; bool bMustSwitch = false, bOffers = false; EEnd End = EEnd::No; FMon Wild; int Trainer = 0; TArray<FMon> Others; // bOffers: before the trainer's next one comes; Wild: also the trainer's that is out; Others: the trainer's still to come
+	bool Rich() const { const auto Coin = [&](int i) { return Party.IsValidIndex(i) && (Party[i].Item == 223 || Party[i].Item == 319); }; if (Coin(Active) || Coin(Active2)) return true; for (int i : Been) if (Coin(i)) return true; return false; } // Amulet Coin or Luck Incense: twice the money
 	enum EPlace { InTown, OnPlain, InCave, InGrass, OnWater, InPuddle, OnSnow, OnIce }; int Place = InGrass, Coins = 0; // for Nature Power and its like; from Pay Day
 private:
 	friend class ARemasterGame;
 	friend struct FDex;
-	const FDex& Dex; TArray<FMon>& Party; FRandomStream Luck; int Tries = 0, Turns = 0; TSet<int> Fought[2]; // which of the party has met 1, and 3
+	const FDex& Dex; TArray<FMon>& Party; FRandomStream Luck; int Tries = 0, Turns = 0; TSet<int> Fought[2], Been; // which of the party has met 1, and 3; Been: has been out at all
 	enum ESide { Reflect, LightScreen, AuroraVeil, Mist, Safeguard, Tailwind, LuckyChant, Rainbow, FireSea, Swamp, SideCount };
 	struct FSpot { int WishIn = 0, WishBy = 0, HitIn = 0, HitMove = 0, HitKey = 0, Gift = 0; FString Wisher; FMon Seer; } Spots[4]; struct FSideField { int Time[SideCount] = {}, Grief = 0; int Spikes = 0, PoisonSpikes = 0; bool bRocks = false, bWeb = false; }; struct { FSideField Two[2]; FSideField& operator[](int Who) { return Two[Who & 1]; } } Sides; // Wish: the HP that come, and from whom; Hit: Future Sight, on this side, and who foresaw it; Gift: the move that heals the next one; Grief: 1 in the turn after one has fallen
 	FBattleFieldSnap LastSnap; bool bLastSnap = false;
@@ -156,7 +157,7 @@ private:
 	FSpots Foes(int Who) { if (!bDouble) return { Who ^ 1 }; FSpots R; for (int W : { Who ^ 1, Who ^ 3 }) if (!Down(W)) R.Add(W); return R; }
 	int Mate(int Who) { return bDouble && !Down(Who ^ 2) ? Who ^ 2 : -1; } bool Beside(int Who, std::initializer_list<const TCHAR*> Names, bool bGuards = false) { const int M = Mate(Who); return M >= 0 && (bGuards ? Guards(M, Names) : Any(M, Names)); } // the one beside it has such an Ability
 	bool By(int Who, EBond What, int Whose) const { return !bDouble || Vol[Who].Bond[What] == Whose; } int Carries(int Who) { for (int W : All(Who)) if (W != Who && Vol[W].bLifted && By(W, ByLift, Who)) return W; return -1; } // whom it has taken up by Sky Drop
-	FSpots Paced(); void Meets(int Who) { if (!(Who & 1)) return; TSet<int>& F = Fought[Who >> 1]; F = { Active }; if (Member(2) >= 0) F.Add(Active2); } int Sports() const { int R = 0; for (const FVolatile& B : Vol) R |= B.Sports; return R; } bool Roars() const { for (const FVolatile& B : Vol) if (B.Roar) return true; return false; }
+	FSpots Paced(); void Meets(int Who) { if (!(Who & 1)) return; TSet<int>& F = Fought[Who >> 1]; F = { Active }; if (Member(2) >= 0) F.Add(Active2); Been.Append(F); } int Sports() const { int R = 0; for (const FVolatile& B : Vol) R |= B.Sports; return R; } bool Roars() const { for (const FVolatile& B : Vol) if (B.Roar) return true; return false; }
 	TArray<FMon>& Rest(int Who) { return Who == 2 && Partner ? Helpers : !(Who & 1) ? Party : Who == 3 && Trainer2 ? Others2 : Others; } void Drop(int Who) { if (NextUp == Who) NextUp = -1; Queue.Remove(Who); } // those that are not out; its move is lost
 	int Hurry(int Who); FSpots Aims(int Who, const FMove& V); void Reach(int Who, const FMove& V, int Number, int Previous, bool bBounced); void Decide(int Who); void SettleTwo(); void SwapPlaces(int Who); bool Together(int Who, const FMove& V); bool Joins(int Who, FMove& V); void Joined(int Who, const FMove& V); // what else it adds to its priority; at whom a move goes; the move at one of them; a trainer's or a wild one's plan; moves with a partner, and the Pledges
 	bool Treat(int Item, int For, bool bAsks); bool Toss(int Ball); void Company(int Who); static int CheckDouble(const FDex& D, const FMon& Plain); // Company: Abilities that work on the partner when it comes in
