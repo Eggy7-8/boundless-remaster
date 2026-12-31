@@ -104,7 +104,7 @@ void ARemasterGame::BeginPlay()
 	APlayerController* Pad = GetWorld()->GetFirstPlayerController(); Pad->SetViewTarget(Eye); Pad->bShowMouseCursor = false;
 	Pad->SetInputMode(FInputModeGameOnly());
 
-	FString Play; if (FParse::Value(FCommandLine::Get(), TEXT("-Play="), Play)) Play.ParseIntoArrayWS(Script);
+	FString Play; if (FParse::Value(FCommandLine::Get(), TEXT("-Play="), Play)) { Play.ParseIntoArrayWS(Script); if (FString Reel, Left; FParse::Value(FCommandLine::Get(), TEXT("-Reel="), Reel, false) && Reel.Split(TEXT(","), &FilmName, &Left)) { FilmLeft = FCString::Atoi(*Left); FilmStep = 0; bBare = true; } } // -Reel=name,count: every picture from the very first, bare
 	ScriptWait = 4; // time for textures and shaders
 	AtOnce(9600); // the ROM's own list of what a new game starts with
 	Story.Id = GetTypeHash(FGuid::NewGuid()) & 0xFFFF; Story.Began = FDateTime::Now().GetTicks();
@@ -514,7 +514,7 @@ static const FHour* HoursFor(int Season)
 }
 
 int SeasonNow() { static int Set = -1; static const bool bSet = FParse::Value(FCommandLine::Get(), TEXT("-Season="), Set); return bSet ? FMath::Clamp(Set, 0, 3) : (FDateTime::Now().GetMonth() - 1) % 4; }
-float HourNow() { static float Set = -1; static const bool bSet = FParse::Value(FCommandLine::Get(), TEXT("-Hour="), Set); const FDateTime Now = FDateTime::Now(); return bSet ? Set : Now.GetHour() + Now.GetMinute() / 60.f; } // -Hour: for tests
+extern float FilmHour; float HourNow() { if (FilmHour >= 0) return FilmHour; static float Set = -1; static const bool bSet = FParse::Value(FCommandLine::Get(), TEXT("-Hour="), Set); const FDateTime Now = FDateTime::Now(); return bSet ? Set : Now.GetHour() + Now.GetMinute() / 60.f; } // -Hour: for tests
 
 void ARemasterGame::Daylight()
 {
@@ -852,8 +852,22 @@ float ARemasterGame::Steep() const // how far down the camera looks
 	return Zone == 427 && Hero.At.X < 8 && Hero.At.Y < 20 ? FMath::Lerp(VISTA, PITCH, FMath::SmoothStep(11.f, 19.f, float(Eyes.Y))) : PITCH; // Aspertia's lookout: up the stairs the land comes into view
 }
 
+void ARemasterGame::Straighten(FVector Lens) // the higher end of a figure is nearer to the camera: moved so much inwards that it stays above the feet
+{
+	const FRotator Turn(-Slope, -90 + Turned, 0); const FQuat Round = FRotator(0, Turned, 0).Quaternion();
+	const auto Set = [&](FFigure& F)
+	{
+		if (!F.Look) return;
+		if (const float High = F.Size.Y / FMath::Cos(FMath::DegreesToRadians(Slope)); Bends.Num() || Views.Num() || FMath::Abs(High - F.Quad->GetRelativeScale3D().Y) > 0.001f) { F.Quad->SetRelativeScale3D(FVector(F.Size.X, High, 1)); Stand(F); }
+		const FVector From = Place(F) - Lens; const float Tall = F.Quad->GetRelativeScale3D().Y * TILE;
+		F.Look->SetScalarParameterValue(TEXT("Lean"), -Round.UnrotateVector(From).X * Tall * FMath::Sin(FMath::DegreesToRadians(Slope)) / (From | Turn.Vector()));
+	};
+	Set(Hero); if (Buddy.Quad && Walker) Set(Buddy); for (FFigure& F : People) Set(F); for (FFigure& F : Beyond) Set(F);
+}
+
 void ARemasterGame::Look(float Seconds)
 {
+	ON_SCOPE_EXIT { FilmLook(Seconds); };
 	GNearClippingPlane = 10;
 	if (Staging) return Staging->Look(Seconds);
 	if (Fight) return Aim();
@@ -864,7 +878,7 @@ void ARemasterGame::Look(float Seconds)
 	if (WatchFor > 0) { const float Part = FMath::Min(1.f, Seconds / WatchFor); Eyes = FMath::Lerp(Eyes, Goal, Part); CameraHeight = FMath::Lerp(CameraHeight, High, Part); WatchFor -= Seconds; } else Eyes = bAway || !Runner.On() ? Goal : FMath::Vector2DInterpTo(Eyes, Goal, Seconds, 8);
 	At.X = Eyes.X * TILE; At.Y = Eyes.Y * TILE; if (WatchFor <= 0) CameraHeight = FMath::FInterpTo(CameraHeight, High, Seconds, 8); Slope = FMath::FInterpTo(Slope, Steep(), Seconds, 4); const float Vista = bOutside ? (PITCH - Slope) / (PITCH - VISTA) : 0; At.Z = CameraHeight * TILE + 90 + 190 * Vista;
 	if (Bends.Num()) { float To; Bent(FVector2D(Hero.At) + FVector2D(Hero.From - Hero.At) * FMath::Clamp(Hero.Moving, 0.f, 1.f) + 0.5, &To); Turned += FMath::FindDeltaAngleDegrees(Turned, To) * (1 - FMath::Exp(-7 * Seconds)); }
-	const FRotator Turn(-Slope, -90 + Turned, 0); const FQuat Round = FRotator(0, Turned, 0).Quaternion(); const float Usual = bOutside ? DISTANCE * (1 - 0.35f * Vista) : DISTANCE * 0.8f, Away = Closer ? Closer * TILE : Usual, HalfView = FMath::Atan(FMath::Tan(FMath::DegreesToRadians(VIEW / 2)) * Usual / Away); // nearer, but as much to be seen
+	const FRotator Turn(-Slope, -90 + Turned, 0); const float Usual = bOutside ? DISTANCE * (1 - 0.35f * Vista) : DISTANCE * 0.8f, Away = Closer ? Closer * TILE : Usual, HalfView = FMath::Atan(FMath::Tan(FMath::DegreesToRadians(VIEW / 2)) * Usual / Away); // nearer, but as much to be seen
 	FVector2D Screen(16, 9); if (GEngine && GEngine->GameViewport) GEngine->GameViewport->GetViewportSize(Screen); const float Aspect = Screen.X / FMath::Max(Screen.Y, 1.);
 	if (!bOutside) // a room stays in the middle of the screen, a bigger one than that scrolls up to its walls
 	{
@@ -874,14 +888,7 @@ void ARemasterGame::Look(float Seconds)
 	}
 	if (Closer) GNearClippingPlane = Away - 9.3f * TILE; // the drawbridge's truss and Join Avenue's roof beams stand before whoever walks behind them: they are cut away
 	const FVector Lens = At - Turn.Vector() * Away; Camera->SetWorldLocationAndRotation(Base + Lens + FVector(FMath::Sin(Jolt * 40), 0, FMath::Sin(Jolt * 55)) * 14 * Jolt * Jolt, Turn);
-	const auto Straighten = [&](FFigure& F) // the higher end is nearer to the camera: moved so much inwards that it stays above the feet
-	{
-		if (!F.Look) return;
-		if (const float High = F.Size.Y / FMath::Cos(FMath::DegreesToRadians(Slope)); Bends.Num() || FMath::Abs(High - F.Quad->GetRelativeScale3D().Y) > 0.001f) { F.Quad->SetRelativeScale3D(FVector(F.Size.X, High, 1)); Stand(F); }
-		const FVector From = Place(F) - Lens; const float Tall = F.Quad->GetRelativeScale3D().Y * TILE;
-		F.Look->SetScalarParameterValue(TEXT("Lean"), -Round.UnrotateVector(From).X * Tall * FMath::Sin(FMath::DegreesToRadians(Slope)) / (From | Turn.Vector()));
-	};
-	Straighten(Hero); if (Buddy.Quad && Walker) Straighten(Buddy); for (FFigure& F : People) Straighten(F); for (FFigure& F : Beyond) Straighten(F);
+	Straighten(Lens);
 	// the same height of world on every screen: a wider one only sees more to the sides
 	Camera->SetAspectRatio(Aspect); // Unreal takes the angle below as this shape's
 	Camera->SetFieldOfView(2 * FMath::RadiansToDegrees(FMath::Atan(FMath::Tan(HalfView) * Aspect)));
@@ -1049,7 +1056,7 @@ void ARemasterGame::RunScript(float Seconds)
 		Press(ScriptKey, false); if (bWalk) { Press(Runs, false); UE_LOG(LogRemaster, Display, TEXT("script: zone %d, at %d,%d, height %.2f%s"), Zone, Hero.At.X, Hero.At.Y, Height(Hero.At), Hero.At == ScriptGoal ? TEXT("") : TEXT(", stopped")); }
 		ScriptKey = NAME_None; ScriptSteps = 0; ScriptWait = Script.Num() && (Script[0] == TEXT("G") || Script[0][0] == 'C' || Script[0].Contains(TEXT("N:"))) ? 0.03f : 0.35f; return;
 	}
-	FString T = Script[0]; Script.RemoveAt(0); const bool bRun = T[0] == 'r'; if (bRun) T.RightChopInline(1);
+	FString T = Script[0]; Script.RemoveAt(0); if (FilmWord(T)) return; const bool bRun = T[0] == 'r'; if (bRun) T.RightChopInline(1);
 	if (T.Len() > 1 && T[0] == 'C') // goes on to the next question and gives that answer: C0 the first row, CB back
 	{
 		if (Rows.Num() && (!Pages.Num() || Shown >= Letters(Pages[Page]))) { if (T[1] != 'B') Row = FMath::Clamp(FCString::Atoi(*T.Mid(1)), 0, Rows.Num() - 1); T = T[1] == 'B' ? TEXT("B") : TEXT("A"); }
@@ -1246,6 +1253,7 @@ void ARemasterHUD::DrawHUD()
 	if (DrawEvolve(*G, S)) return;
 	if (G->HealFx.bOn) return;
 	if (!G->bTitle && !G->Staging) DrawWeather(*G, S);
+	if (G->bBare) { if (G->Fight) DrawFight(*G, S); else if (G->bTitle) DrawTitle(*G, S); if (G->Fade > 0) DrawRect(FLinearColor(0, 0, 0, FMath::Min(1.f, G->Fade)), 0, 0, W, H); return; }
 	if (G->Fight) DrawFight(*G, S);
 	if (G->bTitle) DrawTitle(*G, S);
 	if (G->Staging) G->Staging->Draw(*this, S);

@@ -215,6 +215,7 @@ void ARemasterHUD::DrawTitle(const ARemasterGame& G, int S)
 		const float Turn = i * 2 * PI / 44 + Luck(i, 8.8f) * 0.12f, Out = (0.30f + 0.75f * Part(Since, 0, 0.45f) + 0.2f * Luck(i, 1.9f)) * W * 0.5f; const FVector Q = Canvas->Project(FAR_OFF + FVector(-150, 0, 330)); const FVector2D D(FMath::Cos(Turn), FMath::Sin(Turn));
 		for (int k = 0; k < 9; k++) { const FVector2D P = FVector2D(Q.X, Q.Y) + D * (Out + k * 5 * S); DrawRect(FLinearColor(0.7f, 0.96f, 1, 0.5f * (1 - Since / 0.9f)), Snap(P.X), Snap(P.Y), S * (k > 4 ? 2 : 1), S * (k > 4 ? 2 : 1)); }
 	}
+	if (G.bBare) return;
 	if (const float Bars = 1 - FMath::SmoothStep(LANDS - 0.35f, LANDS + 0.1f, T); Bars > 0) { const float High = FMath::RoundToFloat(H * 0.115f * Bars); DrawRect(FLinearColor::Black, 0, 0, W, High); DrawRect(FLinearColor::Black, 0, H - High, W, High); }
 
 	if (UTexture2D* Name = Art(TEXT("logo")); Name && T > LANDS - 0.16f)

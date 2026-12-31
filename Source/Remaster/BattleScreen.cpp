@@ -796,6 +796,7 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 		Picture(TEXT("effects"), TEXT("ui"), FIntRect(0, 0, 48, 48) + FIntPoint(Frame * 48, F.Effect * 48), FMath::RoundToFloat(B.X - 24 * Big), FMath::RoundToFloat((A.Y + B.Y) / 2 - 24 * Big), Big);
 	}
 	if (G.Parade >= 0) { DrawSparks(G, S); return DrawParade(G, S); }
+	if (G.bBare) { DrawSparks(G, S); if (G.BallTime > -1) DrawCatch(G, S); return; }
 	DrawSparks(G, S); for (int Who : { 3, 1 }) Plate(G, Who, FMath::Max(1, S - 2)); if (G.Board != EBoard::Name) for (int Who : { 2, 0 }) Plate(G, Who, FMath::Max(1, S - 1));
 	if (G.BallTime > -1) { DrawCatch(G, S); if (G.bGotcha || (G.Throwing() && !G.Pages.Num() && G.Board == EBoard::None)) return; }
 	if (G.Pages.IsValidIndex(G.Page) && !G.TalkName.IsEmpty())

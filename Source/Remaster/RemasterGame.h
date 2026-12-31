@@ -264,6 +264,7 @@ private:
 	void Pose(FFigure& F, bool bRunning);
 	FVector Place(const FFigure& F) const;
 	// Castelia.cpp: streets that bend (tiles laid straight, shown on a curve, the camera turning along), the Gym's threads from cocoon to cocoon, the crowds of the avenues
+	TArray<TArray<float>> Views; float ViewTime = 0, ViewLong = 1; bool bViewSoft = false, bBare = false; bool FilmWord(const FString& Word); void FilmLook(float Seconds); void Straighten(FVector Lens); // Film.cpp: a free camera for trailers
 	struct FBend { FVector2D At; float Yaw = 0; int Line = 0, Front = 0, Index = 0; bool bOn = false; }; TArray<FBend> Bends; float Turned = 0, LooksDown = 0, Closer = 0; // Turned: the camera, clockwise; LooksDown: how far down it looks here, 0 as usual; Closer: how many tiles away it is, 0 as usual
 	struct FThread { FIntPoint At, To; int Way, Out, Land; }; TArray<FThread> Threads; TArray<TPair<FIntPoint, int>> Lanes; int Strung = -1, Landing = 0; bool bRush = false;
 	void ReadStreets(const FObj& S, int From); const FBend* Bend(FIntPoint T) const; FVector2D Bent(FVector2D P, float* Yaw = nullptr) const; void Stand(FFigure& F);
