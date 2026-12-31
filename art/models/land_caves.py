@@ -25,7 +25,7 @@ def rock_(look, part='body'):
         if boulders not in land.late: land.late.append(boulders)
     return rule
 def boulders(land):
-    tex = 'rock_grey'; base_ = plain(tex); all_ = sum(f.area for _, G in land.rocks.values() for f, _ in G); size = max(.24, min(.60, math.sqrt(all_*3.7/70000)))      # one piece of land may have 150000 triangles
+    tex = 'rock_grey'; base_ = plain(tex); all_ = sum(f.area for _, G in land.rocks.values() for f, _ in G); size = max(.27, min(.60, math.sqrt(all_*3.7/56000)))      # one piece of land may have 150000 triangles
     for look, G in land.rocks.values():
         bm = bmesh.new(); foot = bm.verts.layers.float.new('foot'); ledge = bm.verts.layers.float.new('ledge'); lit = bm.verts.layers.float.new('lit'); full = np.percentile([max(c[:3]) for f, _ in G for c in f.c], 85) or 1; night = np.array(linear('0b0d10')); C = {k: np.array(linear(look[k])) for k in ('top', 'body', 'foot')}
         for f, part in G:
@@ -286,5 +286,5 @@ RULES = [
     (r'd29sen', rails('straight')), (r'd29sen_k', rails('broken')), (r'd29sen_m', rails('bend')), (r'd29sen_m2', rails('fork')), (r'd29torok', anew(cart, .3)), (r'd29wood1', solid('planks', .03)), (r'd29wood2|d29cave02|d29satirs3', solid('planks', .025)), (r'd29satirs', steps('planks', 'planks__b89860')),
     # the sewers
     (r'17kabe00', concrete()), (r'17kabe03', concrete('8a5a48')), (r'17kabe0[12]', fade('plaster__ffffff', 1.5)), (r'17miti01', fade('17miti00', 1.0)), (r'17suiro(01)?', fade('plaster__ffffff', 1.3)), (r'17simi0[0-3]|17sizuku0[01]|17hokori', drop),
-    (r'17water01', lambda l, s, F: water_('water')(l, s, F) if s.endswith('g') else None), (r'17water02', drop), (r'17suimen0[01]', water_()), (r'17light', anew(tube_light)), (r'17hole', anew(outlet)), (r'17dakuto', anew(vent)), (r'17dakuto2', anew(drain)), (r'17balb', anew(valve, .02)),
+    (r'17water01', lambda l, s, F: water_('water__2c4a54')(l, s, F) if s.endswith('g') else None), (r'17water02', drop), (r'17suimen0[01]', water_('water__2c4a54')), (r'17light', anew(tube_light)), (r'17hole', anew(outlet)), (r'17dakuto', anew(vent)), (r'17dakuto2', anew(drain)), (r'17balb', anew(valve, .02)),
     (r'17machine[23]?', machine), (r'17palp1?', round_('metal_painted')), (r'17coad', solid('metal_painted', .02)), (r'17wood', solid('planks', .02)), (r'17saku', hand_rail()), (r'17kaidan00', steps('plaster', 'plaster__b8bcae'))]

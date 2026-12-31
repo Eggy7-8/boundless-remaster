@@ -204,6 +204,61 @@ def hd_van(m):
         for y in (-1.08, 1.08): m.cyl((x*.60, y, .33), (x*.86, y, .33), .33, 'flat__26282c', 20, .05); m.cyl((x*.84, y, .33), (x*.885, y, .33), .19, 'metal_painted__b8bcc0', 14, .02)
     m.box((-.30, -1.735, .64), (.30, -1.67, .86), 'metal_painted__54504c', .01); m.box((-.01, 1.69, .56), (.01, 1.715, 1.86), d, .003); m.box((-.2, 1.70, .60), (.2, 1.72, .70), 'metal_painted__f0f0e8', .005)
     for y in (-.4, .3, 1.0): m.box((-.66, y - .03, 1.97), (.66, y + .03, 2.03), d, .01)
+@prop
+def hd_crane_tracks(m):
+    """A crane's undercarriage, 3.75 long (x)."""
+    o, d, k = 'metal_painted__d07830', 'metal_painted__8c4c20', 'metal_painted__463828'; P = [(-1.62, .0), (1.62, .0), (1.80, .10), (1.875, .37), (1.80, .70), (1.62, .87), (-1.62, .87), (-1.80, .70), (-1.875, .37), (-1.80, .10)]
+    m.box((-1.45, -.95, .18), (1.45, .95, .92), d, .06); m.lathe([(.95, .86), (.95, 1.0), (.88, 1.06)], (0, 0, 0), k, 28)
+    for s in (-1, 1):
+        a, b = sorted((s*.88, s*1.62)); m.prism(P, a, b, k, .04)
+        for (x0, z0), (x1, z1) in zip(P, P[1:] + P[:1]):
+            L = math.hypot(x1 - x0, z1 - z0); n = max(1, round(L/.2)); w = math.atan2(z1 - z0, x1 - x0)
+            for i in range(n): f = (i + .5)/n; m.box((-.075, a - .02, -.05), (.075, b + .02, .02), 'metal_painted__5c4a34', 0, M=Matrix.Translation((x0 + (x1 - x0)*f, 0, z0 + (z1 - z0)*f)) @ Matrix.Rotation(-w, 4, 'Y'))
+        for x in (-1.45, -.87, -.29, .29, .87, 1.45): r = .33 if abs(x) > 1.4 else .22; m.cyl((x, s*1.55, .42 if abs(x) > 1.4 else .26), (x, s*1.655, .42 if abs(x) > 1.4 else .26), r, o, 18, .03); m.cyl((x, s*1.64, .42 if abs(x) > 1.4 else .26), (x, s*1.69, .42 if abs(x) > 1.4 else .26), r*.4, d, 12, .01)
+        m.box((-1.0, min(s*1.56, s*1.66), .55), (1.0, max(s*1.56, s*1.66), .72), o, .03)
+@prop
+def hd_crane(m):
+    """The crane's turning part: cab, engine, frame and the long lattice arm to +x, tip at 8.7 / 6.2; stands on hd_crane_tracks."""
+    o, l, d, k = 'metal_painted__cc742e', 'metal_painted__e49450', 'metal_painted__8c4c20', 'metal_painted__3c3830'; g = 'window__a8c4d0'
+    m.box((-2.42, -.55, 1.0), (.82, 1.42, 1.20), d, .04); m.box((-2.42, -.52, 1.18), (-1.0, 1.40, 1.96), o, .10); m.box((-1.0, -.94, 1.18), (.80, -.20, 1.94), o, .08)
+    for i in range(5): m.box((-.75 + i*.26, -.965, 1.38), (-.62 + i*.26, -.92, 1.76), d, .012)
+    m.box((-2.62, -.40, 1.10), (-2.36, 1.28, 1.86), k, .08); m.cyl((-.3, -.55, 1.9), (-.3, -.55, 2.45), .07, k, 12, .02)
+    m.prism([(-.90, 1.18), (.80, 1.18), (.82, 1.98), (.10, 2.78), (-.90, 2.78)], .98, 1.80, o, .06)
+    for y in (.965, 1.815): m.prism([(-.62, 2.02), (.56, 2.02), (.02, 2.62), (-.62, 2.62)], y - .012, y + .012, g, .008)
+    m.quad([(.845, 1.08, 2.0), (.845, 1.70, 2.0), (.165, 1.70, 2.76), (.165, 1.08, 2.76)], g); m.box((-.95, .94, 2.76), (.14, 1.84, 2.84), d, .03); m.box((.80, 1.08, 1.30), (.835, 1.70, 1.85), l, .02)
+    for y in (-.12, 1.0):      # the frame that holds the stay
+        m.tube([V((-2.1, y, 1.9)), V((-1.62, y, 3.2))], .075, d, 8); m.tube([V((-1.2, y, 1.9)), V((-1.62, y, 3.2))], .06, d, 8)
+    m.tube([V((-1.62, -.2, 3.2)), V((-1.62, 1.08, 3.2))], .09, k, 10); m.cyl((-1.55, .1, 2.1), (-1.55, .78, 2.1), .26, k, 18, .03)
+    S = [(-.80, .56, 1.30, 1.78), (4.0, .56, 2.92, 4.28), (8.70, .32, 6.02, 6.48)]; ax = .442; C = lambda i, y, t: V((S[i][0] + (.32 if i == 1 and t == 0 else -.38 if i == 1 else .1 if t == 0 and i == 2 else 0), ax + y*S[i][1], S[i][2 + t]))      # the arm's four long bars, thickest in the middle
+    for y in (-1, 1):
+        for t in (0, 1): m.tube([C(0, y, t), C(1, y, t), C(2, y, t)], .065, o, 8)
+    for a, b, n in ((0, 1, 6), (1, 2, 6)):
+        R = [[C(a, y, t).lerp(C(b, y, t), i/n) for y, t in ((-1, 0), (1, 0), (1, 1), (-1, 1))] for i in range(n + 1)]
+        for i, q in enumerate(R):
+            for j in range(4):
+                if i or a == 0: m.tube([q[j], q[(j+1) % 4]], .04, d, 6)
+                if i < n: m.tube([q[j], R[i+1][(j+1) % 4]] if i % 2 else [q[(j+1) % 4], R[i+1][j]], .032, l, 6)
+    m.box((8.55, .10, 5.95), (8.92, .78, 6.55), d, .05); m.cyl((8.72, .06, 6.55), (8.72, .82, 6.55), .13, k, 16, .02)
+    for y in (.30, .58): m.tube([V((-1.62, y, 3.24)), V((8.6, .442 + (y - .442)*.6, 6.56))], .025, 'flat__3a2c20', 6)
+@prop
+def hd_drum(m):
+    m.lathe([(.27, 0), (.30, .02), (.30, .06), (.28, .08), (.28, .27), (.30, .29), (.30, .32), (.28, .34), (.28, .54), (.30, .56), (.30, .59), (.28, .61), (.28, .80), (.30, .82), (.30, .87), (.27, .87), (.26, .84), (0, .84)], (0, 0, 0), 'metal_painted__30588c', 24); m.lathe([(.26, .845), (0, .846)], (0, 0, 0), 'metal_painted__c87c34', 24); m.cyl((.14, 0, .84), (.14, 0, .875), .05, 'metal_painted__8c4c20', 12, .01)
+@prop
+def hd_toll_bar(m):
+    """A toll's barrier: two blue cheeks and a striped arm to +y."""
+    b, l, k = 'metal_painted__1c6494', 'metal_painted__2ca0dc', 'metal_painted__5c6470'
+    for s in (-1, 1): m.prism([(s*.19, 0), (s*.50, 0), (s*.37, 1.42), (s*.19, 1.42)][::s], -.5, .5, b, .035); m.box((min(s*.18, s*.40), -.52, 1.40), (max(s*.18, s*.40), .52, 1.50), l, .03)
+    m.box((-.5, -.54, 0), (.5, .54, .10), k, .03); m.box((-.2, -.5, .08), (.2, .5, .42), b, .02); m.cyl((-.24, 0, 1.08), (.24, 0, 1.08), .13, k, 16, .02); m.box((-.155, -.62, .95), (.155, .55, 1.25), k, .04)
+    for i in range(6): m.box((-.13, .5 + i*.4, .97), (.13, .9 + i*.4, 1.23), 'metal_painted__f4f4f4' if i % 2 else l, .012)
+    m.box((-.135, 2.9, .965), (.135, 2.96, 1.235), 'metal_painted__d83838', .015)
+@prop
+def hd_toll_post(m):
+    """The toll's machine, face to the south."""
+    b, l, k = 'metal_painted__1c6494', 'metal_painted__2ca0dc', 'metal_painted__243c50'
+    m.box((-.28, -.28, 0), (.28, .28, .5), b, .03); m.prism([(-.28, .5), (.28, .5), (.14, .78), (-.14, .78)], -.2, .2, l, .02); m.box((-.13, -.13, .7), (.13, .13, 1.7), b, .02); m.prism([(-.26, 1.6), (.26, 1.6), (.26, 2.62), (-.13, 2.62)], -.38, .38, b, .04, axis='x')
+    T = Matrix.Translation((0, -.195, 2.11)) @ Matrix.Rotation(math.radians(-7.3), 4, 'X'); f = lambda a, c, mat, h=.02: m.box((a[0], -h, a[1]), (c[0], .02, c[1]), mat, .008, M=T)
+    f((-.30, -.08), (.30, .42), k); f((-.25, -.03), (.25, .37), 'window__9cb8b0', .028); f((-.16, .14), (-.02, .28), 'window__b8f0b8', .034)
+    for x, c in ((-.22, 'a0b8a0'), (-.12, 'e8f0e8'), (-.02, '28b048'), (.12, 'd82c34')): f((x, -.34), (x + (.08 if c != 'd82c34' else .15), -.18), 'metal_painted__' + c, .035)
 if __name__ == '__main__':
     want = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     for n, f in ALL.items():

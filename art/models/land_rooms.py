@@ -124,6 +124,7 @@ def masks(land):
             if n and area(n) > .3: land.lids.append((z, n))
         X = [w.x for w, m in W if abs(m.x) > .9]
         if ccw and X: land.lids += [(9, rect(-40, -40, min(X) - .3, front + 3)), (9, rect(max(X) + .3, -40, 40, front + 3))]      # the floor's front corners beside the walls
+        if land.name == 'map1013': land.lids += [(9, rect(-40, -10, -15.9, 40)), (9, rect(-1.1, -10, 40, 40))]
         if land.name == 'map861': land.lids += [(9, rect(-30, -10, -15.8, 30)), (9, rect(-30, 15.5, 30, 30)), (9, rect(2.8, -10, 30, 4.8)), (9, rect(2.8, 8.2, 30, 30))]
     return land.lids
 def without(P, Q):
@@ -397,4 +398,24 @@ OTHERS = [
 def till(land, slot, F):
     """The till's picture is used outdoors as well (map225): only the Center itself is built as one."""
     (once(center) if any('in02_' in k for k in land.S) else relief_)(land, slot, F)
-RULES = [(r'in02_\w+', once(center)), (r'cashier01', till)] + HOME + NEIGHBOUR + SCHOOL + OTHERS
+def bench(m, w, d, h):
+    """The trailer's seat: wooden plinth, seat and back in soft light blue cushions."""
+    m.box((-w/2, -d/2 + .06, 0), (w/2, d/2, .24), 'wood__6a4630', .015); n = 3; e = w/n; c, k = 'carpet__8accec', 'carpet__74b8dc'
+    for i in range(n): a = -w/2 + i*e + .012; b = a + e - .024; cushion(m, (a, -d/2, .22), (b, d/2 - .26, .52), c, .07); cushion(m, (a, d/2 - .28, .42), (b, d/2, 1.06), k if i % 2 else c, .08)
+def trailer(land, slot, F):
+    """Two benches that look at each other, the table between them."""
+    m = land.m; bench(On(m, place(-13.52, 13.72, 0)), 2.66, .98, 1); bench(On(m, place(-13.52, 11.48, 0, 180)), 2.66, .98, 1)
+def table_(land, slot, F):
+    P = [p for f in F for p in f.p]; x0, x1, y0, y1, z = min(p.x for p in P), max(p.x for p in P), min(p.y for p in P), max(p.y for p in P), max(p.z for p in P); x, y = (x0 + x1)/2, (y0 + y1)/2; m = land.m
+    slab(m, rounded(rect(x0, y0, x1, y1), .28, 6), z - .07, z, 'wood__c69a6c', .02); m.cyl((x, y, 0), (x, y, z - .05), .07, 'metal_painted__9a9ea2', 14, 0); m.cyl((x, y, 0), (x, y, .05), .26, 'metal_painted__8a8e92', 20, .015)
+def wall_boards(land, slot, F):
+    """The trailer's hanging cupboards: a dark wooden case with a door in each field and a brass pull."""
+    for f in F:
+        if abs(f.n.z) > .3 or f.middle.z < 1: continue
+        n = f.n; s = V((-n.y, n.x, 0)); q = [p.dot(s) for p in f.p]; w = max(q) - min(q); z0, z1 = min(p.z for p in f.p), max(p.z for p in f.p); o = On(land.m, Matrix.Translation((f.middle.x, f.middle.y, z0)) @ Matrix.Rotation(math.atan2(s.y, s.x), 4, 'Z')); h = z1 - z0; k = max(1, round(w/.8)); e = w/k; o.box((-w/2, 0, 0), (w/2, .30, h), 'wood__5a3c2c', .02)
+        for i in range(k): a = -w/2 + i*e + .03; b = a + e - .06; o.box((a, -.03, .05), (b, .02, h - .05), 'wood__7a5238', .015); o.box((a + .10, -.042, .15), (b - .10, 0, h - .15), 'wood__68442e', .012); o.box((b - .075, -.065, h*.42), (b - .045, -.02, h*.58), 'metal_painted__c8a850', .006)
+def shell(land, slot, F):
+    import land_caves; land_caves.solid('plaster__d6d6d2', .03)(land, slot, F)
+def tread(land, slot, F):
+    import land_caves; land_caves.steps('metal_painted', 'metal_painted__c4c6c8')(land, slot, F)
+RULES = [(r'in01th_02', shell), (r'in01th_08', tread), (r'in01th_04', once(lambda l: trailer(l, 0, 0))), (r'in01th_07', table_), (r'in01th_03', wall_boards), (r'in48_glow2?|in71_g_glow|in71_g_w1', gone), (r'in02_\w+', once(center)), (r'cashier01', till)] + HOME + NEIGHBOUR + SCHOOL + OTHERS

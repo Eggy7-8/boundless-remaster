@@ -100,7 +100,7 @@ def pave(m, regions, z, cells, gap=.016, low=.022, wear=.05):
         cx0, cx1, cy0, cy1 = min(p[0] for p in C), max(p[0] for p in C), min(p[1] for p in C), max(p[1] for p in C); got = [clip(P, C) for P, b in zip(regions, boxes) if b[0] < cx1 and b[2] > cx0 and b[1] < cy1 and b[3] > cy0]; got = [g for g in got if g and area(g) > 2e-4]
         if not got: continue
         if sum(map(area, got)) > area(C)*.995: got = [C]
-        elif len(got) > 1: u = union(got); got = u if u and all(area(p) > 0 for p in u) else got
+        elif len(got) > 1: u = union(got); got = u if u and all(area(p) > 0 for p in u) and sum(map(area, u)) > sum(map(area, got))*.99 else got
         k = (mat, int(r.random()*3)*wear/2); bm = bms.setdefault(k, bmesh.new())
         for P in got:
             top = grow(P, -gap) if len(got) == 1 and area(P) > gap*6 else P

@@ -43,7 +43,7 @@ def vans(land, slot, F):
         a = math.radians(max(W, key=W.get)*3); X, Y = V((math.cos(a), math.sin(a), 0)), V((-math.sin(a), math.cos(a), 0)); P = [p for f in g for p in f.p]; ex = [(min(p.dot(k) for p in P), max(p.dot(k) for p in P)) for k in (X, Y)]
         if ex[0][1] - ex[0][0] > ex[1][1] - ex[1][0]: X, Y, ex = Y, -X, [ex[1], (-ex[0][1], -ex[0][0])]      # Y: along the van
         c = X*sum(ex[0])/2 + Y*sum(ex[1])/2; lamps_ = [f for f in g if abs(f.n.dot(Y)) > .6 and 4 < texel(slot, f)[1] < 12 and 20 < texel(slot, f)[2] < 27]; front = sum((f.n.dot(Y)*f.area for f in lamps_), 0); D = Y if front > 0 else -Y      # the lamps are in front
-        land.put('hd_van', (c.x, c.y, lo.z), math.degrees(math.atan2(D.y, D.x)) + 90, (ex[1][1] - ex[1][0])/3.55)
+        land.put('hd_van', (c.x, c.y, lo.z), -math.degrees(math.atan2(D.y, D.x)) - 90, (ex[1][1] - ex[1][0])/3.55)
 def glass_roof(land, slot, F):
     H = heap(land)
     for r in rects(F)[0]:

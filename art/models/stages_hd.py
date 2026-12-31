@@ -245,14 +245,14 @@ def harbour():
 @stage
 def club():
     """Roxie's cellar: stage, drums, amplifiers, brick."""
-    s = Stage('club', 71); r = s.r; m = s.m; br, pl, dk = 'brick__5c4660', 'planks__6a5470', 'metal_painted__2c2834'; Y0, Y1, Z = 13.4, 18.4, .95
+    s = Stage('club', 71); r = s.r; m = s.m; br, pl, dk = 'brick__9c78ae', 'planks__94769e', 'metal_painted__2c2834'; Y0, Y1, Z = 13.4, 18.4, .95
     m.box((-26, 18.5, 0), (26, 19, 9), br, 0); [m.box((a*17.5 - .25, -13, 0), (a*17.5 + .25, 18.5, 9), br, 0) for a in (-1, 1)]; m.box((-26, -13, 0), (26, -12.6, 9), br, 0)
-    for x in (-15.2, -10.2, 10.2, 15.2): m.box((x - .55, 17.5, 0), (x + .55, 18.6, 9), br, .05); m.box((x - .7, 17.35, 0), (x + .7, 18.6, .5), 'stone_wall__7a7088', .05); m.box((x - .7, 17.35, 7.2), (x + .7, 18.6, 7.6), 'stone_wall__7a7088', .05)
+    for x in (-15.2, -10.2, 10.2, 15.2): m.box((x - .55, 17.5, 0), (x + .55, 18.6, 9), br, .05); m.box((x - .7, 17.35, 0), (x + .7, 18.6, .5), 'stone_wall__a094b4', .05); m.box((x - .7, 17.35, 7.2), (x + .7, 18.6, 7.6), 'stone_wall__a094b4', .05)
     m.box((-8.6, Y0, 0), (8.6, Y1 + .2, Z - .08), dk, .04); m.box((-8.75, Y0 - .15, Z - .1), (8.75, Y1 + .2, Z), pl, .03); m.box((-8.6, Y0 - .06, .2), (8.6, Y0, .32), 'lamp__a050c8', .01)
     for i in range(12): m.box((-8.2 + i*1.4, Y0 - .05, .42), (-7.2 + i*1.4, Y0 + .02, .74), 'metal_painted__443c50', .02)
     for x in (-7.4, 7.4): [m.box((x - .7, Y0 - 1.2 + i*.38, 0), (x + .7, Y0 - .1, .24*(i + 1)), pl, .03) for i in range(3)]
     def amp(x, y, z, w=1.5, h=1.15):
-        m.box((x - w/2, y - .4, z), (x + w/2, y + .4, z + h), 'metal_painted__38323e', .05); m.box((x - w/2 + .08, y - .43, z + .08), (x + w/2 - .08, y - .38, z + h - .3), 'flat__4c4654', .02); m.box((x - w/2 + .08, y - .43, z + h - .25), (x + w/2 - .08, y - .38, z + h - .07), 'metal_painted__9c8450', .015)
+        m.box((x - w/2, y - .4, z), (x + w/2, y + .4, z + h), 'metal_painted__585064', .05); m.box((x - w/2 + .08, y - .43, z + .08), (x + w/2 - .08, y - .38, z + h - .3), 'flat__4c4654', .02); m.box((x - w/2 + .08, y - .43, z + h - .25), (x + w/2 - .08, y - .38, z + h - .07), 'metal_painted__9c8450', .015)
         for q in (-w*.23, w*.23): m.lathe([(.29, 0), (.31, .03), (.24, .05), (.08, .0), (0, .02)], (0, 0, 0), 'flat__6c6478', 18, M=Matrix.Translation((x + q, y - .43, z + .44)) @ Matrix.Rotation(math.pi/2, 4, 'X'))
         for i in range(5): m.cyl((x - .4 + i*.2, y - .42, z + h - .16), (x - .4 + i*.2, y - .47, z + h - .16), .03, 'metal_painted__e0d8c8', 8, 0)
     for a in (-1, 1): [amp(a*6.9, 17, Z + i*1.17, 1.8) for i in range(3)]; [amp(a*4.8, 17.2, Z + i*1.17) for i in range(2)]; amp(a*10.2, 15.2, 0, 2.0, 1.5); amp(a*10.2, 15.2, 1.52, 2.0, 1.5)
@@ -271,7 +271,7 @@ def club():
     for x, y in ((-13.2, 13.5), (13.4, 13.2), (-14.4, 8), (14.6, 7.2)): m.lathe([(.32, 0), (.32, .04), (.05, .08), (.05, 1.0), (.55, 1.03), (.58, 1.07), (.55, 1.11), (0, 1.11)], (x, y, 0), 'metal_painted__5c4a68', 18); [m.lathe([(.05, 0), (.06, .16), (.05, .17)], (x + q, y + .1, 1.11), 'glass', 8) for q in (-.2, .15)]
     for x, y in ((-12.2, 12.9), (12.3, 12.6), (-13.2, 7.2), (13.4, 8.2)): m.lathe([(.22, 0), (.05, .06), (.05, .66), (.24, .7), (.26, .76), (.2, .8), (0, .8)], (x, y, 0), 'metal_painted__a04070', 16)
     s.flush(floor=0, reach=.7); s.feet += [(-10.2, 15, 2), (10.2, 15, 2), *((x, 13, 1.4) for x in range(-8, 9)), (-13, 13.2, 1.2), (13.2, 13, 1.2)]
-    s.sheet('planks__8a7488', list(np.linspace(-20, 20, 60)), list(np.linspace(-13, 18.5, 50)), lambda x, y: 0, lambda x, y: tuple(q*.62*(.9 + .2*wave(x, y, .3))*shade_of(s.feet, x, y) for q in (.96, .90, 1.1))); roof(s, 'plaster__3c3444', [-26, 0, 26], [-13, 3, 19], lambda x, y: 9, lambda x, y: (.5, .5, .5)); s.save()
+    s.sheet('planks__b498b4', list(np.linspace(-20, 20, 60)), list(np.linspace(-13, 18.5, 50)), lambda x, y: 0, lambda x, y: tuple(q*.62*(.9 + .2*wave(x, y, .3))*shade_of(s.feet, x, y) for q in (.96, .90, 1.1))); roof(s, 'plaster__3c3444', [-26, 0, 26], [-13, 3, 19], lambda x, y: 9, lambda x, y: (.5, .5, .5)); s.save()
 
 @stage
 def room():
@@ -356,7 +356,7 @@ def bridge():
     for y0 in (-2.9, 11.2): m.box((-70, y0 - .09, -.03), (70, y0 + .09, .010), 'plaster__c8c4b8', 0)
     for x in np.arange(-48, 49, 6): m.box((x - 1.5, 3.7, -.03), (x + 1.5, 3.9, .010), 'plaster__c0a050', 0)
     for x in np.arange(-48, 49, 12): m.box((x - .16, -13, -.03), (x + .16, E, .014), dk, 0); [m.box((x - .10 + (i % 2)*.12, -4 + i*.5, .0), (x - .02 + (i % 2)*.12, -3.6 + i*.5, .02), grey, 0) for i in range(36)]
-    s.flush(ao=0); s.sheet('water__2a5c86', list(np.arange(-130, 131, 6)), list(np.arange(14, 99, 5)), lambda x, y: -11, lambda x, y: mix((.85, .92, 1), (1, 1, 1), smooth(20, 90, y))); high = lambda x, y: -11.5 + smooth(-3, 8, abs(x + 6) - 30 + .35*(96 - y) + 7*wave(x, y, .05, 4))*(5 + smooth(10, 46, abs(x))*8 + 4*wave(x, y, .05, 2)); s.sheet('grass', list(np.arange(-112, 113, 4)), list(np.arange(50, 99, 3)), high, turf(s, high)); wood(s, s.far, [p for p in rows(r, 54, 94, -100, 100, 6.2) if high(*p) > -9], high, lambda x, y: mix((.85, .92, 1), (.60, .78, .98), smooth(50, 95, y)), (.9, 1.2)); s.sky(); s.save()
+    s.flush(ao=0); s.sheet('water__2a5c86', list(np.arange(-130, 131, 6)), list(np.arange(14, 99, 5)), lambda x, y: -3.9, lambda x, y: mix((.85, .92, 1), (1, 1, 1), smooth(20, 90, y))); high = lambda x, y: -4.4 + .75*smooth(50, 66, y + 3*wave(x, y, .09, 5))*smooth(-3, 8, abs(x + 6) - 30 + .35*(96 - y) + 7*wave(x, y, .05, 4))*(5 + smooth(10, 46, abs(x))*8 + 4*wave(x, y, .05, 2)); s.sheet('grass', list(np.arange(-112, 113, 4)), list(np.arange(50, 99, 3)), high, turf(s, high)); wood(s, s.far, [p for p in rows(r, 54, 94, -100, 100, 6.2) if high(*p) > -1.9], high, lambda x, y: mix((.85, .92, 1), (.60, .78, .98), smooth(50, 95, y)), (.9, 1.2)); s.sky(); s.save()
 
 @stage
 def mine():

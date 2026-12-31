@@ -265,6 +265,25 @@ def sweep(H, P, prof, mat, closed=False):
     k = len(prof); F = [(i*k + j, ((i+1) % n)*k + j, ((i+1) % n)*k + j + 1, i*k + j + 1) for i in range(n if closed else n - 1) for j in range(k - 1)]
     if not closed: F += [tuple(range(k))[::-1], tuple((n - 1)*k + j for j in range(k))]
     H.put(mat, L, F)
+def behind(land, T, a, b, c, light, h_=None):
+    """A house's back: storeys with plain windows, a drain pipe and coolers. Left out where a wall stands already."""
+    H = land.heap; L = (b - a).length
+    if L < .3: return
+    t = (b - a).normalized(); n = V((t.y, -t.x, 0)); z1 = min(a.z, b.z); near = [p.z for w in land.wall for p in w if min((p - a).xy.length, (p - b).xy.length) < .6]; z0 = z1 - h_ if h_ else min(near or [z1 - 3])      # h_: a wall alone is as high behind as in front (a gate may stand under it)
+    if any(T.find_nearest(a.lerp(b, u) + V((0, 0, (z0 - z1)*v)), .2)[0] is not None for u, v in ((.5, .3), (.5, .7))) and L > 1: return
+    pl = Plane(n, a.dot(n)); s0, s1 = sorted((a.dot(pl.t), b.dot(pl.t))); W = []; m = max(1, round((z1 - z0)/3.1)); h = (z1 - z0)/m; k = int((s1 - s0 - .8)/2.1); r = land.r
+    for j in range(m):
+        for i in range(k):
+            if h < 2.2 or (i*7 + j*3) % 11 == 5: continue
+            x = s0 + (s1 - s0)*(i + .5)/k; z = z0 + h*j + 1.0; W.append((x - .42, z, x + .42, min(z + 1.15, z0 + h*(j + 1) - .5)))
+    zs = sorted({z0, z1} | {v for g in W for v in (g[1], g[3])})
+    for e, f in zip(zs, zs[1:]):
+        for p, q in cut([(s0, s1)], [(g[0], g[2]) for g in W if g[1] < (e + f)/2 < g[3]]): H.put(c, [pl(p, e), pl(q, e), pl(q, f), pl(p, f)], [(0, 1, 2, 3)], True)
+    for i, g in enumerate(W):
+        window(H, pl, (g[0] - .08, g[1] - .08, g[2] + .08, g[3] + .08), g, light, light, (1, 2), .10, .03)
+        if i % 9 == 4 and g[1] - z0 > 3: pad(H, pl, (g[0] + .05, g[1] - .62, g[2] - .05, g[1] - .12), .34, 'metal_painted__c8ccd0', .03); pad(H, pl, (g[0] + .14, g[1] - .54, g[0] + .52, g[1] - .20), .35, 'metal_painted__5c646e', .01)
+    if L > 2: storeys(H, pl, s0, z0, s1, z1, light)
+    if L > 3: x = s1 - .55; land.m.tube([pl(x, z0, .10), pl(x, z1 - .3, .10)], .065, 'metal_painted__84888e', 8); [pad(H, pl, (x - .11, z0 + h*(j + .5) - .04, x + .11, z0 + h*(j + .5) + .04), .12, 'metal_painted__6c7076', .01) for j in range(m)]
 MACHINES = ('hd_roof_fan', 'hd_roof_box', 'hd_roof_pipe', 'hd_roof_tank', 'hd_roof_house')
 def crowns(land):
     """A cornice with parapet on every top edge above which no wall goes on; behind it a roof with machines, where the old one had none."""
@@ -302,8 +321,15 @@ def crowns(land):
         s = .55 if h < 2.4 else 1; lift = .20*s; prof = [(o*s, z*s) for o, z in ((0, -.34), (.05, -.32), (.06, -.20), (.13, -.13), (.15, -.10), (.15, .15), (.13, .19), (.10, .20), (-.24, .20), (-.27, .19), (-.28, .16), (-.28, -.5))]
         L = sum((q - p).length for p, q in zip(K, K[1:]))
         if L < 1.0: continue
-        sweep(H, K, prof, light, closed); G = list(K)
-        if not closed and len(K) == 3: G.append(K[0] + K[2] - K[1])
+        G = list(K); back = not (closed or o_ or H.far or L < 3 or h < 2)
+        if not closed and len(K) > 2:      # the missing corner: where the first and the last wall's directions meet
+            a, b = (K[1] - K[0]).xy, (K[-1] - K[-2]).xy; w = (K[-1] - K[0]).xy; d = b.x*a.y - b.y*a.x; k = (w.x*a.y - w.y*a.x)/d if abs(d) > .5*a.length*b.length else None      # K[0] + b*k = K[-1] + a*q
+            if len(K) == 3 or k is not None and k*b.length > .4 and k*b.length < 40: G.append(K[0] + K[2] - K[1] if len(K) == 3 else V((K[0].x + b.x*k, K[0].y + b.y*k, K[0].z)))
+        elif back: n_ = V(((K[1] - K[0]).y, -(K[1] - K[0]).x, 0)).normalized(); G += [K[1] - n_*.5, K[0] - n_*.5]      # a wall alone gets some thickness
+        if back and abs(sum(G[i-1].x*G[i].y - G[i].x*G[i-1].y for i in range(len(G))))/2 > .5:
+            sweep(H, G, prof, light, True); B = G[len(K) - 1:] + G[:1]
+            for a, b in zip(B, B[1:]): behind(land, T, a, b, c, light, h if len(K) == 2 else None)
+        else: sweep(H, K, prof, light, closed)
         if len(G) < 4 or o_: continue      # o_: a yard's wall, no roof behind it
         area = abs(sum(G[i-1].x*G[i].y - G[i].x*G[i-1].y for i in range(len(G))))/2; mid = sum(G, V((0, 0, 0)))/len(G); z = min(p.z for p in G)
         if area < 3: continue
@@ -375,24 +401,28 @@ def sheet(land, slot, F, ART, base=None, tex='metal_painted', thick=.05):
     Each face gets its ground plate in base (or its own colour)."""
     H = heap(land); h, w = pixels(slot).shape[:2]; R, odd = rects(F)
     for r in R + odd:
-        s0, z0, s1, z1 = r.r; pl = r.pl; live = r.su and r.sv and not r.turned
+        s0, z0, s1, z1 = r.r; pl = r.pl; live = r.su and r.sv
         c = base or texel(slot, r.f[0])[0]
         if c is None: continue
+        if base is False and (r in odd or min(s1 - s0, z1 - z0) < .03): continue
         if r in odd or min(s1 - s0, z1 - z0) < .03:
             for f in r.f: H.put(tinted(tex, c), f.p, [range(len(f.p))])
             continue
-        pad(H, pl, (s0, z0, s1, z1), .012, tinted(tex, c), .01)
+        if base is not False: pad(H, pl, (s0, z0, s1, z1), .012, tinted(tex, c), .01)
         if not live: continue
-        X = lambda x: r.su*x/w + r.s_; Y = lambda y: r.sv*(1 - y/h) + r.z_
+        ru, rv = (r.v, r.u) if r.turned else (r.u, r.v)
         for A in ART:
-            mx, my = ((A[1] + A[3])/2, (A[2] + A[4])/2) if A[0] == 'rect' else (A[1], A[2]) if A[0] == 'disc' else tuple(sum(p[i] for p in A[1])/len(A[1]) for i in (0, 1))
-            for du, dv in ((i, j) for i in range(math.floor(r.u[0] + .02), max(math.floor(r.u[0] + .02) + 1, math.ceil(r.u[1] - .02))) for j in range(math.floor(r.v[0] + .02), max(math.floor(r.v[0] + .02) + 1, math.ceil(r.v[1] - .02)))):
-                if not (r.u[0] - .02 <= mx/w + du <= r.u[1] + .02 and r.v[0] - .02 <= 1 - my/h + dv <= r.v[1] + .02): continue
-                ox, oy = r.su*du, r.sv*dv; out, col = A[-2], tinted(tex, A[-1])
-                if A[0] == 'rect': a, b = sorted((X(A[1]) + ox, X(A[3]) + ox)); e, f = sorted((Y(A[2]) + oy, Y(A[4]) + oy)); pad(H, pl, (max(a, s0), max(e, z0), min(b, s1), min(f, z1)), out, col, .008, .004); continue
-                P = [(X(A[1] + A[3]*math.cos(t)) + ox, Y(A[2] + A[3]*math.sin(t)) + oy) for t in (2*math.pi*i/28 for i in range(28))] if A[0] == 'disc' else [(X(x) + ox, Y(y) + oy) for x, y in A[1]]
-                if sum(P[i-1][0]*P[i][1] - P[i][0]*P[i-1][1] for i in range(len(P))) < 0: P = P[::-1]
-                n = len(P); H.put(col, [pl(a, b, .004) for a, b in P] + [pl(a, b, out) for a, b in P], [range(n, 2*n)] + [(i, (i+1) % n, n + (i+1) % n, n + i) for i in range(n)])
+            P = [(A[1], A[2]), (A[3], A[2]), (A[3], A[4]), (A[1], A[4])] if A[0] == 'rect' else [(A[1] + A[3]*math.cos(t), A[2] + A[3]*math.sin(t)) for t in (2*math.pi*i/28 for i in range(28))] if A[0] == 'disc' else A[1]; mx, my = (sum(p[i] for p in P)/len(P) for i in (0, 1)); out, col = A[-2], tinted(tex, A[-1])
+            for du in range(math.floor(ru[0] + .02), max(math.floor(ru[0] + .02) + 1, math.ceil(ru[1] - .02))):
+                for dv in range(math.floor(rv[0] + .02), max(math.floor(rv[0] + .02) + 1, math.ceil(rv[1] - .02))):
+                    if not (ru[0] - .02 <= mx/w + du <= ru[1] + .02 and rv[0] - .02 <= 1 - my/h + dv <= rv[1] + .02): continue
+                    Q = [((1 - y/h + dv, x/w + du) if r.turned else (x/w + du, 1 - y/h + dv)) for x, y in P]; Q = [(r.su*a + r.s_, r.sv*b + r.z_) for a, b in Q]
+                    if A[0] == 'rect':
+                        q = (max(s0, min(a for a, _ in Q)), max(z0, min(b for _, b in Q)), min(s1, max(a for a, _ in Q)), min(z1, max(b for _, b in Q)))
+                        if q[2] - q[0] > .01 and q[3] - q[1] > .01: pad(H, pl, q, out, col, .008, .004)
+                        continue
+                    if sum(Q[i-1][0]*Q[i][1] - Q[i][0]*Q[i-1][1] for i in range(len(Q))) < 0: Q = Q[::-1]
+                    n = len(Q); H.put(col, [pl(a, b, .004) for a, b in Q] + [pl(a, b, out) for a, b in Q], [range(n, 2*n)] + [(i, (i+1) % n, n + (i+1) % n, n + i) for i in range(n)])
 def sheets(ART, **k): return lambda land, slot, F: sheet(land, slot, F, ART, **k)
 def star(x, y, r, n=4, q=.28, a=0): return [(x + (r if i % 2 == 0 else r*q)*math.sin(math.pi*i/n + a), y - (r if i % 2 == 0 else r*q)*math.cos(math.pi*i/n + a)) for i in range(2*n)]
 def arc(x, y, r, a, b, n=14): return [(x + r*math.cos(math.radians(a + (b - a)*i/n)), y + r*math.sin(math.radians(a + (b - a)*i/n))) for i in range(n + 1)]
