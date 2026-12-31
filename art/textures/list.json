@@ -1,0 +1,38 @@
+{
+ "leaf_ramp": {
+  "metres": 1,
+  "rough": 0.8,
+  "bump": 0,
+  "cutout": false,
+  "season": [
+   "leaf_ramp_spring",
+   "leaf_ramp",
+   "leaf_ramp_autumn",
+   "leaf_ramp_winter"
+  ]
+ },
+ "grass_ramp": {
+  "metres": 1,
+  "rough": 0.85,
+  "bump": 0,
+  "cutout": false,
+  "season": [
+   "grass_ramp",
+   "grass_ramp",
+   "grass_ramp_autumn",
+   "grass_ramp_winter"
+  ]
+ },
+ "kusa_ramp": {
+  "metres": 1,
+  "rough": 0.85,
+  "bump": 0,
+  "cutout": false,
+  "season": [
+   "kusa_ramp",
+   "kusa_ramp",
+   "kusa_ramp_autumn",
+   "kusa_ramp_winter"
+  ]
+ }
+}
