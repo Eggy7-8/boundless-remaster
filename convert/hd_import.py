@@ -134,7 +134,7 @@ for f in sorted(glob.glob(HD + '/meshes/*.glb')):
         for part, size in ((1, 1), (.5, .22), (.22, .09)): x = u.StaticMeshReductionSettings(); x.percent_triangles = part; x.screen_size = size; L.append(x)
         o.reduction_settings = L; sub.set_lods(mesh, o)
     lib.set_metadata_tag(mesh, 'Source', mark); done += 1
-    if lib.save_asset(path, only_if_is_dirty=False): os.makedirs(HD + '/done', exist_ok=True); open(f'{HD}/done/{n}', 'w').write(mark)
+    if lib.save_asset(path, only_if_is_dirty=False) and None not in [made.get(str(x.material_slot_name)) for x in slots]: os.makedirs(HD + '/done', exist_ok=True); open(f'{HD}/done/{n}', 'w').write(mark)
     else: u.log_error('REMASTER not saved: ' + n); bad += 1
 if looks: json.dump(seasons, open(seasons_file, 'w')); lib.save_directory(TO, only_if_is_dirty=True, recursive=True)
 u.log(f'REMASTER hd: {done} models new, {bad} problems; textures not painted yet: {" ".join(sorted(missing)) or "none"}')

@@ -444,7 +444,7 @@ def stacks(n):
             t=k/25
             f=math.sin(math.pi*min(1,t*.93+.07))**.7
             y_=.35*math.sin(t*7+i)*t
-            m.ball((x+dx*t+r.uniform(-.1,.1),y+dy*t+y_,h+.10+.16*math.sin(3*t)),.17+.36*f*(.8+.4*r.random()),render('dfe4e8'),(1.35,.85,.62),n=2)
+            m.ball((x+dx*t+r.uniform(-.1,.1),y+dy*t+y_,h+.01+.079*math.sin(3*t)),.17+.36*f*(.8+.4*r.random()),'clear__dfe4e8',(1.35,.85,.165),n=2,sway=lambda p:.36)
     m.save()
 
 def shed(n):
@@ -480,11 +480,11 @@ def outfalls(n):
             pts=[]
             for i in range(n_):
                 g=2*math.pi*i/n_
-                pts.append((x+w*q*math.sin(g)*(.62-.30*math.cos(g))*(1+.07*math.sin(5*g+x)),y-d*(.42*q-.42*q*math.cos(g))-.02))
+                pts.append((x+w*q*math.sin(g)*(.82-.30*math.cos(g))*(1+.07*math.sin(5*g+x)),y-d*(.42*q-.42*q*math.cos(g))-.02))
             plate(m,pts,z,'flat__'+c)
         for j in range(2):
             t=j*.3
-            path=[(x+w*math.sin(g)*(.80+.3*t),y-d*(.62+.32*t+.22*math.cos(g)),-.500) for g in [i*.18-1.08 for i in range(13)]]
+            path=[(x+w*math.sin(g)*(.94+.3*t),y-d*(.64+.435*t+.22*math.cos(g)),-.500) for g in [i*.18-1.08 for i in range(13)]]
             m.tube(path,[.006+.03*math.sin(k*math.pi/12) for k in range(13)],'flat__c4ece6',5)
         for j in range(9):
             m.ball((x+w*r.uniform(-.63,.63),y-d*r.uniform(.03,.51),-.492),r.uniform(.048,.132),'flat__d3f3eb',scale=(.79,1.22,.34),n=1)

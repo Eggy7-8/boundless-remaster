@@ -3,6 +3,7 @@ import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from drift_parts import *
 import houses_52 as common
+import bmesh
 
 blue, navy, red = metal('277fa5'),metal('175676'),metal('bd1748')
 
@@ -50,6 +51,7 @@ def cottage(m):
     # West dormer and little tiled door hood.
     T=put(-1.98,.25,3.075,W)
     start=len(m.bm.verts)
+    m.box((-.48,0,-.38),(.48,.72,.012),oak,.012)
     m.prism([(-.48,0),(.48,0),(0,.53)],0,.72,oak,.012)
     for s in (-1,1):
         slope(m,s,s*.57,0,0,.57,-.2,1.06,red,beam,oak,(.26,.2))
@@ -238,6 +240,11 @@ def center(n):
     # reaches the north edge of the footprint in both of these areas.
     class LocalCenter(Model):
         def save(self,**kw):
+            # The common vault skin faces inward when backface culling is on.
+            roof=[f for f in self.bm.faces if self.mats[f.material_index]==common.RED
+                  and min(v.co.z for v in f.verts)>4.39 and max(v.co.z for v in f.verts)>4.50]
+            bmesh.ops.reverse_faces(self.bm,faces=roof)
+            self.prism([(.94*cos(pi*i/20),4.39+.72*sin(pi*i/20)) for i in range(21)],1.91,1.99,common.RED,.012)
             self.box((-1.56,2.23,.20),(1.56,2.645,3.86),metal('304779'),.046)
             self.box((-1.64,2.21,3.80),(1.64,2.69,3.94),metal('ce3219'),.033)
             for x in (-1,0,1):

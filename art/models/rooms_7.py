@@ -1,4 +1,4 @@
-﻿"""Offices. Shared furniture also used in homes, galleries and laboratories."""
+"""Offices. Shared furniture also used in homes, galleries and laboratories."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from room_parts import *
@@ -20,8 +20,40 @@ def bound(fn, low, high):
             for v in m.bm.verts: v.co[i] = a + (v.co[i]-l)*(b-a)/(h-l)
     return draw
 
+def hoop(m, section, center, color, n=32, M=None):
+    """Revolve a closed cross section without filling the opening."""
+    bm=bmesh.new()
+    P=section[:-1] if section[0]==section[-1] else section
+    if area(P)<0: P=P[::-1]
+    rings=[]
+    for r,z in P:
+        rings.append([bm.verts.new((center[0]+r*math.cos(i*math.tau/n),
+                                    center[1]+r*math.sin(i*math.tau/n),center[2]+z)) for i in range(n)])
+    for i,B in enumerate(rings):
+        A=rings[i-1]
+        for j in range(n): bm.faces.new((A[j-1],A[j],B[j],B[j-1]))
+    m.add(bm,color,M=M)
+
+def finish(key,draw):
+    """Tint wood, cloth and glass, keeping paper, hardware and paint distinct."""
+    def build(m):
+        draw(m)
+        for i,name in enumerate(m.mats):
+            base,_,c=name.partition('__')
+            if base!='flat': continue
+            if key in (0,2,6,23,30,31,38,81,82,86,144) and c in (
+                '19aaaa','129fa4','3f9fc8','62b8d8','3587ef','63c6fa','35bada','6dd865',
+                '2c6f86','6cc4d8','4c9fb4','ffe39a','87e0cf','9ce8ef','b4ebfb'):
+                m.mats[i]='lamp__'+c
+            if key in (94,95): m.mats[i]='carpet__'+c
+            if key in (3,4,5,11,14,15,25,30,33,74,77) and int(c[:2],16)>int(c[4:],16)+36:
+                m.mats[i]='wood__'+c
+            if key in (79,80) and c in ('687c89','8397a2','566a77','768998','95a7b1'):
+                m.mats[i]='marble__'+c
+    return build
+
 def catalog(group, items):
-    return {'i%d_%d'%(group,k):v for k,v in items.items()}
+    return {'i%d_%d'%(group,k):finish(k,v) for k,v in items.items()}
 
 def shell(m, blue=False):
     c = '1c88bc' if blue else '35a27c'
@@ -166,10 +198,12 @@ def exhibit(m, butterfly=False):
         m.ball((0,.085,1.39),.102,F('7491aa'),(.84,.96,3.4))
         for s in (-1,1):
             for j,p in enumerate(([ (.02,1.38),(.112,1.708),(.52,1.84),(.55,1.557),(.367,1.395),(.135,1.32)],[(.025,1.33),(.38,1.378),(.414,1.178),(.215,1.075),(.075,1.161)])):
-                P=rounded(p,.064,3)
+                P=rounded(p if area(p)>0 else p[::-1],.064,2)
                 T=place(0,.063,turn=s*32,size=(s,1,1))
                 m.prism(P,-.056,.064,c,.021,M=T)
                 m.prism(grow(P,-.056),-.077,-.037,F('99b4cb'),.012,M=T)
+            m.ball((.327,-.076,1.575),.062,c,(1,.36,1),n=2,M=T)
+            m.tube([(.094,-.081,1.39),(.255,-.081,1.54),(.314,-.081,1.574)],.014,c,6,M=T)
             m.tube([(0,.074,1.62),(.087*s,.04,1.74),(.135*s,.046,1.793)],.014,c)
     else:
         c=F('797d80')

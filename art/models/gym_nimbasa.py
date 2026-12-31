@@ -50,6 +50,7 @@ def rail(n):
             a, b = e.verts; d = b.co - a.co; t = (v.co - a.co).dot(d)/max(1e-9, d.length_squared)
             if .001 < t < .999 and (a.co + d*t - v.co).length < .02: bmesh.utils.edge_split(e, a, t); break
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.03); bmesh.ops.dissolve_limit(bm, angle_limit=.02, verts=bm.verts, edges=bm.edges); round_(bm); bm.normal_update(); B = loops(bm); T = [[p.co.copy() for p in f.verts] for f in bm.faces]; N = [[p.normal.copy() for p in f.verts] for f in bm.faces]; bm.free()
+    tree = BVHTree.FromPolygons([p for P in T for p in P], [range(sum(map(len, T[:i])), sum(map(len, T[:i])) + len(T[i])) for i in range(len(T))])
     body = bmesh.new(); top = lambda p, u, s, h: p + s*.05 - u*h
     for P, U in zip(T, N): body.faces.new([body.verts.new(p - u*.05) for p, u in zip(P, U)]); body.faces.new([body.verts.new(p - u*.42) for p, u in zip(P, U)][::-1])
     m.add(body, IRON)
@@ -66,7 +67,7 @@ def rail(n):
                 if j % 8 or not f.holds(i + mid, j/8): continue
                 p = f.at(i + mid, j/8); d = f.at(i + mid, j/8 + .25) - p; l = max(.26, min(d.length, .42))
                 if d.length < .02 or any((p - q).length < .5 for q in seen): continue
-                seen.append(p); s = f.n.cross(d.normalized()); Q = [p + f.n*.0 + d.normalized()*(l*x) + s*(.105*y) for x, y in ((-1, -.6), (-.85, -1), (.85, -1), (1, -.6), (1, .6), (.85, 1), (-.85, 1), (-1, .6))]; R = [q - f.n*.05 for q in Q]
+                seen.append(p); hit = tree.ray_cast(p + f.n, -f.n, 2); p = hit[0] or p; d -= (hit[1] or f.n)*d.dot(hit[1] or f.n); s = f.n.cross(d.normalized()); Q = [p + f.n*.0 + d.normalized()*(l*x) + s*(.105*y) for x, y in ((-1, -.6), (-.85, -1), (.85, -1), (1, -.6), (1, .6), (.85, 1), (-.85, 1), (-1, .6))]; R = [q - f.n*.05 for q in Q]
                 b = bmesh.new(); t, w = [b.verts.new(q) for q in Q], [b.verts.new(q) for q in R]; b.faces.new(t); [b.faces.new((w[k-1], w[k], t[k], t[k-1])) for k in range(8)]; b.normal_update(); (bmesh.ops.reverse_faces(b, faces=b.faces) if t[0].link_faces[0].normal.dot(f.n) < 0 else None); m.add(b, glow, .012, segments=1)
     # glass tunnels with their collars
     G = [f for s in S if s.endswith('arch1_3g') for f in S[s]]; runs = {}
@@ -158,7 +159,7 @@ def laser(land, slot, F):
         else: old(.9, 1, .62, mat='lamp__ffffff', flat=True, up=.01, soft=True)(land, slot, g)
 def patches(land, slot, F):
     """Light thrown about by the mirror ball or a pattern lamp: the old picture, traced, a hair over what it falls on."""
-    old(.9, 1, .7, mat='lamp__ffffff', flat=True, up=.02, soft=True, merge=6)(land, slot, F)
+    base = len(land.m.bm.verts); relief(land, slot, F, mat='lamp__b4b4b4', flat=True, up=.02, soft=True, merge=6); lit_like(land, base, F, .9, 1)
 def mirrors(land, slot, F):
     """The mirror ball's picture is a grid of single dots: each becomes a small slanted tile of light."""
     a = pixels(slot); h, w = a.shape[:2]; bm = bmesh.new(); base = len(land.m.bm.verts); K = []
@@ -176,7 +177,7 @@ def mirrors(land, slot, F):
                 try: bm.faces.new([bm.verts.new(p) for p in (P if sg > 0 else P[::-1])])
                 except ValueError: pass
     land.m.add(bm, 'lamp__b4b4b4', smooth=False); lit_like(land, base, F, .9, 1)
-MAKERS = {f'coaster_rail{i}{s}': rail for i in range(4) for s in 'ab'} | {f'coaster_switch{i}{s}': switch for i in range(4) for s in 'ab'} | dict(coaster_cart=cart, runway7=beam_, runway8=beam_, runway9=beam_, runway10=beam_, runway22=lamps_, runway24=lamps_, runway26=lamps_, runway20=lights(rhythm), runway28=lights(patches), runway30=lights(mirrors), runway32=lights(laser), runway18=lights(neon(flat=True, soft=True, up=.01, merge=6)), runway12=lights(neon(flat=True, soft=True, up=.01, merge=6)))
+MAKERS = {f'coaster_rail{i}{s}': rail for i in range(4) for s in 'ab'} | {f'coaster_switch{i}{s}': switch for i in range(4) for s in 'ab'} | dict(coaster_cart=cart, runway7=beam_, runway8=beam_, runway9=beam_, runway10=beam_, runway22=lamps_, runway24=lamps_, runway26=lamps_, runway20=lights(rhythm), runway28=lights(patches), runway30=lights(mirrors), runway32=lights(laser), runway18=lights(neon(flat=True, up=.01, soft=True, merge=3, tol=.45)), runway12=lights(neon(flat=True, up=.01, soft=True, merge=3, tol=.45)))
 if __name__ == '__main__':
     import traceback
     for n in sys.argv[sys.argv.index('--') + 1:] or MAKERS:

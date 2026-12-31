@@ -1,8 +1,16 @@
 """Driftveil City, the way to the PWT and Route 6. bash convert/blend.sh art/models/houses_8.py [names]"""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from houses_6 import *
-import houses_53 as ranch
 import houses_9
+import rooms_50
+from drift_parts import fit
+
+class Fittings(Model):
+    # At map scale a single chamfer is enough for glazing bars and shelf edges.
+    def add(self,bm,mat,bevel=0,**kw):
+        if 0<bevel<=.036: kw['segments']=1
+        return super().add(bm,mat,bevel,**kw)
+
 GREEN, GREEN_D, GOLD, GOLD_D = pane('3fc494'), pane('2f9a74'), metal('e0c22c'), metal('a8861c')
 
 # ---- the green-glass houses
@@ -27,31 +35,33 @@ def hotel(n):      # rose stone, two navy belts, a green glass floor and a glaze
         for x in (-.75, 1.75): m.box((x - .075, Y0 - .10, .44), (x + .075, Y0, 2.14), GOLD, .02)
     # belts, the glass floor
     P = rect(X0, Y0, X1, Y1); q = soft(P, .05, 2, True); belt = lambda z, o, k=1.0: sweep(m, q, soft([(-.03, z), (o*.7, z), (o, z + .08*k), (o, z + .27*k), (o*.55, z + .38*k), (-.05, z + .38*k)], .035, 2), navy_)
-    sweep(m, q, soft([(-.02, 2.08), (.10, 2.08), (.10, 2.17), (-.02, 2.17)], .02, 1), GOLD); belt(2.16, .13); sweep(m, q, [(.02, 2.5), (.02, 3.95)], frame)
+    sweep(m, q, soft([(-.02, 2.08), (.10, 2.08), (.10, 2.17), (-.02, 2.17)], .02, 1), GOLD); belt(2.16, .13); sweep(m, q, [(-.14, 2.5), (-.14, 3.95)], frame)
     for i, (a, b) in enumerate(zip(P, P[1:] + P[:1])): band(m, a, b, 2.56, 1.34, 8 if i % 2 == 0 else 5, frame, GREEN, .075, .07); T, L = edge_of(a, b); k = 8 if i % 2 == 0 else 5; [m.box((.09 + j*(L - .02)/k, -.045, 3.30), ((j + 1)*L/k - .09, .03, 3.42), pane('86e8c4'), .01, M=T) for j in range(k)]
     belt(3.84, .14, 1.2); sweep(m, q, soft([(-.02, 4.26), (.07, 4.28), (.07, 4.46), (.0, 4.50), (-.16, 4.50), (-.18, 4.40)], .025, 2), pale); plate(m, rect(X0 + .1, Y0 + .1, X1 - .1, Y1 - .1), 4.42, nav2)
     # the vault: panes between hoops, gold ends and ridge, a fan at both ends
     r, h, z = 2.18, 1.14, 4.42; f = lambda t, d=0: (c + (r + d)*cos(pi*t), z + (h + d)*sin(pi*t)); y0, y1 = -1.06, 1.76; K = 10
     for i in range(K):
         for j in range(4):
-            ya, yb = y0 + (y1 - y0)*j/4, y0 + (y1 - y0)*(j + 1)/4; A, B = f(i/K + .006), f((i + 1)/K - .006); m.quad([(A[0], yb - .03, A[1]), (A[0], ya + .03, A[1]), (B[0], ya + .03, B[1]), (B[0], yb - .03, B[1])], GREEN if i in (2, 3, 6, 7) else GREEN_D if i in (0, 9) else pane('62d8ae'))
+            ya, yb = y0 + (y1 - y0)*j/4, y0 + (y1 - y0)*(j + 1)/4; A, B = f(i/K + .006), f((i + 1)/K - .006); m.quad([(A[0], yb - .03, A[1]), (A[0], ya + .03, A[1]), (B[0], ya + .03, B[1]), (B[0], yb - .03, B[1])][::-1], GREEN if i in (2, 3, 6, 7) else GREEN_D if i in (0, 9) else pane('62d8ae'))
     for j in range(5): y = y0 + (y1 - y0)*j/4; m.tube([(*[f(t/20, .0)[0]], y, f(t/20, .0)[1]) for t in range(21)], .045 if 0 < j < 4 else .03, frame if 0 < j < 4 else GOLD, 6)
     for i in range(1, K): X = f(i/K); m.cyl((X[0], y0, X[1]), (X[0], y1, X[1]), .022, frame, 5, 0)
     arc_ = lambda d: [f(t/22, d) for t in range(23)]
+    m.prism(arc_(-.08), y0+.02, y1-.02, GREEN_D, .012)
     for y in (y0, y1): m.prism(arc_(.07) + arc_(-.13)[::-1], y - .07, y + .07, GOLD, .03)
     m.box((c - .10, y0 - .05, z + h - .02), (c + .10, y1 + .05, z + h + .09), GOLD, .03)
     for y, s in ((y0, 1), (y1, -1)):
         m.prism(arc_(-.12), y + s*.01, y + s*.04, GREEN_D, 0); m.prism([(c + 1.62*cos(pi*t/16), z + .84*sin(pi*t/16)) for t in range(17)], y - s*.02, y + s*.02, pane('62d8ae'), .01); m.prism([(c + .95*cos(pi*t/16), z + .46*sin(pi*t/16)) for t in range(17)], y - s*.05, y + s*.01, navy_, .02)
         for i in range(1, 6): t = pi*i/6; m.cyl((c + .9*cos(t), y - s*.03, z + .44*sin(t)), (c + 2.05*cos(t), y - s*.03, z + 1.02*sin(t)), .028, frame, 6, 0)
+    if not door: fit(m,(-1.94,-1.38,.19),(2.94,1.94,5.54))
     m.save(floor=.2)
 
 def grand(n):      # the hall with two wings that curve, a drum between them, a glazed porch
-    m = Model(n); c = .5; ivory_ = stucco('ece0b4'); wallc = stucco('d8ca98'); shade_ = stucco('a89a68'); white = stucco('f6f2e0'); och, och2 = stucco('d8a41c'), stucco('ba8410'); frame = metal('174e3c')
+    m = Fittings(n); c = .5; ivory_ = stucco('ece0b4'); wallc = stucco('d8ca98'); shade_ = stucco('a89a68'); white = stucco('f6f2e0'); och, och2 = stucco('d8a41c'), stucco('ba8410'); frame = metal('174e3c')
     wing = lambda s: [(c + s*x, y) for x, y in [(1.40, 2.75), (1.40, -1.14), (1.98, -1.24), (2.46, -.96), (2.74, -.42), (2.88, .3), (2.88, 2.75)]]
     for s in (-1, 1):
-        P = wing(s) if s > 0 else wing(s)[::-1]; q = soft(P, [.02, .03, .3, .3, .3, .3, .03], 4, True) if s > 0 else soft(P, [.03, .3, .3, .3, .3, .03, .02], 4, True)
+        P = wing(s) if s > 0 else wing(s)[::-1]; q = soft(P, [.02, .03, .3, .3, .3, .3, .03], 2, True) if s > 0 else soft(P, [.03, .3, .3, .3, .3, .03, .02], 2, True)
         sweep(m, q, [(0, .2), (0, 4.8)], wallc); 
-        for z, z2, o, col in ((.17, .32, .13, och2), (.32, .74, .09, och), (.74, .82, .12, och2), (.82, 1.24, .09, och), (1.24, 1.34, .11, och2), (1.98, 2.08, .05, ivory_), (4.36, 4.48, .06, shade_), (4.48, 4.66, .10, ivory_), (4.66, 4.96, .13, white)): sweep(m, q, soft([(-.02, z), (o, z), (o, z2), (-.02, z2)], .02, 2), col)
+        for z, z2, o, col in ((.17, .32, .13, och2), (.32, .74, .09, och), (.74, .82, .12, och2), (.82, 1.24, .09, och), (1.24, 1.34, .11, och2), (1.98, 2.08, .05, ivory_), (4.36, 4.48, .06, shade_), (4.48, 4.66, .10, ivory_), (4.66, 4.96, .13, white)): sweep(m, q, soft([(-.02, z), (o, z), (o, z2), (-.02, z2)], .02, 1), col)
         sweep(m, q, soft([(.12, 4.9), (.13, 5.0), (-.15, 5.0), (-.17, 4.9), (-.17, 4.7)], .02, 1), white); plate(m, q, 4.74, shade_); xa, xb = sorted((c + s*1.62, c + s*2.62)); boards(m, xa, xb, -.72, 2.55, -4.76, [stucco('cfc08c'), stucco('ddd0a0')], high=.17, M=FLAT)
         # panes on the outside: along the straight side and round the curve
         E_ = [(q[i], q[(i + 1) % len(q)]) for i in range(len(q))]; run = [(a, b) for a, b in E_ if min(abs(a[0] - c), abs(b[0] - c)) > 1.98 and max(a[1], b[1]) <= 2.76 and not (a[1] > 2.7 and b[1] > 2.7)]
@@ -82,8 +92,9 @@ def grand(n):      # the hall with two wings that curve, a drum between them, a 
     ark = lambda r, h, z=1.84, k=16: [(c + r*cos(pi*i/k), z + h*sin(pi*i/k)) for i in range(k + 1)]
     for i in range(10):
         for j in range(3):
-            ya, yb = -1.10 + j*.57, -1.10 + (j + 1)*.57; g = lambda t: (c + 1.20*cos(pi*t), 1.98 + .74*sin(pi*t)); A, B = g(i/10 + .008), g((i + 1)/10 - .008); m.quad([(A[0], yb - .02, A[1]), (A[0], ya + .02, A[1]), (B[0], ya + .02, B[1]), (B[0], yb - .02, B[1])], GREEN if (i + j) % 2 else pane('62d8ae'))
+            ya, yb = -1.10 + j*.57, -1.10 + (j + 1)*.57; g = lambda t: (c + 1.20*cos(pi*t), 1.98 + .74*sin(pi*t)); A, B = g(i/10 + .008), g((i + 1)/10 - .008); m.quad([(A[0], yb - .02, A[1]), (A[0], ya + .02, A[1]), (B[0], ya + .02, B[1]), (B[0], yb - .02, B[1])][::-1], GREEN if (i + j) % 2 else pane('62d8ae'))
     for j in range(4): m.tube([(x, -1.10 + j*.57, z) for x, z in ark(1.19, .74, 1.98)], .035, frame, 6)
+    m.prism(ark(1.16,.68,1.98),-1.12,.60,GREEN_D,.012)
     m.box((c - .07, -1.2, 2.68), (c + .07, .62, 2.78), och, .025); m.prism(ark(1.28, .84, 1.96) + ark(1.08, .66, 1.96)[::-1], -1.36, -1.10, och, .04); m.prism(ark(1.10, .68, 1.96) + ark(.66, .26, 1.96)[::-1], -1.30, -1.12, ivory_, .03); m.prism(ark(.70, .32, 1.94) + ark(.58, .20, 1.94)[::-1], -1.36, -1.14, och2, .02); m.box((c - 1.28, -1.36, 1.84), (c - .56, -1.1, 1.98), och, .025); m.box((c + .56, -1.36, 1.84), (c + 1.28, -1.1, 1.98), och, .025)
     for s in (-1, 1):
         x = c + s*1.10; m.box((x - .27, -1.36, .18), (x + .27, -1.0, 1.86), ivory_, .04)
@@ -103,7 +114,7 @@ def hotel_door(n):
 # ---- cottages with orange tiles
 PEACH, CREAM_, PINK = stucco('e6bd90'), stucco('f4deae'), stucco('f29aa4'); TILES = [stucco('e8702c'), stucco('d86424'), stucco('f07c34')]; RIDGE = stucco('c85420'); OAK = 'planks__8a5a34'
 def peach_wall(m, a, b, f, H=(), M=None):
-    wall(m, a, b, .2, 2.62, f, PEACH, H, M)
+    plain(m, lambda: wall(m, a, b, .2, 2.62, f, PEACH, H, M))
     for u, v in ([(a - .03, H[-1][0] - .02), (H[-1][2] + .02, b + .03)] if H and H[-1][1] == 0 else [(a - .03, b + .03)]): m.box((u, f - .05, .17), (v, f + .02, .76), PINK, .03, M=M); m.box((u, f - .07, .74), (v, f + .02, .82), stucco('c89a78'), .02, M=M)
     m.box((a - .02, f - .05, 2.24), (b + .02, f + .02, 2.38), CREAM_, .025, M=M)
 def stub(m, x, y, z0, z1, w=.36):      # the little chimneys
@@ -129,6 +140,7 @@ def long_cottage(n):
         for y in (ya, yb): m.prism([(y, zz + .06), (y, zz - .15), (mid, rz - .12), (mid, rz + .07)], x - .045, x + .045, stucco('a84a24'), .02, axis='x')
     gutter(m, (-X_, ya - .06, zz - .01), (X_, ya - .06, zz - .01), stucco('8a4c34'), .055); cap(m, (-X_ - .02, mid, rz + .07), (X_ + .02, mid, rz + .07), RIDGE, .10, .30)
     for s in (-1, 1): stub(m, s*1.69, -.78, 2.85, 3.46); stub(m, s*1.69, 1.0, 2.85, 3.46)
+    fit(m,(-2.31,-1.5,.25),(2.31,1.75,3.56))
     m.save(floor=.2)
 def round_cottage(n):
     m = Model(n); Y0, Y1 = -1.32, 1.28; P = [(-.80, Y0), (.80, Y0), (1.34, -.72), (1.34, .72), (.80, Y1), (-.80, Y1), (-1.34, .72), (-1.34, -.72)]
@@ -139,13 +151,14 @@ def round_cottage(n):
         if O: window(m, L/2, 1.20, .42, .62, 0, OAK, 'planks__a8703c', M=T, bars=(1, 2), edge=.07, out=.05)
         elif i in (1, 7, 3, 5): m.box((L/2 - .16, -.04, 1.46), (L/2 + .16, .02, 1.72), CREAM_, .02, M=T); [m.box((L/2 - .12, -.055, 1.51 + j*.07), (L/2 + .12, 0, 1.54 + j*.07), stucco('b08a68'), .006, M=T) for j in range(3)]
     door_stones(m, Y0)
-    r0, r1 = 1.60, .32; R = lambda r, z: [(r*K8*cos(pi/8 + pi*i/4 - pi/2 - pi/8 + pi/8), r*K8*sin(pi/8 + pi*i/4 - pi/2 - pi/8 + pi/8), z) for i in range(8)]
+    r0, r1 = 1.41, .32; R = lambda r, z: [(r*K8*cos(pi/8 + pi*i/4 - pi/2 - pi/8 + pi/8), r*K8*sin(pi/8 + pi*i/4 - pi/2 - pi/8 + pi/8), z) for i in range(8)]
     def R(r, z): return [(r*K8*cos(pi*(i - .5)/4 - pi/2), r*K8*sin(pi*(i - .5)/4 - pi/2), z) for i in range(8)]
     lo, hi = R(r0, 2.60), R(r1, 3.90); m.prism([p[:2] for p in R(r0 - .02, 0)], 2.44, 2.56, stucco('7a4430'), .02, axis='z'); skin(m, [R(r0 - .03, 2.54), R(r1, 3.86)], stucco('7a4430'), True)
     for i in range(8): j = (i + 1) % 8; tiles(m, lo[i], lo[j], hi[j], hi[i], TILES, (.30, .27), .05, seed=i); cap(m, V(lo[i]) + V((0, 0, .05)), V(hi[i]) + V((0, 0, .05)), RIDGE, .065, .24)
     for i in range(8): T, L = edge_of(lo[i][:2], lo[(i + 1) % 8][:2]); m.box((-.02, -.03, 2.45), (L + .02, .05, 2.61), stucco('a84a24'), .02, M=T)
     m.lathe([(.36, 3.84), (.36, 3.94), (.29, 3.98), (.29, 4.20), (.36, 4.24), (.36, 4.34), (.22, 4.36), (.20, 4.22), (0, 4.22)], (0, 0, 0), CREAM_, 16); m.lathe([(.38, 4.22), (.40, 4.30), (.36, 4.38), (.20, 4.38)], (0, 0, 0), TILES[0], 16)
     for s in (-1, 1): stub(m, s*.80, -.80, 2.95, 3.50, .30)
+    fit(m,(-1.45,-1.45,.25),(1.45,1.45,4.32))
     m.save(floor=.2)
 
 # ---- the chapel
@@ -172,7 +185,8 @@ def chapel(n):
         hull(m, [(x + i*r, j*r, z) for i in (-1, 1) for j in (-1, 1) for r, z in ((.15, 3.22), (.17, 3.34), (.10, 3.50), (.03, 3.62))], st, .02)
     cap(m, (-ex, 0, rz + .10), (ex, 0, rz + .10), st, .12, .34)
     # the porch block between two piers, a round arch, a coffered door niche
-    fy = -2.46; m.box((-1.42, -2.36, .3), (1.42, 1.0, 3.12), joint, .02)
+    start = len(m.bm.verts)
+    fy = -2.46; m.box((-1.42, -2.36, .3), (1.42, -.35, 3.12), joint, .02)
     for M, a, b, f in ((E, -2.3, -1.8, -1.42), (W, 1.8, 2.3, -1.42)): blocks(m, a, b, .5, 2.9, f, brick_, size=(.34, .15), depth=.03, gap=.014, M=M)
     doorway(m, -.86, .86, .25, 1.96, -4, -1.05)
     for s in (-1, 1):
@@ -184,6 +198,9 @@ def chapel(n):
     for s in (-1, 1): m.box((s*.93 - .10, -2.62, .3), (s*.93 + .10, -2.2, 1.82), st, .03)
     dark_inside(m, -.85, .85, .30, 1.90, -2.5, -1.1); m.box((-1.0, -2.95, .15), (1.0, -2.2, .30), st2, .03); m.box((-1.0, -2.78, 2.98), (1.0, -2.3, 3.24), st, .035)
     for s in (-1, 1): m.box((s*.42 - .03, -1.16, .3), (s*.42 + .03, -1.10, 1.9), 'flat__3a2c2a', .01)
+    m.bm.verts.ensure_lookup_table()
+    for v in m.bm.verts[start:]:
+        v.co.y -= .24*max(0,min(1,(-v.co.y-1.8)/.9))
     # skirt roof round the tower, the tower, its dome
     B, T_ = rect(-1.44, -2.62, 1.44, -.22), rect(-1.02, -2.32, 1.02, -.60); b_, t_ = [(*p, 3.24) for p in B], [(*p, 3.68) for p in T_]
     for i in range(4): j = (i + 1) % 4; m.quad([b_[i], b_[j], t_[j], t_[i]], slate[2]); tiles(m, b_[i], b_[j], t_[j], t_[i], slate, (.26, .22), .035, seed=i); cap(m, b_[i], t_[i], ridge, .05, .2)
@@ -199,6 +216,7 @@ def chapel(n):
         for i in range(8): j = (i + 1) % 8; m.quad([(*p[i], z), (*p[j], z), (*q[j], zz), (*q[i], zz)], slate[2]); tiles(m, (*p[i], z), (*p[j], z), (*q[j], zz), (*q[i], zz), slate, (.24, .20), .03, seed=i)
     for i in range(8): m.tube([(*p[i], z + .03) for p, z in rows], .04, ridge, 6)
     m.box((-.34, -1.86, 5.24), (.34, -1.18, 5.33), st, .025); hull(m, [(i*r, cy + j*r, z) for i in (-1, 1) for j in (-1, 1) for r, z in ((.20, 5.30), (.21, 5.44), (.12, 5.62), (.03, 5.78))], st, .02)
+    fit(m,(-3.01,-3.20,.25),(3.01,1.82,5.49))
     m.save(floor=.2)
 
 # ---- the gym of the Quake: blue glass towers in a brown castle
@@ -206,7 +224,7 @@ BR, BR2, OR, OR2, YL = metal('a0682c'), metal('7c4c1c'), metal('e09a1e'), metal(
 def star_ring(m, x, y, z, r, turn=0):
     T = put(x, y, z, Matrix.Rotation(radians(turn), 4, 'Z')); ring(m, (0, .05, 0), r*.80, r, .10, OR, 24, T); star(m, 0, 0, 0, r*.80, YL, M=T)
 def castle(n):
-    m = Model(n)
+    m = Fittings(n)
     def glassed(P, z0, z1, rows, frame=BR, w=.06):
         for i, (a, b) in enumerate(zip(P, P[1:])):
             T, L = edge_of(a, b); k = max(1, round(L/.42)); m.box((0, -.01, z0), (L, .08, z1), BR2, 0, M=T)
@@ -265,7 +283,14 @@ def castle(n):
     Q = [(-2.96, .46), (-2.96, 2.36), (2.96, 2.36), (2.96, .46)]
     for a, b in zip(Q, Q[1:]):
         for z0, z1, w, col in ((.12, 2.86, .13, BR2), (2.62, 2.78, .20, OR), (2.80, 3.10, .24, BR)): a_, b_ = V((*a, 0)), V((*b, 0)); T, L = edge_of(a, b); m.box((-w, -w, z0), (L + w, w, z1), col, .035, M=T)
+    glassed([(2.76,2.51),(.94,2.51),(-.94,2.51),(-2.76,2.51)],.7,2.33,3)
+    for x in (-2.85,-.94,.94,2.85):
+        m.box((x-.09,2.46,.12),(x+.09,2.75,2.7),BR,.026)
+        m.box((x-.14,2.45,.08),(x+.14,2.81,.39),OR,.024)
     plate(m, rect(-2.8, -.6, 2.8, 2.25), 2.36, metal('5a3a18'))
+    for j in range(7):
+        y=.36+.27*j
+        m.box((-2.81,y,2.37),(2.81,y+.25,2.44),BR if j%2 else BR2,.012)
     m.save(floor=.12)
 def castle_door(n):
     m = Model(n); R_, D_ = metal('c03a3c'), metal('7a2024')
@@ -279,7 +304,7 @@ def castle_door(n):
 
 # ---- the market hall
 def market(n):
-    m = Model(n); post, st, dark = map(metal, 'aeb0bc 7e808a 50535e'.split()); roof_ = [metal('b4b6c4'), metal('a2a5b4')]; seam = metal('d4d6e2'); wood_ = ['planks__947b63', 'planks__a88e72']; box_ = stucco('b8bac0'); rust = metal('a85220')
+    m = Fittings(n); post, st, dark = map(metal, 'aeb0bc 7e808a 50535e'.split()); roof_ = [metal('b4b6c4'), metal('a2a5b4')]; seam = metal('d4d6e2'); wood_ = ['planks__947b63', 'planks__a88e72']; box_ = stucco('b8bac0'); rust = metal('a85220')
     for x in (-3.845, 3.845):
         for y in (-3.845, -1.155, 1.155, 3.845): m.box((x - .22, y - .22, .2), (x + .22, y + .22, .42), st, .03); m.box((x - .155, y - .155, .4), (x + .155, y + .155, 3.05), post, .035); m.box((x - .20, y - .20, 2.78), (x + .20, y + .20, 2.98), st, .025)
     m.box((-3.72, -3.9, .16), (3.72, 3.9, .255), stucco('706452'), .02); blocks(m, -3.68, 3.68, -3.86, 3.86, -.25, [stucco('7b735a'), stucco('6b6350')], size=(.74, .74), depth=.02, gap=.03, M=FLAT, bond=0)
@@ -313,8 +338,8 @@ def market(n):
                     u0, v0 = x0 + .06 + i*.645, y0 + .06 + j*(y1 - y0 - .1)/2; u1, v1 = u0 + .60, v0 + (y1 - y0 - .2)/2; k = fruit[(i + j*2 + ix + iy) % 4]
                     for a, b in (((u0, v0), (u1, v0 + .04)), ((u0, v1 - .04), (u1, v1)), ((u0, v0), (u0 + .04, v1)), ((u1 - .04, v0), (u1, v1))): m.box((*a, 1.10), (*b, 1.24), wood_[1], .01, segments=1)
                     m.quad([(u0, v0, 1.14), (u1, v0, 1.14), (u1, v1, 1.14), (u0, v1, 1.14)], 'planks__6b4a34')
-                    for p in range(3):
-                        for q in range(4): m.ball((u0 + .125 + p*.175 + r.uniform(-.02, .02), v0 + .14 + q*(v1 - v0 - .28)/3 + r.uniform(-.02, .02), 1.20 + r.uniform(0, .03)), .092, 'flat__' + r.choice(k), n=1)
+                    for p in range(2):
+                        for q in range(3): m.ball((u0 + .16 + p*.25 + r.uniform(-.02, .02), v0 + .15 + q*(v1 - v0 - .30)/2 + r.uniform(-.02, .02), 1.21 + r.uniform(0, .03)), .118, 'flat__' + r.choice(k), n=1)
             for dx in (-.72, .72): m.cyl((x + dx, (y0 + y1)/2, 1.0), (x + dx, (y0 + y1)/2, 2.82), .045, st, 8)
             for dx in (-.42, .42): T = put(x + dx, (y0 + y1)/2 - .03, 1.96); m.box((-.36, -.05, -.34), (.36, .05, .34), wood_[0], .025, M=T); m.box((-.30, -.065, -.28), (.30, .065, .28), metal('2c4238'), .015, M=T); text_lines(m, -.24, .24, -.22, .22, -.065, metal('d8dcc8'), M=T); text_lines(m, -.24, .24, -.22, .22, -.065, metal('d8dcc8'), M=join(T, N))
             f = -4.30 if y0 < 0 else 4.30; m.box((x - 1.02, f - .06, 2.70), (x + 1.02, f + .06, 3.02), rust, .03); m.box((x - .96, f - .085, 2.78), (x + .96, f + .085, 2.94), metal('cc7034'), .02)
@@ -323,6 +348,7 @@ def market(n):
     for s in (-1, 1):
         for y, w in ((-2.5, 2.3), (0, 2.0), (2.5, 2.3)):
             if s > 0: m.box((3.98, y - w/2, 2.68), (4.12, y + w/2, 3.02), rust, .03); m.box((4.08, y - w/2 + .06, 2.76), (4.145, y + w/2 - .06, 2.94), metal('cc7034'), .02)
+    fit(m,(-4.25,-4.37,.25),(4.25,4.37,4.75))
     m.save(floor=.24)
 
 # ---- the way to the tournament: a blue ribbed roof on grey walls
@@ -395,16 +421,27 @@ def lab(n):
         for i in range(k): m.box((-2.42, .06 + i*(L - .08)/k, .02), (2.42, .02 + (i + .86)*(L - .08)/k, .085), blue2_ if i % 2 else blue1_, .022, M=T)
     for y in (.33,): m.box((-2.95, y - .14, f(y) - .05), (2.95, y + .14, f(y) + .06), lite, .03)
     m.box((-2.95, 1.62, 4.40), (2.95, 1.80, 4.70), lite, .035); m.box((-2.95, -1.12, 3.52), (2.95, -.92, 3.76), lite, .035)
+    # Paired air intakes and a clerestory over the rear maintenance walk.
+    for x in (-2,-1,0,1,2):
+        m.box((x-.44,1.72,3.12),(x+.44,1.85,4.09),lite,.024)
+        m.box((x-.36,1.84,3.21),(x+.36,1.87,3.99),pane('7cb9ee'),.012)
+        m.box((x-.47,1.76,3.08),(x+.47,1.93,3.17),dark,.02)
+    for x in (-1.87,1.87):
+        m.box((x-.53,1.66,.73),(x+.53,1.79,1.76),dark,.022)
+        for j in range(7):
+            z=.82+.125*j
+            m.box((x-.45,1.78,z),(x+.45,1.86,z+.073),lite,.008)
     # the arch of the way in
     for s in (-1, 1): m.box((*[min(s*.62, s*1.30)], -2.58, .17), (max(s*.62, s*1.30), -1.9, 1.76), teal, .05); m.box((min(s*.74, s*1.18), -2.62, .42), (max(s*.74, s*1.18), -2.5, 1.62), g, .03); m.box((min(s*.86, s*1.06), -2.645, .56), (max(s*.86, s*1.06), -2.56, 1.48), pane('a8d0e0'), .02)
     m.prism([(-1.34, 1.70), (-1.34, 1.90), (-.72, 2.42), (.72, 2.42), (1.34, 1.90), (1.34, 1.70), (.60, 1.70), (.60, 1.86), (.40, 2.04), (-.40, 2.04), (-.60, 1.86), (-.60, 1.70)], -2.66, -1.86, lite, .05); m.prism([(-.46, 2.06), (.46, 2.06), (.38, 2.32), (-.38, 2.32)], -2.70, -2.6, blue1_, .02)
     dark_inside(m, -.62, .62, .32, 2.04, -2.40, -1.34); m.box((-.86, -2.7, .15), (.86, -2.2, .31), g, .025)
+    fit(m,(-3.38,-2.56,.19),(3.38,1.94,4.62))
     m.save(floor=.2)
 def lab_door(n):
     m = Model(n); a, b, f = -1.06, .06, metal('0a5c86'); m.box((a + .05, -.02, .48), (b - .05, .02, 1.94), pane('38b0e4'), .006)
     for u, v in (((a, .375), (a + .10, 2.0)), ((b - .10, .375), (b, 2.0)), ((a, .375), (b, .56)), ((a, 1.88), (b, 2.0)), ((-.54, .5), (-.46, 1.95)), ((a, 1.12), (b, 1.20))): m.box((u[0], -.05, u[1]), (v[0], .05, v[1]), f, .014)
     for x in (-.62, -.38): [m.box((x - .018, y - .012, 1.26), (x + .018, y + .012, 1.56), metal('dfe6ea'), .008) for y in (-.07, .07)]
-    m.box((-.98, -.03, 1.62), (-.60, .03, 1.76), pane('a4e2fa'), .01); m.box((-.40, -.03, 1.62), (-.02, .03, 1.76), pane('a4e2fa'), .01); m.save(floor=.3, ao=.7)
+    m.box((-.98, -.03, 1.62), (-.60, .03, 1.76), pane('a4e2fa'), .01); m.box((-.40, -.03, 1.62), (-.02, .03, 1.76), pane('a4e2fa'), .01); m.bm.transform(put(0,-.125,0)); m.save(floor=.3, ao=.7)
 
 # ---- the moon of Driftveil: a tower of green lamps on a bed of flowers
 def moon(n):
@@ -450,10 +487,10 @@ def band(m, p, q, z, h, count, frame, fill, bar=.055, depth=.095):
 
 # ---- the liner that comes into Castelia's harbour
 def liner(n):
-    m = Model(n); white, g1, g2, dark = map(metal, 'eceeef c2c6ca 8c9298 4a4e56'.split()); red_ = metal('8c2a2a'); deck = ['planks__e2a450', 'planks__d29444']; pool_ = metal('5ca0ac'); H = [(-19.85, 0), (-16.15, -6), (14, -6), (24.36, 0), (14, 6), (-16.15, 6)]
-    q = soft(H, [1.2, 1.4, 4, .5, 4, 1.4], 5, True); sweep(m, q, soft([(-.5, -.5), (-.22, .0), (-.10, .62), (-.04, 1.1)], .2, 2), red_); sweep(m, q, soft([(-.06, .60), (.02, .60), (.02, .74), (-.06, .74)], .02, 1), white); sweep(m, q, soft([(-.06, .72), (.0, 1.3), (.05, 1.95), (.05, 2.30), (-.10, 2.34), (-.12, 2.0)], .05, 2), white); sweep(m, q, soft([(.02, 1.18), (.075, 1.20), (.075, 1.36), (.03, 1.38)], .02, 1), g2)
+    m = Fittings(n); white, g1, g2, dark = map(metal, 'eceeef c2c6ca 8c9298 4a4e56'.split()); red_ = metal('8c2a2a'); deck = ['planks__e2a450', 'planks__d29444']; pool_ = metal('5ca0ac'); H = [(-19.85, 0), (-16.15, -6), (14, -6), (24.36, 0), (14, 6), (-16.15, 6)]
+    q = soft(H, [1.2, 1.4, 4, .5, 4, 1.4], 5, True); sweep(m, q, soft([(-.5, .06), (-.22, .15), (-.10, .62), (-.04, 1.1)], .2, 2), red_); sweep(m, q, soft([(-.06, .60), (.02, .60), (.02, .74), (-.06, .74)], .02, 1), white); sweep(m, q, soft([(-.06, .72), (.0, 1.3), (.05, 1.95), (.05, 2.30), (-.10, 2.34), (-.12, 2.0)], .05, 2), white); sweep(m, q, soft([(.02, 1.18), (.075, 1.20), (.075, 1.36), (.03, 1.38)], .02, 1), g2)
     inside = [(p[0]*.985, p[1]*.965) for p in q]; plate(m, inside, 2.02, 'planks__c48a40'); 
-    for a, b in ((-15.6, -13.6), (13.4, 19.5)): boards(m, -4.6 if a < 0 else -3.2, 4.6 if a < 0 else 3.2, a, b, -2.03, deck, high=.4, out=.02, M=join(E, FLAT), length=3)
+    for a, b in ((-15.6, -13.6), (13.4, 19.5)): boards(m, -4.6 if a < 0 else -3.2, 4.6 if a < 0 else 3.2, a, b, -2.03, deck, high=.4, out=.02, M=join(W, FLAT), length=3)
     for s in (-1, 1): boards(m, -13.8, 13.6, *sorted((s*5.05, s*5.72)), -2.03, deck, high=.33, out=.02, M=FLAT, length=3)
     for i, (a, b) in enumerate(zip(q, q[1:] + q[:1])):
         L = math.dist(a, b)
@@ -492,11 +529,12 @@ def liner(n):
     for s in (-1, 1):
         for k0, wd, col in ((0, .34, 'plaster__e8f8ff'), (.9, .20, 'plaster__bfe4f6'), (1.9, .14, 'plaster__9cd0ee')):
             rows = []
-            for i in range(41): t = i/40; x = -14.5 - 21*t; y = s*(5.9 - k0 + 2.0*t**.8 + .16*sin(i*.9 + k0*3)); w = wd*(1 - t)**.7*(.7 + .5*abs(sin(i*.7))) + .015; rows.append([(x, y - w, .07), (x, y + w, .07)])
+            for i in range(41): t = i/40; x = -14.5 - 21.48*t; y = s*(5.9 - k0 + 2.0*t**.8 + .16*sin(i*.9 + k0*3)); w = wd*(1 - t)**.7*(.7 + .5*abs(sin(i*.7))) + .015; rows.append([(x, y - w, .07), (x, y + w, .07)])
             skin(m, rows if s < 0 else rows, col); skin(m, [r_[::-1] for r_ in rows], col)
+    fit(m,(-35.98,-8,.06),(25,8,10.87))
     m.save(floor=.06)
 
-RR = ranch.MAKERS
-MAKERS = dict(o8_0=houses_9.center, o8_93=town.center_door, o8_102=bridge, o8_134=ranch.truck, o8_151=town.board_sign('green'), o8_152=town.board_sign('glass'), o8_153=town.stone_sign, o8_154=town.board_sign('wood'), o8_21=RR['o53_21'], o8_258=RR['o53_258'], o8_54=RR['o53_54'], o8_55=RR['o53_55'], o8_259=houses_9.blue_door,
+
+MAKERS = dict(o8_0=houses_9.center, o8_93=town.center_door, o8_102=bridge, o8_134=truck, o8_151=town.board_sign('green'), o8_152=town.board_sign('glass'), o8_153=town.stone_sign, o8_154=town.board_sign('wood'), o8_21=rooms_50.build, o8_258=rooms_50.build, o8_54=rooms_50.build, o8_55=rooms_50.build, o8_259=houses_9.blue_door,
     o8_257=castle_door, o8_264=lab_door, o8_327=hotel, o8_328=hotel, o8_329=grand, o8_401=hotel_door, o8_427=pass_, o8_439=lab, o8_44=long_cottage, o8_45=chapel, o8_46=round_cottage, o8_48=moon, o8_51=castle, o8_52=market, ship=liner)
 if __name__ == '__main__': main(MAKERS)

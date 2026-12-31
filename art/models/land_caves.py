@@ -25,7 +25,7 @@ def rock_(look, part='body'):
         if boulders not in land.late: land.late.append(boulders)
     return rule
 def boulders(land):
-    tex = 'rock_grey'; base_ = plain(tex); all_ = sum(f.area for _, G in land.rocks.values() for f, _ in G); size = max(.24, min(.60, math.sqrt(all_*3.7/110000)))      # one piece of land may have 150000 triangles
+    tex = 'rock_grey'; base_ = plain(tex); all_ = sum(f.area for _, G in land.rocks.values() for f, _ in G); size = max(.24, min(.60, math.sqrt(all_*3.7/90000)))      # one piece of land may have 150000 triangles
     for look, G in land.rocks.values():
         bm = bmesh.new(); foot = bm.verts.layers.float.new('foot'); ledge = bm.verts.layers.float.new('ledge'); lit = bm.verts.layers.float.new('lit'); full = np.percentile([max(c[:3]) for f, _ in G for c in f.c], 85) or 1; night = np.array(linear('0b0d10')); C = {k: np.array(linear(look[k])) for k in ('top', 'body', 'foot')}
         for f, part in G:
@@ -141,7 +141,7 @@ def hole(c):
     return rule
 def daylight(land, slot, F):
     """The way out: pale sky in the mouth, a lighter patch on the ground before it."""
-    land.faces([f for f in F if f.n.z < .6], 'flat__b4c0c2'); land.faces([f for f in F if f.n.z >= .6], 'dirt_path__b4a48c')
+    land.faces([f for f in F if f.n.z < .6], 'flat__b4c0c2'); land.faces([f for f in F if f.n.z >= .6], tinted('dirt_path', '9a8c78'))
 def wall_(land, slot, F):
     """The mine's walls; its flat tops are the darkness above."""
     top = [f for f in F if f.n.z > .97 and max(max(c[:3]) for c in f.c) < .12]; land.faces(top, 'flat__0b0d10'); rock_(EARTH)(land, slot, [f for f in F if f not in top])
@@ -180,8 +180,10 @@ def rails(kind):
     IRON, SHINE = 'metal_painted__6c665f', 'metal_painted__a59c90'; WOOD = ('planks__6a4c34', 'planks__745439', 'planks__5e4430')
     def rule(land, slot, F):
         m, r = land.m, land.r
-        for f, i, j, p in cells(F):
+        for f, i, j, p in ([(f, 0, 0, 0) for f in F] if kind in ('straight', 'broken') else cells(F)):      # straight track runs as far as its strip, not in whole pictures
             o = f.at(i, j); U, W = f.at(i + 1, j) - o, f.at(i, j + 1) - o; o = o - V((0, 0, .115)); up = V((0, 0, 1)); w = U.length
+            if kind in ('straight', 'broken'):      # some strips' pictures lie askew
+                snap = lambda d: V((d.x, 0, 0)) if abs(d.x) > abs(d.y) else V((0, d.y, 0)); a = [q[0] for q in f.uv]; b = [q[1] for q in f.uv]; U, W = snap(U), snap(W); c = sum((V((min(p.x for p in f.p), min(p.y for p in f.p), 0)), V((max(p.x for p in f.p), max(p.y for p in f.p), 0))), V())/2; o = V((c.x, c.y, o.z)) - U*(min(a) + max(a))/2 - W*(min(b) + max(b))/2; w = U.length
             def line(pts, tie=.5, gone=0):
                 """pts: the track's middle, evenly spaced points with the direction across."""
                 L = 0; last = -9
@@ -196,9 +198,11 @@ def rails(kind):
             su, sw = U.normalized(), W.normalized()
             if kind in ('straight', 'broken', 'fork'):
                 if kind == 'fork': line([(o + U*.5 + W*t, su) for t in (0, .5, 1)], .5)
-                else: line([(o + U*.5 + W*(t/4), su) for t in range(5)], .5, .38 if kind == 'broken' else 0)
+                else:
+                    v = [q[1] for q in f.uv]; u0 = math.floor(min(q[0] for q in f.uv) + .05); v0, v1 = min(v), max(v); n = max(2, round((v1 - v0)*W.length))
+                    for k in range(max(1, math.floor(max(q[0] for q in f.uv) - u0 + .2))): line([(o + U*(u0 + k + .5) + W*(v0 + (v1 - v0)*t/n), su) for t in range(n + 1)], .5, .38 if kind == 'broken' else 0)
             if kind in ('bend', 'fork'):      # from the lower edge's middle to the right edge's middle, round the lower right corner
-                c = o + U + W; R = .5; line([(c - U*(R*math.cos(t)) - W*(R*math.sin(t)), (-su*math.cos(t) - sw*math.sin(t)).normalized()) for t in (math.pi/2*q/8 for q in range(9))], .5)
+                c = o + U; R = .5; line([(c - U*(R*math.cos(t)) + W*(R*math.sin(t)), (-su*math.cos(t) + sw*math.sin(t)).normalized()) for t in (math.pi/2*q/8 for q in range(9))], .5)
     return rule
 def cart(land, g, lo, hi):
     """A mine cart: tub with slanting sides and an iron rim, chassis, four wheels, a heap of ore."""
@@ -278,7 +282,7 @@ RULES = [
     (r'd0yuka_001', ground('d0yuka_001', True)), (r'd0yuka_op1', patch()), (r'd0yuka_op2', pebbles), (r'd0koke01', moss), (r'd0kusa01', sprout), (r'd0sizuku|d0_miz2|d0_mizgiwa', drop), (r'd0_miz', pool),
     (r'd0kaidan_01', steps('planks', 'planks__94805c')), (r'd0dan_001', steps('dirt_path')), (r'd0ana_001b?', mouth()), (r'd0ana_002', hole('0e1014')), (r'd0ana_002b', daylight),
     # the mine
-    (r'd29cliff', wall_), (r'd29cliffue', rock_(E_, 'ledge')), (r'd29gake_002', rock_(E_, 'foot')), (r'd29gake_kai', dark()), (r'd29bedrock', ground('dirt_path__8f6848')), (r'd29ana2', hole('14100e')), (r'd29anab2?', daylight),
+    (r'd29cliff', wall_), (r'd29cliffue', rock_(E_, 'ledge')), (r'd29gake_002', rock_(E_, 'foot')), (r'd29gake_kai', dark()), (r'd29bedrock', ground(tinted('dirt_path', '7a563c'))), (r'd29ana2', hole('14100e')), (r'd29anab2?', daylight),
     (r'd29sen', rails('straight')), (r'd29sen_k', rails('broken')), (r'd29sen_m', rails('bend')), (r'd29sen_m2', rails('fork')), (r'd29torok', anew(cart, .3)), (r'd29wood1', solid('planks', .03)), (r'd29wood2|d29cave02|d29satirs3', solid('planks', .025)), (r'd29satirs', steps('planks', 'planks__b89860')),
     # the sewers
     (r'17kabe00', concrete()), (r'17kabe03', concrete('8a5a48')), (r'17kabe0[12]', fade('plaster__ffffff', 1.5)), (r'17miti01', fade('17miti00', 1.0)), (r'17suiro(01)?', fade('plaster__ffffff', 1.3)), (r'17simi0[0-3]|17sizuku0[01]|17hokori', drop),

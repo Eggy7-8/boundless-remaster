@@ -27,7 +27,10 @@ def measure(land, slot, F, depth=.05, merge=6, **k):
     share = (pixels(slot)[..., 3] > 110).mean(); lying = sum(f.area for f in F if abs(f.n.z) > .8)/max(1e-9, sum(f.area for f in F))
     if share < .06: return
     if lying > .7: relief(land, slot, F, **(dict(depth=.014, merge=min(merge, 4), calm=.12, thick=.03, up=.014, soft=share < .8) | k))
-    else: relief(land, slot, F, **(dict(depth=depth, merge=merge, up=depth, solid=.06 if share < .62 else 0) | k))
+    else:
+        wide = [f for f in F if f.area > .3*max((p - q).length for p in f.p for q in f.p)]      # threads and bars need none
+        if wide and share > .95 and not k.get('flat'): land.faces(wide, LID)      # behind the plates: no sky between a wall and its lid
+        relief(land, slot, F, **(dict(depth=depth, merge=merge, up=depth, solid=.06 if share < .62 else 0) | k))
 def old(dim=.75, alpha=None, bright=1, lids=True, **k):
     """relief in the old corners' colours; the black lids over the outside stay black."""
     def go(land, slot, F):
@@ -68,7 +71,7 @@ def crag(land, slot, F):
             bm = bmesh.new(); v = [bm.verts.new(p) for p in P]; q = bmesh.ops.convex_hull(bm, input=v) if len(v) > 3 else None
             if not q or not bm.faces: bm.free(); continue
             bmesh.ops.delete(bm, geom=list({e for e in q['geom_interior'] + q['geom_unused'] if isinstance(e, bmesh.types.BMVert)}), context='VERTS'); bmesh.ops.triangulate(bm, faces=bm.faces)
-            for _ in range(4): bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if e.calc_length() > .20], cuts=1, use_grid_fill=True); bmesh.ops.triangulate(bm, faces=bm.faces)
+            for _ in range(4): bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if e.calc_length() > .28], cuts=1, use_grid_fill=True); bmesh.ops.triangulate(bm, faces=bm.faces)
             bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.normal_update(); move = {v: v.normal*(.22*min(1, R)*(noise.voronoi(V((v.co.x*1.5, v.co.y*1.5, v.co.z*.8)) + mid)[0][0] - .34)) for v in bm.verts}
             for v, d in move.items(): v.co += d
             m.add(bm, stone)
@@ -100,7 +103,7 @@ def pipe(land, slot, F):
 # ---- Burgh's threads
 def strands(land, slot, F):
     """A veil of silk: thin threads over the old sheet along its picture's longer way, in its own colour, and the veil itself, hardly there."""
-    veil(.55)(land, slot, F); m = land.m
+    m = land.m; G = [f for f in F if not black(f)]; base = len(m.bm.verts); land.faces(G, 'clear__ffffff'); lit_like(land, base, G, .9, .6)
     for f in F:
         if len(f.p) != 4 or black(f): continue
         a, b, c, d = f.p; h = hexa(V(round(x*5)/5 for x in hue([f])))
@@ -120,14 +123,19 @@ def pots(land, slot, F):
         m.lathe([(R*.80, 0), (R*.84, .02), (R*.84, H*.90), (R*.92, H*.93), (R*.92, H*.99), (R*.80, H), (R*.76, H*.92)], at, tin, 24); m.lathe([(R*.79, H*.90), (R*.4, H*.935), (0, H*.94)], at, c, 24)
         for i in range(24):
             t = 2*math.pi*i/24; drop = H*(.12 + .22*max(0, math.sin(t*3 + at[0])) + .10*math.sin(t*5)); T = Matrix.Translation(at) @ Matrix.Rotation(t, 4, 'Z'); m.box((R*.80, -R*.13, H*.94 - max(.03, drop)), (R*.96, R*.13, H*1.015), c, .02, M=T)
+def chairs(land, slot, F):
+    """The office's chairs, and in the same picture the reddish spots of light on the carpet."""
+    spot = lambda f: f.n.z > .9 and hue([f]).x > .9 and hue([f]).y < .35; L = [f for f in F if spot(f)]; m = land.m; old(.85)(land, slot, [f for f in F if not spot(f)])
+    for g, lo, hi in groups(L, .02):
+        c = (lo + hi)/2; m.lathe([(.60, -.19), (.60, -.135), (.57, -.13), (0, -.13)], c, 'flat__9c2c52', 32); m.lathe([(.44, -.13), (.43, -.122), (0, -.122)], c, 'flat__b23c64', 32)
 METAL = dict(mat='metal_painted__ffffff')
 RULES = [
     # Nimbasa: the stage and the coaster's hall
     (r'c4g_yuka0[13]', lambda l, s, F: (old(1, merge=3, **METAL) if 't304' in s else neon())(l, s, F)), (r'c4g_yuka02', lambda l, s, F: (old(1, merge=3, **METAL) if 't304' in s else neon(merge=7))(l, s, F)), (r'c4g_stage1|c4g_kaidan1', neon(depth=.03, merge=2, calm=.05)), (r'c4g_stage1[bc]|c4g_kabe0[12]', old(1, **METAL)), (r'c4g_light02', bulbs), (r'c4g_tenten', neon(flat=True)),
     (r'c4g_gata', old(.75, **METAL)), (r'c4g_tou01', old(1, solid=.14, depth=.04, **METAL)), (r'c4g_saku01', old(1, solid=.08, depth=.03, **METAL)), (r'c4g_\w+', old()),
     # Driftveil
-    (r'in27gake[12]', pit_wall), (r'in27iwa[12]', crag), (r'in27pip1', pipe), (r'in27lift_a1', neon(depth=.02)), (r'in27_cs_tv\d', neon(flat=True, up=.01)), (r'in27_csl01', veil(.5, 'beam__ffffff')), (r'in27_cs01b?|in27cs_gm', old(.8, merge=2.5, calm=.05, **METAL)), (r'in27_(rft|cs)\w+|in27(dori1|of0[12]|vc_b1|turu1)|in27_saku01', old(.95, merge=4, **METAL)), (r'in27_sou04', old(.8, soft=True)), (r'in27_\w+|in27\w+', old(.85)),
+    (r'in27gake[12]', pit_wall), (r'in27iwa[12]', crag), (r'in27pip1', pipe), (r'in27lift_a1', neon(depth=.02)), (r'in27_cs_tv\d', neon(flat=True, up=.01)), (r'in27_csl01', veil(.5, 'beam__ffffff')), (r'in27_cs01b?|in27cs_gm', old(.8, merge=2.5, calm=.05, **METAL)), (r'in27_(rft|cs)\w+|in27(dori1|of0[12]|vc_b1|turu1)|in27_saku01', old(.95, merge=4, **METAL)), (r'in27_sou04', old(.8, soft=True)), (r'in27y_isu01', chairs), (r'in27yuka002', old(.85, merge=9, least=8)), (r'in27_\w+|in27\w+', old(.85)),
     # Castelia
-    (r'c03_gym2_(07|09|10|11)', pots), (r'c03_gym(04|08|09)|c03_gym2_05', veil(.75)), (r'c03_gym(15|2_02)', strands), (r'c03_gym(13|17|18)', neon(flat=True, up=.02)), (r'c03_gym2_01', old(.9, soft=True, flat=True, up=0, merge=12, least=24, calm=.6)), (r'c03_gym(02|07|10)', old(.9, merge=2, calm=.05, depth=.03)), (r'c03_gym(05|12|16)', old(.9, depth=.03, merge=8)), (r'c03_\w+', old(.9)),
+    (r'c03_gym2_(07|09|10|11)', pots), (r'c03_gym0[49]|c03_gym2_05', veil(.75)), (r'c03_gym(08|15|2_02)', strands), (r'c03_gym(13|17|18)', neon(flat=True, up=.02, merge=10, least=6)), (r'c03_gym2_01', old(.9, soft=True, flat=True, up=0, merge=12, least=24, calm=.6)), (r'c03_gym02', old(.9, merge=2.5, least=8, calm=.05, depth=.03)), (r'c03_gym(07|10)', old(.9, merge=5, least=7, calm=.3, depth=.03)), (r'c03_gym(05|12|16)', old(.9, depth=.03, merge=8)), (r'c03_\w+', old(.9)),
     # Virbank
     (r'in20_light0[3469]', neon(merge=4)), (r'in20_(light0[58]|ber_l)', veil(.6, 'beam__ffffff')), (r'in20_(dust\w*|water01)', veil(.5)), (r'in20_(light0[12]|saku0[12]|table|kabe04b?|drum\w*|mike01|dj0[12])', old(.85, merge=5, **METAL)), (r'in20_\w+|map856_flat17', old(.85))]

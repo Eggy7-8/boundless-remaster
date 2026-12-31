@@ -61,9 +61,12 @@ def train(m, T, kind, c, white):
     for i in range(3): a.box((-.52, 2.55 + i*.68, 2.30), (.52, 2.95 + i*.68, 2.345), P('565e62'), .01, segments=1)
     for i in range(5): a.box((-.88, 5.4 + i*.62, 1.93), (.88, 5.55 + i*.62, 1.975), d, .01, segments=1)
 def trains(m):
+    lengths = iter((7.378, 8.10, 8.249, 8.36, 8.844, 8.509, 8.992, 8.955))
     for (x0, y0), (x1, y1), kind, c, white in (((9.37, -14.68), (11.98, -12.64), 'three', '0f8050', 0), ((16.26, -6.23), (17.15, -3.04), 'visor', '14c884', 1), ((15.74, 7.65), (16.9, 4.55), 'single', 'c42c14', 0), ((8.17, 15.33), (10.93, 13.51), 'visor', 'f47c98', 1), ((-16.86, -4.38), (-15.73, -7.49), 'split', 'e8941c', 0), ((-17.14, 3.04), (-16.26, 6.23), 'swoop', 'f4c01c', 1), ((-11.07, -13.46), (-8.33, -15.31), 'express', '58bce8', 1), ((-11.97, 12.63), (-9.36, 14.67), 'three', '84481c', 0)):
         f = V(((x0 + x1)/2, (y0 + y1)/2)); t = V((x1 - x0, y1 - y0)); n = V((-t.y, t.x)).normalized()
         if n.dot(f) > 0: n = -n      # the nose looks to the middle
-        train(m, place(f.x, f.y, 0, math.degrees(math.atan2(n.y, n.x)) + 90), kind, c, white)
+        # The body lengths differ. Keep each coupling on its original radial line.
+        T = place(f.x, f.y, 0, math.degrees(math.atan2(n.y, n.x)) + 90)
+        train(m, T @ place(0, .31, size=(1, (next(lengths)-.31)/9, 1)), kind, c, white)
 THINGS = catalog(48, {145: trains})
 if __name__ == '__main__': make(THINGS)

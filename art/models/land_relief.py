@@ -330,4 +330,4 @@ def surf(land, slot, F):
     land.faces(F, wet(land))
     for a, b, out in edges(F):
         o = V((out.x, out.y, 0))
-        if o.length > .05: lip(land, a + o.normalized()*.05, b + o.normalized()*.05, o.normalized(), .015, .03, .07, 'flat__c4e4f2', False)
+        if o.length > .05: lip(land, a + o.normalized()*.05, b + o.normalized()*.05, o.normalized(), .015, .03, .07, 'flat__e8f4f8', False)

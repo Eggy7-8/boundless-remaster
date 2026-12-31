@@ -943,5 +943,65 @@
   "rough": 0.85,
   "bump": 0,
   "cutout": false
+ },
+ "wood": {
+  "metres": 2,
+  "rough": 0.76,
+  "bump": 0.003,
+  "cutout": false,
+  "season": [
+   "wood",
+   "wood",
+   "wood",
+   "wood"
+  ]
+ },
+ "carpet": {
+  "metres": 2,
+  "rough": 0.96,
+  "bump": 0.004,
+  "cutout": false,
+  "season": [
+   "carpet",
+   "carpet",
+   "carpet",
+   "carpet"
+  ]
+ },
+ "marble": {
+  "metres": 2,
+  "rough": 0.48,
+  "bump": 0.0015,
+  "cutout": false,
+  "season": [
+   "marble",
+   "marble",
+   "marble",
+   "marble"
+  ]
+ },
+ "cliff_top": {
+  "metres": 2,
+  "rough": 0.92,
+  "bump": 0.048,
+  "cutout": false,
+  "season": [
+   "cliff_top",
+   "cliff_top",
+   "cliff_top",
+   "cliff_top"
+  ]
+ },
+ "cliff_sand": {
+  "metres": 2,
+  "rough": 0.93,
+  "bump": 0.058,
+  "cutout": false,
+  "season": [
+   "cliff_sand",
+   "cliff_sand",
+   "cliff_sand",
+   "cliff_sand"
+  ]
  }
 }

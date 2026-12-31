@@ -1,4 +1,4 @@
-﻿"""Shared fittings for Driftveil and the airfield. Coordinates in metres, north is +y."""
+"""Shared fittings for Driftveil and the airfield. Coordinates in metres, north is +y."""
 from house_parts import *
 from room_parts import On, place
 from math import sin, cos, pi, sqrt, atan2, radians, hypot
@@ -14,6 +14,17 @@ def light(c): return 'lamp__' + c
 ivory, silver, steel, slate, ink = map(metal, ('eeeef2','b4bac2','808893','535865','303545'))
 gold, brass, lemon = map(metal, ('e5b83c','aa7834','ffe68a'))
 ice, jade = pane('b5def6'), pane('42bf9b')
+
+def fit(m,lo,hi):
+    """Remap outer extents, keeping the inner bays and door centres fixed."""
+    for i,(a,b) in enumerate(zip(lo,hi)):
+        vs=m.bm.verts
+        left=min(v.co[i] for v in vs)
+        right=max(v.co[i] for v in vs)
+        margin=(right-left)*.32
+        for v in vs:
+            x=v.co[i]
+            v.co[i]+=max(0,1-(x-left)/margin)*(a-left)+max(0,1-(right-x)/margin)*(b-right)
 
 def export(m, target=None, **kw):
     """Fit accessories (handles, flower heads etc.) inside a surveyed envelope."""

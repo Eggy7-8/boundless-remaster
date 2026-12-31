@@ -5,7 +5,15 @@ from house_parts import *
 from math import sin, cos, pi, tau, radians
 import houses_52 as town
 from houses_55 import vending
-from houses_53 import truck, MAKERS as RANCH
+from houses_53 import van
+from drift_parts import fit
+import rooms_50
+
+def truck(n):
+    m=Model(n)
+    van(m,'metal_painted__ded5b2','metal_painted__f4ecc8','glass__6f88b4')
+    fit(m,(-1.38,-1.43,.25),(1.38,1.50,2.25))
+    m.save(floor=.25)
 
 def metal(c): return 'metal_painted__' + c
 def stucco(c): return 'plaster__' + c
@@ -68,11 +76,17 @@ def fountain(n):
             u=L*j/3;v=u+L/3
             m.prism([(u+.01,0),(v-.01,0),(v-.17*(j==2)-.01,.28),(u+.17*(j==0)+.01,.28)],.69,.82,stucco('d7b581'),.02,axis='z',M=T,segments=1)
     plate(m,ellipse(0,0,1.29,1.29,6),.59,'water')
-    m.lathe([(.79,.56),(.63,.74),(.48,1.28),(.38,1.63),(.25,1.8),(.12,1.85),(0,1.82)],(0,0,0),'water',24)
+    m.lathe([(.36,.56),(.29,.81),(.15,1.31),(.07,1.75),(.15,1.79),(0,1.86)],(0,0,0),'glass__91d8fc',20)
+    m.lathe([(.69,.6),(.45,.8),(.21,1.36),(.18,1.69),(.23,1.78),(.12,1.84),(0,1.82)],(0,0,0),'clear__abeaff',24,sway=lambda _: .59)
     for i in range(10):
         a=i*tau/10
-        m.tube([((.09+.76*t)*cos(a),(.09+.76*t)*sin(a),1.82-1.23*t*t) for t in (0,.18,.36,.54,.72,.9,1)],.027,'glass__b2e5fa',5)
-        m.ball((.87*cos(a),.87*sin(a),.625),.09,'glass__caebff',n=1)
+        w=.80+.12*(i%2)
+        m.tube([((.07+w*t)*cos(a),(.07+w*t)*sin(a),1.8+.26*t-1.47*t*t) for t in (0,.18,.36,.54,.72,.9,1)],.036,'glass__b2e5fa',6)
+        m.ball((.17*cos(a),.17*sin(a),1.775),.079,'glass__eafaff',n=1)
+        m.ball(((w+.07)*cos(a),(w+.07)*sin(a),.625),.11,'glass__caebff',(1,1,.63),n=1)
+        for j in range(3):
+            r=w+.07+.08*sin(i*1.8+j)
+            m.ball((r*cos(a+j*.095),r*sin(a+j*.095),.66+.08*sin(i-j)**2),.037,'flat__e5fbff',n=1)
     m.save()
 
 def grey_door(n):
@@ -120,7 +134,17 @@ def ruins(n):
                 v=V(a).lerp(V(b),(j+.5)/3)*.87
                 if v.y<-.8 and abs(v.x)<1.45:continue
                 T=put(*v,0,around(math.degrees(math.atan2(b[1]-a[1],b[0]-a[0]))+r.uniform(-8,8)))
-                for k in range(2):panel(m,0,0,2.26+k*.43+r.uniform(-.08,.08),.83,.82,.48,r.choice(stone),.087,T,2)
+                for k in range(2):
+                    z=2.26+k*.43+r.uniform(-.09,.08)
+                    # A split block with a broken high corner.
+                    d=r.uniform(.04,.24)
+                    m.prism([(-.41,-.37),(.41,-.37),(.41,.39-d),(.41-d,.39),(-.31,.39),(-.41,.25)],z-.23,z+.21,r.choice(stone),.055,axis='z',M=T)
+                    if k:
+                        m.prism([(-.35,-.31),(.14,-.31),(-.19,.19),(-.36,.14)],z+.18,z+.25,stone[2],.023,axis='z',M=T)
+        for j in range(27):
+            a=j*2.4
+            radius=r.uniform(1.48,2.2)
+            m.ball((radius*cos(a),radius*sin(a),2.72-.38*abs(radius-1.67)),r.uniform(.06,.16),r.choice(stone),(1,.78,.62),n=1,rough=.21)
     else:
         P=rect(-2.76,-2.74,2.59,2.74)
         skin(m,[[(x*k,y*k,z) for x,y in P] for k,z in ((1,.062),(.76,.33),(.55,.38),(.23,.29))],'sand',True)
@@ -134,7 +158,11 @@ def ruins(n):
             panel(m,(i-1)*.71,.88,.715,.7,.42,.69,stone[2],.04,seg=2)
         for i in range(5):panel(m,0,-.44+i*.21,.34-i*.036,1.27,.22,.09,stone[0])
         for x,y,h in ((-2,-2,1.02),(2,2,1.27),(2,-2,.48),(-2,2,.62)):
+            m.lathe([(.47,.09),(.47,.21),(.46,.24)],(x,y,0),stone[1],8,.014)
             m.lathe([(.44,.08),(.44,.37),(.38,.44),(.3,.45),(.3,h)],(x,y,0),stone[0],8,.02)
+            for j in range(4):
+                a=j*1.57+r.random()
+                m.ball((x+.40*cos(a),y+.40*sin(a),.21),r.uniform(.08,.20),r.choice(stone),(1,.8,.53),n=1,rough=.18)
         for i in range(14):m.ball((r.uniform(-2.2,2.2),r.choice([-1,1])*r.uniform(1.3,2.1),.34),r.uniform(.08,.24),'sand',(1,.78,.37),n=2,rough=.2)
     m.save()
 
@@ -193,6 +221,7 @@ def tower_block(n):      # grey, a wide blue rim round every roof, the way in on
     for M, a, b, f in faces(X0, -1.96, X1, 1.96): m.box((a, f, 5.1), (b, f + .1, 5.7), mid, .02, M=M)
     lidded(rect(X0, -1.96, X1, 1.96), 5.72); blocks(m, X0 + .32, X1 - .32, -1.62, 1.62, -5.6, [stucco('54565e'), stucco('676972')], size=(.52, .52), depth=.025, M=FLAT, bond=0); condenser(m, 1.7, -.45, 5.62, 1.9)
     m.box((-.98, -.42, .19), (X0, -.27, 2.66), lite, .04); m.box((-.98, 1.27, .19), (X0, 1.42, 2.66), lite, .04); m.box((-1.02, -.5, 2.6), (X0, 1.5, 2.86), lite, .05); m.box((-1.05, -.32, 2.66), (-.9, 1.32, 2.78), blue1, .02); dark_inside(m, -1.27, .27, .3, 2.62, X0 - .5, X0 + .5, M=W)
+    fit(m,(-1,-4,.38),(5.50,4,5.94))
     m.save(floor=.2)
 def garden_block(n):      # white frames, dark window bands, a wooden bay, a pool between two gardens on the roof
     m = Model(n); X0, X1, Y0, Y1 = -2.48, 3.58, -1.16, 5.90; white, grey, mid, soot = map(stucco, 'e2e2e4 b9babf 8c8d95 3c3e46'.split()); wood_ = ['planks__bd945a', 'planks__a87c44']
@@ -224,6 +253,7 @@ def garden_block(n):      # white frames, dark window bands, a wooden bay, a poo
     m.quad([(*p, 5.62) for p in Q], 'clear__4ab4e8', sway=lambda v: .35)
     for x, y, s in ((-.45, 1.42, -1), (1.55, 3.36, 1)):
         for d in (-.16, .16): m.tube([(x + d, y - s*.16, 5.5), (x + d, y - s*.16, 5.98), (x + d, y - s*.06, 6.06), (x + d, y + s*.18, 6.06), (x + d, y + s*.26, 5.98), (x + d, y + s*.26, 5.6)], .032, pearl, 8)
+    fit(m,(-2.60,-1.28,.38),(3.70,6.02,6.02))
     m.save(floor=.2)
 def gaps(a, b, H): return [(a, H[0][0] - .16), (H[0][2] + .16, b)] if H else [(a, b)]
 def office(n):
@@ -265,10 +295,14 @@ def office(n):
     sweep(m, soft(B, .06, 2, True), soft([(0, 4.84), (.12, 4.90), (.12, 5.14), (.08, 5.18), (.12, 5.22), (.12, 5.46), (.04, 5.54), (-.28, 5.54), (-.36, 5.46), (-.36, 4.7)], .03, 2), trim_); sweep(m, soft(B, .06, 2, True), soft([(.10, 5.24), (.15, 5.24), (.15, 5.44), (.10, 5.44)], .02, 1), high)
     m.box((.69, -2.3, 4.78), (2.5, -.69, 5.0), base, .04); hull(m, [(1.6 + s*w, -1.5 + t*d, z) for s in (-1, 1) for t in (-1, 1) for w, d, z in ((.86, .76, 4.98), (.62, .52, 5.30))], metal('8ab0b8'), .05); m.box((1.06, -1.80, 5.28), (2.14, -1.18, 5.33), base, .015)
     for i in range(6): x = 1.16 + i*.175; m.box((x, -1.74, 5.31), (x + .09, -1.24, 5.37), metal('a4c4ca'), .012)
-    if not door: m.save(floor=.2); return
+    if not door:
+        fit(m,(-3.08,-3.62,.19),(3.38,3.62,5.5))
+        m.save(floor=.2)
+        return
     dark_inside(m, .94, 2.06, .25, 2.0, Y0 + .02, -1.6)
     for x in (.86, 2.14): m.box((x - .085, Y0 - .12, .19), (x + .085, Y0 + .2, 2.04), lite, .025)
     m.box((.80, Y0 - .52, 2.0), (2.20, Y0 + .02, 2.12), darkg, .025); m.box((.76, Y0 - .56, 2.10), (2.24, Y0 + .02, 2.24), lite, .03); m.box((.9, Y0 - .30, .15), (2.1, Y0 + .1, .30), lite, .025)
+    fit(m,(-3.08,-3.81,.19),(3.38,3.62,5.5))
     m.save(floor=.2)
 def cabin(n):
     m=Model(n);green=metal('306761');light=stucco('c7dada')
@@ -325,6 +359,8 @@ def building_site(n):
     length=4.11 if open_ else 2
     for s in (-1,1):panel(m,s*.32,0,length/2,.073,.087,length,ink,M=T)
     for i in range(round(length/.23)):bar(m,(-.32,0,.12+i*.23),(.32,0,.12+i*.23),.035,iron,T)
+    if open_: fit(m,(-2.88,-3,0),(2.75,2.75,4.88))
+    else: fit(m,(-2.69,-2.88,0),(2.88,2.94,3.88))
     m.save()
 
 def vehicles(n):
@@ -462,6 +498,17 @@ def concourse(n):
         for i in range(6):
             for j in range(6):panel(m,(i-2.5)*1.128,f+.69+j*1.2,.962,1.124,1.194,.024,pearl if (i+j)%2 else iron,.006)
     vault(m,0,f,back,3.46,4.5,3.19,.17,'glass__bac6dc')
+    # Separate arched panes with bronze glazing bars between the main frames.
+    for j in range(3):
+        a=f+(back-f-.095)*j/3+.115
+        b=a+(back-f-.095)/3-.23
+        for i in range(12):
+            t,u=pi*(i+.025)/12,pi*(i+.975)/12
+            arc=lambda v:(4.56*cos(v),3.46+3.25*sin(v))
+            x,z=arc(t)
+            X,Z=arc(u)
+            m.quad([(x,a,z),(x,b,z),(X,b,Z),(X,a,Z)],pane('e3e9f3' if (i+j)%3 else 'bfd5e8'))
+            bar(m,(x,a,z),(x,b,z),.035,brass,n=6)
     for j in range(4):
         y=f+(back-f-.095)*j/3;colour=aqua if j in (0,3) else brass
         vault(m,0,y-.10,y+.10,3.43,4.64,3.36,.29,colour)
@@ -495,5 +542,5 @@ MAKERS=dict(o5_1=town.gate,o5_102=bridge,o5_112=vehicles,o5_134=truck,o5_148=tra
             o5_151=town.board_sign('green'),o5_153=town.stone_sign,o5_154=town.board_sign('wood'),
             o5_155=vending,o5_156=town.bin_,o5_24=fountain,o5_261=grey_door,o5_321=tower_block,o5_322=garden_block,
             o5_33=building_site,o5_34=building_site,o5_35=beams,o5_36=sandbag,o5_37=ruins,o5_38=ruins,
-            o5_429=concourse,o5_54=RANCH['o53_54'],o5_55=RANCH['o53_55'],o5_56=cone,o5_67=cabin,o5_95=office)
+            o5_429=concourse,o5_54=rooms_50.build,o5_55=rooms_50.build,o5_56=cone,o5_67=cabin,o5_95=office)
 if __name__=='__main__': main(MAKERS)

@@ -21,8 +21,9 @@ def broken_wall(m):      # plaster over bricks; its top falls from the west to t
     blocks(m, -1.0, .88, .16, low - .06, -.43, brick, size=(.40, .20), depth=.055, gap=.03, edge=.018, odd=.06, seed=4)
     m.box((-1.0, -.5, 0), (.88, -.40, .15), 'plaster__332824', .02); m.box((-1.0, -.5, low - .06), (.88, -.40, low + .05), 'plaster__2e2422', .02)
     skin_ = [(-1.0, low + .05), (.88, low + .05), (.88, 2.80), (.62, 2.88), (.42, 3.26), (.12, 3.42), (-.06, 3.70), (-.38, 3.98), (-.60, 4.36), (-.80, 4.44), (-1.0, 4.70)]; m.prism(skin_, -.49, -.40, 'plaster__d8bc8c', .03); m.prism([(-1.0, low + .05), (.88, low + .05), (.88, low + .34), (.3, low + .26), (-.4, low + .36), (-1.0, low + .28)], -.497, -.42, 'plaster__ae9264', .012)
-    r = random.Random(3)      # bare bricks along the broken edge, back and front
-    for i in range(9): x = -.90 + i*.205; z = edge(x); m.box((x - .10, -.42 + r.uniform(0, .05), z - .14), (x + .10, .02, z + .02), r.choice(brick), .022); m.box((x - .09 , .06, z - .12), (x + .11, .47, z + .035), r.choice(brick), .022)
+    # The fragment follows the stair pitch and meets the adjoining dark wall cap.
+    for (x,z),(u,h) in zip(top,top[1:]):
+        m.prism([(x,z-.14),(u,h-.14),(u,h+.016),(x,z+.016)],-.495,.5,'plaster__332824',.012)
     for x, z, w in ((-.7, 3.4, .22), (.35, 2.62, .18)): m.prism(rounded([(x - w, z), (x, z - .10), (x + w, z + .02), (x + w*.5, z + .17), (x - w*.6, z + .15)], .04, 2), -.494, -.42, 'plaster__4c342c', .006); m.box((x - w*.55, -.505, z + .0), (x + w*.42, -.42, z + .09), brick[1], .015)
 THINGS = catalog(19, {164: iron_door, 165: broken_wall})
 if __name__ == '__main__': make(THINGS)

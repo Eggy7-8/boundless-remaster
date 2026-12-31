@@ -151,7 +151,7 @@ def cut(iv, holes):
     for a, b in holes: iv = [q for x, y in iv for q in ((x, min(y, a)), (max(x, b), y)) if q[1] - q[0] > .015]
     return iv
 
-def build_wall(land, slot, r, panes=(), sheets=None, wall=None, frame=None, tex='plaster', bars=None, deep=.10, sill=True, most=.10, glass='window__dfe6fa', crown=True, blocks=None):
+def build_wall(land, slot, r, panes=(), sheets=None, wall=None, frame=None, tex='plaster', bars=None, deep=.10, sill=True, most=.10, glass='window__dfe6fa', crown=True, blocks=None, pads=(), plain=False, top=True, bare=False):
     H = heap(land); pl = r.pl; s0, z0, s1, z1 = r.r; turn = r.turned; mu, mv = flips(slot); slot += '^' if turn else ''; mu, mv = (mv, mu) if turn else (mu, mv); PH, PW = pic(slot).shape[:2]; lie = lambda q: (PW - q[3], PH - q[2], PW - q[1], PH - q[0]) if turn else q; panes = [lie(q) for q in panes]; blocks = blocks and lie(blocks); sheets = None if turn else sheets; px, py = abs(r.su)/PW, abs(r.sv)/PH
     if px > .45: r.su = 0
     if py > .45: r.sv = 0
@@ -166,7 +166,7 @@ def build_wall(land, slot, r, panes=(), sheets=None, wall=None, frame=None, tex=
         for a, b in zip(sheets, sheets[1:]):
             if a <= (x0 + x1)/2 < b: box = (a, box[1], b, box[3])
     if land.name in FAR: most, sill, bars = .06, False, (1, 1)
-    look_ = look_at(slot, box, panes, bool(blocks)); base = look_['base']; c = wall or paint(base, tex); light = paint(np.array([min(94, base[0]*1.04 + 6), base[1], base[2]]), tex)
+    look_ = look_at(slot, box, panes, bool(blocks) or plain); base = look_['base']; c = wall or paint(base, tex); light = paint(np.array([min(94, base[0]*1.04 + 6), base[1], base[2]]), tex)
     def place(px0, px1, n, k, off, mirror, lo, hi):
         """Where the pixels px0..px1 fall between lo and hi."""
         if not k: return
@@ -178,7 +178,7 @@ def build_wall(land, slot, r, panes=(), sheets=None, wall=None, frame=None, tex=
             if q > lo + .01 and p < hi - .01: yield p, q
     up = lambda y0, y1: (PH - y1, PH - y0)
     W = []
-    for g, o, col in look_['wins']:
+    for g, o, col in look_['wins'] if not bare else ():
         for a, b in place(g[0], g[2], PW, r.su, r.s_, mu, s0, s1):
             for e, f in place(*up(g[1], g[3]), PH, r.sv, r.z_, mv, z0, z1):
                 m = .06; A, B, E, F_ = max(a, s0 + m), min(b, s1 - m), max(e, z0 + m), min(f, z1 - m)
@@ -191,7 +191,7 @@ def build_wall(land, slot, r, panes=(), sheets=None, wall=None, frame=None, tex=
     if poly: W = [g for g in W if width(g[1][1], g[1][3])[0] < g[1][0] and width(g[1][1], g[1][3])[1] > g[1][2]]
     # the wall's plane, open where the glass is
     zs = sorted({z0, z1} | {v for g, _, _ in W for v in (g[1], g[3])}); zs = [z for i, z in enumerate(zs) if i == 0 or z - zs[i-1] > 1e-4]
-    for a, b in zip(zs, zs[1:]):
+    for a, b in zip(zs, zs[1:]) if not bare else ():
         m = (a + b)/2
         for p, q in cut([(s0, s1)], [(g[0], g[2]) for g, _, _ in W if g[1] < m < g[3]]):
             Q = [(p, a), (q, a), (q, b), (p, b)]; Q = clip(Q, poly) if poly else Q
@@ -200,6 +200,8 @@ def build_wall(land, slot, r, panes=(), sheets=None, wall=None, frame=None, tex=
         fc = frame or paint(col, 'metal_painted'); w_ = g[2] - g[0]; window(H, pl, o, g, fc, light, bars, deep, sill=sill and g[3] - g[1] > .3, pane=glass)
     near = [(o[0] - .09, o[1] - .09, o[2] + .09, o[3] + .05) for _, o, _ in W]; out = lambda q: max(.010, min(most, .035 + .0028*(q[0] - base[0]))) if q[0] > base[0] else max(.010, .028 + .0004*(q[0] - base[0]))
     small = lambda a, b: b - a < .02
+    if H.far: look_ = {**look_, 'cols': [], 'rows': [q for q in look_['rows'] if (q[1] - q[0])*py > .3]}
+    if bare: look_ = {**look_, 'cols': [], 'rows': []}
     for y0, y1, q in look_['rows']:
         for e, f in place(*up(y0, y1), PH, r.sv, r.z_, mv, z0, z1):
             e, f = max(e, z0), min(f, z1); h = out(q)
@@ -211,15 +213,24 @@ def build_wall(land, slot, r, panes=(), sheets=None, wall=None, frame=None, tex=
             p, t = max(p, s0), min(t, s1); h = out(q) + .006
             if small(p, t): continue
             for e, f in cut([(z0, z1)], [(n[1], n[3]) for n in near if n[0] < t and n[2] > p]): pad(H, pl, (p, e, t, f), h, paint(q, tex))
+    for a, b_, c_, d, h, col in pads:      # what the rule itself puts on the wall, in pixels: (x0, y0, x1, y1, how far out, colour or material)
+        q0_ = lie((a, b_, c_, d))
+        if q0_[2] <= box[0] and r.u[1] - r.u[0] < .98 or q0_[0] >= box[2] and r.u[1] - r.u[0] < .98: continue
+        mat = col if '__' in col else tinted(tex, col)
+        for p, t in place(q0_[0], q0_[2], PW, r.su, r.s_, mu, s0, s1) if r.su else [(s0, s1)]:
+            for e, f in place(*up(q0_[1], q0_[3]), PH, r.sv, r.z_, mv, z0, z1) if r.sv else [(z0, z1)]:
+                e, f = max(e, z0), min(f, z1); l, r_ = width(e, f) if poly else (s0, s1); p_, t_ = max(p, l), min(t, r_)
+                if t_ - p_ < .03 or f - e < .03: continue
+                for p_, t_ in cut([(p_, t_)], [(n[0], n[2]) for n in near if n[1] < f and n[3] > e]): pad(H, pl, (p_, e, t_, f), h, mat)
     if blocks and not poly:      # slabs with joints between them
         for p, t in place(blocks[0], blocks[2], PW, r.su, r.s_, mu, s0, s1):
             for e, f in place(*up(blocks[1], blocks[3]), PH, r.sv, r.z_, mv, z0, z1):
                 p_, t_, e, f = max(p, s0), min(t, s1), max(e, z0), min(f, z1)
                 if t_ - p_ > .06 and f - e > .06: pad(H, pl, (p_, e, t_, f), .045, paint(base, tex), .03)
-    if not (look_['rows'] or look_['cols'] or W or blocks): storeys(H, pl, s0, z0, s1, z1, light, across if poly else None)
+    if not (look_['rows'] or look_['cols'] or W or blocks or pads or bare): storeys(H, pl, s0, z0, s1, z1, light, across if poly else None)
     t0, t1 = across(z1 - 1e-4) if poly else (s0, s1)
-    if crown and abs(pl.n.z) < .2 and t1 - t0 > .8: land.tops.append((pl(t0, z1), pl(t1, z1), pl.n, c, light, z1 - z0))
-    land.wall.append([pl(*q) for q in poly] if poly else [pl(s0, z0), pl(s1, z0), pl(s1, z1), pl(s0, z1)])
+    if crown and abs(pl.n.z) < .2 and t1 - t0 > .8: land.tops.append((pl(t0, z1), pl(t1, z1), pl.n, c, light, z1 - z0) + (() if top else ('open',)))
+    if not bare: land.wall.append([pl(*q) for q in poly] if poly else [pl(s0, z0), pl(s1, z0), pl(s1, z1), pl(s0, z1)])
 def storeys(H, pl, s0, z0, s1, z1, mat, across=None):
     """A bare tall wall: a band at every storey and corner posts, so that it reads as a building's back."""
     if z1 - z0 < 4 or s1 - s0 < 2: return
@@ -237,7 +248,8 @@ def walls(roof=None, **k):
             for f in r.f:
                 q = [(p.dot(r.pl.t), p.dot(r.pl.w)) for p in f.p]; q = q if sum(q[i-1][0]*q[i][1] - q[i][0]*q[i-1][1] for i in range(len(q))) > 0 else q[::-1]; o = Rect(r.pl, [min(a for a, _ in q), min(b for _, b in q), max(a for a, _ in q), max(b for _, b in q)], r.su, r.s_, r.sv, r.z_, r.u, r.v); o.turned = r.turned; o.poly = q
                 if o.r[2] - o.r[0] > .02 and o.r[3] - o.r[1] > .02: build_wall(land, slot, o, **k)
-        if up: roofs(land, slot, up, roof)
+        if up and callable(roof): roof(land, slot, up)
+        elif up: roofs(land, slot, up, roof)
     return rule
 def roofs(land, slot, F, mat=None):
     """What looks up on a building: a calm roof skin; narrow strips are the tops of walls."""
@@ -260,13 +272,13 @@ def crowns(land):
     for w in land.wall: n = len(P); P += w; Q.append(range(n, n + len(w)))
     if not Q: return
     T = BVHTree.FromPolygons(P, Q); E = []
-    for a, b, n, c, light, h in land.tops:
+    for a, b, n, c, light, h, *o in land.tops:
         m = max(1, round((b - a).length/1.0)); free = [T.find_nearest(a.lerp(b, (i + .5)/m) + Z*.16, .12)[0] is None for i in range(m)]; i = 0
         while i < m:
             if not free[i]: i += 1; continue
             j = i
             while j < m and free[j]: j += 1
-            if j - i > .55*m or j - i > 5: E.append([a.lerp(b, i/m), a.lerp(b, j/m), c, light, h])
+            if j - i > .55*m or j - i > 5: E.append([a.lerp(b, i/m), a.lerp(b, j/m), c, light, h, o])
             i = j
     seen = []; U = []
     for e in E:      # two layers of the same wall have one cornice
@@ -274,7 +286,7 @@ def crowns(land):
         U.append(e)
     chains = []
     while U:
-        a, b, c, light, h = U.pop(0); K = [a, b]; more = True
+        a, b, c, light, h, o = U.pop(0); K = [a, b]; more = True
         while more:
             more = False
             for e in U:
@@ -284,15 +296,15 @@ def crowns(land):
         S = [K[0]]      # no corners in a straight line
         for p, q in zip(K[1:], K[2:]):
             if (p - S[-1]).normalized().dot((q - p).normalized()) < .999: S.append(p)
-        S.append(K[-1]); chains.append((S, closed, c, light, h))
+        S.append(K[-1]); chains.append((S, closed, c, light, h, o))
     flat = [f for f in land.flat]; r = land.r
-    for K, closed, c, light, h in chains:
+    for K, closed, c, light, h, o_ in chains:
         s = .55 if h < 2.4 else 1; lift = .20*s; prof = [(o*s, z*s) for o, z in ((0, -.34), (.05, -.32), (.06, -.20), (.13, -.13), (.15, -.10), (.15, .15), (.13, .19), (.10, .20), (-.24, .20), (-.27, .19), (-.28, .16), (-.28, -.5))]
         L = sum((q - p).length for p, q in zip(K, K[1:]))
         if L < 1.0: continue
         sweep(H, K, prof, light, closed); G = list(K)
         if not closed and len(K) == 3: G.append(K[0] + K[2] - K[1])
-        if len(G) < 4: continue
+        if len(G) < 4 or o_: continue      # o_: a yard's wall, no roof behind it
         area = abs(sum(G[i-1].x*G[i].y - G[i].x*G[i-1].y for i in range(len(G))))/2; mid = sum(G, V((0, 0, 0)))/len(G); z = min(p.z for p in G)
         if area < 3: continue
         over = [f for f in flat if min(p.z for p in f) > z - 3 and min(p.x for p in f) - .1 <= mid.x <= max(p.x for p in f) + .1 and min(p.y for p in f) - .1 <= mid.y <= max(p.y for p in f) + .1]
@@ -373,13 +385,14 @@ def sheet(land, slot, F, ART, base=None, tex='metal_painted', thick=.05):
         if not live: continue
         X = lambda x: r.su*x/w + r.s_; Y = lambda y: r.sv*(1 - y/h) + r.z_
         for A in ART:
-            du, dv = math.floor(r.u[0] + .02), math.floor(r.v[0] + .02); mx, my = ((A[1] + A[3])/2, (A[2] + A[4])/2) if A[0] == 'rect' else (A[1], A[2]) if A[0] == 'disc' else tuple(sum(p[i] for p in A[1])/len(A[1]) for i in (0, 1))
-            if not (r.u[0] - .02 <= mx/w + du <= r.u[1] + .02 and r.v[0] - .02 <= 1 - my/h + dv <= r.v[1] + .02): continue
-            ox, oy = r.su*du, r.sv*dv; out, col = A[-2], tinted(tex, A[-1])
-            if A[0] == 'rect': a, b = sorted((X(A[1]) + ox, X(A[3]) + ox)); e, f = sorted((Y(A[2]) + oy, Y(A[4]) + oy)); pad(H, pl, (max(a, s0), max(e, z0), min(b, s1), min(f, z1)), out, col, .008, .004); continue
-            P = [(X(A[1] + A[3]*math.cos(t)) + ox, Y(A[2] + A[3]*math.sin(t)) + oy) for t in (2*math.pi*i/28 for i in range(28))] if A[0] == 'disc' else [(X(x) + ox, Y(y) + oy) for x, y in A[1]]
-            if sum(P[i-1][0]*P[i][1] - P[i][0]*P[i-1][1] for i in range(len(P))) < 0: P = P[::-1]
-            n = len(P); H.put(col, [pl(a, b, .004) for a, b in P] + [pl(a, b, out) for a, b in P], [range(n, 2*n)] + [(i, (i+1) % n, n + (i+1) % n, n + i) for i in range(n)])
+            mx, my = ((A[1] + A[3])/2, (A[2] + A[4])/2) if A[0] == 'rect' else (A[1], A[2]) if A[0] == 'disc' else tuple(sum(p[i] for p in A[1])/len(A[1]) for i in (0, 1))
+            for du, dv in ((i, j) for i in range(math.floor(r.u[0] + .02), max(math.floor(r.u[0] + .02) + 1, math.ceil(r.u[1] - .02))) for j in range(math.floor(r.v[0] + .02), max(math.floor(r.v[0] + .02) + 1, math.ceil(r.v[1] - .02)))):
+                if not (r.u[0] - .02 <= mx/w + du <= r.u[1] + .02 and r.v[0] - .02 <= 1 - my/h + dv <= r.v[1] + .02): continue
+                ox, oy = r.su*du, r.sv*dv; out, col = A[-2], tinted(tex, A[-1])
+                if A[0] == 'rect': a, b = sorted((X(A[1]) + ox, X(A[3]) + ox)); e, f = sorted((Y(A[2]) + oy, Y(A[4]) + oy)); pad(H, pl, (max(a, s0), max(e, z0), min(b, s1), min(f, z1)), out, col, .008, .004); continue
+                P = [(X(A[1] + A[3]*math.cos(t)) + ox, Y(A[2] + A[3]*math.sin(t)) + oy) for t in (2*math.pi*i/28 for i in range(28))] if A[0] == 'disc' else [(X(x) + ox, Y(y) + oy) for x, y in A[1]]
+                if sum(P[i-1][0]*P[i][1] - P[i][0]*P[i-1][1] for i in range(len(P))) < 0: P = P[::-1]
+                n = len(P); H.put(col, [pl(a, b, .004) for a, b in P] + [pl(a, b, out) for a, b in P], [range(n, 2*n)] + [(i, (i+1) % n, n + (i+1) % n, n + i) for i in range(n)])
 def sheets(ART, **k): return lambda land, slot, F: sheet(land, slot, F, ART, **k)
 def star(x, y, r, n=4, q=.28, a=0): return [(x + (r if i % 2 == 0 else r*q)*math.sin(math.pi*i/n + a), y - (r if i % 2 == 0 else r*q)*math.cos(math.pi*i/n + a)) for i in range(2*n)]
 def arc(x, y, r, a, b, n=14): return [(x + r*math.cos(math.radians(a + (b - a)*i/n)), y + r*math.sin(math.radians(a + (b - a)*i/n))) for i in range(n + 1)]

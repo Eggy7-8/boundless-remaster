@@ -1,4 +1,4 @@
-"""Castelia City: piers with their ships, the Gym, fountain, lamps, screen, doors (o46, o95, o4). bash convert/blend.sh art/models/houses_46.py [names]"""
+"""Castelia City: piers with their ships, the Gym, fountain, lamps, screen (o46). bash convert/blend.sh art/models/houses_46.py [names]"""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from house_parts import *
 import houses_52 as town
@@ -43,6 +43,15 @@ class Turned(Model):
     turn = 0
     def save(s, **k): s.bm.transform(Matrix.Rotation(math.radians(s.turn), 4, 'Z')); s.bm.normal_update(); return super().save(**k)
 
+def fit_bounds(m, start, bounds):
+    """Fit the newly added wisps or waterline to the full span of the effect."""
+    m.bm.verts.ensure_lookup_table()
+    vertices = [m.bm.verts[i].co for i in range(start, len(m.bm.verts))]
+    for axis, (low, high) in enumerate(bounds):
+        a, b = min(p[axis] for p in vertices), max(p[axis] for p in vertices)
+        for p in vertices:
+            p[axis] = low + (high - low) * (p[axis] - a)/(b - a)
+
 # ---- small boats
 def yacht(turn, body, deep, light, trim, shade, glass='window__c8cde8'):
     def make(n):
@@ -75,7 +84,18 @@ def yacht(turn, body, deep, light, trim, shade, glass='window__c8cde8'):
         for s in (-1, 1):
             for y in (-6.0, -4.4, -.2): m.box((s*2.18 - .10, y - .05, .02), (s*2.18 + .10, y + .05, .14), steel, .02)
             for y in (-5.0, -2.9, -.8): m.cyl((s*2.60, y, -.62), (s*2.60, y, -.20), .10, paint('3a3e48'), 10, .04)
-        foam_ring(m, [(x, y) for x, y in A] + [(-x, y) for x, y in A[-2::-1]], -.93, .8); m.save(floor=-.94)
+        start = len(m.bm.verts)
+        foam_ring(m, [(x, y) for x, y in A] + [(-x, y) for x, y in A[-2::-1]], -.93, .8)
+        if turn == -29.5:
+            rotation = Matrix.Rotation(math.radians(turn), 4, 'Z')
+            m.bm.verts.ensure_lookup_table()
+            wake = m.bm.verts[start:]
+            bmesh.ops.transform(m.bm, matrix=rotation, verts=wake)
+            fit_bounds(m, start, ((-6.16, 4.13), (-7.83, 5.67)))
+            bmesh.ops.transform(m.bm, matrix=rotation.inverted(), verts=wake)
+        else:
+            fit_bounds(m, start, ((-3.574, 3.574), (-8.125, 6.147)))
+        m.save(floor=-.94)
     return make
 
 # ---- the great liner
@@ -124,9 +144,12 @@ def liner(n):
         m.lathe([(1.255, 1.47), (1.29, 1.52), (1.29, 1.94), (1.20, 2.10), (.98, 2.10), (.97, 1.88), (0, 1.88)], (0, y, 5), dark, 28)
         for i in range(-3, 4): w = math.sqrt(1 - (i*.27)**2)*.99; m.box((-w, y + i*.27 - .035, 6.93), (w, y + i*.27 + .035, 7.02), steel, .01, segments=1); m.box((i*.27 - .035, y - w, 6.90), (i*.27 + .035, y + w, 6.98), steel, .01, segments=1)
     for y in (-11.2, 4.75): m.lathe([(.26, 0), (.26, .12), (.15, .24), (.12, 2.2), (.18, 2.24), (.18, 2.34), (0, 2.38)], (0, y, 5), white, 12)
-    truss(m, [(0, -3.2, 5.0), (0, -3.2, 8.5)], .72, white, up=(0, 1, 0), bay=.72, r=.06); m.box((-.5, -3.72, 8.42), (.5, -2.72, 8.60), grey, .04); m.cyl((0, -3.2, 8.5), (0, -3.2, 10.85), .13, white, 10, .03, r2=.08); m.cyl((-2.66, -3.2, 9.64), (2.66, -3.2, 9.64), .085, white, 8, .02); m.ball((0, -3.2, 10.86), .13, 'lamp__ff8a70', n=2)
+    truss(m, [(0, -3.2, 5.0), (0, -3.2, 8.5)], .72, white, up=(0, 1, 0), bay=.72, r=.06); m.box((-.5, -3.72, 8.42), (.5, -2.72, 8.60), grey, .04); m.cyl((0, -3.2, 8.5), (0, -3.2, 10.85), .13, white, 10, .03, r2=.08); m.cyl((-2.66, -3.2, 9.64), (2.66, -3.2, 9.64), .085, white, 8, .02); m.ball((0, -3.2, 10.76), .13, 'lamp__ff8a70', n=2)
     for s in (-1, 1): m.tube([(s*2.6, -3.2, 9.64), (0, -3.2, 10.7)], .02, steel, 5); m.ball((s*2.66, -3.2, 9.64), .12, grey, n=2)
-    foam_ring(m, A + [(-x, y) for x, y in A[-2::-1]], .05, 1.15); m.save(floor=-.6)
+    start = len(m.bm.verts)
+    foam_ring(m, A + [(-x, y) for x, y in A[-2::-1]], .05, 1.15)
+    fit_bounds(m, start, ((-7.25, 7.25), (-26.882, 19.171)))
+    m.save(floor=-.6)
 
 # ---- the Gym: coloured panes in slanting dark lattice, green lids like leaves
 PANES = ['window__ccd894', 'window__b4c890', 'window__a2c4aa', 'window__e2c070', 'window__a0c4e0', 'window__cce4c8', 'window__58ccc8', 'window__e4f46c']
@@ -220,7 +243,11 @@ def lamp_banners(n):
                 rows = [[cloth(-1 + 2*i/10, z0 + (z1 - z0)*j/8 + (.06*math.cos(2.6*(-1 + 2*i/10)) if (j == 8 and z1 < 1) or (j == 0 and z0 > .8) else 0), o + side*.013) for i in range(11)] for j in range(9)]
                 if side < 0: rows = rows[::-1]
                 skin(m, rows, mat)
-        for i, h in enumerate((.16, .30, .22, .40, .27, .15)): u = -.55 + i*.22; m.prism([(c + (u - .09)*w, 1.10), (c + (u + .09)*w, 1.10), (c + (u + .09)*w, 1.10 + h), (c + (u - .09)*w, 1.10 + h)], cloth(u, 1.2)[1] - .034, cloth(u, 1.2)[1] - .008, 'plaster__8f949e', .006, segments=1)
+        for i, h in enumerate((.16, .30, .22, .40, .27, .15)):
+            u = -.55 + i*.22
+            for side in (-1, 1):
+                rows = [[cloth(u + j*.045, 1.1 + h*k/4, side*.022) for j in range(-2, 3)] for k in range(5)]
+                skin(m, rows[::side], 'plaster__8f949e')
         m.cyl(cloth(-1.06, .43), cloth(1.06, .43), .026, g, 8, .006)
     m.save(floor=-.89)
 def fountain(n):
@@ -237,6 +264,7 @@ def fountain(n):
     r = random.Random(4)
     for i in range(44): t = 2*math.pi*i/44; q = 1.84 + r.uniform(-.07, .16); m.ball((q*math.cos(t), q*math.sin(t), 1.35), r.uniform(.13, .22), render('d4f0fa'), (1, 1, .5), 1)
     for i in range(14): t = 2*math.pi*i/14 + .2; m.ball((.70*math.cos(t), .70*math.sin(t), 3.66), .07, render('e0f6fc'), (1, 1, .6), 1)
+    m.bm.transform(Matrix.Diagonal((1.015, .955, 1, 1)))
     m.save(floor=.1)
 DOTS = '.....###.....|....#####....|...###.##....|...##.####...|...##.####...|...##.#.##...|...##.#.##...|...##.####...|...##..###...|....##..##...|....#####....|...#######...'.split('|')      # the figure of the old screen, dark cells among bright ones
 def screen(n):
@@ -252,50 +280,12 @@ def screen(n):
     for y in (x0 + 1.6, x1 - 1.6): m.box((y - .16, .42, z0 + .2), (y + .16, .78, z1 - .2), steel, .04, M=W)
     m.save(ao=.7, floor=0)
 def clouds(n):      # thin wisps high over the piers, seen from above
-    m = Model(n); r = random.Random(9); BEDS = [(-17, 14, 2.6), (-4, 10, 3.6), (9, 15, 2.4), (18, 7, 3.4), (-14, -2, 3.4), (2, -3, 2.6), (14, -8, 3.6), (-17, -15, 2.6), (-3, -17, 3.6)]
+    m = Model(n); r = random.Random(9); BEDS = [(-17, 14, 2.6), (-4, 10, 3.6), (9, 15, 2.4), (18, 7, 3.4), (-14, -2, 3.4), (2, -3, 2.6), (14, -8, 3.6), (-17, -15, 2.6), (-3, -17, 3.6), (-8, 20, 2.3), (16, -20, 2.8), (-20, 6, 2.0), (20, 17, 2.7)]
     for x, y, size in BEDS:
         for i in range(9): u = r.uniform(-1, 1); q = size*r.uniform(.22, .42)*(1 - .5*abs(u)); m.ball((x + u*size, y + r.uniform(-.22, .22)*size, 8.8 + r.uniform(-.1, .1)), q, 'clear__f4f8ff', (1.35, .62, .16), n=3, sway=lambda p: .16)
+    fit_bounds(m, 0, ((-23.522, 23.449), (-22.702, 22.855), (8.716, 8.876)))
     m.save(ao=0, floor=0)
-def four_door(sign, wood, panel_, metal):
-    def make(n): m = Model(n); a, b = (-1.19, .19) if sign < 0 else (-.19, 1.19); two_by_two(m, a, b, 0, 2.38, wood, panel_, metal, sign < 0); m.save(ao=.7)
-    return make
-def two_by_two(m, a, b, z0, z1, wood, panel_, metal, left, y=.065, t=.09):
-    """A leaf with four sunk panels and a long pull."""
-    s = .17; c = (a + b)/2; mid = z0 + (z1 - z0)*.45; Z = ((z0 + .24, mid - .07), (mid + .07, z1 - .30))
-    m.box((a + .02, y - .05, z0 + .02), (b - .02, y + .05, z1 - .02), panel_, 0)
-    for u, v in ((a, a + s*1.35), (c - .07, c + .07), (b - s*1.35, b)): m.box((u, y - t, z0), (v, y + t, z1), wood, .018, turn=True)
-    for u, v in ((z0, Z[0][0]), (Z[0][1], Z[1][0]), (Z[1][1], z1)): m.box((a + s, y - t*.96, u), (b - s, y + t*.96, v), wood, .018, turn=True)
-    for u, v in ((a + s*1.35, c - .07), (c + .07, b - s*1.35)):
-        for p, q in Z:
-            for d in (-1, 1): m.box((u + .05, y + d*.02, p + .05), (v - .05, y + d*.078, q - .05), wood, .022, turn=True)
-    x = a + .13 if left else b - .13
-    for d in (-1, 1): m.box((x - .05, y + d*t*.9, mid - .22), (x + .05, y + d*(t + .02), mid + .24), paint('6a4a20'), .01); m.tube([(x, y + d*t, mid - .15), (x, y + d*(t + .06), mid - .13), (x, y + d*(t + .06), mid + .15), (x, y + d*t, mid + .17)], .024, metal, 8)
-def glazed_doors(n):      # two dark leaves with cream and mint panes
-    m = Model(n); w, k = 'planks__4a2a1c', 'planks__2e1a14'; z0, z1 = .51, 3.01
-    m.box((-.05, -.10, z0), (.05, .10, z1), k, .015)
-    for s in (-1, 1):
-        a, b = sorted((s*.03, s*1.5)); Z = ((.24, .56, 'window__a8d4d0'), (.68, 1.16, 'window__ecead0'), (1.32, 1.66, 'window__9cdcbc'), (1.78, 2.36, 'window__f0eebc'))
-        for u, v in ((a, a + .26), (b - .26, b)): m.box((u, -.075, z0), (v, .075, z1), w, .018, turn=True)
-        E = [0, *(q for p in Z for q in p[:2]), 2.5]
-        for u, v in zip(E[::2], E[1::2]): m.box((a + .24, -.07, z0 + u), (b - .24, .07, z0 + v), w, .016)
-        for p, q, c in Z:
-            m.box((a + .25, -.018, z0 + p), (b - .25, .018, z0 + q), c, 0)
-            for y in (-1, 1):
-                for u, v in (((a + .25, p), (a + .30, q)), ((b - .30, p), (b - .25, q)), ((a + .25, p), (b - .25, p + .045)), ((a + .25, q - .045), (b - .25, q))): m.box((u[0], y*.02, z0 + u[1]), (v[0], y*.05, z0 + v[1]), k, .008, segments=1)
-        for y in (-1, 1): m.tube([(s*.17, y*.07, 1.45), (s*.17, y*.13, 1.47), (s*.17, y*.13, 2.0), (s*.17, y*.07, 2.02)], .022, paint('c89a44'), 8)
-    m.save(ao=.7)
-def street_lamps(n):      # tall posts with a long arm over the road
-    m = Model(n); g, l = paint(GREEN), paint(GREEN2)
-    for x, y, z, hx, hy in ((23.62, -45.62, .49, 23.17, -42.60), (-1.745, -39.98, .49, .30, -37.70), (-10.195, -28.99, .49, -7.35, -27.85), (-12.14, -6.93, .49, -9.65, -5.16), (46.03, -7.02, .43, 42.98, -6.75)):
-        d = V((hx - x, hy - y, 0)); L = d.length; T = put(x, y, z, Matrix.Rotation(math.atan2(d.y, d.x), 4, 'Z')); k = dict(M=T)
-        m.lathe([(.52, 0), (.52, .10), (.38, .16), (.34, .20), (.29, 1.42), (.33, 1.46), (.31, 1.56), (.17, 1.70), (.14, 1.8), (.10, 4.2), (.13, 4.24), (.13, 4.32), (0, 4.36)], (0, 0, 0), g, 4, start=45, bevel=.02, **k)
-        for a in range(4): m.box((-.11, -.232, .42), (.11, -.20, 1.2), l, .012, M=join(T, around(90*a)))
-        m.tube([(0, 0, 3.4), (.35, 0, 3.85), (.9, 0, 4.0), (L - .9, 0, 4.08)], [.05, .055, .055, .05], g, 8, **k); m.tube([(0, 0, 4.1), (L - 1.0, 0, 4.1)], .05, g, 8, **k)
-        hull(m, [(q, s*w, h) for q, w, h in ((L - 1.05, .12, 4.02), (L - 1.05, .12, 4.18), (L - .75, .40, 4.00), (L - .75, .36, 4.24), (L + .02, .30, 3.98), (L + .02, .24, 4.18)) for s in (-1, 1)], g, .05, **k); m.box((L - .72, -.28, 3.94), (L - .06, .28, 4.02), 'window__fff2c4', .03, **k)
-    m.save(floor=.45)
-
 MAKERS = dict(o46_156=town.bin_, o46_195=lamp_square, o46_196=lamp_banners, o46_197=fountain, o46_204=gym, o46_205=liner,
     o46_206=yacht(-90, 'c84a50', '8f3038', 'c2ccd8', 'dfe7ee', '9aa6b4'), o46_207=yacht(180, '464850', '26282f', '3a3c44', '5c5f68', '33353c', 'window__9aa0b8'), o46_208=yacht(0, '2a66c8', '1d4690', 'b9aea6', 'ece2da', 'a89f98'), o46_209=yacht(-29.5, 'c8942a', '80601c', 'b4c0ce', 'dfe7ee', '94a0b0'),
-    o46_292=clouds, o46_293=screen, o46_318=harbour_ferry, o95_195=lamp_square, o95_262=four_door(-1, 'planks__a45426', 'planks__7a3c1a', paint('eaa02c')), o95_451=four_door(1, 'planks__484856', 'planks__343040', paint('eaa02c')),
-    o4_194=street_lamps, o4_234=glazed_doors, o4_93=town.center_door)
+    o46_292=clouds, o46_293=screen, o46_318=harbour_ferry)
 if __name__ == '__main__': main(MAKERS)
