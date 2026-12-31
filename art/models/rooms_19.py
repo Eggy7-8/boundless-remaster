@@ -1,4 +1,4 @@
-"""Iron door and a broken corner of the old brick wall."""
+"""Iron door and the wall beside the stairs."""
 import os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from rooms_7 import *
@@ -15,15 +15,11 @@ def iron_door(m):
         # the lever: a round boss, a bent arm that points down and out
         m.cyl((s*.24, .20, .94), (s*.24, .10, .94), .145, d, 20, .02); m.cyl((s*.24, .12, .94), (s*.24, -.05, .94), .075, b, 16, .02); m.tube([(s*.24, -.01, .94), (s*.36, -.02, .86), (s*.68, -.02, .63)], [.055, .045, .04], d, 10); m.ball((s*.69, -.02, .62), .058, b, n=2)
     m.box((-.04, .155, .02), (.04, .25, 1.80), d, .015); m.box((-1.5, .17, 1.76), (1.5, .5, 1.88), d, .02)
-def broken_wall(m):      # plaster over bricks; its top falls from the west to the east
-    top = [(-1.0, 5.0), (-.77, 4.75), (-.62, 4.68), (-.40, 4.30), (-.06, 4.0), (.10, 3.72), (.41, 3.5), (.60, 3.12), (.88, 3.0)]; low = 2.0; edge = lambda x: next(a[1] + (b[1] - a[1])*(x - a[0])/(b[0] - a[0]) for a, b in zip(top, top[1:]) if x <= b[0] + 1e-6)
-    m.prism([(-1.0, 0), (.88, 0), *top[::-1]], -.44, .5, 'plaster__4c342c', .03); brick = ['brick__5e443a', 'brick__8a6450', 'brick__74483c', 'brick__4c362e']
-    blocks(m, -1.0, .88, .16, low - .06, -.43, brick, size=(.40, .20), depth=.055, gap=.03, edge=.018, odd=.06, seed=4)
-    m.box((-1.0, -.5, 0), (.88, -.40, .15), 'plaster__332824', .02); m.box((-1.0, -.5, low - .06), (.88, -.40, low + .05), 'plaster__2e2422', .02)
-    skin_ = [(-1.0, low + .05), (.88, low + .05), (.88, 2.80), (.62, 2.88), (.42, 3.26), (.12, 3.42), (-.06, 3.70), (-.38, 3.98), (-.60, 4.36), (-.80, 4.44), (-1.0, 4.70)]; m.prism(skin_, -.49, -.40, 'plaster__d8bc8c', .03); m.prism([(-1.0, low + .05), (.88, low + .05), (.88, low + .34), (.3, low + .26), (-.4, low + .36), (-1.0, low + .28)], -.497, -.42, 'plaster__ae9264', .012)
-    # The fragment follows the stair pitch and meets the adjoining dark wall cap.
-    for (x,z),(u,h) in zip(top,top[1:]):
-        m.prism([(x,z-.14),(u,h-.14),(u,h+.016),(x,z+.016)],-.495,.5,'plaster__332824',.012)
-    for x, z, w in ((-.7, 3.4, .22), (.35, 2.62, .18)): m.prism(rounded([(x - w, z), (x, z - .10), (x + w, z + .02), (x + w*.5, z + .17), (x - w*.6, z + .15)], .04, 2), -.494, -.42, 'plaster__4c342c', .006); m.box((x - w*.55, -.505, z + .0), (x + w*.42, -.42, z + .09), brick[1], .015)
-THINGS = catalog(19, {164: iron_door, 165: broken_wall})
+def stair_wall(m):
+    """The wall beside the stairs: brick, a dark strip and plaster, smooth, everything falling with the steps (one metre a tile)."""
+    fall = 2/1.88; S = Matrix(((1, 0, 0, 0), (0, 1, 0, 0), (-fall, 0, 1, .88*fall), (0, 0, 0, 1))); up = lambda z0, z1: [(-1.0, z0), (.88, z0), (.88, z1), (-1.0, z1)]
+    m.prism([(-1.0, 0), (.88, 0), (.88, 3.0), (-1.0, 5.0)], -.40, .5, 'plaster__4c342c', .0)
+    m.prism(up(.12, .92), -.47, -.39, 'plaster__4c342c', 0, M=S); blocks(m, -1.0, .88, .14, .90, -.465, ['brick__5e443a', 'brick__8a6450', 'brick__74483c', 'brick__664a3e'], size=(.42, .19), depth=.025, gap=.02, edge=.012, seed=4, M=S)
+    m.prism(up(.0, .14), -.5, -.39, 'plaster__332824', .015, M=S); m.prism(up(.90, 1.02), -.5, -.39, 'plaster__2e2422', .015, M=S); m.prism(up(1.02, 2.93), -.485, -.39, 'plaster__d8bc8c', 0, M=S); m.prism(up(2.90, 3.0), -.495, .5, 'plaster__332824', .012, M=S)
+THINGS = catalog(19, {164: iron_door, 165: stair_wall})
 if __name__ == '__main__': make(THINGS)

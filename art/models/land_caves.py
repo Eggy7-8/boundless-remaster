@@ -25,7 +25,7 @@ def rock_(look, part='body'):
         if boulders not in land.late: land.late.append(boulders)
     return rule
 def boulders(land):
-    tex = 'rock_grey'; base_ = plain(tex); all_ = sum(f.area for _, G in land.rocks.values() for f, _ in G); size = max(.24, min(.60, math.sqrt(all_*3.7/90000)))      # one piece of land may have 150000 triangles
+    tex = 'rock_grey'; base_ = plain(tex); all_ = sum(f.area for _, G in land.rocks.values() for f, _ in G); size = max(.24, min(.60, math.sqrt(all_*3.7/70000)))      # one piece of land may have 150000 triangles
     for look, G in land.rocks.values():
         bm = bmesh.new(); foot = bm.verts.layers.float.new('foot'); ledge = bm.verts.layers.float.new('ledge'); lit = bm.verts.layers.float.new('lit'); full = np.percentile([max(c[:3]) for f, _ in G for c in f.c], 85) or 1; night = np.array(linear('0b0d10')); C = {k: np.array(linear(look[k])) for k in ('top', 'body', 'foot')}
         for f, part in G:

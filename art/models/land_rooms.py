@@ -159,7 +159,7 @@ F_ = lambda c: 'flat__' + c
 def floor(kind, n=2, few=3, tones=(1, 1.05, .95), **k):
     """Tiles or boards in the old picture's colours. kind: squares, diamonds, boards, long, basket, herring, bricks, stones; n: how many of them one old picture shows across."""
     def rule(land, slot, F):
-        F = flat(lit(slot, F))
+        F = flat(lit(slot, F)); F_ = lambda c: ('marble__' if k.get('marble') else 'wood__' if kind not in ('squares', 'diamonds', 'turned', 'bricks', 'stones') and woody(c) else 'flat__') + c
         if not F: return
         W, H = scale(F); C = colours(slot, F, box=k.get('box'))[:few]; C = [tone(c, k.get('dim', 1)) for c in C]; s = W/n; mats = [F_(tone(c, t)) for c in C for t in (tones if len(C) < 3 else (1,))]; two = [F_(c) for c in (C + [tone(C[0], .93)])[:max(2, len(C))]]
         cells = dict(squares=lambda: squares(s, two), diamonds=lambda: squares(s*.7071, two, 45, pick=lambda i, j: (0 if j % 2 else 1) if i % 2 else (len(two) - 1 if j % 2 else 0)), boards=lambda: boards(s, k.get('l', 2.2), mats, k.get('across', False)), basket=lambda: basket(s, k.get('m', 3), mats), herring=lambda: herring(s, k.get('m', 4), mats), turned=lambda: squares(s, two, 45, pick=lambda i, j: (0, 1, 0, 2, 0, 1, 3 % len(two), 0, 2)[(i % 3)*3 + j % 3] if len(two) > 2 else i + j), bricks=lambda: boards(s, s*2.1, mats), stones=lambda: boards(s, s*1.5, mats))[kind]()
@@ -170,7 +170,7 @@ def floor(kind, n=2, few=3, tones=(1, 1.05, .95), **k):
 def rug(outer=1, inner=0, wide=.16, high=.035, line=None, medal=False, round_=0, floor_=True):
     """A carpet with thickness: border, a thin line, field; medal: a quiet lozenge in its middle. outer, inner, line: which of the picture's colours (or RRGGBB)."""
     def rule(land, slot, F):
-        F = flat(F); C = colours(slot, F); c = lambda i: i if isinstance(i, str) else C[min(i, len(C)-1)]
+        F_ = lambda c: 'carpet__' + c; F = flat(F); C = colours(slot, F); c = lambda i: i if isinstance(i, str) else C[min(i, len(C)-1)]
         for z, P in shapes(F):
             if floor_: under(land, z, P, tone(C[0], .5))
             for U in union(P):
@@ -390,8 +390,8 @@ OTHERS = [
     (r'atelier_kabe1|b02_kabe|b06_kabe[289]|gate_kabe0[123]|in01_kabe[12]|in04_kabe0[12]|in24_kabe2?|in24_kabe_0[23]|in25kabe_0[12]|in27y_kabe01|in40_kabe0[12]|in41_kabe01|in48_hkabe[12348]|in57_kabe01|in61_(kabe0[12]|bar05)|in69_kabe0[12]|in71_g_kabe|in71kabe0(1|1b|2)|m_a01_kabe|m_h05_kabe|m_h01_02|m_h02_04', also(wall(), lambda f: abs(f.n.z) <= .3)),
     (r'black|map875_flat25', black), (r'b01_kabe3|b06_kabe[13]|gate_kabe01h5', coped), (r'in01th_01', up(floor('squares', 1, 2, dim=.8))), (r'b01_kabe2|in01_mado|m_h02_05|in24_in|in71nuno0[123]|in71kaidan01', seen_only), (r'white_gra', market), (r'gate_soto|gate_ten01', gone), (r'in25_light|gate_light|in04_light|in24_light', gone),
     (r'atelier_yuka1|b01_yuka|chip_yuka|in04_yuka01|in24_yuka2|in27y_yuka01|in40_yuka0[15]|in41_yuka1|in46_ph01|in48_hyuka[14]', up(floor('squares', 1, 2))),
-    (r'b06_yuka[1-4]|gate_yuka01(h5)?|in01_yuka|in24_yuka|in40_yuka2|in57_yuka0[12]|in61_yuka01|in69_yuka02|in71_g_yuka|in71yuka01', up(floor('squares', 2, 2))),
-    (r'in25yuka_01', up(floor('diamonds', 1, 2, dim=.8))), (r'in48_hyuka3', up(floor('diamonds', 2, 2))), (r'b01_yuka2|in69_yuka01', up(floor('basket', 4, 3, m=2))), (r'atelier_yuka2|b02_yuka', up(floor('boards', 2, 2))), (r'm_h02_01', up(floor('boards', 4, 2))),
+    (r'b06_yuka[1-4]|gate_yuka01(h5)?|in01_yuka|in24_yuka|in40_yuka2|in57_yuka0[12]|in61_yuka01|in69_yuka02|in71_g_yuka|in71yuka01', up(floor('squares', 2, 2, marble=True))),
+    (r'in25yuka_01', up(floor('diamonds', 1, 2, dim=.8, marble=True))), (r'in48_hyuka3', up(floor('diamonds', 2, 2, marble=True))), (r'b01_yuka2|in69_yuka01', up(floor('basket', 4, 3, m=2))), (r'atelier_yuka2|b02_yuka', up(floor('boards', 2, 2))), (r'm_h02_01', up(floor('boards', 4, 2))),
     (r'm_a01_yuka|m_h05_yuka', up(floor('boards', 8, 3, l=2.4, box=(0, 0, 64, 40)))), (r'in04_yuka04', up(floor('bricks', 4, 2))), (r'in41_yuka2', up(floor('stones', 4, 2))),
     (r'm_h05_mat', up(rug(0, 1, .2, .03, 2, True))), (r'in27y_mat01', up(rug(0, 0, .22, .03, 'c89a2c'))), (r'in24_carpet|b01_mat1?|b02_mat1|gate_mat_h3|in01_matto4|in04_matto|in20_mat|in41_mat01|in48_hyuka2|in48_hmat[1-4]|in57_mat01', up(rug(1, 0)))]
 def till(land, slot, F):

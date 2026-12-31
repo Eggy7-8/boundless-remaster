@@ -247,7 +247,11 @@ def plant(m, pot='flat__d8b878', x=0, y=0, z=0, high=1.94, seed=1, M=None):
         for i in range(n):
             a = 2*math.pi*(i + ring*.5)/n + r.uniform(-.15, .15); q = reach*r.uniform(.9, 1.05); leaf(m, (x + math.cos(a)*.03, y + math.sin(a)*.03, z + top + ring*.06), (x + math.cos(a)*q, y + math.sin(a)*q, z + top + up + r.uniform(-.04, .04)), .115, 'flat__' + tone, .42)
 
-F = lambda c: 'flat__' + c
+def woody(c):
+    """Is this colour (RRGGBB) wood? Browns of furniture and boards, not the bright orange of cloth and lamps."""
+    r, g, b = (int(c[i:i+2], 16) for i in (0, 2, 4)); return r > g > b and .30 < r/255 < .90 and (r - b)/r > .42 and 14 < 60*(g - b)/(r - b) < 39
+assert woody('9a6434') and not woody('e8874c') and not woody('8c909a')
+F = lambda c: ('wood__' if woody(c) else 'flat__') + c
 def tone(c, k):
     """A colour (RRGGBB) made lighter (k > 1) or darker; darks lean to blue."""
     v = [int(c[i:i+2], 16) for i in (0, 2, 4)]; w = [q*k for q in v] if k > 1 else [v[0]*k, v[1]*k, v[2]*k*(1 + .10*(1-k))]
@@ -412,7 +416,7 @@ def frame(m, a, b, y, w, c, deep=.05, M=None):
     for p, q in (((a[0] - w, a[1] - w), (a[0], b[1] + w)), ((b[0], a[1] - w), (b[0] + w, b[1] + w)), ((a[0], a[1] - w), (b[0], a[1])), ((a[0], b[1]), (b[0], b[1] + w))): m.box((p[0], y - deep, p[1]), (q[0], y + .02, q[1]), c, .014, M=M)
 def fireplace(m, W, D, H, brick='9c6450', stone='dcdce2'):
     """White mantel, iron grate, brick chimney; tools at its left."""
-    w, d = W/2, D/2; S = F(stone); S2 = F(tone(stone, .86)); b = [F(brick), F(tone(brick, 1.12)), F(tone(brick, .86)), F('b08a58')]; dark = F('38343c')
+    w, d = W/2, D/2; S = F(stone); S2 = F(tone(stone, .86)); b = ['flat__' + q for q in (brick, tone(brick, 1.12), tone(brick, .86), 'b08a58')]; dark = F('38343c')
     m.box((-w, -d, 0), (w, d, .16), S, .03); f = -d + .30
     for s in (-1, 1): m.box((s*(w - .28) - .22, f, .12), (s*(w - .28) + .22, d, 1.12), S, .03); m.box((s*(w - .28) - .15, f - .025, .24), (s*(w - .28) + .15, f + .02, .98), S2, .015); m.box((s*(w - .28) - .26, f - .04, .12), (s*(w - .28) + .26, f + .1, .24), S, .02)
     m.box((-w + .1, f, .92), (w - .1, d, 1.20), S, .02); m.box((-w - .02, f - .14, 1.18), (w + .02, d, 1.34), S, .04); m.box((-w + .04, f - .07, 1.12), (w - .04, d, 1.20), S2, .02); m.box((-w + .5, d - .10, .1), (w - .5, d, .95), dark, 0)
@@ -424,7 +428,7 @@ def fireplace(m, W, D, H, brick='9c6450', stone='dcdce2'):
     for i in range(5): x = -.52 + i*.26; m.tube([(x - .11, f + .20, .20), (x - .11, f + .20, .56), (x, f + .20, .64), (x + .11, f + .20, .56), (x + .11, f + .20, .20)], .018, dark, 6)
     for z in (.26, .48): m.cyl((-.64, f + .20, z), (.64, f + .20, z), .016, dark, 6, 0)
     m.box((-.56, d - .72, 1.32), (.56, d, 1.46), F('6a6c76'), .025); r = random.Random(4); y0 = d - .62; rows = 11      # chimney
-    m.box((-.40, y0 + .03, 1.4), (.40, d, H), F(tone(brick, .6)), 0)
+    m.box((-.40, y0 + .03, 1.4), (.40, d, H), 'flat__' + tone(brick, .6), 0)
     for i in range(rows):
         z = 1.46 + i*(H - 1.46)/rows; h = (H - 1.46)/rows - .014
         for k in range(3): q = .86/3; o = (i % 2)*q/2; a, c = max(-.43, -.43 + k*q - o), min(.43, -.43 + (k+1)*q - o); m.box((a + .006, y0, z), (c - .006, y0 + .2, z + h), r.choice(b), .012)
