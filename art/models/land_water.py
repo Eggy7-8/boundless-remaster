@@ -58,7 +58,9 @@ def shoreline(v=.5, wide=.07, second=None):
     return rule
 def shore(land, slot, F):
     """The sea's edge: water with a soft white line along the shore, a thinner one before it."""
-    land.faces(F, wet(land)); S = [(a, b, V((-o.x, -o.y, 0))) for a, b, o in edges(F) if V((o.x, o.y, 0)).length > .05]
+    def near(p, a, b): d = (b - a).xy; t = max(0, min(1, (p - a).xy.dot(d)/max(d.length_squared, 1e-9))); return ((p - a).xy - d*t).length
+    land.faces(F, wet(land)); E = [e for e in edges(F) if e[2].xy.length > .05]; flat = [e for e in E if abs(e[2].z) < .3]
+    S = [(a, b, V((-o.x, -o.y, 0))) for a, b, o in E if abs(o.z) < .3 or not any(near((a + b)/2, *e[:2]) < .6 for e in flat)]      # where a slope runs into the flat edge only that one gets lines
     for P in ways(S): ribbon(land, P, .11, 3.2, .22, .05, .03, -.10); ribbon(land, P, .045, 1.8, .9, .06, .03, -.34)
 def hull(land, slot, F):
     """Water round the moored ship; it also hides the pier's planks that lie under it."""
