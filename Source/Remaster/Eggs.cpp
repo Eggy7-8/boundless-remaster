@@ -71,7 +71,7 @@ void ARemasterGame::SeedEgg()
 		Story.DepositCare(Story.Party.Num() - 1); FMon Other = *Story.Care.Resident[0]; Story.Care.Resident[0]->Gender = 0; Other.Gender = 1; Story.Care.Resident[1] = Other; Story.Care.Earned[0] = 400;
 	}
 	if (bEgg && bCare) Story.Care.Seed = 5; // it waits at the day care
-	else if (bEgg) Story.AddEgg(Dex, 501, 3, Luck);
+	else if (bEgg) { int Kind = 501; FParse::Value(FCommandLine::Get(), TEXT("EggKind="), Kind); Story.AddEgg(Dex, Kind, 3, Luck); }
 }
 
 void ARemasterGame::CheckEggs()
