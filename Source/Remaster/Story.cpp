@@ -2,6 +2,9 @@
 #include "GameFramework/PlayerController.h"
 #include "RemasterGame.h"
 #include "Dom/JsonObject.h"
+#include "Serialization/JsonSerializer.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Components/StaticMeshComponent.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogStory, Log, All);
@@ -78,7 +81,7 @@ bool FRunner::Ready(float Seconds)
 	case EWait::Battle: return !Game.Fight && !Game.Turning;
 	case EWait::Shop: return Game.OnShow != EScreen::Shop;
 	case EWait::Film: return !Game.Staging;
-	case EWait::Member: if (Game.Picking > 0) return false; Var(Answer) = -Game.Picking; Game.Picking = 0; return true;
+	case EWait::Member: if (Game.Picking > 0) return false; Var(Answer) = -Game.Picking; if (Chosen) Var(Chosen) = Game.Picking != -0xFF; Chosen = 0; Game.Picking = 0; return true;
 	case EWait::Cup: return CupReady();
 	case EWait::Boxes: return Game.BoxMode < 0;
 	case EWait::Name: if (Game.OnShow == EScreen::Name) return false; Var(Answer) = !Game.Named().Nick.IsEmpty(); return true;
@@ -236,6 +239,28 @@ void FRunner::Step()
 		if (N == 12) break;
 		int V = Read(K == 'B' ? 1 : K == 'I' ? 4 : 2); if (K == 'A' && V >= 0x4000 && V < 0xC000) V = Var(V); A[N++] = V;
 	}
+	// Whoever was just put into the open in sight comes in from out of view, or through a door, before the scene goes on. The Shadow Triad (182) and everything that is not a person do appear from nowhere
+	if (Fresh.Num() && Op != 0x69 && Op != 0x6B && Op != 0x6D)
+	{
+		const TArray<int> Who = MoveTemp(Fresh); Fresh.Reset(); bool bCome = false;
+		if (!bNow && Game.Fade < .5f && Game.FadeTo < .5f && !Game.Fight && !(Game.Zone == 445 && P.File == 890)) for (const int Id : Who) if (FFigure* F = Game.Who(Id); F && F->Id < 254 && F->Frames > 1 && F->Sprite < 8192 && F->Sprite != 182 && F->Quad->IsVisible() && !F->Busy() && !Door(F->At) && ARemasterGame::Open(Game.Ground(F->At)) && !Unseen(F->At))
+		{
+			const auto Onto = [&](FIntPoint Q, FIntPoint T) { return Door(T) || CanStep(Q, T); }; const int Back = F->Facing ^ 1;
+			TArray<int> Path = Way(F->At, Back, Door, Onto, Game.bOutside ? 2 : 40); if (!Path.Num()) Path = Way(F->At, Back, Unseen, CanStep, 40);
+			UE_LOG(LogStory, Display, TEXT("%d comes in, %d steps"), Id, Path.Num()); if (!Path.Num()) continue;
+			static const FIntPoint Directions[] = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } }; const int Facing = F->Facing;
+			for (const int To : Path) F->At += Directions[To];
+			for (int i = Path.Num() - 1; i >= 0; i--) F->Queue.Emplace(16 + (Path[i] ^ 1), 1);
+			F->Queue.Emplace(Facing, 1); F->From = F->At; Game.Pose(*F, false); bCome = true;
+		}
+		if (bCome) { P.At = From; Wait = EWait::Walk; return; }
+	}
+	// Whoever is leaving is gone before the next words, if it does not take them too long
+	if (Op == 0x34 || Op == 0x35 || Op == 0x38 || Op == 0x3A || Op == 0x3C || Op == 0x3D || Op == 0x43 || Op == 0x48 || Op == 0x49 || Op == 0x4A)
+	{
+		if (!bNow && Leaving < 2.5f && Game.Beyond.ContainsByPredicate([](const FFigure& F) { return F.Id == -2; })) { P.At = From; Leaving += Left = .1f; Wait = EWait::Time; return; }
+		Leaving = 0;
+	}
 	const FIntPoint Zero = Game.Origin; const auto Pause = [&](float T) { Wait = EWait::Time; Left = T; };
 	switch (Op)
 	{
@@ -376,9 +401,9 @@ void FRunner::Step()
 	case 0x7B: if (FFigure* F = Game.Who(A[0])) { F->From = F->At; F->At = F->Start = FIntPoint(A[1], A[3]) - Zero; const float For = FMath::Abs(Game.Height(F->At) - Game.Height(F->From)) > 2 ? 0.95f : 16 / 30.f; F->Speed = 1 / For; F->Moving = 1; F->Hop = F->HopFor = For; } return;
 	case 0x1D9: Game.Placed.Add(A[0], { FIntPoint(A[2], A[4]) - Zero, A[1] & 3 }); return; // who, facing, x, height, z
 	case 0x69: if (A[4] >= 162 && A[4] <= 164) A[4] = Var(0x4020 + A[4] - 162); // looks that a variable tells
-		Game.Appear(A[3], A[4], FIntPoint(A[0], A[1]) - Zero, A[2] & 3); return;
+		Game.Appear(A[3], A[4], FIntPoint(A[0], A[1]) - Zero, A[2] & 3); Fresh.AddUnique(A[3]); return;
 	case 0x6A: for (const auto& V : Game.Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(Game.Zone))->GetArrayField(TEXT("people"))) if (V->AsObject()->GetIntegerField(TEXT("id")) == A[0]) Var(A[1]) = V->AsObject()->GetIntegerField(TEXT("hidden")); return; // the flag that keeps this person away: an item that was taken
-	case 0x6B: Game.Appear(A[0]); return;
+	case 0x6B: Game.Appear(A[0]); Fresh.AddUnique(A[0]); return;
 	case 0x6C:
 	{
 		// The script goes on at once; whoever it was finishes the way alone
@@ -462,7 +487,7 @@ void FRunner::Step()
 		Game.OpenBoxes(A[1]); Wait = EWait::Boxes; return;
 	case 0x8D: case 0x177: Var(A[0]) = Game.bWon; return; // a wild one: also when it was caught or got away
 	case 0x178: Var(A[0]) = !Game.bTook; return;           // 0: caught
-	case 0x8C: Game.Wake(); return End();
+	case 0x8C: case 0x176: Game.Wake(); return End();
 	case 0x84: Var(A[0]) = Game.Who(Person) ? (Game.Who(Person)->Script - 3000) % 2000 : 0; return; // from 5000 on: the second person of a pair
 	case 0x7F: Var(A[1]) = Game.Watchers.IsValidIndex(A[0]) && Game.Who(Game.Watchers[A[0]].Id) ? (Game.Who(Game.Watchers[A[0]].Id)->Script - 3000) % 2000 : 0; return; // those who have seen the player
 	case 0x80: Game.EyeComes(A[0]); return;
@@ -476,7 +501,25 @@ void FRunner::Step()
 	case 0x92: Var(A[1]) = Game.Dex.Trainers.IsValidIndex(A[0]) ? Game.Dex.Trainers[A[0]].Act : 0; return;
 	case 0x93: Var(A[1]) = Game.Dex.Trainers.IsValidIndex(A[0]) ? Game.Dex.Trainers[A[0]].Gift : 0; return;
 	case 0xBB: Var(A[1]) = Game.Dex.Goods.IsValidIndex(A[0]) ? Game.Dex.Goods[A[0]].Pocket : 0; return;
-	case 0x149: Game.Say({ TEXT("(The shop is not made yet.)") }); Wait = EWait::Message; return;
+	case 0x149: // a shop of the script's own: Boundless's stalls in Driftveil and at the Tournament (convert/story_shops.py)
+	{
+		Var(A[1]) = 0; if (bNow) return;
+		FString Text; TSharedPtr<FJsonObject> All; const TArray<TSharedPtr<FJsonValue>>* Stock = nullptr;
+		if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("extracted/game/story_shops.json"))) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), All) || !All->TryGetArrayField(FString::FromInt(A[0]), Stock))
+			{ UE_LOG(LogStory, Error, TEXT("no stock for shop %d: run convert/story_shops.py"), A[0]); return; }
+		Game.OpenShop(0xFF, Person); Game.ShopStock.Reset(); for (const auto& V : *Stock) if (Game.ShopPrice(int(V->AsNumber())) > 0) Game.ShopStock.Add(int(V->AsNumber()));
+		Wait = EWait::Shop; return;
+	}
+	// one of the party: asked for (was one chosen, and which), how fond it is of the player, one of a kind, and the type its Hidden Power would have
+	case 0x107: Var(A[1]) = 0; if (bNow) return; Chosen = A[1]; Answer = A[2]; Game.Picking = 1; Game.Cursor = 0; Game.Turn(EScreen::Party); Wait = EWait::Member; return;
+	// a trade with somebody in a house: 0 when it is the one they ask for. shortcut: the one before the fifth badge, Cottonee for Petilil, without its film; when others are met, their table is needed
+	case 0x1B5: Var(A[0]) = !(A[1] == 24 && S.Party.IsValidIndex(A[2]) && !S.Party[A[2]].IsEgg() && S.Party[A[2]].Index == 546); return;
+	case 0x1B4: if (A[0] == 24 && S.Party.IsValidIndex(A[1])) { S.Party[A[1]] = Game.Dex.Make(548, S.Party[A[1]].Level, Game.Luck); S.Own(548); Game.SoundLeft = Game.Speaker->Cry(548); Wait = EWait::Sound; } return;
+	case 0xFC: Var(A[0]) = S.Party.IsValidIndex(A[1]) ? Game.Dex.Fond(S.Party[A[1]]) : 0; return;
+	case 0xFD: if (S.Party.IsValidIndex(A[0])) { FMon& M = S.Party[A[0]]; M.Friend = FMath::Clamp(A[2] == 1 ? Game.Dex.Fond(M) + A[1] : A[2] == 2 ? Game.Dex.Fond(M) - A[1] : A[1], 0, 255); } return;
+	case 0x118: { const int At = S.Party.IndexOfByPredicate([&](const FMon& M) { return !M.IsEgg() && M.Index == A[0]; }); Var(A[1]) = At != INDEX_NONE; Var(A[2]) = FMath::Max(At, 0); return; }
+	case 0x223: Var(A[0]) = 17; if (S.Party.IsValidIndex(A[1])) { const int* I = S.Party[A[1]].IV; int Bits = 0, i = 0; for (int Stat : { HP, ATTACK, DEFENSE, SPEED, SPATTACK, SPDEFENSE }) Bits |= (I[Stat] & 1) << i++; Var(A[0]) = 1 + Bits * 15 / 63; } return;
+	case 0x56: Words.Add(A[0], Game.Dex.Types.IsValidIndex(A[1]) ? Game.Dex.Types[A[1]] : FString()); return;
 	case 0x95: S.Beaten.Add(A[0]); return;
 	case 0x96: S.Beaten.Remove(A[0]); return;
 	case 0x97: Var(A[1]) = S.Beaten.Contains(A[0]); return;

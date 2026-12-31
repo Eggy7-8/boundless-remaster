@@ -50,8 +50,8 @@ public:
 private:
 	struct FPlace { int File = 0, Text = 0, At = 0; TArray<int> Back; };
 	enum class EWait { No, Time, Message, Choice, Walk, Fade, Zone, Camera, Sound, Battle, Shop, Boxes, Name, Film, Member, Cup };
-	ARemasterGame& Game; bool bNow = false, bOn = false; EWait Wait = EWait::No; float Left = 0;
-	TArray<FPlace> Places; TArray<int> Stack; TMap<int, int> Local; TMap<int, FString> Words; int X = 0, Y = 0, Person = -1, Next = 0, Answer = 0;
+	ARemasterGame& Game; bool bNow = false, bOn = false; EWait Wait = EWait::No; float Left = 0, Leaving = 0; /* how long words have waited for people who leave */ TArray<int> Fresh; // put into the picture by the last commands
+	TArray<FPlace> Places; TArray<int> Stack; TMap<int, int> Local; TMap<int, FString> Words; int X = 0, Y = 0, Person = -1, Next = 0, Answer = 0, Chosen = 0;
 	bool Medal(int Op, const int* A); // Medals.cpp
 	bool DayCare(int Op, const int* A); // Breeding.cpp
 	bool Find(int Script, FPlace& Out) const;
