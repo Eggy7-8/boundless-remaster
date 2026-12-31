@@ -175,7 +175,7 @@ class Bundle:
 PC = 214      # the tile the game's own code answers with script 10090, the PC (overlay 36's table of tiles)
 GROUND = {4: '"', 6: ':', 61: '~', 63: '~', 65: '~', 68: '~'}; LEDGES = {114: '>', 115: '<', 117: 'v'}
 def piece(file, zone, ox, oz, seen=None):
-    """A 32x32-tile map piece whose first tile is at (ox, oz): its models and its tiles (# blocked, P the PC, . free, " tall grass, : dark grass, ~ water, > < v ledges to jump down; height)."""
+    """A 32x32-tile map piece whose first tile is at (ox, oz): its models and its tiles (# blocked, P the PC, . free, " tall grass, : dark grass, ~ water, > < v ledges to jump down, "," a cave's floor or deep sand where wild Pokemon live; height)."""
     props, tex, outdoor = area(zone); seasonal = lambda z: areas[header(z)[1]*10 + 9] == 1
     T = tex_bank(tex, outdoor and seasonal(zone)); B = Bundle(props, outdoor)
     seen_z = seen or zone; other = area(seen_z)[1]; S = tex_bank(other, area(seen_z)[2] and seasonal(seen_z))      # where two zones meet, a piece also uses the other one's
@@ -194,7 +194,7 @@ def piece(file, zone, ox, oz, seen=None):
 
 def tiles_of(ground):
     w, h = struct.unpack_from('<HH', ground); splits = 4 + w*h*8; tiles = []; whole = len(ground) == 4 + w*h*24      # Join Avenue's: each tile with its own slopes and heights, no table
-    what = lambda kind: 'P' if kind & 0xFFFF == PC else LEDGES.get(kind & 0xFFFF) or ('~' if (kind & 0xFFFF) in (65, 68) else '#' if kind >> 16 & 1 else GROUND.get(kind & 0xFFFF, '.'))
+    what = lambda kind: 'P' if kind & 0xFFFF == PC else LEDGES.get(kind & 0xFFFF) or ('~' if (kind & 0xFFFF) in (65, 68) else '#' if kind >> 16 & 1 else GROUND.get(kind & 0xFFFF, ',' if kind >> 16 & 6 == 4 else '.'))     # flag 4: wild Pokemon live here, 2: water
     for i in range(w*h):
         sh, off, kind = struct.unpack_from('<HHI', ground, 4 + i*8) if not whole else (0, 0, U32(ground, 24 + i*24)); x = (i % w)*16 + 8 - w*8; z = (i//w)*16 + 8 - h*8
         if sh & 3 == 2: s0, s1, o0, o1 = struct.unpack_from('<4H', ground, splits + off*8); sh = s1 << 2; off = o1    # the half at the middle
@@ -284,7 +284,7 @@ def scene(zone, more=()):
     for cx, cz in mine + list(more):
         ms, w, h, tiles = piece(cells[cz*mw + cx], owner[cz*mw + cx] if owner[cz*mw + cx] < len(N['zones'][0])//48 else zone, cx*32 - x0, cz*32 - z0, zone); models += ms
         if H[2] == 0 and cells[cz*mw + cx] in driftveil.CHANGES:      # another piece of map after something has happened; where one can walk is the same
-            event, other = driftveil.CHANGES[cells[cz*mw + cx]]; later, _, _, there = piece(other, owner[cz*mw + cx], cx*32 - x0, cz*32 - z0, zone); assert [t[0] == '.' for t in there] == [t[0] == '.' for t in tiles], other
+            event, other = driftveil.CHANGES[cells[cz*mw + cx]]; later, _, _, there = piece(other, owner[cz*mw + cx], cx*32 - x0, cz*32 - z0, zone); assert [t[0] in '.,' for t in there] == [t[0] in '.,' for t in tiles], other
             for m in ms: m['only'] = [event, 0]
             models += [dict(m, only=[event, 1]) for m in later]
         if (cx, cz) in mine: grid.update({(cx*32 - x0 + i % w, cz*32 - z0 + i//w): t for i, t in enumerate(tiles)})
@@ -358,7 +358,7 @@ if __name__ == '__main__':
     assert sum(any(abs(x - q['x']) < 1.6 and abs(z - q['z'] - .5) < 1.1 for x, _, z in own) for q in city['doors']) == 5
     for z, s in scenes.items():     # where one zone can be left for the next on foot
         for b in s['beside']:
-            t = scenes[str(b['to'])]; free = lambda q, x, y: 0 <= x < q['w'] and 0 <= y < q['h'] and q['blocked'][y][x] in '."'; dx, dz = s['x0'] - t['x0'], s['z0'] - t['z0']
+            t = scenes[str(b['to'])]; free = lambda q, x, y: 0 <= x < q['w'] and 0 <= y < q['h'] and q['blocked'][y][x] in '.,"'; dx, dz = s['x0'] - t['x0'], s['z0'] - t['z0']
             n = sum(free(s, x, y) and free(t, x + a + dx, y + c + dz) for y in range(s['h']) for x in range(s['w']) for a, c in ((1, 0), (-1, 0), (0, 1), (0, -1)) if not (0 <= x + a < s['w'] and 0 <= y + c < s['h'])); print(z, '->', b['to'], n, 'tiles wide')
     save_model('ship', rom.narc('a/1/4/8')[16], True); [sprite(k) for k in castelia.CROWD]
     shared = COMMANDS['shared']; files = {s['script'] for s in scenes.values()} | {g[2] for g in shared}; texts = {s['text'] for s in scenes.values()} | {g[3] for g in shared}

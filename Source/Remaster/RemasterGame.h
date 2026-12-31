@@ -129,6 +129,10 @@ public:
 	// DexNav.cpp. Stars: its perfect stats; bFight: in the battle with it
 	struct FNav { bool bOn = false, bFight = false, bWater = false; int Zone = 0, Steps = 0, Stars = 0; FIntPoint At = FIntPoint::ZeroValue; FMon Mon; float Beat = 0; } Nav; int NavPick = 0;
 	TArray<const FDex::FMeet*> NavSlots(bool bWater) const; TArray<int> NavKinds(bool bWater) const; FMon NavMeet(int Index, bool bWater, int& Stars); bool NavSeek(int Index, bool bWater); void NavMeets(); void NavEnds(bool bKept); bool NavStep(); void TickNav(float Seconds); FVector NavAt() const; void OpenNav(); void PlayNav(int Along, int Across); void CheckNav();
+	// Phenomena.cpp. Lure: how likely a wild one has become; Type 0 none lives here, 1 grass, 2 a cave's floor or sand, 3 water. Stir: where the grass rustles; Kind: that ground
+	struct FClimb { int Type = 0, Steps = 0, Block = 0, Chance = 0; bool Step(int Setting, FRandomStream& Luck); } Lure;
+	struct FStir { bool bOn = false; FIntPoint At = FIntPoint::ZeroValue; TCHAR Kind = 0; int Item = 0, Beats = 0; float Beat = 0, Time = 0; } Stir; int StirSteps = 0;
+	void Encounter(FMon&& Wild, int Kind, bool bTwo); TCHAR Stirs(FIntPoint T) const; bool StirUp(); static int StirItem(TCHAR Kind, int Zone, FRandomStream& Luck); bool StirStep(); void TickStir(float Seconds); void CheckStir();
 	bool RegisteredShortcut(); bool RepelAllows(const FMon& Wild) const; void StepRepel();
 	int FieldSprite() const; int FieldMusic() const; void DressHero(); void Dismount();
 	const TMap<int, int>& Bag() const;
@@ -162,7 +166,7 @@ public:
 	// two against two: BattleScreenTwo.cpp. Asking: which of the two is asked, 0 or 2; Orders: what they were told; Foe2, Ally: the second trainer, and the one beside the player
 	int Asking = 0, LastMove[2] = {}, Foe2 = 0, Ally = 0; bool bPaired = false; FMon Met2; FBattle::FOrder Orders[2]; static const int PLACES[4]; // as they stand on the screen, the other side above
 	TUniquePtr<FBattle> Pairing(int Seed, ECombatWeather Outside); bool Out(int Member) const; bool Aimed(int Who) const; FVector Mid(int Side, float Up) const; TArray<FCell> Marks() const;
-	bool AskPair(); void Order(FBattle::FOrder O); void ChooseTwo(const TArray<FCell>& All, int Was); void GiveItem(int Item, int For); bool SendsTwo() const; int Backs(int Trainer) const; int Alongside() const; bool Rustles(int Kind);
+	bool AskPair(); void Order(FBattle::FOrder O); void ChooseTwo(const TArray<FCell>& All, int Was); void GiveItem(int Item, int For); bool SendsTwo() const; int Backs(int Trainer) const; int Alongside() const;
 	struct FEye { int Id, Far; }; TArray<FEye> Watchers; int EyeKind = 0; int Sees(const FFigure& F) const; bool SeenByTwo(); void EyeComes(int Which); // Watchers: the trainers who have seen the player; EyeKind: as the ROM's script for them asks: 1 a pair, 2 two of them, 3 two of them and a partner
 	struct FLine { FString Text; int Whose = -1; }; TArray<FLine> Log; // what was said, the last one at the end; Whose: whose move it is
 
@@ -218,7 +222,7 @@ private:
 	void ReadWeather(const FObj& S); void Weather(float Seconds); void WeatherLight(const AActor* On, float Sun, float Sky);
 	void StepWeather(const FFigure& F); void WeatherScript(int Code); void CheckWeather();
 	EWeather WantedWeather = EWeather::Clear; TOptional<ECombatWeather> WeatherOnStage; float WeatherMix[(int)EWeather::Count] = {}, WeatherTime = 0, WeatherLightWait = 0, RainWait = 0;
-	struct FPressGrass { FVector At = FVector::ZeroVector; float Left = 0; };
+	struct FPressGrass { FVector At = FVector::ZeroVector; float Left = 0, Force = 1; }; // Force: how far the blades are pushed
 	FPressGrass PressGrass[4]; int NextPress = 0; bool bGrassBent = false;
 	float Wetness = 0;
 	// Water.cpp: field moves, Surf, Fishing and still-water reflections
@@ -264,7 +268,7 @@ private:
 	TSharedPtr<struct FRunway> Runway; float FilmTilt = 0; void ReadRunway(const FObj& S); void Perform(int What, int A, int B, int C); void PlayRunway(float Seconds); // FilmTilt: how far down a film of the Gym looks
 	float Height(FIntPoint T) const;
 	bool Free(FIntPoint T) const; TCHAR Ground(FIntPoint T) const { return Blocked.IsValidIndex(T.Y) && Blocked[T.Y].IsValidIndex(T.X) ? Blocked[T.Y][T.X] : '#'; } // as aspertia.py writes it
-	static bool Open(TCHAR On) { return On == '.' || On == '"' || On == ':'; }
+	static bool Open(TCHAR On) { return On == '.' || On == '"' || On == ':' || On == ','; }
 	struct FBeside { int To, X, Z; }; TArray<FBeside> Beside; bool Cross(FIntPoint T); bool Leap(FIntPoint T); bool Rustle(); // Beside: 32 tiles of the next zone, walked into without a door
 	bool Enter(FIntPoint T);
 	void Say(const TArray<FString>& What);

@@ -92,5 +92,5 @@ void ARemasterGame::CheckOwn()
 	for (int i = 0; i < 20; i++) Dex.Use(45, M, &Lessons); Is(TEXT("HP Up to 100"), M.EV[HP], 100); Is(TEXT("Mochi"), Dex.Use(MOCHI, M, &Lessons).Num() > 0 && !M.EV[HP], 1); Is(TEXT("Gold Bottle Cap"), Dex.Use(GOLD_CAP, M, &Lessons).Num() > 0 && M.IV[SPEED] == 31 && M.IV[HP] == 31, 1); Is(TEXT("... once"), Dex.Use(GOLD_CAP, M, &Lessons).Num(), 0);
 	FMon Pig = Dex.Make(499, 20, Random); Pig.Moves = { { 33, 5 } }; Is(TEXT("an old move"), Dex.Forgotten(Pig, false).Contains(39), 1); Is(TEXT("not a later one"), Dex.Forgotten(Pig, false).Contains(394), 0); Is(TEXT("nor a known one"), Dex.Forgotten(Pig, false).Contains(33), 0); Is(TEXT("Egg moves only when on"), Dex.Forgotten(Pig, false).Contains(276) * 2 + Dex.Forgotten(Pig, true).Contains(276), 1);
 	Story.Vars.Add(INFINITE_REPEL, 1); Is(TEXT("Infinite Repel"), RepelsAll(), 1); Story.Vars.Add(AUTO_RUN, 1); Is(TEXT("Auto Run"), AutoRun(), 1);
-	CheckNav(); CheckMedalRules(); UE_LOG(LogRemasterOwn, Display, TEXT("own check: %d wrong"), Wrong);
+	CheckNav(); CheckStir(); CheckMedalRules(); UE_LOG(LogRemasterOwn, Display, TEXT("own check: %d wrong"), Wrong);
 }

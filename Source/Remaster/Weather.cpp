@@ -16,7 +16,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogRemasterWeather, Log, All);
 namespace
 {
 constexpr int TILE = 100;
-enum { LEAF = 4, PRINT, DROP };
+enum { LEAF = 4, PRINT, DROP, SHADE, RING };
 const TCHAR* const Names[] = { TEXT("clear"), TEXT("rain"), TEXT("fog"), TEXT("leaves"), TEXT("petals"), TEXT("snow"), TEXT("sun"), TEXT("sand") };
 static_assert(UE_ARRAY_COUNT(Names) == (int)EWeather::Count);
 
@@ -125,7 +125,7 @@ void ARemasterGame::Weather(float Seconds)
 		for (int i = 0; i < UE_ARRAY_COUNT(PressGrass); ++i)
 		{
 			const FPressGrass& P = PressGrass[i];
-			W->SetVectorParameterValue(Points[i], FLinearColor(P.At.X, P.At.Y, P.At.Z, FMath::SmoothStep(0.f, 0.36f, P.Left)));
+			W->SetVectorParameterValue(Points[i], FLinearColor(P.At.X, P.At.Y, P.At.Z, P.Force * FMath::SmoothStep(0.f, 0.36f, P.Left)));
 		}
 		W->SetScalarParameterValue(TEXT("Wetness"), Wetness);
 	}
@@ -167,7 +167,7 @@ void ARemasterGame::StepWeather(const FFigure& F)
 	};
 	if (Tile == '"' || Tile == ':')
 	{
-		PressGrass[NextPress] = { At, 0.39f }; NextPress = (NextPress + 1) % 3;
+		PressGrass[NextPress] = { At, 0.39f }; NextPress = (NextPress + 1) % (Stir.bOn ? 2 : 3);
 		ScatterStep(3, LEAF, 0.38f, 6, FLinearColor(0.34f, 0.56f, 0.18f, 0.88f));
 	}
 	else if (Tile == '~' || (Tile == '.' && F.Speed > 5 && WeatherMix[(int)EWeather::Rain] > 0.65f))
@@ -198,6 +198,16 @@ bool ARemasterHUD::DrawFieldSpark(const FSpark& P, FVector At, float Cm, float R
 	{
 		const FVector Toe = Project(P.At + P.Go.GetSafeNormal() * P.Size);
 		DrawRect(Ink, X, Y, S, S); DrawRect(Ink, FMath::GridSnap(Toe.X, double(S)), FMath::GridSnap(Toe.Y, double(S)), S, S);
+	}
+	else if (P.Kind == RING) // a wave that widens
+	{
+		const float R = P.Size * Cm * (1 - Rest * 0.85f);
+		for (int i = 0; i < 40; i++) { const float A = i * PI / 20; DrawRect(Ink, X + FMath::GridSnap<float>(R * FMath::Cos(A), S), Y + FMath::GridSnap<float>(R * 0.55f * FMath::Sin(A), S), S, S); }
+	}
+	else if (P.Kind == SHADE) // a bird's, its wings beating
+	{
+		const float Wing = P.Size * Cm, Lift = FMath::Sin(Rest * 20) * 0.35f; Ink.A = P.Ink.A * FMath::Min(1.f, 4 * FMath::Min(Rest, 1 - Rest));
+		for (float D = -Wing; D <= Wing; D += S) { const float K = 1 - FMath::Abs(D) / Wing, Thick = FMath::Max<float>(S, FMath::GridSnap<float>(Wing * (0.16f + 0.40f * K * K), S)); DrawRect(Ink, X + FMath::GridSnap<float>(D, S), Y - FMath::GridSnap<float>(Wing * Lift * (1 - K), S) - Thick / 2, S, Thick); }
 	}
 	else
 	{

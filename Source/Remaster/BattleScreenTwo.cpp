@@ -93,13 +93,6 @@ constexpr int EYES = 3816, STEPS_TO[4][2] = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 
 
 int ARemasterGame::Alongside() const { const int Who = Story.Friend.bOn ? Story.Vars.FindRef(1) : 0; return Dex.Shown(Who) && Dex.Faces.Contains(Backs(Who)) ? Who : 0; } // the trainer who walks along; Story.cpp keeps the number
 
-bool ARemasterGame::Rustles(int Kind) // a step in dark grass, or beside a partner: 40 of 100 are two, as in the ROM's code (overlay 36); beside a partner always
-{
-	const FDex::FGrass* W = (Kind ? Dex.DarkWild : Dex.Wild).Find(Zone); if (!W || Luck.RandHelper(100) >= W->Pool().Rate) return false;
-	Met = Dex.Meet(Luck, Zone, Kind); if (Story.RepelSteps && !RepelAllows(Met)) return false; bMet = true; WildKind = 0; Ally = Alongside();
-	if (Ally || (SendsTwo() && Luck.RandHelper(100) < 40)) { Met2 = Dex.Meet(Luck, Zone, Kind); bPaired = true; } Seek(); return true;
-}
-
 int ARemasterGame::Sees(const FFigure& F) const // from how many tiles; 0: not at all
 {
 	if (!F.Sight || F.Moving > 0 || F.Script < 3000 || F.Script >= 7000 || Story.Beaten.Contains((F.Script - 3000) % 2000)) return 0;

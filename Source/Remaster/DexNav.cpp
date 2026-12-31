@@ -52,7 +52,7 @@ bool ARemasterGame::NavSeek(int Index, bool bWater) // a place for it that can b
 	TMap<FIntPoint, int> Far = { { Hero.At, 0 } }; TArray<FIntPoint> Next = { Hero.At }, Fit;
 	for (int i = 0; i < Next.Num(); i++)
 	{
-		const FIntPoint T = Next[i]; const int Away = Far[T]; const TCHAR On = Ground(T); if (Away >= NEAR && (bWater ? On == '~' : On == '"' || On == ':')) Fit.Add(T);
+		const FIntPoint T = Next[i]; const int Away = Far[T]; const TCHAR On = Ground(T); if (Away >= NEAR && (bWater ? On == '~' : On == '"' || On == ':' || On == ',')) Fit.Add(T);
 		if (Away < FAR) for (const FIntPoint& S : STEP) if (const FIntPoint To = T + S; !Far.Contains(To) && (bWater && bSurfing ? Ground(To) == '~' : !bSurfing && Free(To))) { Far.Add(To, Away + 1); Next.Add(To); }
 	}
 	if (!Fit.Num()) return false;

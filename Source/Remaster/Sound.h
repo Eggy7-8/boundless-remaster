@@ -20,7 +20,7 @@ public:
 	void Music(int Id, bool bGoOn = false, float Out = 0.4f, bool bBoth = false); // bGoOn: where it was when it last stopped; Out: seconds the old one takes to fade; bBoth: the new one rises meanwhile
 	void WarmMusic(int Id);
 	bool IsMusicReady() const { return !WarmedClip.IsValid() || WarmedClip.IsReady(); }
-	float Play(int Id, bool bJingle = false, float Long = 0); // how many seconds it lasts; the music waits for a jingle. Long: cut off after so many seconds
+	float Play(int Id, bool bJingle = false, float Long = 0, float Loud = 1); // how many seconds it lasts; the music waits for a jingle. Long: cut off after so many seconds
 	float Cry(int Index);
 	void Loud(int Tunes, int Effects) { MusicGain = Tunes * Tunes / 100.f; EffectGain = Effects * Effects / 100.f; } // the options: 0 to 10
 	void Hush() { FScopeLock Hold(&Lock); Voices.Reset(); } // cuts all effects off
@@ -33,10 +33,10 @@ private:
 	std::atomic<float> MusicGain{1.f}, EffectGain{1.f};
 	UPROPERTY() TObjectPtr<class UAudioComponent> Voice; // held, or the garbage collector ends the sound after a minute
 	struct FClip { TArray<int16> Data; int From = 0, To = 0; int Frames() const { return Data.Num() / 2; } }; using FHeld = TSharedPtr<FClip, ESPMode::ThreadSafe>; // From, To: the loop
-	struct FVoice { FHeld Clip; int Id = -1, At = 0, Stop = 0; float Fade = 1; }; // Stop: the frame it has faded out by, or 0; Fade: how many frames that takes
+	struct FVoice { FHeld Clip; int Id = -1, At = 0, Stop = 0; float Fade = 1, Loud = 1; }; // Stop: the frame it has faded out by, or 0; Fade: how many frames that takes
 	static FHeld ReadClip(const FString& Path);
 	int WarmedId = -1; TFuture<FHeld> WarmedClip;
-	FHeld Get(const FString& Name, bool bKeep); float Add(FHeld Clip, bool bJingle, int Stop = 0, float Fade = MOVE_FADE);
+	FHeld Get(const FString& Name, bool bKeep); float Add(FHeld Clip, bool bJingle, int Stop = 0, float Fade = MOVE_FADE, float Loud = 1);
 	TMap<FString, FHeld> Kept; TMap<int, FIntPoint> Loops; TMap<int, int> Moves, Left; // Left: where each tune was
 	FCriticalSection Lock; FVoice Now, Next, Jingle; TArray<FVoice> Voices; float Volume = 1, Goal = 1, Step = 1; bool bBlend = false; // the music's; under Lock
 	FVoice Shower; std::atomic<float> Wet{0}; float Heard = 0; // the rain's

@@ -1,5 +1,13 @@
 # Where it stands (30 Dec 2026)
 
+## 30 December 2026, late night: rustling grass, wild Pokemon in caves and sand, how often they come
+
+- `Phenomena.cpp`, by the ROM's rules (overlay 36; unchanged in Boundless): from the first badge on, every 20 steps there is a chance of 10 % that something stirs within 5 tiles: grass rustles, dust rises in caves, a shadow glides over the Driftveil Drawbridge, water ripples while surfing. Walking in: a battle from the zone's own table, or in dust (60 %) and shadows (80 %) an item (the ROM's script 10133). Sounds 1749 to 1752.
+- Wild Pokemon came far too rarely in 12 zones, Route 19 among them: the "rate" of a table is a line of the ROM's own table of climbing chances, not a percentage (`FClimb`). On Route 19 one now comes after about 10 steps in the grass instead of 100.
+- Cave floors and deep sand had no wild Pokemon at all: they have their own letter `,` in `scenes.json` now (tiles with the ROM's encounter flag).
+- Tests: `Stir` makes something stir near the player, `Stir:1,0` one tile to the right (needs no badge); `-OwnCheck` includes the rules.
+- Not made: fishing in rippling water (the ROM's own table for it is not converted), Abilities and items that make wild ones rarer or more frequent.
+
 ## 30 December 2026, late night: the badge scene, the Exp. sound, the Habitat List
 
 - The scene in which a badge is won is new (`Card.cpp`, `FAward`; models from `convert/card.py`, `convert/badge_import.py`, `import.ps1 -Badges`): the ROM's own badge in 3D rises, turns, shows its name and leader and flies into its slot. Test word `X:0` to `X:7`. A new material may be black the first time it is seen: open the scene once after an import.

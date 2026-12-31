@@ -226,7 +226,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 		if (Stage) Stage->Destroy();
 		Lamps.Reset(); ValleyPoses.Reset();
 	}
-	const int Was = Zone; Beyond.Reset(); bOutside = S->GetBoolField(TEXT("outside")); if (!bOutside || Visit) bRiding = false; if (!bOutside || Visit || Blend <= 0) bSurfing = false; bFishing = false; WildKind = 0; FieldMove = {}; Fish = {}; SurfMount = EffectQuad = BobberQuad = nullptr; SurfTime = SurfRippleLeft = 0; Base = bOutside ? FVector(FVector2D(WorldTile(S)),0) * TILE : FVector::ZeroVector;
+	const int Was = Zone; Beyond.Reset(); bOutside = S->GetBoolField(TEXT("outside")); if (!bOutside || Visit) bRiding = false; if (!bOutside || Visit || Blend <= 0) bSurfing = false; bFishing = false; WildKind = 0; Stir = {}; Lure = {}; FieldMove = {}; Fish = {}; SurfMount = EffectQuad = BobberQuad = nullptr; SurfTime = SurfRippleLeft = 0; Base = bOutside ? FVector(FVector2D(WorldTile(S)),0) * TILE : FVector::ZeroVector;
 	if (Continuous)
 	{
 		Stage->SetActorLocation(Base);
@@ -756,27 +756,6 @@ bool ARemasterGame::Leap(FIntPoint T) // down a ledge
 	Hero.From = Hero.At; Hero.At = To; Hero.Speed = 30.f / 16; Hero.Moving = 1; Hero.Hop = Hero.HopFor = 16 / 30.f; Follow(T); return true;
 }
 
-bool ARemasterGame::Rustle() // a step in tall grass or on water
-{
-	if (RepelsAll() || !Story.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; })) return false;
-	const TCHAR On = Ground(Hero.At);
-	if (bSurfing && On == '~')
-	{
-		const FDex::FGrass* W = Dex.SurfWild.Find(Zone); if (!W || Luck.RandHelper(100) >= W->Pool().Rate) return false;
-		if (Story.RepelSteps) { FMon Wild = Dex.Meet(Luck, Zone, 1); if (!RepelAllows(Wild)) return false; Met = MoveTemp(Wild); bMet = true; }
-		WildKind = 1; Seek(); return true;
-	}
-	if (On == ':') return Rustles(3); if (Alongside() && On == '"') return Rustles(0);
-	const FDex::FGrass* W = Dex.Wild.Find(Zone); if (!W || On != '"' || Luck.RandHelper(100) >= W->Pool().Rate) return false;
-	if (Story.RepelSteps)
-	{
-		FMon Wild = Dex.Meet(Luck, Zone);
-		if (!RepelAllows(Wild)) return false;
-		Met = MoveTemp(Wild); bMet = true;
-	}
-	WildKind = 0; Seek(); return true;
-}
-
 void ARemasterGame::Walk(float Seconds)
 {
 	WarmNearby(); Land(Hero, Seconds);
@@ -786,7 +765,7 @@ void ARemasterGame::Walk(float Seconds)
 		if (Hero.Moving > 0) return Pose(Hero, Hero.Speed > WALK);
 		Hero.Steps++; Stroll(); StepWeather(Hero);
 		bHatchStep = !Hatches.IsEmpty(); // finish the hatch before tile scripts can change the party
-		const bool bInterrupted = !bHatchStep && (Stepped() || Seen() || NavStep() || Rustle()); StepRepel(); if (bInterrupted || bRepelExpired || bHatchStep) { Hero.Moving = Held = 0; Hero.From = Hero.At; return Pose(Hero, false); } // what is left over goes into the next step, so that a run stays even
+		const bool bInterrupted = !bHatchStep && (Stepped() || Seen() || NavStep() || StirStep() || Rustle()); StepRepel(); if (bInterrupted || bRepelExpired || bHatchStep) { Hero.Moving = Held = 0; Hero.From = Hero.At; return Pose(Hero, false); } // what is left over goes into the next step, so that a run stays even
 	}
 	const int Way = Wanted();
 	if (Way < 0) { Hero.Moving = Held = 0; return Pose(Hero, false); }
@@ -882,7 +861,7 @@ void ARemasterGame::Tick(float Seconds)
 	const bool bChoosing = Choosing(), bReading = Pages.Num() && !Fight && !bChoosing, bOpen = bMenu || (bTitle && bAsked); const uint32 Was = Spot() + Page * 7919 + Pages.Num();
 	ON_SCOPE_EXIT { Ring(bChoosing, bReading, bOpen, Was); if (OnShow == EScreen::Party || (Fight && Board == EBoard::Party)) { Camera->PostProcessSettings.DepthOfFieldFocalDistance = 30; Camera->PostProcessSettings.DepthOfFieldSensorWidth = 400; } }; // the game behind the Pokemon screen is out of focus; Look and Frame set both anew at every picture
 	MenuOpen = FMath::Clamp(MenuOpen + (bMenu || (bTitle && bAsked) ? Seconds : -Seconds) * 8, 0.f, 1.f);
-	if (!Fight) { Drift(Seconds); TickNav(Seconds); if (Banner >= 0 && (Banner += Seconds) > 3.4f) Banner = -1; if (SeasonBanner >= 0 && (SeasonBanner += Seconds) > 2.0f) SeasonBanner = -1; }
+	if (!Fight) { Drift(Seconds); TickNav(Seconds); TickStir(Seconds); if (Banner >= 0 && (Banner += Seconds) > 3.4f) Banner = -1; if (SeasonBanner >= 0 && (SeasonBanner += Seconds) > 2.0f) SeasonBanner = -1; }
 	if (Going >= 0)
 	{
 		WarmTravel(Going);
@@ -1111,6 +1090,11 @@ void ARemasterGame::RunScript(float Seconds)
 	else if (T.StartsWith(TEXT("E:")) || T.StartsWith(TEXT("J:")) || T.StartsWith(TEXT("JB:"))) ControllerStep(T);
 	else if (T.StartsWith(TEXT("K:"))) { ScriptKey = *T.Mid(2); Press(ScriptKey, true); ScriptWait = 0.05f; }
 	else if (T.StartsWith(TEXT("O:"))) Begin(FCString::Atoi(*T.Mid(2))); // a script by its number
+	else if (T.StartsWith(TEXT("Stir"))) // rustling grass at once; Stir:1,0 a tile to the right
+	{
+		TArray<FString> P; T.Mid(5).ParseIntoArray(P, TEXT(",")); for (int i = 0; i < 20 && !StirUp(); i++) {}
+		if (P.Num() == 2) { Stir.At = Hero.At + FIntPoint(FCString::Atoi(*P[0]), FCString::Atoi(*P[1])); Stir.Kind = Stirs(Stir.At); Stir.bOn = Stir.Kind != 0; }
+	}
 	else if (T.StartsWith(TEXT("X:"))) Staging = FStaging::Award(*this, FCString::Atoi(*T.Mid(2))); // a badge's scene
 	else if (T.StartsWith(TEXT("Z:")) && !Fight && !bTitle && !Staging && !Runner.On())
 	{

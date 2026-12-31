@@ -378,6 +378,7 @@ void FRunner::Step()
 	case 0xB6: { int& Has = S.Bag.FindOrAdd(A[0]); Var(A[2]) = Has >= A[1]; Has = FMath::Max(0, Has - A[1]); if (!Has && S.RegisteredItem == A[0]) S.RegisteredItem = 0; return; }
 	case 0xB7: Var(A[2]) = 1; return;
 	case 0xB8: Var(A[2]) = S.Bag.FindRef(A[0]) >= A[1]; return;
+	case 0xBC: Var(A[0]) = Game.Stir.Item; return; // what lay in the dust cloud or under the shadow
 	case 0xBA: Var(A[1]) = Game.Tale->GetObjectField(TEXT("tms"))->HasField(FString::FromInt(A[0])); return;
 	case 0xF9: S.Money += A[0]; return;
 	case 0xFA: S.Money = FMath::Max(0, S.Money - A[0]); return;
