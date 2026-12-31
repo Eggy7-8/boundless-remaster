@@ -26,6 +26,7 @@ struct FMon
 	static constexpr int NICK = 10; FString Nick; // what its Trainer calls it, at most that long; empty: its kind's name
 	int Tag = 0; // which of a trainer's it is, in their battle
 	int Incubation = 0, From = 0; bool IsEgg() const { return Incubation > 0; } int Face() const { return IsEgg() ? 650 : Index; } // From: 1 the Day-Care Couple, 2 a gift; Face: of its small picture, the ROM's number of an Egg
+	int Ball = 4; // the one it lives in, by its item
 	bool bShiny = false; int Friend = -1, Steps = 0; // friendship, -1: as its kind's at first; Steps: walked in the party since it was caught or evolved
 };
 
@@ -35,6 +36,7 @@ struct FDex
 {
 	int Cap = 100, Shift = 0; bool bHard = false; TMap<int, int> Shifts; TArray<TArray<int>> Eggs; // Boundless's own rules, Own.cpp: no Exp. Points from Cap on; Shift: levels the Trainers get on top, bHard: they think further; Shifts: by zone; Eggs: moves by kind
 	FSaid Special(int Item, FMon& M) const; TArray<int> Forgotten(const FMon& M, bool bEggs) const; TArray<int> EggMoves(int Index) const; TMap<int, FString> Mints; TArray<FString> StatNames; const FString& Stat(int S) const { return StatNames[S]; }
+	TMap<int, TPair<FLinearColor, FLinearColor>> BallInks; // by item, from balls.py: every Ball there is
 	TArray<FString> CupNames; TMap<int, TArray<TArray<int>>> CupPools; // Tournament.cpp
 	TArray<FTrainer> Trainers; TMap<int, TMap<int, FSaid>> Speech; // Speech: by trainer, then 0 before, 1 beaten, 2 afterwards
 	TArray<FMon> Team(int Trainer, bool bFoe = true) const; bool Shown(int Trainer) const; // Shown: it and all of its Pokemon have pictures
@@ -87,7 +89,7 @@ struct FBattleFieldSnap
 	bool operator!=(const FBattleFieldSnap& O) const { return !(*this == O); }
 };
 enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Caught, Exp, Level, Stat, Beaten, Learn, Weather, Dex, Hide, Shape, Places, Field, Dodge }; // Beaten: the trainer, who comes back into the picture
-struct FShow { EShow What; int Who = 0, A = 0, B = 0; FSaid Pages; FMon Mon; int Move = 0; }; // Who: 0 the player's, 1 the other one, two against two also 2 and 3 beside them; A of a Hit: how well it works, 16 is plain; A and B of Learn: party member and new move; A of Dex: whose page; A of Hide: gone into the air or the ground, or back; A of Shape: whose looks it takes; Places: Who and the one beside it change them; Move: of an Act; Mon: as it was then, for Come and Level
+struct FShow { EShow What; int Who = 0, A = 0, B = 0; FSaid Pages; FMon Mon; int Move = 0; }; // Who: 0 the player's, 1 the other one, two against two also 2 and 3 beside them; A of a Hit: how well it works, 16 is plain; A and B of Learn: party member and new move; A of Dex: whose page; A of Hide: gone into the air or the ground, or back; A of Shape: whose looks it takes; Places: Who and the one beside it change them; Move: of an Act, and which Ball it is; Mon: as it was then, for Come and Level
 
 class FBattle
 {
@@ -103,6 +105,7 @@ public:
 	int Member(int Who) const { return !Who ? Active : Who == 2 && !Partner ? Active2 : INDEX_NONE; } // of the player's party
 	const FTrainer& Boss(int Who) const { return Dex.Trainers[Who == 2 ? Partner : Who == 3 && Trainer2 ? Trainer2 : Trainer]; }
 	void Fight(int Slot); // its place among the moves; -1: none is left to use
+	const TSet<int>* Owned = nullptr; bool bNight = false; int Rate(int Ball) const; // Owned: the kinds caught before; Rate: how well this Ball holds the wild one, 4096 is plain
 	void Throw(int Ball); bool UseItem(int Item, int For, int& Left); void Switch(int To); void Run(); // To: -1 keeps the one that is out, when bOffers
 	FMon& Mon(int Who) { return Who == 1 ? Wild : Who == 3 ? Wild2 : Member(Who) < 0 ? Helper : Party[Member(Who)]; }
 	bool Goes(int Who = 0) const { return !bMustSwitch && !bOffers && End == EEnd::No && (Vol[Who].Locked || Vol[Who].bRest || Vol[Who].bLifted); } // it goes on with its move, or rests, without being asked

@@ -85,6 +85,8 @@ bool FDex::Load(const FString& Path)
 	for (const auto& P : D->GetObjectField(TEXT("faces"))->Values) Read(P.Value->AsObject(), Faces.FindOrAdd(FCString::Atoi(*FString(P.Key))).AddDefaulted_GetRef());
 	FString Own; TSharedPtr<FJsonObject> O; if (FFileHelper::LoadFileToString(Own, *(FPaths::GetPath(Path) / TEXT("../game/backs.json"))) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Own), O) && O) for (const auto& P : O->Values) // the avatars' own throws, by title.py
 	{ const int Key = P.Value->AsObject()->GetIntegerField(TEXT("key")); Throws.Add(FString(P.Key), Key); Read(P.Value->AsObject(), Faces.FindOrAdd(Key).AddDefaulted_GetRef()); }
+	FString Inks; TSharedPtr<FJsonObject> B; if (FFileHelper::LoadFileToString(Inks, *(FPaths::GetPath(Path) / TEXT("../game/balls.json"))) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Inks), B) && B) for (const auto& P : B->Values)
+	{ const auto& Two = P.Value->AsArray(); BallInks.Add(FCString::Atoi(*FString(P.Key)), { FLinearColor(FColor::FromHex(Two[0]->AsString())), FLinearColor(FColor::FromHex(Two[1]->AsString())) }); }
 	const TSharedPtr<FJsonObject>* SeasonObj = nullptr;
 	if (D->TryGetObjectField(TEXT("seasons"), SeasonObj)) for (const auto& P : (*SeasonObj)->Values) { TArray<FString>& List = SeasonMats.Add(FString(P.Key)); for (const auto& V : P.Value->AsArray()) List.Add(V->AsString()); }
 	if (const TArray<TSharedPtr<FJsonValue>>* ArenaList = nullptr; D->TryGetArrayField(TEXT("arenas"), ArenaList)) Arenas = Row(*ArenaList);
@@ -915,14 +917,33 @@ void FBattle::Throw(int Ball)
 	Shows.Reset(); if (Trainer) return Say(Dex.Said[TEXT("blocked")]); if (!Lone()) return Say(Dex.Said[TEXT("no_aim")]); Begin(); if (Toss(Ball)) return; Use(1, Picks()); Resume();
 }
 
+int FBattle::Rate(int Ball) const // as Black 2 has it. shortcut: the Balls made of Apricorns are plain ones; when the game's own code for them is read
+{
+	const FKind& K = Dex.Kinds[Wild.Index]; const auto Is = [&](const TCHAR* Type) { return Dex.Types[K.Types[0]].Equals(Type, ESearchCase::IgnoreCase) || Dex.Types[K.Types[1]].Equals(Type, ESearchCase::IgnoreCase); };
+	switch (Ball)
+	{
+	case 1: return 255 * 4096;
+	case 2: return 8192;
+	case 3: case 5: case 499: return 6144;
+	case 6: return Is(TEXT("Water")) || Is(TEXT("Bug")) ? 12288 : 4096;
+	case 7: return Place == OnWater ? 14336 : 4096;
+	case 8: return FMath::Max(4096, (41 - Wild.Level) * 4096 / 10);
+	case 9: return Owned && Owned->Contains(Wild.Index) ? 12288 : 4096;
+	case 10: return FMath::Min(16384, 4096 + Turns * 1229);
+	case 13: return bNight || Place == InCave ? 14336 : 4096;
+	case 15: return Turns ? 4096 : 20480;
+	default: return 4096;
+	}
+}
+
 bool FBattle::Toss(int Ball) // whether it holds
 {
 	const int At = bDouble && Down(1) ? 3 : 1; if (At == 3) ::Swap(Wild, Wild2); // so that Wild is the one that is caught
 	const FString& Name = Dex.Items[Ball]; if (bDemo) { Say(Dex.Said[TEXT("demo_tip")]); Say(Dex.Said[TEXT("demo_throw")]); } else Say({ FString::Printf(TEXT("%s threw a %s!"), *Dex.Player, *Name) });
-	const int Hold = bDemo || Name == TEXT("Master Ball") ? 65536 : FDex::Hold(Dex.Most(Wild), Wild.Now, Dex.Kinds[Wild.Index].Catch, Name == TEXT("Ultra Ball") ? 8192 : Name == TEXT("Great Ball") ? 6144 : 4096, Wild.Status);
+	const int Hold = bDemo || Name == TEXT("Master Ball") ? 65536 : FDex::Hold(Dex.Most(Wild), Wild.Now, Dex.Kinds[Wild.Index].Catch, Rate(Ball), Wild.Status);
 	int Good = 0; while (Good < 3 && Below(65536) < Hold) Good++;
-	if (At == 3 && Good < 3) ::Swap(Wild, Wild2); Shows.Add({ EShow::Ball, At, Good, Good == 3 });
-	if (Good == 3) { Ends(EEnd::Caught); Shows.Add({ EShow::Caught, At }); Say(Dex.Said[TEXT("caught")], { Dex.Name(Wild) }); return true; }
+	if (At == 3 && Good < 3) ::Swap(Wild, Wild2); Shows.Add({ EShow::Ball, At, Good, Good == 3, {}, {}, Ball });
+	if (Good == 3) { Wild.Ball = Ball; if (Ball == 14) { Wild.Now = Dex.Most(Wild); Wild.Status = EStatus::Well; Wild.Sleep = Wild.SleepFirst = 0; } if (Ball == 497) Wild.Friend = 200; Ends(EEnd::Caught); Shows.Add({ EShow::Caught, At }); Say(Dex.Said[TEXT("caught")], { Dex.Name(Wild) }); return true; }
 	Say(Dex.Said[FString::Printf(TEXT("shake%d"), Good)]); return false;
 }
 
@@ -1069,7 +1090,8 @@ bool FDex::Check() const
 		for (int i = 0; i < First; i++) B.Use(0, 0);
 		Is(TEXT("waking clears both sleep counters"), P[0].Status == EStatus::Well && !P[0].Sleep && !P[0].SleepFirst, 1);
 		B.Strike(0, Moves[STRUGGLE], STRUGGLE); Is(TEXT("Struggle rounds recoil up from 51.75"), P[0].Now, 155);
-		B.Throw(1); Is(TEXT("caught event follows the ball"), B.End == FBattle::EEnd::Caught && B.Shows.Num() == 4 && B.Shows[0].What == EShow::Say && B.Shows[1].What == EShow::Ball && B.Shows[2].What == EShow::Caught && B.Shows[3].What == EShow::Say, 1);
+		B.Throw(1); Is(TEXT("caught event follows the ball"), B.End == FBattle::EEnd::Caught && B.Shows.Num() == 4 && B.Shows[0].What == EShow::Say && B.Shows[1].What == EShow::Ball && B.Shows[2].What == EShow::Caught && B.Shows[3].What == EShow::Say, 1); Is(TEXT("the Ball that was thrown is shown and kept"), B.Shows[1].Move == 1 && B.Wild.Ball == 1, 1);
+		{ const int Was = B.Turns, There = B.Place; TSet<int> Mine; B.Turns = 0; B.Place = FBattle::InGrass; Is(TEXT("a Quick Ball at once, a plain Dusk Ball by day"), B.Rate(15) == 20480 && B.Rate(13) == 4096 && B.Rate(9) == 4096, 1); B.Turns = 5; B.bNight = true; Mine.Add(B.Wild.Index); B.Owned = &Mine; Is(TEXT("later, at night, of a known kind"), B.Rate(15) == 4096 && B.Rate(10) == 4096 + 5 * 1229 && B.Rate(13) == 14336 && B.Rate(9) == 12288, 1); B.Turns = Was; B.Place = There; B.bNight = false; B.Owned = nullptr; }
 	}
 	{
 		int Right = 0; for (int Seed = 0; Seed < 40; Seed++) // Bianca's lesson always ends the same way: hurt, never knocked out, caught

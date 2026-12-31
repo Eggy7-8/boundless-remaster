@@ -13,7 +13,7 @@ using FObj = TSharedPtr<FJsonObject>;
 
 // Directions as the ROM numbers them
 enum { NORTH, SOUTH, WEST, EAST };
-int SeasonNow(); float HourNow(); // 0 spring .. 3 winter; -Season= and -Hour= for tests
+int SeasonNow(); float HourNow(); bool Night(); // 0 spring .. 3 winter; -Season= and -Hour= for tests
 
 UTexture2D* ShinyPicture(const FString& Name, const TCHAR* Folder = TEXT("shiny")); void Dye(class UMaterialInstanceDynamic* Look, const FMon& M, const FString& Name); // Shiny.cpp
 struct FFigure
@@ -45,7 +45,7 @@ enum class EWeather : uint8 { Clear, Rain, Fog, Leaves, Petals, Snow, Sun, Sand,
 struct FSpark { FVector At, Go; float Left, Life, Size, Fall; FLinearColor Ink; int Kind; }; // Kind: 0 a square, 1 dust, 2 a thin ray, 3 a spike of a burst; Size in cm
 enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer, Name, Target }; // Offer: change before the trainer's next one comes? Name: does the caught one get a nickname? Target: whom of four the move goes at
 struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
-enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop, Boxes, Options, Map, Name, Dex, DexPage, Card, Nav, Medals, Habitat };
+enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop, Boxes, Options, Map, Name, Dex, DexPage, Card, Nav, Medals, Habitat, NewEntry };
 enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit, Shop, Trade, Box, KeyItem, FieldMove, Own }; // what the question on the screen is about
 enum { DO_FIGHT = 21, DO_NEW = 23, DO_DEX = 25, DO_PARTY, DO_BAG, DO_RESUME, DO_CARD = DO_RESUME /* its icon; the one stands only on the title, the other only in the field */, DO_SAVE, DO_BUTTONS, DO_QUIT = 32, NAV_ITEM = 431, MEDAL_ITEM = 627 /* these two by their item */, MEDAL_FX = 0x4E /* from here on a script's effect shows a Medal */ }; // the menu's rows, by their icon; DO_BUTTONS: the layout on the title, all options in the game
 struct FSavedPerson
@@ -65,7 +65,7 @@ struct FSaveFileState
 };
 enum class ESaveResult { Failed, Written, Other, Unreadable, Newer };
 // the saved game's bytes, and back: Menus.cpp. Unpack refuses what breaks a rule
-constexpr uint32 SAVE_VERSION = 12; // 12: breeding, 8: Pokedex and Trainer Card, 9: nicknames, 10: registered item and Repel
+constexpr uint32 SAVE_VERSION = 13; // 13: whose Ball is which, 12: breeding, 8: Pokedex and Trainer Card, 9: nicknames, 10: registered item and Repel
 TArray<uint8> Pack(FSaved& G, int Items, uint32 Version = SAVE_VERSION);
 bool Unpack(const TArray<uint8>& Bytes, FSaved& G, const FObj& Data, const FDex& Dex);
 struct FDoor { int To, Door, Way, X, Z, W, H; };
@@ -181,6 +181,10 @@ private:
 	void Puff(FVector At, float Wide); void Scatter(FVector At, FLinearColor Ink, int Count, float Pace, float Fall);
 	FRandomStream Luck; TArray<FMon> Lent; TMap<int, int> LentBag; bool bLending = false; int Turning = 0, Showing = 0, Picked[8] = {}; // Lent: for a player without a Pokemon; Turning: 1 into a battle, -1 out of it
 	float Beat = 0, Rest = 0, Clock = 0, BallTime = -1; int BallShakes = 0, BallAt = 1; bool bBallHolds = false; UStaticMeshComponent* Ball = nullptr; UStaticMeshComponent* Ball2 = nullptr; // Ball2: of those at 2 and 3; BallAt: at whom one is thrown
+	// catching: Catch.cpp. BallKind: the Ball's item; BallFrom: where it leaves the hand; BallDim: how dark the place is; BallPull: how far it is drawn into the Ball; bGotcha: the words of a catch are up; Dimmed: the lights as they were
+	int BallKind = 4; FVector BallFrom; float BallDim = 0, BallPull = 0, NewAge = 0; bool bGotcha = false; TArray<TPair<class ULightComponentBase*, float>> Dimmed; int NewKind = 0; // NewAge: seconds of a new kind's page, NewKind
+	void StartCatch(const FShow& S, float Wait, FVector From); void Catching(float Seconds); FVector BallPath(float T) const; float Verdict() const; bool Throwing() const; void DressBall(UStaticMeshComponent* On, int Item) const;
+	bool CatchShot(const FVector& Wide, FVector& To, float& Down, float& Rate, float& Blur, int& Of) const; void OpenRegister(int Index); void Registering(float Seconds);
 	int Foe = 0, Spotter = -1; FMon Met; bool bMet = false; // Foe: the trainer to fight, or 0; Met: a Pokemon the story wants met; Spotter: the trainer who has seen the player and comes
 	UStaticMeshComponent* Face[2] = {}; float FaceAt[2] = {}, FaceTo[2] = {}, FaceTime = 0; // the trainers' pictures: 0 in its Pokemon's place, 1 behind it, 2 out of sight
 	bool Seen(); int Tune() const; void Settle(); void Wake();
@@ -356,6 +360,7 @@ private:
 	void DrawChoices(const ARemasterGame& G, const TArray<FString>& Choices, int Selected, int S, float Top, float Bottom, FLinearColor Accent);
 	void Front(const FString& Name, const TCHAR* Folder, FIntRect Frame, FIntRect Box, float X, float FeetY, int Big, int S, int MaxW, int MaxH);
 	void Front(const FDex& Dex, const FMon& M, float X, float FeetY, int S, int MaxW, int MaxH, float Time);
+	void DrawCatch(const ARemasterGame& G, int S); void DrawRegister(const ARemasterGame& G, int S, float X0, float Y0); // Catch.cpp
 	void Slant(float X, float Y, float W, int H, int S, int Lean, FLinearColor Ink);
 	void Disc(float X, float Y, int R, int S, FLinearColor Ink);
 	FString Fit(const FString& Text, int Width) const;

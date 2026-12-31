@@ -1,6 +1,10 @@
 # Where it stands (30 Dec 2026)
 
-## 30 December 2026, last: a new title screen, Brendan and May, avatars that stay themselves
+## 30 December 2026, evening: catching and the Pokedex entry
+- Catching was made anew (`Catch.cpp`): the Ball that is used is the one seen, in all 26 kinds (`convert/balls.py`, after shop.py: item pictures into `extracted/balls`, colours into `extracted/game/balls.json`). A new kind gets its own scene, `DrawRegister`. Test word `PreviewThrow:3,2`: a Great Ball that shakes twice; `,3` holds.
+- A Pokemon keeps the Ball it was caught in (`FMon::Ball`, saves version 13) and comes out of it. `FBattle::Rate`: what each Ball does; the ones made of Apricorns are plain so far.
+
+## 30 December 2026: a new title screen, Brendan and May, avatars that stay themselves
 
 - **Title screen** (`Title.cpp`, `FTitleShow`): the player's avatar and the save's own party (shiny ones too; the three first partners before there is a save) from behind on wet stone, before Black Kyurem, whose ice lights up. Opening of 6 seconds: lightning, it wakes, roars, the camera draws back over the team, the logo lands; any press skips it. Menu along the bottom; each of the team hops in turn with name and level. Continue and New game: it roars and the camera rushes in. Test scripts without `-At` still begin with `W2 A W0.5 A`; the first seconds are only seen with `-Boot`.
 - Art: `convert/title.py` (into `extracted/title`, read while the game runs; whole-body views from behind are the ROM's trainers with head and back redrawn, `convert/trainers.py`); materials `convert/title_import.py`, alone with `import.ps1 -Title` (25 seconds). The logo is unchanged.
@@ -76,7 +80,7 @@
 - The cave is drawn by `convert/cave_art.py` (dripstone, crystals, a misty hall behind); the ROM's own cave ground is only a blurred gradient, its colours were kept.
 - The first battle after an import can start before its pictures are ready (names and Pokemon missing in a test): run it again.
 - In since then: battle weather and Abilities, Pokedex and Trainer Card (saves 8), options, Town Map and nicknames (saves 9), TMs, key items, Bicycle and Repel (saves 10), the four seasons (`-Season=0` to `3`; December is winter), Trainers who choose moves that work, held Berries that heal. The next saved field needs version 11.
-- Converters, strictly: aspertia, data, battle, then title and opening (battle empties their folder), sound, shop, options, pokedex, card, boot; then `import.ps1`.
+- Converters, strictly: aspertia, data, battle, then title and opening (battle empties their folder), sound, shop, balls, options, pokedex, card, boot; then `import.ps1`.
 - By the morning also: 752 of 758 moves, terrains, rooms, all Berries; saves that repair themselves; zones that load ahead; Surf, fishing, Cut, Strength, Rock Smash, reflections (`Water.cpp`).
 - `convert/story.ps1` plays the story by itself from New game to the ship at Virbank: it went through whole on 29 December.
 - Not made: medals (Mr. Medal gives "0 Hint Medals"), Pokestar Studios.

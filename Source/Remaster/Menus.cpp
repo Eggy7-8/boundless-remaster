@@ -92,6 +92,12 @@ static void All(FArchive& Ar, FSaved& G, uint32 Version, int Items)
 	if (Version >= 6) Boxes(Ar, S, Version);
 	if (Version >= 8) { Numbers(Ar, S.Seen); Numbers(Ar, S.Caught); Ar << S.Id << S.Began; } // the Pokedex and the Trainer Card
 }
+static void SaveBalls(FArchive& Ar, FStory& S, uint32 Version) // which one each lives in
+{
+	if (Version < 13) return;
+	TArray<FMon*> All; for (FMon& M : S.Party) All.Add(&M); for (auto& P : S.Stored) All.Add(&P.Value);
+	for (FMon* M : All) { Ar << M->Ball; if (M->Ball < 1 || M->Ball > 1000) return Ar.SetError(); }
+}
 static void SaveEggs(FArchive& Ar, FStory& S, uint32 Version)
 {
 	if (Version < 10) return;
@@ -113,7 +119,7 @@ static void SaveEggs(FArchive& Ar, FStory& S, uint32 Version)
 		TArray<uint16> Letters; for (const TCHAR L : M.Nick) Letters.Add(uint16(L));
 		Array(Ar, Letters, FMon::NICK, 2);
 		if (Ar.IsLoading()) for (const uint16 Letter : Letters) M.Nick.AppendChar(TCHAR(Letter));
-		Ar << S.Care.Earned[Slot];
+		Ar << S.Care.Earned[Slot]; if (Version >= 13) Ar << M.Ball;
 	}
 	if (Version < 12) return;
 	Ar << S.Care.Walked << S.Care.Seed << Boxed; // then the Eggs in the boxes: place, steps, from whom
@@ -123,7 +129,7 @@ static void SaveEggs(FArchive& Ar, FStory& S, uint32 Version)
 
 TArray<uint8> Pack(FSaved& G, int Items, uint32 Version)
 {
-	TArray<uint8> Body, D; { FMemoryWriter Out(Body); All(Out, G, Version, Items); if (Version >= 9) SaveNicknames(Out, G.Story); FieldItemSave(Out, G.Story, Version); OwnFields(Out, G.Story, Version); SaveEggs(Out, G.Story, Version); }
+	TArray<uint8> Body, D; { FMemoryWriter Out(Body); All(Out, G, Version, Items); if (Version >= 9) SaveNicknames(Out, G.Story); FieldItemSave(Out, G.Story, Version); OwnFields(Out, G.Story, Version); SaveBalls(Out, G.Story, Version); SaveEggs(Out, G.Story, Version); }
 	const uint32 Head[] = { SAVE_MARK, Version, FCrc::MemCrc32(Body.GetData(), Body.Num()) }; D.Append((const uint8*)Head, sizeof Head); D.Append(Body); return D;
 }
 static bool Bad(int Line) { UE_LOG(LogRemasterMenu, Warning, TEXT("a save breaks the rule in line %d"), Line); return false; }
@@ -131,7 +137,7 @@ bool Unpack(const TArray<uint8>& D, FSaved& G, const FObj& Data, const FDex& Dex
 {
 	if (D.Num() < 12 || D.Num() > MAX_SAVE) return false;
 	uint32 Head[3]; FMemory::Memcpy(Head, D.GetData(), sizeof Head); if (Head[0] != SAVE_MARK || (Head[1] < 1 || Head[1] > SAVE_VERSION) || Head[2] != FCrc::MemCrc32(D.GetData() + 12, D.Num() - 12)) return false;
-	FMemoryReader In(D); In.Seek(12); All(In, G, Head[1], Dex.Items.Num()); if (Head[1] >= 9 && !In.IsError()) SaveNicknames(In, G.Story); if (!In.IsError()) FieldItemSave(In, G.Story, Head[1]); if (!In.IsError()) OwnFields(In, G.Story, Head[1]); if (!In.IsError()) SaveEggs(In, G.Story, Head[1]); if (In.IsError() || In.Tell() != D.Num()) return Bad(__LINE__);
+	FMemoryReader In(D); In.Seek(12); All(In, G, Head[1], Dex.Items.Num()); if (Head[1] >= 9 && !In.IsError()) SaveNicknames(In, G.Story); if (!In.IsError()) FieldItemSave(In, G.Story, Head[1]); if (!In.IsError()) OwnFields(In, G.Story, Head[1]); if (!In.IsError()) SaveBalls(In, G.Story, Head[1]); if (!In.IsError()) SaveEggs(In, G.Story, Head[1]); if (In.IsError() || In.Tell() != D.Num()) return Bad(__LINE__);
 
 	const FObj Scenes = Data->GetObjectField(TEXT("scenes")), Sprites = Data->GetObjectField(TEXT("sprites")); const FObj *Here, *Rest;
 	const auto TileIn = [](const FObj& Scene, FIntPoint T, int Edge = 0) { return Between(T.X, -Edge, Scene->GetIntegerField(TEXT("w")) - 1 + Edge) && Between(T.Y, -Edge, Scene->GetIntegerField(TEXT("h")) - 1 + Edge); };
@@ -485,6 +491,7 @@ void ARemasterGame::PlayScreen()
 	if (OnShow == EScreen::Boxes) return PlayBoxes(Along, Across, Side);
 	if (OnShow == EScreen::Options) return PlayOptions(Along, Across);
 	if (OnShow == EScreen::Map) return PlayMap();
+	if (OnShow == EScreen::NewEntry) return; // Registering
 	if (OnShow == EScreen::Name) return PlayNaming();
 	if (OnShow == EScreen::Dex || OnShow == EScreen::DexPage) return PlayDex(Along, Across, Side);
 	if (OnShow == EScreen::Habitat) return PlayHabitats(Along, Across, Side);
@@ -804,6 +811,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 	if (G.OnShow == EScreen::Boxes) return DrawBoxes(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Options) return DrawOptions(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Map) return DrawMap(G, S, X0, Y0);
+	if (G.OnShow == EScreen::NewEntry) return DrawRegister(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Name) return DrawNaming(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Dex || G.OnShow == EScreen::DexPage) return DrawDex(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Habitat) return DrawHabitats(G, S, X0, Y0);

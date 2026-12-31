@@ -1,29 +1,11 @@
 // The Pokedex: who counts as seen and caught, the list in Unova's and in the national order, each one's page, and the Habitat List: who lives where. Its words and orders: extracted/game/dex.json, by convert/pokedex.py.
 // shortcut: the national list is open from the start, as Boundless's added Pokemon stand only there; no search, no forms page, until asked for.
-#include "RemasterGame.h"
+#include "Pokedex.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Canvas.h"
 #include "Engine/World.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogRemasterDex, Log, All);
-
-struct FPokedex
-{
-	struct FEntry { int Of = 0; FString Kind, Height, Weight, Said; }; // Of: whose form it is, or itself
-	TMap<int, FEntry> Entries; TArray<int> Lists[2]; TMap<int, int> Icons; TArray<FString> Unknown; TMap<FString, FString> Words; // Icons: by Pokemon, their place in ui/dexmini.png
-	TMap<int, TArray<TPair<FString, FString>>> Where; // place, ways to meet it there
-	TSet<int> Kinds(const TSet<int>& Some) const { TSet<int> R; for (const int I : Some) if (const FEntry* E = Entries.Find(I)) R.Add(E->Of); return R; }
-	int Shown(const FStory& S, int Kind) const // the one of its forms the player knows best; 0: never seen
-	{
-		for (const TSet<int>* Some : { &S.Caught, &S.Seen })
-		{
-			if (Some->Contains(Kind)) return Kind;
-			for (const int I : *Some) if (const FEntry* E = Entries.Find(I)) if (E->Of == Kind) return I;
-		}
-		return 0;
-	}
-	int Number(int List, int At) const { return At + List; } // Unova's begins with 000
-};
 
 namespace
 {
@@ -59,7 +41,7 @@ void ARemasterGame::Register(int Index) // a catch. The first of its kind gets t
 	const FPokedex::FEntry* E = Zukan ? Zukan->Entries.Find(Index) : nullptr; const bool bNew = E && !Zukan->Kinds(Story.Caught).Contains(E->Of);
 	Story.Own(Index); if (!bNew) return;
 	FSaid Told = Dex.Said[TEXT("dex")]; for (FString& Line : Told) Line.ReplaceInline(TEXT("{w0}"), *Dex.Kinds[Index].Name);
-	Fight->Shows.Add({ EShow::Say, 0, 0, 0, Told }); Fight->Shows.Add({ EShow::Dex, 0, Index });
+	Fight->Shows.Add({ EShow::Dex, 0, Index, 0, Told });
 	UE_LOG(LogRemasterDex, Display, TEXT("new in the Pokedex: %s"), *Dex.Kinds[Index].Name);
 }
 
@@ -83,7 +65,6 @@ void ARemasterGame::PlayDex(int Along, int Across, int Side)
 	if (OnShow == EScreen::DexPage)
 	{
 		if (Across) Leaf = FMath::Clamp(Leaf + Across, 0, 1);
-		if (Fight) { if (Confirm() || Cancel()) OnShow = EScreen::None; return; }
 		if (Cancel()) return Turn(Nature.bFrom ? EScreen::Habitat : EScreen::Dex);
 		if (Confirm()) { Speaker->Cry(DexShown); return; }
 		const int By = Side ? Side : Along; if (!By) return;
@@ -138,7 +119,7 @@ void ARemasterHUD::DrawDex(const ARemasterGame& G, int S, float X0, float Y0)
 	const FLinearColor Aqua = Ink(TEXT("5CCFC9")), Deep = Ink(TEXT("1D6264")), Lit = Ink(TEXT("2A918F")), Sheet = Ink(TEXT("171B20")), Shade = Ink(TEXT("000000"), 0.5f);
 	const FPokedex& B = *G.Zukan; const TArray<int>& L = B.Lists[G.DexList]; const bool bPage = G.OnShow == EScreen::DexPage; const float In = 1 - FMath::Square(1 - FMath::Min(1.f, G.Wipe));
 	const TSet<int> Seen = B.Kinds(G.Story.Seen), Caught = B.Kinds(G.Story.Caught); const int Kind = L[G.DexAt], Index = bPage ? G.DexShown : B.Shown(G.Story, Kind);
-	DrawTech(S, X0, Y0, DO_DEX, G.DexWord(G.DexList ? TEXT("national") : TEXT("unova")), G.Named(!bPage ? TEXT("{btn:A} Choose   {btn:L}{btn:R} Page   {btn:B} Back") : G.Fight ? TEXT("{btn:A} Go on") : TEXT("{btn:B} Back")));
+	DrawTech(S, X0, Y0, DO_DEX, G.DexWord(G.DexList ? TEXT("national") : TEXT("unova")), G.Named(!bPage ? TEXT("{btn:A} Choose   {btn:L}{btn:R} Page   {btn:B} Back") : TEXT("{btn:B} Back")));
 
 	// at the upper right: the other lists, or the page's other leaf
 	if (bPage) Tabs({ G.DexWord(TEXT("info")), G.DexWord(TEXT("habitat")) }, G.Leaf, S, X0, Y0); else Tabs(ListTabs(G), G.DexList, S, X0, Y0);
@@ -184,7 +165,7 @@ void ARemasterHUD::DrawDex(const ARemasterGame& G, int S, float X0, float Y0)
 		const FPokedex::FEntry& E = B.Entries[Index]; const FKind& K = G.Dex.Kinds[Index]; const bool bHas = Caught.Contains(Kind); const float Px = 196 + (1 - In) * 30;
 		Slant(X(Px + 2), Y(37), 262 * S, 26, S, 10, Shade); Slant(X(Px), Y(35), 262 * S, 26, S, 10, Lit); DrawRect(Aqua, X(Px), Y(61), 262 * S, 2 * S);
 		Put(Digits(G.DexAt), Px + 16, 40, 0.85f); Put(K.Name, Px + 48, 40); if (bHas) Icon(23, X(Px + 236), Y(40), S);
-		if (!G.Fight) { const FString Cry = G.Named(TEXT("{btn:A}  ")) + G.DexWord(TEXT("cry")); Slant(X(16), Y(210), (Wide(Cry) + 24) * S, 20, S, 6, Sheet); DrawRect(Aqua, X(16), Y(230), (Wide(Cry) + 24) * S, S); Put(Cry, 29, 212); }
+		{ const FString Cry = G.Named(TEXT("{btn:A}  ")) + G.DexWord(TEXT("cry")); Slant(X(16), Y(210), (Wide(Cry) + 24) * S, 20, S, 6, Sheet); DrawRect(Aqua, X(16), Y(230), (Wide(Cry) + 24) * S, S); Put(Cry, 29, 212); }
 		if (G.Leaf == 0) // as in Black 2, one only seen keeps the rest to itself
 		{
 			Put(bHas ? E.Kind : B.Unknown[0], Px + 14, 68);
@@ -354,8 +335,8 @@ void ARemasterGame::CheckDex(const FObj& Scenes)
 	const FStory Kept = Story;
 	{
 		Fight = MakeUnique<FBattle>(Dex, Story.Party, Make(504), 1); Fight->Shows.Reset();
-		Register(504); Is(Fight->Shows.Num() == 2 && Fight->Shows[1].What == EShow::Dex && Fight->Shows[1].A == 504 && !Fight->Shows[0].Pages[0].Contains(TEXT("{w")), TEXT("the first catch opens its page"));
-		Register(504); Is(Fight->Shows.Num() == 2 && Story.Caught.Contains(504), TEXT("the second one does not")); Fight.Reset();
+		Register(504); Is(Fight->Shows.Num() == 1 && Fight->Shows[0].What == EShow::Dex && Fight->Shows[0].A == 504 && !Fight->Shows[0].Pages[0].Contains(TEXT("{w")), TEXT("the first catch opens its page"));
+		Register(504); Is(Fight->Shows.Num() == 1 && Story.Caught.Contains(504), TEXT("the second one does not")); Fight.Reset();
 	}
 	{
 		const int Way = AreaOf(437); bool bFour = false; const auto Land = Dwellers(Way, 0, 0), All = Dwellers(Way, -1, -1); Story = FStory(); Is(!HasHabitats() && !Habitats().Num(), TEXT("no Habitat List at first")); Story.Vars.Add(0x4153, 2); Is(HasHabitats(), TEXT("a save past Bianca's gift has the list"));

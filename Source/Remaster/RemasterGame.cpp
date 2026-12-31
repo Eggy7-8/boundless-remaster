@@ -1017,9 +1017,11 @@ void ARemasterGame::RunScript(float Seconds)
 		if (Rows.Num() && (!Pages.Num() || Shown >= Letters(Pages[Page]))) { if (T[1] != 'B') Row = FMath::Clamp(FCString::Atoi(*T.Mid(1)), 0, Rows.Num() - 1); T = T[1] == 'B' ? TEXT("B") : TEXT("A"); }
 		else { if (!Runner.On()) return; Script.Insert(T, 0); if (!Pages.Num() || Rows.Num() || (bHold && Page == Pages.Num() - 1)) { Shown = 9999; return; } Shown = 9999; T = TEXT("A"); }
 	}
-	if (T == TEXT("PreviewThrow") && Fight && !Fight->Trainer && Board == EBoard::Commands)
+	if (T.StartsWith(TEXT("PreviewThrow")) && Fight && !Fight->Trainer && Board == EBoard::Commands)
 	{
-		Fight->Throw(4); FinishChoice(); return;
+		TArray<FString> P; T.Mid(13).ParseIntoArray(P, TEXT(",")); const int Item = P.Num() ? FCString::Atoi(*P[0]) : 4; if (P.Num() < 2) { Fight->Throw(Item); FinishChoice(); return; } // PreviewThrow:3,2 a Great Ball that shakes twice; 3 of them hold
+		const int Shakes = FCString::Atoi(*P[1]); if (Shakes > 2) Fight->Throw(1); else Fight->Throw(4);
+		for (FShow& S : Fight->Shows) if (S.What == EShow::Ball) { S.Move = Item; if (S.B) Fight->Wild.Ball = Item; else S.A = Shakes; } FinishChoice(); return;
 	}
 	if (T == TEXT("PreviewShop") && !Fight) { OpenShop(255,4); return; }
 	if (T == TEXT("PreviewHeal") && !Fight) { const FFigure* Nurse=People.FindByPredicate([](const FFigure& F){ return F.Script==2100; }); PlayHealFx(6,Nurse ? Nurse->Id : -1); return; }
@@ -1136,7 +1138,7 @@ void ARemasterGame::RunScript(float Seconds)
 
 UTexture2D* ARemasterHUD::Art(const TCHAR* Name, const TCHAR* Folder)
 {
-	if (!FCString::Strcmp(Folder, TEXT("shiny")) || !FCString::Strcmp(Folder, TEXT("calls")) || !FCString::Strcmp(Folder, TEXT("backs"))) return ShinyPicture(Name, Folder);
+	if (!FCString::Strcmp(Folder, TEXT("shiny")) || !FCString::Strcmp(Folder, TEXT("calls")) || !FCString::Strcmp(Folder, TEXT("backs")) || !FCString::Strcmp(Folder, TEXT("balls"))) return ShinyPicture(Name, Folder);
 	TObjectPtr<UTexture2D>& T = Arts.FindOrAdd(Name); if (!T) T = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Boundless/%s/T_%s.T_%s"), Folder, Name, Name)); return T;
 }
 

@@ -90,7 +90,7 @@ bool FDex::CheckEvolving() const
 
 // ---- when ----
 
-static bool Night() // Black 2's hours of each season; a season is a month long
+bool Night() // Black 2's hours of each season; a season is a month long
 {
 	const int Dawn[] = { 5, 4, 6, 7 }, Dark[] = { 20, 21, 20, 19 }; const float At = HourNow(); return At < Dawn[SeasonNow()] || At >= Dark[SeasonNow()];
 }
