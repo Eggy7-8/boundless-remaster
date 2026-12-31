@@ -8,6 +8,7 @@ from PIL import Image
 from nitro import glb
 ROOT = Path(__file__).resolve().parent.parent; FINE = 2      # cells to a tile
 VALLEY = [445, 444, 446, 439, 437]; SEEN = 17, 9, 27, 17      # tiles seen, and a little more: north, south, and to each side at the far and at the near end, at 21:9; see Look in RemasterGame.cpp
+HARBOUR = 28      # Castelia's
 
 def triangles(mesh, kept={}):
     if mesh in kept: return kept[mesh]
@@ -21,9 +22,12 @@ def triangles(mesh, kept={}):
             P = read(p['attributes']['POSITION']); I = read(p['indices']).reshape(-1, 3) if 'indices' in p else np.arange(len(P)).reshape(-1, 3); found.append(P[I].astype(float))
     kept[mesh] = np.concatenate(found) if found else np.zeros((0, 3, 3)); return kept[mesh]
 
+def quarters(mesh):      # a big piece is cut into several models: map108, map108_1, ...
+    return [mesh] + sorted(p.stem for p in (ROOT / 'extracted/meshes').glob(mesh + '_*.glb') if p.stem[len(mesh) + 1:].isdigit())
+
 def mask(mesh, kept={}):      # which half tiles a piece of map covers, 48 tiles each way from its middle
     if mesh not in kept:
-        n = 96*FINE; land = np.zeros((n, n), bool); tri = triangles(mesh)
+        n = 96*FINE; land = np.zeros((n, n), bool); tri = np.concatenate([triangles(m) for m in (quarters(mesh[:-1]) if mesh[-1] == '*' else [mesh])])      # *: with all its quarters
         for x, z in zip((tri[:, :, 0] + 48)*FINE - .5, (tri[:, :, 2] + 48)*FINE - .5):
             lx, hx, lz, hz = max(0, int(np.ceil(x.min()))), min(n - 1, int(x.max())), max(0, int(np.ceil(z.min()))), min(n - 1, int(z.max()))
             if lx > hx or lz > hz: continue
@@ -53,7 +57,7 @@ def trim():      # the ranch's forest goes on 6 tiles past its map's side, which
     glb(path, parts, 1); mask.__defaults__[0].clear(); triangles.__defaults__[0].clear()
 
 def solid(mesh, axis, way):      # how far the ground of a piece goes that way, from its middle: the last line that is nearly whole
-    own = mask(mesh)[32*FINE:64*FINE] if axis else mask(mesh)[:, 32*FINE:64*FINE]; full = np.flatnonzero(own.mean(1 - axis if not axis else 0) > .95)
+    own = mask(mesh)[32*FINE:64*FINE] if axis else mask(mesh)[:, 32*FINE:64*FINE]; line = own.mean(1 - axis if not axis else 0); full = np.flatnonzero((line > .5) & (line > .95*line.max()))      # a lone place's ground may be shorter than its square
     return ((full.max() + 1 if way > 0 else full.min())/FINE - 48) if len(full) else None
 
 def put(shape, mesh, x, z, fx, fz):      # its cover on the whole field; x, z: its middle, from the field's corner
@@ -72,11 +76,15 @@ def field(zone, S):      # the pieces of map as they stand, and what is seen fro
                 k = m['mesh'], m['at'][0] + dx, m['at'][2] + dz, -1 if m.get('mirror') else 1, 1
                 if k not in parts: parts[k] = m['at'][1]; land |= put(shape, k[0], k[1] + pad, k[2] + pad, *k[3:])
     walk = {(x, z) for z, row in enumerate(s['blocked']) for x, t in enumerate(row) if t != '#'}; north, south, far, near = SEEN
+    turned = {(b[0], b[1]): b[2:5] for b in s.get('bend', [])}; bent = [turned[w] for w in walk if w in turned]; walk = {w for w in walk if w not in turned}      # where a street bends, a tile stands elsewhere and the camera is turned
+    for d in np.arange(-north, south, 1/FINE):
+        half = near + (far - near)*(-d + south)/(north + south); e = np.arange(-half, half, 1/FINE)
+        for x, z, yaw in bent: c, n = np.cos(np.radians(yaw)), np.sin(np.radians(yaw)); a, b = ((z + d*c + e*n + pad)*FINE).astype(int), ((x - d*n + e*c + pad)*FINE).astype(int); on = (a >= 0) & (b >= 0) & (a < shape[0]) & (b < shape[1]); seen[a[on], b[on]] = True
     for d in np.arange(-north, south, 1/FINE):
         half = near + (far - near)*(-d + south)/(north + south); row = np.zeros(shape, int)
         for x, z in walk: row[int((z + .5 + d + pad)*FINE), int((x + .5 - half + pad)*FINE)] = 1
         run = int(2*half*FINE); total = np.cumsum(np.pad(row, ((0, 0), (run, 0))), 1); seen |= total[:, run:] - total[:, :-run] > 0
-    return parts, land, seen, walk, pad
+    return parts, land, seen, walk | {(int(x), int(z)) for x, z, _ in bent}, pad
 
 def ground(parts, shape, pad):      # the cells of the map itself, 32 tiles square, without the trees that hang over its rim: a piece on them would lie over paths and houses
     out = np.zeros(shape, bool)
@@ -84,10 +92,10 @@ def ground(parts, shape, pad):      # the cells of the map itself, 32 tiles squa
     return out
 
 def fill(zone, S):
-    parts, land, seen, walk, pad = field(zone, S); real = ground(parts, land.shape, pad); path = np.zeros(land.shape, bool); before = int((seen & ~land).sum()/FINE**2); added = []; whole = lambda m: re.fullmatch(r'map\d+', m)
+    parts, land, seen, walk, pad = field(zone, S); real = ground(parts, land.shape, pad) & land; path = np.zeros(land.shape, bool); before = int((seen & ~land).sum()/FINE**2); added = []; whole = lambda m: re.fullmatch(r'map\d+', m)
     for x, z in walk: path[int((z - 1 + pad)*FINE):int((z + 2 + pad)*FINE), int((x - 1 + pad)*FINE):int((x + 2 + pad)*FINE)] = True      # no foreign tree on a path or beside it
     path &= land
-    level = S[str(zone)].get('pitch') is None and 'bend' not in S[str(zone)]; pool = [(*k, h, 1) for k, h in parts.items() if whole(k[0])]; tried = {}
+    level = S[str(zone)].get('pitch') is None and 'bend' not in S[str(zone)]; pool = [(k[0] + '*', *k[1:], h, 1) for k, h in parts.items() if whole(k[0])]; tried = {}
     def reflections(p):
         mesh, x, z, fx, fz, high, deep = p
         for axis, way in ((0, -1), (0, 1), (1, -1), (1, 1)):
@@ -108,15 +116,16 @@ def fill(zone, S):
     holes = seen & ~land; pic = np.zeros((*land.shape, 3), np.uint8); pic[land] = (40, 110, 60); pic[land & seen] = (90, 180, 110); pic[holes] = (230, 40, 40)
     for x, z in walk: pic[(z + pad)*FINE:(z + pad + 1)*FINE, (x + pad)*FINE:(x + pad + 1)*FINE] = (240, 230, 150)
     Image.fromarray(pic).save(ROOT / 'pictures' / f'edges_{zone}.png'); print(zone, 'open tiles in view:', before, '->', int(holes.sum()/FINE**2), 'with', len(added), 'pieces', flush=True)
-    return zone, [dict(mesh=m, at=[x, round(h - .05*(deep - 1), 2), z], yaw=0, flip=[fx, fz]) for m, x, z, fx, fz, h, deep in added]
+    return zone, [dict(mesh=q, at=[x, round(h - .05*(deep - 1), 2), z], yaw=0, flip=[fx, fz]) for m, x, z, fx, fz, h, deep in added for q in quarters(m[:-1])]
 
 if __name__ == '__main__':
     trim()
     S = json.loads((ROOT / 'extracted/game/scenes.json').read_text('utf8'))['scenes']; to = ROOT / 'extracted/game/edges.json'
-    zones = [int(k) for k, s in S.items() if s['outside'] and k != '427']      # Aspertia's land goes on by hand, in aspertia.py
+    zones = [int(k) for k, s in S.items() if s['outside'] and k not in ('427', str(HARBOUR))]      # Aspertia's land goes on by hand, in aspertia.py
     with ProcessPoolExecutor(6) as pool: done = dict(pool.map(fill, zones, [S]*len(zones)))
     valley = {}      # its zones stand on one stage: all their pieces go to one of them, from its own corner
     for z in VALLEY:
         dx, dz = (96, 572) if z == 445 else (S[str(z)]['x0'], S[str(z)]['z0'])
         for m in done.pop(z): m['at'] = [m['at'][0] + dx - S['437']['x0'], m['at'][1], m['at'][2] + dz - S['437']['z0']]; valley[m['mesh'], *m['at'][::2], *m['flip']] = m
+    done[HARBOUR] = [dict(mesh='map1054_24', at=[48 + 128*i, -.05, 48 + 96*k], yaw=0, flip=[4, 4]) for i in range(-5, 1) for k in range(-2, 5)]      # there the camera looks as far as the horizon: a plain piece of its sea, four times as large, all around
     done[437] = list(valley.values()); to.write_text(json.dumps({str(k): v for k, v in done.items() if v}))
