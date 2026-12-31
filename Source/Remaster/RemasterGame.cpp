@@ -742,7 +742,8 @@ void ARemasterGame::Talk()
 	for (const FFigure& F : People) if (F.At == T && F.Script) { Begin(F.Script, F.Id); return; }
 	for (const FSign& S : Signs) if (S.At == T) { Begin(S.Script); return; }
 	// shortcut: over any blocked tile of a room, where the game asks if it is a counter; if someone ever talks through a wall
-	if (!bOutside && !Free(T)) for (const FFigure& F : People) if (F.At == Behind && F.Script) { Begin(F.Script, F.Id); return; }
+	const auto InStall = [&] { TArray<FIntPoint> Room = { Behind }; for (int i = 0; i < Room.Num() && Room.Num() < 9; i++) for (const FIntPoint& S : STEP) if (Open(Ground(Room[i] + S))) Room.AddUnique(Room[i] + S); return Room.Num() < 9; }; // outdoors: only to somebody in a stall, a few tiles closed in all around
+	if (!Free(T) && (!bOutside || InStall())) for (const FFigure& F : People) if (F.At == Behind && F.Script) { Begin(F.Script, F.Id); return; }
 }
 
 bool ARemasterGame::Enter(FIntPoint T)
