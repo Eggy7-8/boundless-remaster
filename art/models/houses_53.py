@@ -3,11 +3,11 @@ import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from house_parts import *
 import houses_52 as aspertia
 
-def steps_wall(m, x, half, y0, y1, z0, mat, cope, copem=None, cap_h=.16):
+def steps_wall(m, x, half, y0, y1, z0, mat, cope, copem=None, cap_h=.16, door=None):
     """A gable that goes up in steps: half = [(half width, height), ...] from the lowest, widest step."""
-    P = [(x - half[0][0], z0), (x + half[0][0], z0)]
+    P = [(x - half[0][0], z0), *([(x - door[0], z0), (x - door[0], door[1]), (x + door[0], door[1]), (x + door[0], z0)] if door else []), (x + half[0][0], z0)]
     for i, (w, h) in enumerate(half): P += [(x + w, h - .08)] + ([(x + half[i+1][0], h - .08)] if i + 1 < len(half) else [])
-    P += [(2*x - a, b) for a, b in P[:1:-1]]; plain(m, lambda: m.prism(P, y0, y1, mat, .02))
+    P += [(2*x - a, b) for a, b in P[:(5 if door else 1):-1]]; plain(m, lambda: m.prism(P, y0, y1, mat, .02))
     for i, (w, h) in enumerate(half):
         for a, b in ([(x - w, x - half[i+1][0]), (x + half[i+1][0], x + w)] if i + 1 < len(half) else [(x - w, x + w)]):
             lo, hi = (a - .05, b + .0) if b <= x else (a, b + .05); lo = a - .05 if i + 1 == len(half) else lo
@@ -15,7 +15,7 @@ def steps_wall(m, x, half, y0, y1, z0, mat, cope, copem=None, cap_h=.16):
 
 def yellow_house(n):
     m = Model(n); c = .5; X0, X1 = -1.50, 2.50; cream = 'plaster__efdb92'; pale = 'plaster__f3e9c0'; spots = ['plaster__dcc078', 'plaster__cfae68']; foot = 'plaster__928758'; brick = ['brick__cba266', 'brick__c09658']; joint = 'plaster__9c7a4c'; roof = ['plaster__dc4f16']*5 + ['plaster__f58a2c', 'plaster__b83a10']; slab = 'plaster__8f3414'; frame = 'plaster__8e7d4a'; H = [(2.10, 3.36), (1.24, 4.0), (.50, 4.55)]
-    steps_wall(m, c, H, -1.28, -1.06, .2, cream, pale); steps_wall(m, c, H, 2.20, 2.42, .2, cream, pale)
+    steps_wall(m, c, H, -1.28, -1.06, .2, cream, pale, door=(.57, 2.12)); steps_wall(m, c, H, 2.20, 2.42, .2, cream, pale)
     front = [(-.32, 0, 1.32, 2.42, 0), (-.20, 2.30, 1.20, 3.50, 0)]
     for a, b, z0, z1, k in ((-1.52, -.36, .62, 2.6, 1), (1.36, 2.52, .62, 2.6, 2)): blocks(m, a, b, z0, z1, -1.275, spots, front, (.27, .115), .022, .012, .012, seed=k + 3, skip=.80)
     m.box((c - 2.12, -1.34, .15), (c - .72, -1.0, .54), foot, .03); m.box((c + .72, -1.34, .15), (c + 2.12, -1.0, .54), foot, .03); m.box((c - 2.12, 2.1, .15), (c + 2.12, 2.48, .54), foot, .03)
@@ -24,7 +24,7 @@ def yellow_house(n):
     # door
     for s in (-1, 1): m.box((c + s*.56, -1.46, .15), (c + s*.80, -1.0, 2.14), pale, .035); m.box((c + s*.53, -1.49, .15), (c + s*.83, -1.0, .40), pale, .025)
     m.box((c - .84, -1.48, 2.10), (c + .84, -1.0, 2.32), pale, .035); m.box((c - .90, -1.53, 2.29), (c + .90, -1.0, 2.39), pale, .025); m.prism([(c - .10, 2.10), (c + .10, 2.10), (c + .14, 2.36), (c - .14, 2.36)], -1.54, -1.3, pale, .02)
-    m.box((c - .58, -1.50, .12), (c + .58, -.9, .36), foot, .03); m.box((c - .60, -1.295, .30), (c + .60, -1.27, 2.14), 'flat__14151c', 0); dark_inside(m, c - .57, c + .57, .365, 2.11, -1.31, -1.29); lantern(m, c - .70, -1.47, 1.82, 'metal_painted__4a4636', s=.95); lantern(m, c + .70, -1.47, 1.82, 'metal_painted__4a4636', s=.95)
+    m.box((c - .58, -1.50, .12), (c + .58, -.9, .36), foot, .03); dark_inside(m, c - .57, c + .57, .365, 2.12, -1.27, -.55); lantern(m, c - .70, -1.47, 1.82, 'metal_painted__4a4636', s=.95); lantern(m, c + .70, -1.47, 1.82, 'metal_painted__4a4636', s=.95)
     # sides
     for M, a, b, f, s in ((E, -1.1, 2.24, -X1, 1), (W, -2.24, 1.1, X0, -1)):
         S = [(s*q, .86, .58, .84) for q in (-.28, 1.32)]; O = [hole(*w) for w in S]; wall(m, a, b, .2, 2.4, f, joint, O, M); blocks(m, a, b, .56, 2.2, f, brick, O, (.30, .136), .028, .014, .012, seed=6 + s, M=M); m.box((a, f - .06, .15), (b, f + .02, .54), foot, .025, M=M); m.box((a, f - .07, 2.14), (b, f + .02, 2.26), 'planks__8a6a40', .02, M=M)

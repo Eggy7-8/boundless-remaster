@@ -80,7 +80,7 @@ def instance(asset, slot, tex):
     path = f'{TO}/materials/{asset}'; i = u.load_asset(path) if lib.does_asset_exist(path) else tools.create_asset(asset, TO + '/materials', u.MaterialInstanceConstant, u.MaterialInstanceConstantFactoryNew()); mel.set_material_instance_parent(i, M[special])
     t = texture(tex); n = texture(tex, True) if s.get('bump') else None
     if t: mel.set_material_instance_texture_parameter_value(i, 'Tex', t)
-    elif special == 'plain' and name != 'flat': missing.add(name)
+    elif special == 'plain' and name not in ('flat', 'lamp', 'leaf_flat'): missing.add(name)
     if n: mel.set_material_instance_texture_parameter_value(i, 'Bump', n)
     if tint or (special == 'plain' and not t): mel.set_material_instance_vector_parameter_value(i, 'Tint', u.LinearColor(*linear(tint or 'b0b0b0'), 1))
     V = dict(Rough=s.get('rough', .8))

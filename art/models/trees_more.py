@@ -9,7 +9,7 @@ def put(m, bm, bent, colours, high, foot=0, mat='leaf_flat__ffffff', low=.62):
     """Leaves whose colour comes from their own tone (kept in the picture's u) instead of a texture."""
     uv = bm.loops.layers.uv.active; tone = {v: v.link_loops[0][uv].uv.x for v in bm.verts}; base = len(m.bm.verts); L = [(bent[v][0], ramp(colours, tone[v])*(low + (1 - low)*bent[v][1][0])) for v in bm.verts]
     m.add(bm, mat, uv='keep', sway=lambda p: min(1, max(0, (p.z - foot)/high)))
-    for i, (n, c) in enumerate(L): m.bent[base + i] = (n, tuple(c))
+    for i, (n, c) in enumerate(L): m.bent[base + i] = (n, (c[0], c[1], (c[2] - .034)/.96))      # see land_relief.py: save() lifts blue
 FIR = hexes('0c5054', '0f7058', '18925c', '38b264', '62cf80'); LIME = hexes('74b010', 'a0d414', 'c0ea20', 'd8f840', 'ecff80'); BUSH = hexes('14664a', '249250', '3fb45a', '74d674'); OLIVE = hexes('34600f', '4f8a16', '6cab20', '94cc3c')
 def fir(name, seed, height=3.2, radius=1.0, tiers=7):
     m = Model(name); r = random.Random(seed); bark = 'bark__a98a62'; m.lathe([(.20, 0), (.14, .12), (.11, .4), (.09, 1.0), (.03, height*.9)], (0, 0, 0), bark, 9)

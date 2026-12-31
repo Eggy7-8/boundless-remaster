@@ -33,6 +33,7 @@ def lamp_glass(land, slot, F):
     L = [lo + (hi - lo)/2 for s, G in land.S.items() if re.fullmatch('out(7|36)gai01', key(s)) for g, lo, hi in groups(G, .3) if max(hi.x - lo.x, hi.y - lo.y) > 3.6]; land.faces([f for f in F if any((f.middle - c).xy.length < 2.2 for c in L)], 'window__ffd898')
 STEEL = 'metal_painted__ffffff'
 RULES = [
+    (r'out(07|36)_yuka02', reliefs(depth=.014, merge=8, calm=.12, thick=.03, least=9)), (r'd23_yuka3', ground(tinted('dirt_path', 'dee1a8'))),
     (r'h_mado|c3_window|pc_win1|out70_mado', ground('window')), (r'c3_sky2', drop), (r'black', ground('flat__0c0c10')), (r'c3_yuka|c3bay_yuka1(_2)?|out69_mchi2', slab('michi02b__d8d8e0')), (r'c3_tree3', lime), (r'c3_green', rows(('hd_bush_a', 'hd_bush_b'))),
     (r'c3_ramp', copies('hd_lamp_city', .3, side=True, foot=True, least=2)), (r'out(7|36)gai01', lamps('hd_lamp_fair')), (r'out(7|36)gai02', lamp_glass), (r'out56_gai01', copies('hd_lamp_quay', .3, least=2)), (r'r04_b_lamp01', copies('hd_lamp_red', .3, least=2)), (r'r04_b_lamp02|out09_hikari', drop), (r'out09_ight', copies('hd_lamp_globe', .3, side=True, foot=True, least=2)), (r'slamp03', copies('hd_lamp_road', .3, side=True, foot=True, least=2)),
     (r'out(7|36)hata0[12]|out56_hata_1', reliefs(solid=.035, mat='plaster__ffffff', tol=.8, soft=True, calm=.1)), (r'bench', copies('hd_bench_city', .01, side=True)), (r'out56_bench', copies('hd_bench_blue', side=True)), (r'jihan_01', copies('hd_vending', turn=0)), (r'out_dust01', copies('hd_bin')), (r'c3_g_dust', copies('hd_skip', .05)), (r'c3_g_dust2', copies('hd_dustbin', .05)),

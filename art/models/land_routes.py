@@ -12,7 +12,7 @@ def cave(land, slot, F):
     """The mouth of a cave: stones round a hole that is dark."""
     a = pixels(slot); h, w = a.shape[:2]; hole, stone = [], []
     for f in F: u, v = sum(q[0] for q in f.uv)/len(f.uv), sum(q[1] for q in f.uv)/len(f.uv); c = a[int((v % 1)*h) % h, int((u % 1)*w) % w]; (hole if max(c[:3]) - min(c[:3]) < 24 else stone).append(f)
-    land.faces(hole + stone, 'flat__14181c')
+    land.faces([f for f in hole if abs(f.n.z) < .9], 'flat__14181c'); land.faces([f for f in stone if abs(f.n.z) < .9], ROCK)
     for g, lo, hi in groups(stone, .05):
         for f in g:
             n = max(1, round(f.area*4))

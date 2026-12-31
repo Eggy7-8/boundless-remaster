@@ -108,7 +108,7 @@ def hd_cart(m):
 def hd_hay(m):
     r = random.Random(3); m.lathe([(.80, -.04), (.78, .10), (.62, .42), (.42, .72), (.18, .90), (0, .94)], (0, 0, 0), 'flat__c89a48', 14, shade=.15); bm = bmesh.new(); uv = bm.loops.layers.uv.new('u'); bent = {}
     for i in range(240): t = (i + .5)/240; a = i*2.39996; R = .80*math.sqrt(t); z = .92*(1 - (R/.80)**1.7) + .04; out = V((math.cos(a), math.sin(a), 0)); blade(bm, uv, out*R*.9 + Z*z, a + r.uniform(-.5, .5), r.uniform(-.02, .10), .05, r.uniform(.18, .32), r.uniform(.1, .8), bent, 2)
-    leaves(m, bm, bent, hexes('b08038', 'd0a450', 'ecc870'), 2, mat='straw__ffffff')
+    leaves(m, bm, bent, hexes('b08038', 'd0a450', 'ecc870'), 2, mat='flat__ffffff')
 @prop
 def hd_barrier(m):
     y, d = 'metal_painted__f0b020', 'metal_painted__7a5008'

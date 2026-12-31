@@ -80,7 +80,7 @@ def tunnel(n):      # the way in: navy foot walls, light strips, a brown vault w
         m.box((s*1.50, A_, 2.62), (s*2.16, 3.30, 2.99), GREY, .06)
         for i in range(3): y = A_ + .08 + i*2.0; m.box((s*1.74, y, 2.96), (s*2.0, y + 1.72, 3.40), orange, .07); m.box((s*1.96, y + .16, 3.02), (s*2.04, y + 1.56, 3.30), 'metal_painted__ffc070', .03)
         hull(m, [(s*q, 4.0 + t, z) for q, z in ((2.48, .16), (1.78, .16), (2.48, 1.3), (1.78, 1.3)) for t in (-.02, .06)], GREY, .03); m.box((s*1.80, 4.02, .3), (s*1.88, 4.10, 1.2), 'lamp__a4f0a0', .015)
-    R = 1.78; arc = [(R*math.cos(math.pi*i/18), 2.97 + .74*math.sin(math.pi*i/18)) for i in range(19)]; ys = [A_ + .02 + (3.2 - A_)*i/12 for i in range(13)]; skin(m, [[(x, y, z) for x, z in arc] for y in ys], 'metal_painted__8a5a12'); skin(m, [[(x*.95, y, z - .06) for x, z in arc] for y in ys[::-1]], pale)
+    R = 1.78; arc = [(R*math.cos(math.pi*i/18), 2.97 + .74*math.sin(math.pi*i/18)) for i in range(19)]; ys = [A_ + .02 + (3.2 - A_)*i/12 for i in range(13)]; skin(m, [[(x, y, z) for x, z in arc] for y in ys], 'metal_painted__a86a08'); skin(m, [[(x*.95, y, z - .06) for x, z in arc] for y in ys[::-1]], pale)
     for i in range(7): y = A_ + .08 + i*.975; m.prism([(x*1.03, z + .05) for x, z in arc] + [(x*.95, z - .06) for x, z in arc[::-1]], y - .07, y + .07, orange, .02)
     m.box((-1.62, 3.0, 2.62), (1.62, 3.3, 2.99), GREY, .05); m.prism([(x*.96, z - .03) for x, z in arc], 3.02, 3.20, DARK, .02); m.prism([(x*.62, 2.97 + (z - 2.97)*.66) for x, z in arc], 3.1, 3.25, 'metal_painted__3c3e44', .03)
     # green arrow sign over the mouth, ramp with light strips
@@ -91,7 +91,7 @@ def tunnel(n):      # the way in: navy foot walls, light strips, a brown vault w
 
 def fountain(n):      # a blue basin with a crown of golden points, the ball in falling water
     m = Model(n); navy = 'metal_painted__14208c'; lite = 'lamp__2c58e0'; stone = 'metal_painted__c2c4c8'; dark = 'metal_painted__7e8086'; k = 32
-    m.lathe([(2.50, .15), (2.52, .30), (2.48, .36), (2.48, .92), (2.53, .98), (2.53, 1.02), (2.2, 1.02)], (0, 0, 0), navy, k); m.lathe([(2.54, .98), (2.58, 1.04), (2.56, 1.18), (2.48, 1.24), (2.30, 1.22), (2.24, 1.14), (2.24, .98)], (0, 0, 0), GOLD, k); m.lathe([(2.20, .60), (2.24, .60), (2.24, 1.1)][::-1], (0, 0, 0), 'metal_painted__7a5ab0', k)
+    m.lathe([(2.50, .15), (2.52, .30), (2.48, .36), (2.48, .92), (2.53, .98), (2.53, 1.02), (2.2, 1.02)], (0, 0, 0), navy, k); m.lathe([(2.54, .98), (2.58, 1.04), (2.56, 1.18), (2.48, 1.24), (2.30, 1.22), (2.24, 1.14), (2.24, .98)], (0, 0, 0), GOLD, k); skin(m, [[(2.235*math.cos(2*math.pi*i/k), 2.235*math.sin(2*math.pi*i/k), z) for i in range(k)] for z in (1.13, .95)], 'metal_painted__7a5ab0', True)
     for i in range(10):
         t = 2*math.pi*(i + .5)/10; T = Matrix.Rotation(t, 4, 'Z'); hull(m, [(2.30, -.36, 1.16), (2.30, .36, 1.16), (2.56, -.34, 1.16), (2.56, .34, 1.16), (2.66, 0, 1.16), (2.42, -.02, 2.30), (2.42, .02, 2.30)], GOLD, .025, M=T, segments=1); hull(m, [(2.66, -.10, .84), (2.66, .10, .84), (2.70, -.07, 1.2), (2.70, .07, 1.2), (2.46, -.012, 2.26), (2.46, .012, 2.26), (2.5, 0, .84), (2.40, 0, 2.2)], 'metal_painted__f2c040', .015, M=T, segments=1); m.box((2.44, -.34, .46), (2.515, .34, .74), lite, .03, M=T); m.box((2.44, -.18, .38), (2.51, .18, .46), lite, .015, M=T)
     m.lathe([(2.25, .985), (1.2, .99), (0, .995)], (0, 0, 0), 'water', k); m.lathe([(1.06, .7), (1.06, 1.10), (.98, 1.18), (.70, 1.22), (.58, 1.36), (.40, 1.42)], (0, 0, 0), dark, 24)
@@ -107,7 +107,7 @@ def fountain(n):      # a blue basin with a crown of golden points, the ball in 
     m.save(floor=.25)
 
 def vending(n):
-    m = Model(n); blue = 'metal_painted__8fc8e8'; edge = 'metal_painted__b9dff6'; deep = 'metal_painted__6a9fc4'; dark = BLACK; cans = ['metal_painted__f0a878', 'metal_painted__5fc79a', 'metal_painted__5a8fe6', 'metal_painted__f4f6f8', 'metal_painted__e8605a']
+    m = Model(n); blue = 'metal_painted__5f9fd0'; edge = 'metal_painted__86b8ea'; deep = 'metal_painted__47789f'; dark = BLACK; cans = ['metal_painted__f0a878', 'metal_painted__5fc79a', 'metal_painted__5a8fe6', 'metal_painted__f4f6f8', 'metal_painted__e8605a']
     for x in (-.62, .62): m.box((x - .07, .06, .15), (x + .07, .44, .26), dark, .015)
     plain(m, lambda: m.box((-.75, .03, .22), (.75, .50, 2.46), blue, .05)); m.box((-.75, .0, 2.32), (.75, .50, 2.52), edge, .05); m.box((-.75, -.01, .22), (-.66, .2, 2.4), edge, .03); m.box((.66, -.01, .22), (.75, .2, 2.4), edge, .03)
     for x0, x1, z0, z1, k in ((-.56, .56, 1.64, 2.26, 7), (-.56, .22, .92, 1.50, 5)):

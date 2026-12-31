@@ -109,17 +109,21 @@ def masks(land):
     if 'lids' not in land.__dict__:
         land.lids = []
         for slot, F in land.S.items():
-            G = [f for f in F if f.n.z > .7 and f.middle.z > 1.2]
-            if G and re.search('kabe|wall|_ka|hashira|_sch_x|black|kuro', slot): L = lit(slot, G); land.lids += [(f.middle.z, [(p.x, p.y) for p in f.p]) for f in G if f not in L and f.area > .1]
-        ccw = [(z, q if area(q) > 0 else q[::-1]) for z, q in land.lids]; land.lids = []
-        for z, q in ccw:      # its open edges move back under the wall, so that no slit is left
+            G = [f for f in F if f.n.z > .7]
+            if G and re.search('kabe|wall|_ka|hashira|_sch_x|black|kuro|in24_in|in01_mado|_h02_05', slot): L = lit(slot, G); land.lids += [(f.middle.z, [(p.x, p.y) for p in f.p]) for f in G if f not in L and f.area > .1]
+        W = [(f.middle.to_2d(), f.n.to_2d()) for slot, F in land.S.items() if re.search('kabe|wall|_ka|_h02_04', slot) for f in lit(slot, [f for f in F if abs(f.n.z) < .3 and f.area > .2])]; ccw = [(z, q if area(q) > 0 else q[::-1]) for z, q in land.lids]; land.lids = []; front = min((p[1] for _, q in ccw for p in q), default=0) + .5
+        W = [(w, m) for w, m in W if not any(clip(rect(w.x + m.x*.5 - .01, w.y + m.y*.5 - .01, w.x + m.x*.5 + .01, w.y + m.y*.5 + .01), r) for h, r in ccw if h > 1.2)]      # only walls that a room lies before
+        for z, q in ccw:      # edges along a wall move back under it, so that no slit is left
             n = q
             for i in range(len(q)):
                 a, b = V(q[i-1]), V(q[i])
                 if (b - a).length < .01: continue
-                d = (b - a).normalized(); o = V((d.y, -d.x)); p = (a + b)/2 + o*.05
-                if n and not any(clip(rect(p.x - .01, p.y - .01, p.x + .01, p.y + .01), r) for _, r in ccw): a, b = a - d*99 - o*.28, b + d*99 - o*.28; n = clip(n, [tuple(a), tuple(b), tuple(b - o*199), tuple(a - o*199)])
-            if n: land.lids.append((z, n))
+                d = (b - a).normalized(); o = V((d.y, -d.x))
+                if n and not (o.y < -.9 and a.y < front) and any(abs((w - a).dot(o)) < .4 and abs(m.dot(d)) < .4 and -.1 < (w - a).dot(d) < (b - a).length + .1 for w, m in W): a, b = a - d*99 - o*.36, b + d*99 - o*.36; n = clip(n, [tuple(a), tuple(b), tuple(b - o*199), tuple(a - o*199)])
+            if n and area(n) > .3: land.lids.append((z, n))
+        X = [w.x for w, m in W if abs(m.x) > .9]
+        if ccw and X: land.lids += [(9, rect(-40, -40, min(X) - .3, front + 3.5)), (9, rect(max(X) + .3, -40, 40, front + 3.5))]      # the floor's front corners beside the walls
+        if land.name == 'map861': land.lids += [(9, rect(-30, -10, -15.8, 30)), (9, rect(-30, 15.5, 30, 30)), (9, rect(2.8, -10, 30, 4.8)), (9, rect(2.8, 8.2, 30, 30))]
     return land.lids
 def without(P, Q):
     """What of P lies outside the convex shape Q."""
@@ -134,8 +138,11 @@ def without(P, Q):
     return R
 def seen(land, z, P):
     for h, Q in masks(land):
-        if h > z + 1.2 and area(Q) > .01: P = [r for p in P for r in without(p, Q)]
+        if h > z + .02 and area(Q) > .01: P = [r for p in P for r in without(p, Q)]
     return P
+def hidden(land, f):
+    """A wall outside the room, under a lid: what stands before it is hidden too."""
+    p = f.middle + f.n*.5; return any(h > p.z + .3 and clip(rect(p.x - .01, p.y - .01, p.x + .01, p.y + .01), Q) for h, Q in masks(land))
 def scale(F): f = max(F, key=lambda f: f.area); return (f.at(1, 0) - f.at(0, 0)).length, (f.at(0, 1) - f.at(0, 0)).length
 def under(land, z, P, c):
     """The bed the tiles lie in, and a note where the floor is (for the sill along the open side)."""
@@ -179,14 +186,14 @@ def strip(high=.02, c=0):
     return rule
 
 # ---- walls
-def wall(stripes=True, post=False):
+def wall(stripes=True, bare=False):
     """Collects the upright faces; room_end makes thick walls of them, with the picture's bands as skirting, rails and cornice."""
     def rule(land, slot, F):
         for f in lit(slot, F):
-            if abs(f.n.z) > .3: continue
+            if abs(f.n.z) > .3 or hidden(land, f): continue
             d = V((-f.n.y, f.n.x, 0)).normalized(); s = [p.dot(d) for p in f.p]; base = f.p[0] - d*f.p[0].dot(d); a, b = base + d*min(s), base + d*max(s)
             if b.dot(d) - a.dot(d) < .02: continue
-            o = f.at(0, 0); U, W = f.at(1, 0) - o, f.at(0, 1) - o; land.__dict__.setdefault('walls', []).append(dict(a=a.to_2d(), b=b.to_2d(), d=d.to_2d(), z0=min(p.z for p in f.p), z1=max(p.z for p in f.p), slot=slot, f=f, area=f.area, o=o, U=U, W=W, stripes=stripes))
+            o = f.at(0, 0); U, W = f.at(1, 0) - o, f.at(0, 1) - o; land.__dict__.setdefault('walls', []).append(dict(a=a.to_2d(), b=b.to_2d(), d=d.to_2d(), z0=min(p.z for p in f.p), z1=max(p.z for p in f.p), slot=slot, f=f, area=f.area, o=o, U=U, W=W, stripes=stripes, bare=bare))
         if room_end not in land.late: land.late.append(room_end)
     return rule
 def joined(S):
@@ -207,6 +214,7 @@ def joined(S):
     return S
 def bands(s):
     """[(z0, z1, RRGGBB)] from below to above, as the old picture shows them, and the field's stripes [(along0, along1, RRGGBB)]."""
+    if s['bare']: return [(s['z0'], s['z1'], colours(s['slot'], [s['f']])[0])], []
     a, C = fields(s['slot'], 7, 2, .1); h, w = a.shape; L = light([s['f']]); up = s['W'].z; n = max(1, round((s['z1'] - s['z0'])/abs(up)*h)) if abs(up) > 1e-6 else 1; rows = []
     for i in range(n):
         z = s['z0'] + (i + .5)*(s['z1'] - s['z0'])/n; v = (z - s['o'].z)/up if abs(up) > 1e-6 else 0; q = [k for k in a[int(math.floor(v*h)) % h] if k >= 0]; k = max(set(q), key=q.count) if q else 0
@@ -254,6 +262,7 @@ def room_end(land):
             p, q = near(s['a'], 'b'), near(s['b'], 'a'); k = dict(before=tuple(p['a']) if p else None, after=tuple(q['b']) if q else None); L = [tuple(s['a']), tuple(s['b'])]; B = s['bands']; f = max(range(len(B)), key=lambda i: B[i][1] - B[i][0])
             sweep(m, L, [(.03, s['z0']), (th, s['z0']), (th, s['z1']), (.03, s['z1'])], F_(tone(B[f][2], .7)), **k)
             for i, (z0, z1, c) in enumerate(B):
+                if s['bare']: continue
                 o = 0 if i == f else .05 if i in (0, len(B) - 1) and len(B) > 2 else .028 if z1 - z0 < .3 else .014; sweep(m, L, [(-o, z0), (min(.05, th), z0), (min(.05, th), z1), (-o, z1)], F_(c), soft=min(.02, o*.6), **k)
             M, _ = along(*L); z0, z1 = B[f][0], B[f][1]
             h = min(.3, (z1 - z0)*.3)
@@ -357,16 +366,22 @@ def also(rule, mine):
 def relief_(land, slot, F): sys.modules['land_relief'].anything(land, slot, F)
 def seen_only(land, slot, F):
     """By measure, without the black lids over the outside."""
-    F = lit(slot, F)
+    F = [f for f in lit(slot, F) if not hidden(land, f)]
     if F: relief_(land, slot, F)
+def market(land, slot, F):
+    """The market's bright outside (one big white fading sheet) becomes a calm wall behind the posts, open at the side way."""
+    for L in ([(-15.7, -3), (-15.7, 15.4), (2.7, 15.4), (2.7, 8.1)], [(2.7, 4.9), (2.7, -3)]):
+        sweep(land.m, L, [(0, -.2), (.2, -.2), (.2, 3.3), (0, 3.3)], F_('cfd2c8')); sweep(land.m, L, [(-.05, -.12), (.1, -.12), (.1, .35), (-.05, .35)], F_('8a6248'), soft=.02); coping(land.m, L, 3.3, F_('5e4336'), -.08, .28, .17, .045, False)
+    relief_(land, slot, [f for f in F if f.middle.x > -11 and f.middle.x < -9 and abs(f.n.x) > .9])
+def coped(land, slot, F): seen_only(land, slot, F); wall(bare=True)(land, slot, F)      # a picture of many parts: by measure, but with thickness and coping
 def black(land, slot, F):
     """In a room: nothing (the lids over the outside); elsewhere what land_city.py makes of it."""
-    if any(re.fullmatch(OTHERS[0][0], key(k), re.I) for k in land.S): return
+    if any(re.fullmatch(p, key(k), re.I) for k in land.S if key(k) != 'black' for p, _ in HOME + NEIGHBOUR + SCHOOL + OTHERS): return
     import land_city; next(r for p, r in land_city.RULES if re.fullmatch(p, 'black'))(land, slot, F)
 up = lambda rule: also(rule, lambda f: f.n.z > .7)
 OTHERS = [
     (r'atelier_kabe1|b02_kabe|b06_kabe[289]|gate_kabe0[123]|in01_kabe[12]|in04_kabe0[12]|in24_kabe2?|in24_kabe_0[23]|in25kabe_0[12]|in27y_kabe01|in40_kabe0[12]|in41_kabe01|in48_hkabe[12348]|in57_kabe01|in61_(kabe0[12]|bar05)|in69_kabe0[12]|in71_g_kabe|in71kabe0(1|1b|2)|m_a01_kabe|m_h05_kabe|m_h01_02|m_h02_04', also(wall(), lambda f: abs(f.n.z) <= .3)),
-    (r'black|map875_flat25', black), (r'b01_kabe[23]|m_h02_05|in24_in|in71nuno0[123]|in71kaidan01|b06_kabe[13]|white_gra', seen_only), (r'in25_light|gate_light|in04_light|in24_light', gone),
+    (r'black|map875_flat25', black), (r'b01_kabe3|b06_kabe[13]|gate_kabe01h5', coped), (r'in01th_01', up(floor('squares', 1, 2, dim=.8))), (r'b01_kabe2|in01_mado|m_h02_05|in24_in|in71nuno0[123]|in71kaidan01', seen_only), (r'white_gra', market), (r'gate_soto|gate_ten01', gone), (r'in25_light|gate_light|in04_light|in24_light', gone),
     (r'atelier_yuka1|b01_yuka|chip_yuka|in04_yuka01|in24_yuka2|in27y_yuka01|in40_yuka0[15]|in41_yuka1|in46_ph01|in48_hyuka[14]', up(floor('squares', 1, 2))),
     (r'b06_yuka[1-4]|gate_yuka01(h5)?|in01_yuka|in24_yuka|in40_yuka2|in57_yuka0[12]|in61_yuka01|in69_yuka02|in71_g_yuka|in71yuka01', up(floor('squares', 2, 2))),
     (r'in25yuka_01', up(floor('diamonds', 1, 2, dim=.8))), (r'in48_hyuka3', up(floor('diamonds', 2, 2))), (r'b01_yuka2|in69_yuka01', up(floor('basket', 4, 3, m=2))), (r'atelier_yuka2|b02_yuka', up(floor('boards', 2, 2))), (r'm_h02_01', up(floor('boards', 4, 2))),

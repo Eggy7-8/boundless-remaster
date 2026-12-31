@@ -38,3 +38,6 @@ Signs keep their meaning (a Center's sign, the Gym's emblem): model the emblem a
 
 ## In the game
 New models are imported to /Game/Boundless/hd/meshes/NAME; the game takes those first (ModelPath in RemasterGame.cpp) and the ROM's otherwise. extracted/hd/places/NAME.bin lists what stands on a piece of land (drawn as copies: Strew). Seasons: list.json's `season`; snow lies by itself on what looks up in winter; HD_window shines in the evening (MPC_Season).
+- cliff_top: rock seen from above, big rounded boulders packed close, calm; brown b48b46, joints 7c5c34 (land_routes.py uses gake_michi with a tint until then: gake_futa, ga_s_futa)
+- cliff_sand: like cliff_rock in light sandstone cfaa66 (ga_s01a, iwa01; now sand with a tint)
+- leaf_flat: plain white leaf surface, 4 px will do; hd_import.py must give it the moving leaf material (its colour is in the vertex colours: firs, lime trees, hedges, plants in pots)

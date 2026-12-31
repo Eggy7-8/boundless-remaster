@@ -178,7 +178,7 @@ def relief(land, slot, faces, depth=.05, mat='plaster__ffffff', solid=0, soft=Fa
         except ValueError: continue
         for l, i in zip(g.loops, q): l[uv].uv = uvs[i]
     base = len(land.m.bm.verts); land.m.add(bm, mat, uv='keep', smooth=False)
-    for i, c in enumerate(cols): land.m.bent[base + i] = (None, tuple(float(x) for x in c))
+    for i, c in enumerate(cols): land.m.bent[base + i] = (None, (float(c[0]), float(c[1]), (float(c[2]) - .034)/.96))      # save() lifts blue by .04 for the shade; a colour of its own takes that back, or red turns crimson
 def reliefs(**k): return lambda land, slot, F: relief(land, slot, F, **k)
 
 # ---- what several land_*.py use
