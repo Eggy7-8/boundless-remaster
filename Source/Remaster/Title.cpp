@@ -154,7 +154,7 @@ struct FTitleShow
 		for (int i = 0; i < Team.Num(); i++)
 		{
 			FMate& M = Team[i]; for (UMaterialInstanceDynamic* L : { M.P.Look, M.P.Mirror }) L->SetScalarParameterValue(TEXT("Frame"), M.Shown.At(T * 60 + M.Late));
-			FPiece P = M.P; P.Feet.Z += i == Called ? Hop : 0; Place(P);
+			FPiece P = M.P; P.Feet.Z += (i == Called ? Hop : 0) + 11 * FMath::Sin(Part(Since, 0.30f + (i * 3 % 4) * 0.07f, 0.56f + (i * 3 % 4) * 0.07f) * PI); /* the roar makes them start */ Place(P);
 		}
 		// the camera: close before it, back over their heads, then still but for a breath
 		const float Back = Part(T, PULLS, SETTLED), E = Back * Back * Back * (Back * (Back * 6 - 15) + 10), Creep = 1 - E, Off = Leaving >= 0 ? FMath::Square(FMath::Min(1.f, Leaving / LEAVING)) : 0; Slid = FMath::FInterpTo(Slid, G.bAsked ? 1.f : 0.f, Seconds, 4);
