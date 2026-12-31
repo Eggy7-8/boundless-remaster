@@ -16,7 +16,7 @@ CUT = [(OPENS, 'look', .25, 1, {}), (4.38, 'plaza', 0, 1, dict(flash=.6, punch=.
        (56.2, 'appear', 1.0, 1, dict(flash=.6)), (58.6, 'catch', 1.0, 1.15, {}), (60.7, 'catch', 7.4, 1, {}),
        (63.0, 'evolve', .1, 1, dict(flash=.3)), (64.2, 'evolve', 7.2, 1, {}), (69.2, 'pair', 1.5, 1, dict(flash=.3)), (71.2, 'pair', 6.0, 1, {}), (72.9, 'badge', .85, 1, dict(flash=.3)),
        (76.1, 'frigate', 0, 1, dict(melt=.5)), (79.1, 'plasma', .2, 1, dict(melt=.4)), (81.75, 'BLACK', 0, 1, {}), (83.18, 'title', .45, .56, {}), (86.57, 'title', 2.35, 1, dict(punch=.05))]
-FAST = [('strike', 0), ('hydro', 0), ('bridge', .4), ('comet', 0), ('evolve', 0), ('flame', 0), ('run', .6), ('claw', 0), ('ship', 6.5), ('leaf', 0), ('elesa', 9.0), ('thunder', 0), ('desert', .6), ('blitz', 0), ('badge', 1.5), ('beam', 0), ('quake', 0)]      # two beats each; what is 0 starts just before its blow
+FAST = [('strike', 0), ('hydro', 0), ('bridge', .4), ('comet', 0), ('evolve', 0), ('flame', 0), ('run', .6), ('claw', 0), ('ship', 6.5), ('leaf', 0), ('elesa', 9.0), ('thunder', .27), ('desert', .6), ('blitz', 0), ('badge', 1.5), ('beam', 0), ('quake', 0)]      # two beats each; what is 0 starts just before its blow
 LAST = (107.2, 107.94, 108.66, 109.12, 109.70, 109.99)
 SAYS = [(5.75, 8.7, 'THE SAME UNOVA', .5), (9.5, 12.3, 'REBUILT TILE BY TILE', .2), (13.1, 16.1, 'WAITING FOR YOU', .84), (26.7, 29.1, 'DAY TO NIGHT', .5), (29.8, 34.0, 'SEASON TO SEASON', .5), (36.9, 42.2, 'CITY TO CITY', .5), (57.0, 58.5, 'FIND THEM', .84), (60.9, 62.8, 'CATCH THEM', .17), (64.4, 66.9, 'RAISE THEM', .84), (71.4, 72.8, 'FIGHT BESIDE THEM', .2), (76.7, 78.9, 'BUT UNDER THE ICE', .5), (79.6, 81.7, 'SOMETHING IS AWAKE', .2), (116.6, 120.6, 'UNOVA IS ONLY THE BEGINNING', .5)]      # the last: how far down
 
@@ -27,14 +27,14 @@ def noise(i): v = math.sin(i*12.9898)*43758.5453; return v - math.floor(v)
 
 # ---- pictures
 def setup(full):
-    global W, H, FPS, TAKES
-    W, H, FPS, TAKES = (3440, 1440, 60, 'takes') if full else (1280, 536, 30, 'draft'); TAKES = ROOT / 'pictures' / TAKES
+    global W, H, FPS, TAKES, KIND
+    KIND = '.bmp' if full else '.png'; W, H, FPS, TAKES = (3440, 1440, 60, 'takes') if full else (1280, 536, 30, 'draft'); TAKES = ROOT / 'pictures' / TAKES
 def rate(shot): return FPS*(2 if shot == 'title' else 1)
 @functools.lru_cache(2)
 def take(shot, n):
-    n = max(0, n); most = count(shot) - 1; return Image.open(TAKES / shot / f'{min(n, most):02d}.png').convert('RGB')
+    n = max(0, n); most = count(shot) - 1; return Image.open(TAKES / shot / f'{min(n, most):02d}{KIND}').convert('RGB')
 @functools.lru_cache(None)
-def count(shot): return len(list((TAKES / shot).glob('*.png')))
+def count(shot): return len(list((TAKES / shot).glob('*' + KIND)))
 @functools.lru_cache(None)
 def heard(shot):      # (second, 'sound' or 'cry', number) of a take, from its log
     n, got = 0, []
@@ -47,7 +47,7 @@ def plan():
     cut = list(CUT)
     for i, (shot, at) in enumerate(FAST):
         if not at:
-            blows = [s for s, k, n in heard(shot) if n in (1379, 1380, 1381)] if shot != 'evolve' else [s for s, k, n in heard(shot) if n == 2015]; at = max(0, (blows or [1.0])[0] - .42)
+            blows = [s for s, k, n in heard(shot) if n in (1379, 1380, 1381)] if shot != 'evolve' else [s for s, k, n in heard(shot) if n == 2015]; at = max(0, (blows or [1.0])[0] - .5)
         cut.append((93.38 + i*2*BEAT, shot, at, 1, dict(flash=.45, punch=.045)))
     cut.append((LAST[0], 'end', .4, 1, dict(flash=.5))); cut += [(LAST[1], 'title', 9.0, 1, dict(flash=.5, punch=.08)), (LAST[2], 'HERO', 0, 1, dict(flash=.5)), (LAST[3], 'look', 1.2, 1, dict(flash=.5, punch=.08)), (LAST[4], 'LOGO', 0, 1, {}), (115.6, 'WORLD', 0, 1, {}), (END, 'BLACK', 0, 1, {})]
     return cut

@@ -1,4 +1,12 @@
-# Where it stands (30 Dec 2026)
+# Where it stands (31 Dec 2026)
+
+## 31 December 2026, night: six areas at once
+- **Attacks** (`MoveShow.cpp`, `BattleFieldFx.cpp`): sizes follow attacker and target; streams, beams, bolts, falling rocks, quakes and cuts fill the way, light and debris on the hit.
+- **Held items** (`BattleItems.cpp` and others): Leftovers, Life Orb, Choice items, type items, Gems, Exp. Share, Amulet Coin (`Rich`) and more; Cursed Body. Not yet: Mega Stones, Red Card, Eject Button.
+- **The field** (`Living.cpp`): doors open and close (26 of 51 outdoor doors have a model for it), Pidove, moths, fireflies, petals and leaves, prints in sand. Not yet: footsteps by ground.
+- **Edges**: Castelia's zones go on past their ends; `Build` leaves out models that the ROM forgot in empty squares (drawbridge). 437, 445, 96, 457 and 489 have small open corners.
+- **Story**: the stalls at Driftveil and the Tournament sell (`convert/story_shops.py`) and answer across the counter; massage and the Petilil trade work.
+- **Menus**: bag, summary and save panel in black and aqua. Party and boxes are still dark grey.
 
 ## 30 December 2026, night: walkways, backs, throws, two battle buttons
 - **Heights stop the player** (`Reach`, `STAIR` 1.05 tiles a step, as the ROM and the story's walks): no more walking up on Virbank Complex's walkways, only by stairs. Where one way goes over another (its pipes, Virbank's bridges) the ROM has a second floor: `convert/overpass.py` -> `extracted/game/over.json`, `Bridges`, `FFigure::bOver`. Only where the two floors differ in height: else it swallowed the way out of Virbank Complex. The pipes are walked along on top; sideways off them one hops down into the gardens (`Alight`), which have no other way in. Trainers no longer see up or down a wall. Under a pipe a figure is set back in depth (`Under` in M_Sprite), so that no head comes through.
@@ -26,7 +34,7 @@
 
 - Calls on the Xtransceiver have a picture of their own (`Call.cpp`, story command 0x155): everybody on it in a pane with the ROM's own portrait, blinking and talking, before the ROM's backdrops, with static as it opens. Pictures and words: `convert/call.py` (8 calls; part of `all.sh`, no import needed). The field stays visible behind, though the script blacks it out. Professor Juniper's call is in now. Not made: N's call (9). Players without a portrait in the ROM are seen as in the field.
 - People who leave (`Story.cpp`, 0x6C and 0x64): the original takes them away just past its small picture, which this one shows. Now they walk on: to a place from `Goals` (exceptions, by script file and offset), else a door close by or straight ahead, else out of view. Those put down in sight walk there if it is near. The Captain runs into the Pokestar Studios gate.
-- Still open there: people who appear in the open at the start of a scene, and those who should be gone before a last message.
+- Since 31 December people walk into a scene from outside the picture and are gone before the next line; some of Boundless's own figures (sprite numbers from 8192) still appear in place.
 - `edges.py` no longer lays pieces with trees over paths (Pledge Grove), and `trim()` cuts the ranch's forest (`map620.glb`) where it stuck out over Route 20's gorge. After a new conversion of the meshes, run it again before the import.
 - Double battles: smaller earth patches, the log on the right as in single ones; in a narrow window one line of it under the foe's Balls.
 

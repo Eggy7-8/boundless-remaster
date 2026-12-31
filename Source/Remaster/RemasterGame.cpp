@@ -1049,7 +1049,7 @@ bool ARemasterGame::Guide(const FString& Where, int& Way, int& Far) const // the
 
 void ARemasterGame::RunScript(float Seconds)
 {
-	if (FilmLeft > 0 && (FilmWait -= Seconds) <= 0) { FScreenshotRequest::RequestScreenshot(FPaths::ProjectDir() / TEXT("pictures") / FString::Printf(TEXT("%s%02d.png"), *FilmName, FilmAt++), true, false); FilmWait = FilmStep; FilmLeft--; }
+	if (FilmLeft > 0 && (FilmWait -= Seconds) <= 0) { static const bool bRaw = FParse::Param(FCommandLine::Get(), TEXT("RawFilm")); FScreenshotRequest::RequestScreenshot(FPaths::ProjectDir() / TEXT("pictures") / FString::Printf(TEXT("%s%02d.%s"), *FilmName, FilmAt++, bRaw ? TEXT("bmp") : TEXT("png")), true, false); FilmWait = FilmStep; FilmLeft--; }
 	if (Script.Num()) FrameTimes.Add(float(FApp::GetDeltaTime() * 1000));
 	if (!Script.Num() || (ScriptWait -= Seconds) > 0) return;
 	const FName Runs = bPlayStationLayout ? TEXT("Gamepad_FaceButton_Right") : TEXT("Gamepad_FaceButton_Bottom");

@@ -55,23 +55,24 @@ SHOTS = dict(
     **{f'season{n}': field('439,16,40', f'17,26,5,{-11.5 + 6.6*n:.1f},12,40,34,14;17,26,5,{-3.6 + 6.6*n:.1f},12,40,34,14', 1.8, more=[f'-Season={n}'], hour=11) for n in range(3)})      # one flight, cut from season to season
 
 def shoot(name):
-    s = SHOTS[name]; fps = FPS*s.get('slow', 1); n = int(s['secs']*fps) + 2; folder = TAKES / name; folder.mkdir(parents=True, exist_ok=True); [p.unlink() for p in folder.glob('*.png')]
+    s = SHOTS[name]; fps = FPS*s.get('slow', 1); n = int(s['secs']*fps) + 2; folder = TAKES / name; folder.mkdir(parents=True, exist_ok=True); [p.unlink() for p in folder.iterdir()]
     pic = f'{TAKES.name}/{name}/'; play = s['play'].replace('@', f'V:{pic},0,{n}'); play += '' if play.rstrip().endswith('Q') else f' W{s["secs"] + .6} Q'
     a = [f'{os.environ["USERPROFILE"]}/Epic Games/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe', str(ROOT / 'BoundlessRemaster.uproject'), '-game', '-RenderOffscreen', '-windowed', f'-ResX={W}', f'-ResY={H}', '-ForceRes', '-nosplash', '-DisablePython', '-novsync', '-Multiprocess', '-unattended', '-nosound', '-benchmark', f'-fps={fps}', '-Seed=5', '-LogCmds=LogRemasterSound Verbose', f'-Play={play}', f'-abslog={TAKES / (name + ".log")}', *(['-At=' + s['at']] if s['at'] else []), *(ETHAN if not any('Avatar' in m for m in s['more']) else []), *s['more']]
     if not any('-Season=' in m for m in a): a.append('-Season=0')
+    if FULL: a.append('-RawFilm')      # packing a PNG of that size takes longer than drawing it
     if s.get('reel'): a.append(f'-Reel={pic},{n}')
     if not any('-Save=' in m for m in a): a.append('-Save=q' + uuid.uuid4().hex[:6])
     began = time.time(); p = subprocess.Popen(a)
     try: p.wait(1500 if FULL else 150); how = ''
     except subprocess.TimeoutExpired: p.kill(); how = ' STOPPED'
     log = (TAKES / (name + '.log')).read_text('utf8', 'replace'); bad = [l for l in log.splitlines() if re.search(r'LogRemaster\w*: Error|script: no|Fatal|Film: 8', l)]
-    return f'{name}: {len(list(folder.glob("*.png")))} of {n} pictures, {time.time() - began:.0f} s{how} {bad[:2] or ""}'
+    return f'{name}: {len(list(folder.iterdir()))} of {n} pictures, {time.time() - began:.0f} s{how} {bad[:2] or ""}'
 
 if __name__ == '__main__':
     what = [a for a in sys.argv[1:] if a != 'full']
     if what[0] == 'shoot':
-        names = what[1:] or [n for n in SHOTS if not any((TAKES / n).glob('*.png'))]
-        with ThreadPoolExecutor(2 if FULL else 4) as pool:
+        names = what[1:] or [n for n in SHOTS if not any((TAKES / n).glob('*'))]
+        with ThreadPoolExecutor(2 if FULL else 3) as pool:
             for line in pool.map(shoot, names): print(line, flush=True)
     else:
         import trailer_cut; trailer_cut.make(FULL)
