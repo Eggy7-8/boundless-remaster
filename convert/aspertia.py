@@ -364,9 +364,8 @@ if __name__ == '__main__':
     shared = COMMANDS['shared']; files = {s['script'] for s in scenes.values()} | {g[2] for g in shared}; texts = {s['text'] for s in scenes.values()} | {g[3] for g in shared}
     tunes.update(driftveil.TUNES); [sprite(k) for k in driftveil.CUP_LOOKS]
     tms = machines(); assert tms[410] == 526 and tms[420] == 15 and tms[620] == 555 and tms[1024] == 581      # Work Up, Cut, Snarl
-    mom = pages(text(rom.narc('a/0/0/2')[385])[0]); assert 'Virbank' in ' '.join(mom)
     phrases = {k: [''.join(map(chr, v)) for v in (text(rom.narc('a/0/0/2')[bank])[i] for i in some)] for k, bank, some in ((2, 164, (1, 16, 17, 14, 15, 35)), (3, 169, (10, 8, 1, 2, 4, 13)))}; assert phrases[2][0] == 'HELLO' and phrases[3][0] == 'WOW'
-    story = dict(phrases=phrases, grottos=nimbasa.grottos(rom, sys.argv[1], OUT, sprites), calls={1: ['Mom: ' + mom[0], *mom[1:]]}, tms=tms, commands=COMMANDS['commands'], shared=shared, scripts={f: base64.b64encode(N['scripts'][f]).decode() for f in files}, texts={t: [pages(v) for v in text(N['story'][t])] for t in texts},
+    story = dict(phrases=phrases, grottos=nimbasa.grottos(rom, sys.argv[1], OUT, sprites), tms=tms, commands=COMMANDS['commands'], shared=shared, scripts={f: base64.b64encode(N['scripts'][f]).decode() for f in files}, texts={t: [pages(v) for v in text(N['story'][t])] for t in texts},
                  names={k: [''.join(chr(c) for c in v if c < 0xF000) for v in text(rom.narc('a/0/0/2')[bank])] for k, bank in dict(species=90, items=64, natures=27, classes=383, moves=403).items()})
     (OUT / 'materials.json').write_text(json.dumps(materials, indent=1)); (OUT / 'game' / 'story.json').write_text(json.dumps(story, ensure_ascii=False), 'utf8'); (OUT / 'game' / 'scenes.json').write_text(json.dumps(dict(hero=HERO, cycling_sprite=CYCLING, cycling_music=1012, surfing_sprite=SURFING, surfing_music=1013, fishing_sprite=FISHING, smash_sprite=SMASH, tunes=sorted(tunes), foes=sorted(foes), font=font(rom.narc('a/0/2/3')[0]), sprites=sprites, seasons=season_mats, scenes=scenes), ensure_ascii=False), 'utf8')
     write_shops(rom, OUT / 'game')

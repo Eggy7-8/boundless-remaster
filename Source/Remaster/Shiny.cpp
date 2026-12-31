@@ -5,11 +5,11 @@
 
 DEFINE_LOG_CATEGORY_STATIC(LogRemasterShiny, Log, All);
 
-UTexture2D* ShinyPicture(const FString& Name) // 498f, 498b, w498; read when it is first needed, and kept
+UTexture2D* ShinyPicture(const FString& Name, const TCHAR* Folder) // 498f, 498b, w498; also the faces of calls; read when it is first needed, and kept
 {
 	static TMap<FString, UTexture2D*> All; if (UTexture2D** Has = All.Find(Name)) return *Has;
-	UTexture2D* T = FImageUtils::ImportFileAsTexture2D(FPaths::ProjectDir() / TEXT("extracted/shiny") / Name + TEXT(".png"));
-	if (T) { T->Filter = TF_Nearest; T->AddressX = T->AddressY = TA_Clamp; T->SRGB = true; T->UpdateResource(); T->AddToRoot(); } else UE_LOG(LogRemasterShiny, Warning, TEXT("no shiny picture %s"), *Name);
+	UTexture2D* T = FImageUtils::ImportFileAsTexture2D(FPaths::ProjectDir() / TEXT("extracted") / Folder / Name + TEXT(".png"));
+	if (T) { T->Filter = TF_Nearest; T->AddressX = T->AddressY = TA_Clamp; T->SRGB = true; T->UpdateResource(); T->AddToRoot(); } else UE_LOG(LogRemasterShiny, Warning, TEXT("no picture %s in %s"), *Name, Folder);
 	return All.Add(Name, T);
 }
 

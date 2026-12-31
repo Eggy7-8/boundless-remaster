@@ -15,7 +15,7 @@ using FObj = TSharedPtr<FJsonObject>;
 enum { NORTH, SOUTH, WEST, EAST };
 int SeasonNow(); float HourNow(); // 0 spring .. 3 winter; -Season= and -Hour= for tests
 
-UTexture2D* ShinyPicture(const FString& Name); void Dye(class UMaterialInstanceDynamic* Look, const FMon& M, const FString& Name); // Shiny.cpp
+UTexture2D* ShinyPicture(const FString& Name, const TCHAR* Folder = TEXT("shiny")); void Dye(class UMaterialInstanceDynamic* Look, const FMon& M, const FString& Name); // Shiny.cpp
 struct FFigure
 {
 	int Id = -1, Script = 0, Sprite = 0; bool bShiny = false; // as the story knows them
@@ -27,7 +27,7 @@ struct FFigure
 	TArray<TPair<int, int>> Queue; float Pause = 0, Hop = 0, HopFor = 0, Raise = 0; bool bLocked = false, bStill = false; TCHAR Bubble = 0; float BubbleLeft = 0; // what a script makes them do: movement code, times
 	bool Busy() const { return Moving > 0 || Pause > 0 || Queue.Num(); }
 	int Sight = 0; // of a trainer, in tiles
-	TArray<int> Ways; bool bWalks = false, bScenePerson = false; FIntPoint Start = FIntPoint::ZeroValue, Area = FIntPoint::ZeroValue; float Wait = 1; // turns or walks by itself
+	TArray<int> Ways; bool bWalks = false, bScenePerson = false; FIntPoint Goal = FIntPoint(-1, -1); /* where a walk of the story leads, when that is known */ FIntPoint Start = FIntPoint::ZeroValue, Area = FIntPoint::ZeroValue; float Wait = 1; // turns or walks by itself
 	UStaticMeshComponent* Quad = nullptr; UMaterialInstanceDynamic* Look = nullptr; UStaticMeshComponent* Reflect = nullptr;
 };
 // A Pokemon in battle, as it is shown: the rules are already further
@@ -76,7 +76,7 @@ UCLASS()
 class ARemasterGame : public AGameModeBase
 {
 	GENERATED_BODY()
-	friend class FRunner; friend class ARemasterHUD; friend struct FNameBoard; friend struct FStaging; friend struct FOpening; friend struct FStarters; friend struct FCrossing; friend struct FAward; friend struct FBattleFieldFx; friend struct FBoardShow; friend struct FCup;
+	friend class FRunner; friend class ARemasterHUD; friend struct FNameBoard; friend struct FStaging; friend struct FOpening; friend struct FStarters; friend struct FCrossing; friend struct FAward; friend struct FBattleFieldFx; friend struct FBoardShow; friend struct FCall; friend struct FCup;
 public:
 	ARemasterGame();
 	virtual void BeginPlay() override;
@@ -267,7 +267,7 @@ private:
 	TSharedPtr<struct FCup> Cup; int CupTune = 0; bool bCupAsked = false; void CountCup(); // the World Tournament: Tournament.cpp
 	TSharedPtr<struct FRunway> Runway; float FilmTilt = 0; void ReadRunway(const FObj& S); void Perform(int What, int A, int B, int C); void PlayRunway(float Seconds); // FilmTilt: how far down a film of the Gym looks
 	float Height(FIntPoint T) const;
-	bool Free(FIntPoint T) const; TCHAR Ground(FIntPoint T) const { return Blocked.IsValidIndex(T.Y) && Blocked[T.Y].IsValidIndex(T.X) ? Blocked[T.Y][T.X] : '#'; } // as aspertia.py writes it
+	bool OpenBeyond(FIntPoint T) const; bool Free(FIntPoint T) const; TCHAR Ground(FIntPoint T) const { return Blocked.IsValidIndex(T.Y) && Blocked[T.Y].IsValidIndex(T.X) ? Blocked[T.Y][T.X] : '#'; } // as aspertia.py writes it
 	static bool Open(TCHAR On) { return On == '.' || On == '"' || On == ':' || On == ','; }
 	struct FBeside { int To, X, Z; }; TArray<FBeside> Beside; bool Cross(FIntPoint T); bool Leap(FIntPoint T); bool Rustle(); // Beside: 32 tiles of the next zone, walked into without a door
 	bool Enter(FIntPoint T);
@@ -328,7 +328,7 @@ class ARemasterHUD : public AHUD
 public:
 	virtual void DrawHUD() override;
 private:
-	friend struct FNameBoard; friend struct FOpening; friend struct FStarters; friend struct FAward; friend struct FBattleFieldFx; friend struct FBoardShow;
+	friend struct FNameBoard; friend struct FOpening; friend struct FStarters; friend struct FAward; friend struct FBattleFieldFx; friend struct FBoardShow; friend struct FCall;
 	UCanvas* HudCanvas() const { return Canvas; }
 	// drawn in pixels as big as the letters'; Cuts: how much of the corners is cut off, from the upper left one clockwise
 	void Shape(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Ink);

@@ -1,5 +1,13 @@
 # Where it stands (30 Dec 2026)
 
+## 30 December 2026, night: calls, where people go when they leave, Pledge Grove, Route 20, double battles
+
+- Calls on the Xtransceiver have a picture of their own (`Call.cpp`, story command 0x155): everybody on it in a pane with the ROM's own portrait, blinking and talking, before the ROM's backdrops, with static as it opens. Pictures and words: `convert/call.py` (8 calls; part of `all.sh`, no import needed). The field stays visible behind, though the script blacks it out. Professor Juniper's call is in now. Not made: N's call (9). Players without a portrait in the ROM are seen as in the field.
+- People who leave (`Story.cpp`, 0x6C and 0x64): the original takes them away just past its small picture, which this one shows. Now they walk on: to a place from `Goals` (exceptions, by script file and offset), else a door close by or straight ahead, else out of view. Those put down in sight walk there if it is near. The Captain runs into the Pokestar Studios gate.
+- Still open there: people who appear in the open at the start of a scene, and those who should be gone before a last message.
+- `edges.py` no longer lays pieces with trees over paths (Pledge Grove), and `trim()` cuts the ranch's forest (`map620.glb`) where it stuck out over Route 20's gorge. After a new conversion of the meshes, run it again before the import.
+- Double battles: smaller earth patches, the log on the right as in single ones; in a narrow window one line of it under the foe's Balls.
+
 ## 30 December 2026, late night: rustling grass, wild Pokemon in caves and sand, how often they come
 
 - `Phenomena.cpp`, by the ROM's rules (overlay 36; unchanged in Boundless): from the first badge on, every 20 steps there is a chance of 10 % that something stirs within 5 tiles: grass rustles, dust rises in caves, a shadow glides over the Driftveil Drawbridge, water ripples while surfing. Walking in: a battle from the zone's own table, or in dust (60 %) and shadows (80 %) an item (the ROM's script 10133). Sounds 1749 to 1752.
@@ -97,7 +105,7 @@
 - ChatGPT's patches are in: about 20 moves with confusion and binding (`notes/chatgpt/moves`), and review findings 5 to 13 (`notes/chatgpt/fixes`). Saves are version 4. Rare Candy works. No old save (version 1 to 3) was there to try.
 - The Gym Leader's tune is 1132; that 1150 is the one for beating a Leader is inferred from the order of the names.
 - With other programs filling the graphics card's memory, three tests at once take over 100 seconds: run them one by one at 960x540.
-- Left out: Professor Juniper's call on the Xtransceiver (black, then goes on), the badge's own animation, shops, items in battle, a fifth move, evolving, using TMs.
+- Left out: shops, items in battle, a fifth move, evolving, using TMs.
 
 ## 28 December 2026, evening: battle scenery, light, music
 

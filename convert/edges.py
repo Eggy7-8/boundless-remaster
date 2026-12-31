@@ -1,10 +1,11 @@
 """Land beyond the end of the map, wherever the wide picture reaches past it: the piece at the edge goes on as in a mirror. Run after aspertia.py: python -X utf8 convert/edges.py
-Writes extracted/game/edges.json (read by ARemasterGame::Build), draws pictures/edges_<zone>.png (what stays open is red)."""
+Writes extracted/game/edges.json (read by ARemasterGame::Build), trims extracted/meshes/map620.glb, draws pictures/edges_<zone>.png (what stays open is red)."""
 import json, re, struct
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import numpy as np
 from PIL import Image
+from nitro import glb
 ROOT = Path(__file__).resolve().parent.parent; FINE = 2      # cells to a tile
 VALLEY = [445, 444, 446, 439, 437]; SEEN = 17, 9, 27, 17      # tiles seen, and a little more: north, south, and to each side at the far and at the near end, at 21:9; see Look in RemasterGame.cpp
 
@@ -30,6 +31,26 @@ def mask(mesh, kept={}):      # which half tiles a piece of map covers, 48 tiles
             land[lz:hz + 1, lx:hx + 1] |= (np.minimum.reduce(e) >= -1e-6) | (np.maximum.reduce(e) <= 1e-6)
         kept[mesh] = land
     return kept[mesh]
+
+def trim():      # the ranch's forest goes on 6 tiles past its map's side, which would hang over Route 20's gorge: only where there is no other land (its first 4 tiles) may it stay
+    path = ROOT / 'extracted/meshes/map620.glb'; data = path.read_bytes(); n = struct.unpack_from('<I', data, 12)[0]; G = json.loads(data[20:20 + n]); body = data[28 + n:]; parts = []
+    def read(i): a = G['accessors'][i]; k, w = {5126: '<f4', 5125: '<u4', 5121: 'u1'}[a['componentType']], {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}[a['type']]; return np.frombuffer(body, k, w*a['count'], G['bufferViews'][a['bufferView']]['byteOffset']).reshape(-1, w).tolist()
+    def cut(shape, axis, at, way):      # the part of a polygon on one side of a line
+        out = []
+        for u, v in zip(shape, shape[1:] + shape[:1]):
+            du, dv = (u[axis] - at)*way, (v[axis] - at)*way
+            if du >= 0: out.append(u)
+            if du*dv < 0: out.append([x + (y - x)*du/(du - dv) for x, y in zip(u, v)])
+        return out
+    for q in G['meshes'][0]['primitives']:
+        P, U, C = (read(q['attributes'][k]) for k in ('POSITION', 'TEXCOORD_0', 'COLOR_0')); I = [i for i, in read(q['indices'])]; tris = []
+        for k in range(0, len(I), 3):
+            t = [P[i] + U[i] + C[i][:3] for i in I[k:k + 3]]; xs = [v[0] for v in t]
+            if max(xs) - min(xs) < 3: shapes = [t] if sum(xs) < 48 or sum(v[2] for v in t) < -36 else []      # a tree stays whole or goes
+            else: east = cut(t, 0, 16, 1); shapes = [cut(t, 0, 16, -1), cut(east, 2, -12, -1) if east else []]
+            for w in shapes: tris += [[(tuple(v[:3]), tuple(v[3:5]), tuple(int(c) for c in v[5:]), None) for v in (w[0], w[j], w[j + 1])] for j in range(1, len(w) - 1)]
+        parts.append((G['materials'][q['material']]['name'], tris))
+    glb(path, parts, 1); mask.__defaults__[0].clear(); triangles.__defaults__[0].clear()
 
 def solid(mesh, axis, way):      # how far the ground of a piece goes that way, from its middle: the last line that is nearly whole
     own = mask(mesh)[32*FINE:64*FINE] if axis else mask(mesh)[:, 32*FINE:64*FINE]; full = np.flatnonzero(own.mean(1 - axis if not axis else 0) > .95)
@@ -63,23 +84,26 @@ def ground(parts, shape, pad):      # the cells of the map itself, 32 tiles squa
     return out
 
 def fill(zone, S):
-    parts, land, seen, walk, pad = field(zone, S); real = ground(parts, land.shape, pad); before = int((seen & ~land).sum()/FINE**2); added = []; whole = lambda m: re.fullmatch(r'map\d+', m)
+    parts, land, seen, walk, pad = field(zone, S); real = ground(parts, land.shape, pad); path = np.zeros(land.shape, bool); before = int((seen & ~land).sum()/FINE**2); added = []; whole = lambda m: re.fullmatch(r'map\d+', m)
+    for x, z in walk: path[int((z - 1 + pad)*FINE):int((z + 2 + pad)*FINE), int((x - 1 + pad)*FINE):int((x + 2 + pad)*FINE)] = True      # no foreign tree on a path or beside it
+    path &= land
     level = S[str(zone)].get('pitch') is None and 'bend' not in S[str(zone)]; pool = [(*k, h, 1) for k, h in parts.items() if whole(k[0])]; tried = {}
     def reflections(p):
         mesh, x, z, fx, fz, high, deep = p
         for axis, way in ((0, -1), (0, 1), (1, -1), (1, 1)):
             if not level and (axis, way) == (0, 1): continue      # houses to the south would stand before the camera
             f = (fz, fx)[axis]; edge = solid(mesh, axis, way*f)
+            yield (mesh, x + 32*way*axis, z + 32*way*(1 - axis), fx, fz, high, deep + 1)      # or the same again, a piece further
             if edge is not None: yield (mesh, x, z + 2*edge*f, fx, -fz, high, deep + 1) if not axis else (mesh, x + 2*edge*f, z, -fx, fz, high, deep + 1)
     while len(added) < 40:
-        holes = seen & ~land; best = None
+        holes = seen & ~land; best = 0, None
         if holes.sum() < 2*FINE**2: break
         for p in pool:
             for r in reflections(p):
                 if r not in tried: tried[r] = put(land.shape, r[0], r[1] + pad, r[2] + pad, r[3], r[4])
-                won = (holes & tried[r]).sum(); score = won - .2*(land & seen & tried[r]).sum() - 2*(real & tried[r]).sum()
-                if won >= 2*FINE**2 and (best is None or score > best[0]): best = score, r
-        if not best: break
+                won = (holes & tried[r]).sum(); score = won - .2*(land & seen & tried[r]).sum() - 2*(real & tried[r]).sum() - 10*(path & tried[r]).sum()
+                if won >= 2*FINE**2 and score > best[0]: best = score, r      # better a hole than land over the map's own
+        if not best[1]: break
         r = best[1]; land |= tried[r]; added.append(r); pool.append(r) if r[6] < 4 else None
     holes = seen & ~land; pic = np.zeros((*land.shape, 3), np.uint8); pic[land] = (40, 110, 60); pic[land & seen] = (90, 180, 110); pic[holes] = (230, 40, 40)
     for x, z in walk: pic[(z + pad)*FINE:(z + pad + 1)*FINE, (x + pad)*FINE:(x + pad + 1)*FINE] = (240, 230, 150)
@@ -87,6 +111,7 @@ def fill(zone, S):
     return zone, [dict(mesh=m, at=[x, round(h - .05*(deep - 1), 2), z], yaw=0, flip=[fx, fz]) for m, x, z, fx, fz, h, deep in added]
 
 if __name__ == '__main__':
+    trim()
     S = json.loads((ROOT / 'extracted/game/scenes.json').read_text('utf8'))['scenes']; to = ROOT / 'extracted/game/edges.json'
     zones = [int(k) for k, s in S.items() if s['outside'] and k != '427']      # Aspertia's land goes on by hand, in aspertia.py
     with ProcessPoolExecutor(6) as pool: done = dict(pool.map(fill, zones, [S]*len(zones)))

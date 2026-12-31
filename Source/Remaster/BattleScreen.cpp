@@ -117,6 +117,10 @@ UStaticMeshComponent* ARemasterGame::Figure(const FString& Name)
 	if (!Name.IsEmpty()) C->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Boundless/materials/MI_mon_%s.MI_mon_%s"), *Name, *Name))); C->RegisterComponent(); return C;
 }
 
+int CallRoom(int Zone, bool bOutside, const FDex& Dex) // what is behind the player in a call: a room, a cave, town, woods, hills, the sea, desert
+{
+	switch (StageFor(Zone, bOutside, false, &Dex)) { case EBattleStage::Cave: case EBattleStage::Mine: return 1; case EBattleStage::Street: case EBattleStage::Fairground: return bOutside ? 2 : 0; case EBattleStage::Clearing: case EBattleStage::Lostlorn: case EBattleStage::Marsh: return 3; case EBattleStage::Ranch: case EBattleStage::Bridge: return 4; case EBattleStage::Harbour: case EBattleStage::Water: return 5; case EBattleStage::Desert: return 6; default: return 0; }
+}
 const TCHAR* StandFor(int Zone, bool bFieldOutside, const FDex& Dex) { return STAGE_STANDS[(int)StageFor(Zone, bFieldOutside, false, &Dex)]; } // the ground under a Pokemon there
 
 void ARemasterGame::BattleAssets(TArray<FSoftObjectPath>& Paths) const
@@ -228,7 +232,7 @@ void ARemasterGame::Open()
 	Levels.Reset(); for (const FMon& M : Story.Party) Levels.Add(M.Level);
 	Clearing(); // shortcut: also in caves, rooms and on beaches; when the story gets to one
 	const TCHAR* Stand = STAGE_STANDS[(int)Where];
-	for (int Who = 0; Who < (Fight->bDouble ? 4 : 2); Who++) { FFighter& F = Fighters[Who]; F = FFighter(); F.Earth = Figure(Stand); F.Earth->SetRelativeLocationAndRotation(Spot(Who, 2) - FVector(0, 20, 0), FRotator::ZeroRotator); F.Earth->SetRelativeScale3D(Who & 1 ? FVector(3.1f, 3.1f, 1) : FVector(3.5f, 3.5f, 1)); F.Earth->SetCastShadow(false); F.Earth->SetVisibility(true); }
+	for (int Who = 0; Who < (Fight->bDouble ? 4 : 2); Who++) { FFighter& F = Fighters[Who]; F = FFighter(); F.Earth = Figure(Stand); F.Earth->SetRelativeLocationAndRotation(Spot(Who, 2) - FVector(0, 20, 0), FRotator::ZeroRotator); const float Wide = (Who & 1 ? 3.1f : 3.5f) * (Fight->bDouble ? 0.74f : 1.f); F.Earth->SetRelativeScale3D(FVector(Wide, Wide, 1)); /* with four out, two patches lie side by side and must not meet */ F.Earth->SetCastShadow(false); F.Earth->SetVisibility(true); }
 	const auto Person = [&](int Look) -> UStaticMeshComponent* { if (!Dex.Faces.Contains(Look)) return nullptr; UStaticMeshComponent* C = Figure(FString::Printf(TEXT("t%d"), Look)); C->CreateDynamicMaterialInstance(0)->SetScalarParameterValue(TEXT("Frames"), Dex.Faces[Look][0].Frames); return C; };
 	for (int i = 0; i < 2; i++) { const int By = i ? Foe2 : Foe; Face[i] = By ? Person(Dex.Trainers[By].Look) : nullptr; FaceAt[i] = FaceTo[i] = 1; Me[i] = Person(Thrower[i]); MeAt[i] = MeTo[i] = 0; MeTime[i] = -1; } FaceTime = 0;
 	LastPrompt = FocusKey = -1; WildEntry = 0; Sparks.Reset(); MoveShow = MoveHit = {}; Jolt = ShotLeft = 0; bCut = true; Parade = Face[0] ? 0 : -1;
@@ -779,10 +783,10 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 	}
 	const bool bTalks = G.Pages.Num() > 0, bPicks = G.Board == EBoard::Commands || G.Board == EBoard::Moves || G.Board == EBoard::Target; if (bTalks || bPicks || G.Board == EBoard::None) // what happens, line under line, and the team
 	{
-		const int Big = S; const bool bTwo = G.Fight->bDouble; const float Mine0 = bPicks ? Low - (bTwo ? 111 : 84) * S - (G.Fight->Partner ? 29 : 13) * FMath::Max(1, S - 1) : FMath::RoundToFloat(H * (bTwo ? 0.89f : 0.69f)); float Y = bTwo && bPicks ? FMath::RoundToFloat(H * 0.24f) : Mine0 - 6 * S; // with four out, below the other side; while choosing, above the buttons, or with four out in the free corner
-		const int S = FMath::Max(1, Big - 1); for (int i = G.Log.Num() - 1, Age = 0; i >= 0 && Age < (bTwo ? 2 : 4); i--, Age++)
+		const int Big = S; const bool bTwo = G.Fight->bDouble; const float Mine0 = bPicks ? Low - (bTwo ? 111 : 84) * S - (G.Fight->Partner ? 29 : 13) * FMath::Max(1, S - 1) : FMath::RoundToFloat(H * (bTwo ? 0.89f : 0.69f)); const bool bTight = bTwo && bPicks && W < H * 2; float Y = bTight ? H * 0.31f : Mine0 - 6 * S; const int Most = !bTwo ? 4 : bTight ? 1 : 2; // with four out, below the other side; while choosing, above the buttons; on a narrow screen one line under their balls, as it would lie over the foe's name
+		const int S = FMath::Max(1, Big - 1); for (int i = G.Log.Num() - 1, Age = 0; i >= 0 && Age < Most; i--, Age++)
 		{
-			const auto& L = G.Log[i]; int Lines = 1; for (const TCHAR C : L.Text) Lines += C == '\n'; const float High = (Lines * 17 + 5) * S, A = 1 - Age * 0.27f, X = bTwo && bPicks ? 0 : W - 184 * S; if (!bTwo && Y - High < H * 0.2f) break; Y -= High + 4 * S;
+			const auto& L = G.Log[i]; int Lines = 1; for (const TCHAR C : L.Text) Lines += C == '\n'; const float High = (Lines * 17 + 5) * S, A = 1 - Age * 0.27f, X = W - 184 * S; if (!bTwo && Y - High < H * 0.2f) break; Y -= High + 4 * S;
 			const FLinearColor Ink = Age ? FLinearColor(0.006f, 0.007f, 0.012f) : L.Whose >= 0 && !(L.Whose & 1) ? FLinearColor(0.07f, 0.2f, 0.015f) : L.Whose > 0 ? FLinearColor(0.27f, 0.025f, 0.02f) : FLinearColor(0.006f, 0.007f, 0.012f);
 			for (int k = 0; k < 8; k++) DrawRect(FLinearColor(Ink.R, Ink.G, Ink.B, A * (0.88f - k * 0.075f)), X + k * 23 * S, Y, 23 * S, High); // fades to the right
 			Write(L.Text, X + 8 * S, Y + 3 * S, S, Age || !bTalks ? 999 : (int)G.Shown, A, true);

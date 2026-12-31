@@ -160,45 +160,63 @@ void FRunner::Move(int Zone, int ToX, int ToZ, int Facing, int High)
 	Game.Arrive = { ToX + Storey(Zone, High) - (*S)->GetIntegerField(TEXT("x0")), ToZ - (*S)->GetIntegerField(TEXT("z0")) }; Game.ArriveFacing = Facing; Game.Going = Zone; Wait = EWait::Zone;
 }
 
-// Find a walkable path past the actual viewport, including the top of the sprite.
-static TArray<int> WalkOut(ARemasterGame& GameForView, FIntPoint At, int Facing,
-	TFunctionRef<bool(FIntPoint,FIntPoint)> CanStep, TFunctionRef<FVector(FIntPoint)> FeetAt)
+// Where some walks lead that end in the open and are then taken away: file and place of the walk's command, and the tile. Doors close by and ways out of view are found without this; see WalkOff
+struct FGoal { int File, From; FIntPoint To; };
+static const FGoal Goals[] = {
+	{ 896, 0xcfc, { 36, 27 } }, { 124, 0x10a1, { 15, 51 } }, { 1104, 0xeca, { 18, 14 } }, { 1104, 0xed8, { 18, 14 } }, { 1104, 0xf5e, { 18, 16 } },
+	{ 1004, 0x5dd, { 9, 15 } }, { 1004, 0x5ef, { 9, 15 } }, { 1004, 0x674, { 9, 15 } }, { 1004, 0x682, { 9, 15 } }, { 128, 0x92f, { 9, 15 } },
+	{ 208, 0x424, { 7, 25 } }, { 208, 0x475, { 7, 25 } }, { 208, 0x45b, { 7, 25 } }, { 658, 0x13b7, { 18, 9 } }, { 658, 0x13bf, { 18, 10 } },
+	{ 980, 0x792, { 11, 68 } }, { 980, 0x7a8, { 11, 68 } }, { 88, 0x410, { 7, 2 } } };
+
+// The way with the fewest steps and turns, and not back at once where they came from; nothing when there is none
+static TArray<int> Way(FIntPoint At, int Facing, TFunctionRef<bool(FIntPoint)> Ends, TFunctionRef<bool(FIntPoint,FIntPoint)> CanStep, int Most = 200)
 {
-	APlayerController* PC=GameForView.GetWorld()->GetFirstPlayerController();
-	int W=0,H=0; if(PC) PC->GetViewportSize(W,H);
-	if(!W || !H) return {};
 	const FIntPoint Directions[]={{0,-1},{0,1},{-1,0},{1,0}};
-	struct FNode { FIntPoint Tile; int Parent, Way; };
-	TArray<FNode> Search={{At,-1,Facing}}; TSet<FIntPoint> Seen; Seen.Add(At);
-	for(int i=0;i<Search.Num() && i<1600;++i)
+	struct FNode { int Cost, Steps, Parent, Way; FIntPoint Tile; };
+	TArray<FNode> Nodes={{0,0,-1,Facing,At}}; TArray<TPair<int,int>> Heap={{0,0}}; TSet<FIntVector> Seen;
+	const auto Nearer=[](const TPair<int,int>& A,const TPair<int,int>& B){ return A.Key!=B.Key ? A.Key<B.Key : A.Value<B.Value; };
+	while(Heap.Num() && Seen.Num()<8000)
 	{
-		const FNode Node=Search[i];
-		const FVector Feet=FeetAt(Node.Tile);
-		FVector2D P,Q;
-		if(PC->ProjectWorldLocationToScreen(Feet,P) && PC->ProjectWorldLocationToScreen(Feet+FVector(0,0,210),Q) &&
-			(FMath::Max(P.X,Q.X)<-.06*W || FMath::Min(P.X,Q.X)>1.06*W || FMath::Max(P.Y,Q.Y)<-.08*H || FMath::Min(P.Y,Q.Y)>1.08*H))
+		TPair<int,int> Top; Heap.HeapPop(Top,Nearer); const FNode Node=Nodes[Top.Value];
+		bool bKnown=false; Seen.Add(FIntVector(Node.Tile.X,Node.Tile.Y,Node.Way),&bKnown); if(bKnown) continue;
+		if(Node.Steps && Ends(Node.Tile))
 		{
 			TArray<int> Result;
-			for(int n=i;n>0;n=Search[n].Parent) Result.Insert(Search[n].Way,0);
+			for(int n=Top.Value;n>0;n=Nodes[n].Parent) Result.Insert(Nodes[n].Way,0);
 			return Result;
 		}
-		for(int Way : {Node.Way,Node.Way^2,Node.Way^3,Node.Way^1})
-		{
-			const FIntPoint Next=Node.Tile+Directions[Way];
-			if(Seen.Contains(Next) || !CanStep(Node.Tile,Next)) continue;
-			Seen.Add(Next); Search.Add({Next,i,Way});
-		}
+		if(Node.Steps<Most) for(int To=0;To<4;To++) if(const FIntPoint Next=Node.Tile+Directions[To];CanStep(Node.Tile,Next))
+			Heap.HeapPush({Node.Cost+1+(To==Node.Way ? 0 : Node.Steps || To!=(Facing^1) ? 3 : 20),Nodes.Add({Node.Cost+1+(To==Node.Way ? 0 : Node.Steps || To!=(Facing^1) ? 3 : 20),Node.Steps+1,Top.Value,To,Next})},Nearer);
 	}
 	return {};
 }
 
 void FRunner::Step()
 {
-	const auto Offscreen=[&](const FFigure& Actor){
-		return WalkOut(Game,Actor.At,Actor.Facing,[&](FIntPoint Prev,FIntPoint Tile){
-			return Tile!=Game.Hero.At && Game.Free(Tile) && FMath::Abs(Game.Height(Tile)-Game.Height(Prev))<.8f &&
-				!Game.Doors.ContainsByPredicate([&](const auto& Door){return Tile.X>=Door.X && Tile.X<Door.X+Door.W && Tile.Y>=Door.Z && Tile.Y<Door.Z+Door.H;});
-		},[&](FIntPoint Tile){ FFigure Probe; Probe.At=Probe.From=Tile; return Game.Base+Game.Place(Probe); });
+	const auto Door=[&](FIntPoint T){ return Game.Doors.ContainsByPredicate([&](const FDoor& Q){ return T.X>=Q.X && T.X<Q.X+Q.W && T.Y>=Q.Z && T.Y<Q.Z+Q.H; }); };
+	const auto CanStep=[&](FIntPoint Prev,FIntPoint Tile){
+		if (Tile==Game.Hero.At || Door(Tile)) return false;
+		if (Tile.X<0 || Tile.Y<0 || Tile.X>=Game.Width || Tile.Y>=Game.Depth) return Game.OpenBeyond(Tile); // over the edge, into the next zone
+		return Game.Free(Tile) && FMath::Abs(Game.Height(Tile)-Game.Height(Prev))<1.05f; // stairs rise by 1
+	};
+	const auto Unseen=[&](FIntPoint Tile){
+		APlayerController* PC=Game.GetWorld()->GetFirstPlayerController(); int W=0,H=0; if(PC) PC->GetViewportSize(W,H); if(!W || !H) return false;
+		FFigure Probe; Probe.At=Probe.From=Tile; const FVector Feet=Game.Base+Game.Place(Probe); FVector2D A,B; // with the top of the picture
+		return PC->ProjectWorldLocationToScreen(Feet,A) && PC->ProjectWorldLocationToScreen(Feet+FVector(0,0,210),B) &&
+			(FMath::Max(A.X,B.X)<-.06*W || FMath::Min(A.X,B.X)>1.06*W || FMath::Max(A.Y,B.Y)<-.08*H || FMath::Min(A.Y,B.Y)>1.08*H);
+	};
+	const auto Offscreen=[&](const FFigure& Actor){ return Way(Actor.At,Actor.Facing,Unseen,CanStep); };
+	// Someone who has walked and is now taken away, or put elsewhere, in sight: the DS view ended there, ours does not. They go on by themselves: to their known goal, through a door at hand, or out of view
+	const auto WalkOff=[&](const FFigure& F){
+		if (Game.Fade>.5f || Game.Fight || !F.Steps || F.Speed<=0 || !F.Quad->IsVisible() || F.Id>=254 || Door(F.At)) return false;
+		static const FIntPoint Directions[]={{0,-1},{0,1},{-1,0},{1,0}}; TArray<int> Path; const auto Onto=[&](FIntPoint A,FIntPoint B){ return Door(B) || CanStep(A,B); };
+		if (F.Goal.X>=0) { if (F.Goal==F.At) return false; Path=Way(F.At,F.Facing,[&](FIntPoint T){ return T==F.Goal || Unseen(T); },[&](FIntPoint A,FIntPoint B){ return B==F.Goal || CanStep(A,B); }); }
+		if (!Path.Num()) Path=Way(F.At,F.Facing,Door,[&](FIntPoint A,FIntPoint B){ return (A!=F.At || B-A!=Directions[F.Facing^1]) && Onto(A,B); },2);
+		if (!Path.Num()) { FIntPoint T=F.At; for (int i=1;i<9;i++) { const FIntPoint To=T+Directions[F.Facing]; if (!Onto(T,To)) break; T=To; if (Door(T)) { Path.Init(F.Facing,i); break; } } }
+		if (!Path.Num() && Game.bOutside) Path=Offscreen(F);
+		if (!Path.Num()) return false;
+		FFigure& Exit=Game.Beyond.Add_GetRef(F); Exit.Id=-2; Exit.Queue.Reset(); for (int To:Path) Exit.Queue.Emplace((Exit.Speed>5?16:12)+To,1);
+		FIntPoint End=F.At; for (int To:Path) End+=Directions[To]; UE_LOG(LogStory,Display,TEXT("%d walks off from %d,%d to %d,%d, %d steps%s"),F.Id,F.At.X,F.At.Y,End.X,End.Y,Path.Num(),Door(End) ? TEXT(", a door") : TEXT("")); return true;
 	};
 	const auto Approach=[&](FFigure& Actor){
 		const FIntPoint Directions[]={{0,-1},{0,1},{-1,0},{1,0}};
@@ -309,7 +327,21 @@ void FRunner::Step()
 				return;
 			}
 		}
+		F->Goal = FIntPoint(-1, -1); if (F->Id < 254) for (const FGoal& G : Goals) if (G.File == P.File && G.From == From) F->Goal = G.To;
+		const int Before = F->Queue.Num(); FIntPoint T = F->At; bool bWas = Door(T);
 		for (int Q = P.At + A[1]; D.IsValidIndex(Q + 3) && D[Q] + D[Q + 1] * 256 != 0xFE; Q += 4) F->Queue.Add({ D[Q] + D[Q + 1] * 256, FMath::Max(1, D[Q + 2] + D[Q + 3] * 256) });
+		// a walk that goes on inside the wall behind a door ends in the door
+		if (!Before && F->Id < 254 && Game.bOutside) for (int i = 0; i < F->Queue.Num(); i++)
+		{
+			const int Code = F->Queue[i].Key; if (Code < 4 || Code > 23) continue;
+			static const FIntPoint Directions[]={{0,-1},{0,1},{-1,0},{1,0}};
+			for (int k = 1; k <= F->Queue[i].Value; k++)
+			{
+				T += Directions[(Code - 4) % 4]; const bool bIs = Door(T);
+				if (bIs && !bWas && !Door(T + Directions[(Code - 4) % 4]) && !ARemasterGame::Open(Game.Ground(T + Directions[(Code - 4) % 4])) && (k < F->Queue[i].Value || i + 1 < F->Queue.Num())) { F->Queue[i].Value = k; F->Queue.SetNum(i + 1); break; }
+				bWas = bIs;
+			}
+		}
 	} return;
 	case 0x24F: if (FFigure* F = Game.Who(A[0]))
 	{
@@ -320,6 +352,7 @@ void FRunner::Step()
 			F->From=F->At=Destination; Approach(*F); Game.Pose(*F,false);
 		}
 		else Game.Route(*F,Destination,A[4],A[5]==0);
+		F->Goal = FIntPoint(-1, -1);
 	} return;
 	case 0x65: Wait = EWait::Walk; return;
 	case 0x67: if (const FFigure* F = Game.Who(A[0])) { Var(A[1]) = F->At.X + Zero.X; Var(A[2]) = F->At.Y + Zero.Y; } return;
@@ -329,7 +362,15 @@ void FRunner::Step()
 	case 0x78: Var(A[0]) = Game.bRiding; return;
 	case 0x134: Game.bRush = true; return;
 	case 0x6E: Var(A[0]) = Game.Hero.Facing; return;
-	case 0x6D: if (FFigure* F = Game.Who(A[0])) { F->At = F->From = F->Start = FIntPoint(A[1] + Storey(Game.Zone, A[2]), A[3]) - Zero; F->Facing = F->Home = A[4] & 3; F->Moving = 0;
+	case 0x6D: if (FFigure* F = Game.Who(A[0]))
+	{
+		if (const FIntPoint To = FIntPoint(A[1] + Storey(Game.Zone, A[2]), A[3]) - Zero; !bNow && !(Game.Zone == 445 && P.File == 890) && F->Id < 254 && To != F->At && F->Steps && F->Speed > 0 && F->Quad->IsVisible() && Game.Fade < .5f && !Game.Fight && !Unseen(F->At)) // in sight: nobody jumps
+		{
+			const auto Path = Way(F->At, F->Facing, [&](FIntPoint T) { return T == To; }, [&](FIntPoint Q, FIntPoint T) { return T == To || CanStep(Q, T); }, 15);
+			if (Path.Num()) { for (int Go : Path) F->Queue.Emplace((F->Speed > 5 ? 16 : 12) + Go, 1); F->Queue.Emplace(A[4] & 3, 1); F->Start = To; UE_LOG(LogStory, Display, TEXT("%d walks to %d,%d instead of jumping"), F->Id, To.X, To.Y); return; }
+			if (WalkOff(*F)) { const FFigure Was = *F; Game.People.RemoveAll([&](const FFigure& Q) { return Q.Id == A[0]; }); Game.Appear(Was.Id, Was.Sprite, To, A[4] & 3); if (FFigure* New = Game.Who(A[0])) { New->Script = Was.Script; New->Sight = Was.Sight; New->Ways = Was.Ways; New->bWalks = Was.bWalks; New->Area = Was.Area; New->bScenePerson = Was.bScenePerson; } return; }
+		}
+		F->At = F->From = F->Start = FIntPoint(A[1] + Storey(Game.Zone, A[2]), A[3]) - Zero; F->Facing = F->Home = A[4] & 3; F->Moving = 0;
 		if (!bNow && Game.Zone==445 && P.File==890 && (From==0x879 || From==0x885)) Approach(*F);
 		Game.Pose(*F, false); } return;
 	case 0x7B: if (FFigure* F = Game.Who(A[0])) { F->From = F->At; F->At = F->Start = FIntPoint(A[1], A[3]) - Zero; const float For = FMath::Abs(Game.Height(F->At) - Game.Height(F->From)) > 2 ? 0.95f : 16 / 30.f; F->Speed = 1 / For; F->Moving = 1; F->Hop = F->HopFor = For; } return;
@@ -340,20 +381,8 @@ void FRunner::Step()
 	case 0x6B: Game.Appear(A[0]); return;
 	case 0x6C:
 	{
-		// The script can release the actor immediately. Finish the visible exit independently.
-		FFigure* F = Game.Who(A[0]);
-		if (F && Game.bOutside && F->Steps && F->Speed > 0 && F->Quad->IsVisible() && F->Id < 254)
-		{
-			const auto Path=Offscreen(*F);
-			if(Path.Num() && !Game.Doors.ContainsByPredicate([&](const auto& Door){return F->At.X>=Door.X && F->At.X<Door.X+Door.W && F->At.Y>=Door.Z && F->At.Y<Door.Z+Door.H;}))
-			{
-				FFigure& Exit=Game.Beyond.Add_GetRef(*F);
-				Exit.Id=-2; Exit.Queue.Reset();
-				for(int Way:Path) Exit.Queue.Emplace((Exit.Speed>5?16:12)+Way,1);
-				Game.People.RemoveAll([&](const FFigure& P) { return P.Id == A[0]; });
-				return;
-			}
-		}
+		// The script goes on at once; whoever it was finishes the way alone
+		if (const FFigure* F = bNow ? nullptr : Game.Who(A[0]); F && WalkOff(*F)) { Game.People.RemoveAll([&](const FFigure& Q) { return Q.Id == A[0]; }); return; }
 		Game.Vanish(A[0]); return;
 	}
 	case 0x74: if (FFigure* F = Game.Who(Person)) { F->Facing = Game.Hero.Facing ^ 1; Game.Pose(*F, false); } return;
@@ -410,7 +439,7 @@ void FRunner::Step()
 	case 0xAB: case 0x23A: Game.SoundLeft = Game.Speaker->Cry(A[0]); return;
 	case 0xA8: case 0xAA: case 0xAC: Wait = EWait::Sound; return;
 	case 0xA5: Var(A[0]) = !Var(0x3FFF + A[1]); return; // is this part of the band still playing? Roxie's scripts note who has stopped in 4000 to 4003, and only fight once it is quiet
-	case 0x155: { const TArray<TSharedPtr<FJsonValue>>* T = nullptr; if (!bNow && Game.Tale->GetObjectField(TEXT("calls"))->TryGetArrayField(FString::FromInt(A[0]), T)) { TArray<FString> Said; for (const auto& V : *T) Said.Add(V->AsString()); Game.Say(Said); Wait = EWait::Message; } return; } // shortcut: a call is words on black, without faces; when the Xtransceiver is made
+	case 0x155: if (!bNow && (Game.Staging = FStaging::Call(Game, A[0])).IsValid()) Wait = EWait::Film; return;
 	// films. 0x154 sets out for other places too, which are not made; 0x19B's first numbers are for a boy, 55 to 62 for a girl
 	case 0x13F: case 0x141: case 0x142: return;              // the camera is always at hand here
 	case 0x154: if (!bNow && (Game.Staging = FStaging::Crossing(Game)).IsValid()) Wait = EWait::Film; return;

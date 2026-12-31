@@ -619,6 +619,13 @@ FVector ARemasterGame::Place(const FFigure& F) const
 	return FVector(Bent(P + 0.5), Z + F.Raise) * TILE;
 }
 
+bool ARemasterGame::OpenBeyond(FIntPoint T) const // in the next zone, which is walked into without a door
+{
+	const FBeside* B = Beside.FindByPredicate([&](const FBeside& Q) { return T.X >= Q.X && T.X < Q.X + 32 && T.Y >= Q.Z && T.Y < Q.Z + 32; }); if (!B) return false;
+	const FObj There = Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(B->To)); const FIntPoint To = T + Origin - FIntPoint(There->GetIntegerField(TEXT("x0")), There->GetIntegerField(TEXT("z0")));
+	const auto& Lines = There->GetArrayField(TEXT("blocked")); if (!Lines.IsValidIndex(To.Y)) return false; const FString Line = Lines[To.Y]->AsString(); return Line.IsValidIndex(To.X) && Open(Line[To.X]);
+}
+
 bool ARemasterGame::Free(FIntPoint T) const
 {
 	if (!Open(Ground(T))) return false;
@@ -784,6 +791,7 @@ void ARemasterGame::Walk(float Seconds)
 
 void ARemasterGame::Live(FFigure& F, float Seconds, bool bFree)
 {
+	if (F.Queue.Num()) return Act(F, Seconds); // a way the story has given them, to its end
 	if (F.Moving > 0) { F.Moving -= Seconds * F.Speed; if (F.Moving <= 0) { F.Moving = 0; F.From = F.At; F.Steps++; StepWeather(F); } return Pose(F, false); }
 	if (!bFree || F.Id == 254 || !F.Ways.Num() || (F.Wait -= Seconds) > 0) return;
 	F.Wait = FMath::RandRange(1, 4) * 16 / 30.f; F.Facing = F.Home = F.Ways[FMath::RandHelper(F.Ways.Num())];
@@ -1128,7 +1136,7 @@ void ARemasterGame::RunScript(float Seconds)
 
 UTexture2D* ARemasterHUD::Art(const TCHAR* Name, const TCHAR* Folder)
 {
-	if (!FCString::Strcmp(Folder, TEXT("shiny"))) return ShinyPicture(Name);
+	if (!FCString::Strcmp(Folder, TEXT("shiny")) || !FCString::Strcmp(Folder, TEXT("calls"))) return ShinyPicture(Name, Folder);
 	TObjectPtr<UTexture2D>& T = Arts.FindOrAdd(Name); if (!T) T = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Boundless/%s/T_%s.T_%s"), Folder, Name, Name)); return T;
 }
 
