@@ -2,6 +2,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "Eggs.h"
+#include "Games.h"
 
 class ARemasterGame; class FJsonObject;
 
@@ -13,6 +14,8 @@ enum { WHITE2 = 22, BLACK2 = 23, CLEARED = 0xF101, SWAPPER = 253 }; // CLEARED: 
 struct FStory
 {
 	int Game = BLACK2; // which version it is played as: Version.cpp
+	TArray<TArray<uint8>> Parked; // the other games' whole saves, each as Pack wrote it, in the order they were left
+	void Settle(); // every Pokemon met in this game gets to know it, before the number changes
 	TSet<int> Flags, Beaten, Badges; TMap<int, int> Vars, Bag; int Money = 0, Difficulty = 1; FString Name = TEXT("Nate");
 	TMap<int, FMon> Stored; int BoxShown = 0; // the PC's boxes, by place; BoxShown: the one last looked at
 	TSet<int> Seen, Caught; void Own(int Index) { Seen.Add(Index); Caught.Add(Index); } // the Pokedex, by number, forms too: Pokedex.cpp

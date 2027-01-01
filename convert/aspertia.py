@@ -25,7 +25,8 @@ ROOMS = [428, 429, 430, 431, 432, 433, 434, CENTER, 436, 489, 438,    # homes, C
          62, 63, 64, 65, 585, 66, 77, 79, 80, 84, 85, 88, 89, 91, 92, 93, 94, 95,     # Nimbasa City: Gym, amusement park, Center, roller coaster, Gear Station, Musical Theater, stadiums, homes, gates
          329, 330, 383, 384, 253, 518,     # Route 5, its trailer, Route 16, the Driftveil Drawbridge, the inside of a Hidden Grotto
          *range(96, 107), *range(543, 551), 331, 332, 333, 336, 194,     # Driftveil City: Gym, market, Center, hotel, homes; Route 6 and its houses, the entrance of Chargestone Cave
-         191, 192, 193, 552, 503, 504, 505, 506, 507, 603]     # the World Tournament, the Plasma Frigate, Relic Passage, Clay Tunnel
+         191, 192, 193, 552, 503, 504, 505, 506, 507, 603,     # the World Tournament, the Plasma Frigate, Relic Passage, Clay Tunnel
+         195, 196, 197, 607, 107, 108, 109, 110, 111, 112, 337, 338, 339, 340, 341, 342, 343, 344]     # Chargestone Cave, Mistralton City: itself, Gym, Center, homes, hangar; Route 7, Celestial Tower, the two houses there
 HERO, CYCLING, SURFING, FISHING, SMASH, ROSA = 231, 232, 233, 239, 206, 240
 SEE = [(1, 21), (2, 21), (3, 21), (3, 20)]      # pieces of the world only seen from the city
 BACKDROPS = (442, 443)                           # the lookout's painted night sky and clouds, for a scene of the DS: here they would stand in the land
@@ -227,7 +228,7 @@ def follow(d, own=0):
             if op in (0x04, 0x1E, 0x1F, 0x20): todo.append(q + U32(d, q - 4) & 0xFFFFFFFF)
             if op in (0x98, 0x9F, 0x235) and U16(d, p + 2) < 0x4000: tunes.add(U16(d, p + 2))
             if op == 0x69: looks.add(U16(d, p + 10))
-            if op == 0x28: given.setdefault(U16(d, p + 2), set()).add(U16(d, p + 4))
+            if op == 0x28: given.setdefault(U16(d, p + 2), set()).add(U16(d, p + 4)); looks.update([U16(d, p + 4)] if 0x4020 <= U16(d, p + 2) < 0x4030 and U16(d, p + 4) else [])      # the looks a script picks for persons 162 to 177
             if op == 0x86: foes.update(v for v in struct.unpack_from('<3H', d, p + 2) if 0 < v < 0x4000)     # the partner and two trainers
             if op == 0x85: asked.add(U16(d, p + 2)); foes.update(v for v in (U16(d, p + 2), U16(d, p + 4)) if 0 < v < 0x4000)
             if op in (0x02, 0x05, 0x1D, 0x1E): break
@@ -279,7 +280,7 @@ def scene(zone, more=()):
     H = header(zone); m = N['matrix'][H[2]]; zoned, mw, mh = struct.unpack_from('<IHH', m); cells = struct.unpack_from('<%dI' % (mw*mh), m, 8)
     owner = struct.unpack_from('<%dI' % (mw*mh), m, 8 + 4*mw*mh) if zoned else [zone]*(mw*mh)
     mine = [(i % mw, i//mw) for i in range(mw*mh) if owner[i] == zone and cells[i] != 0xFFFFFFFF]
-    x0, z0 = min(c[0] for c in mine)*32, min(c[1] for c in mine)*32; models = []; grid = {}
+    x0, z0 = min(c[0] for c in mine)*32 - castelia.WEST.get(zone, 0), min(c[1] for c in mine)*32; models = []; grid = {}
     if zoned and zone != CITY: more = [(cx, cz) for cz in range(mh) for cx in range(mw) if (cx, cz) not in mine and cells[cz*mw + cx] != 0xFFFFFFFF and any(abs(cx - a) < 2 and abs(cz - b) < 2 for a, b in mine)]
     beside = [dict(to=owner[cz*mw + cx], x=cx*32 - x0, z=cz*32 - z0) for cx, cz in more if zone != CITY and owner[cz*mw + cx] in ALL and any(abs(cx - a) + abs(cz - b) == 1 for a, b in mine)]    # walked into without a door
     for cx, cz in mine + list(more):
@@ -295,7 +296,7 @@ def scene(zone, more=()):
     if zone in (driftveil.MINE, driftveil.LIFT): extra['mine'] = driftveil.mine(rom, zone, save_model, done)
     if zone in castelia.RAILS:
         rails = castelia.Rails(rom, zone); bend = {k: v for k, v in rails.cells.items() if min(k) >= 0 and (v[4] or grid.get(k, '#')[0] == '#')}; grid.update({k: ('.' if v[4] else '#', v[3]) for k, v in bend.items()})
-        extra['bend'] = [[*k, *v[:3], *v[5:]] for k, v in bend.items()]
+        extra['bend'] = [[*k, v[0] + castelia.WEST.get(zone, 0), *v[1:3], *v[5:]] for k, v in bend.items()]
     if zone == castelia.GYM:
         models += [dict(models[1], mesh=next(m['mesh'] for m in models if m['mesh'].endswith('_147')), at=at) for at in ([8, 0, 4.5], [25, 20, 15.5])]      # two that the ROM's code puts there: the way back from Burgh, and Jack's
         model, *grounds, _ = sections(N['land'][cells[0]]); props = [m['at'] for m in models if m['mesh'].split('_')[-1] in ('146', '147', '148')]; assert len(props) == 10
@@ -312,11 +313,11 @@ def scene(zone, more=()):
         if railed and s: x, z = rails.tile(*struct.unpack_from('<3H', e, p - 12))
         if s: signs.append(dict(x=x - x0, z=z - z0, script=s))
     for i in range(b):
-        v = [*struct.unpack_from('<18H', e, p)]; p += 36; v[1] = ROSA if v[1] == 162 else v[1]      # 162: whichever of the two heroes the player is not
+        v = [*struct.unpack_from('<18H', e, p)]; p += 36; picked = dict(look=0x4020 + v[1] - 162) if zone == 343 and v[1] in (162, 163) else {}; v[1] = 129 if picked else ROSA if v[1] == 162 else v[1]      # 162: whichever of the two heroes the player is not; in 343 the trade house's Pokemon, picked by its script
         if sprite(v[1]) is None: print('  person', v[0], 'has no looks of their own'); continue
         x, z = rails.tile(*v[14:17]) if rails and v[12] else (floor(v[14] - x0, v[17]), v[15] - z0)
         people.append(dict(id=v[0], sprite=v[1], x=x, z=z, facing=v[6], ways=[int(w) for w in WAYS.get(v[2], '')], walks=v[2] in (3, 4, 5, 39, 40, 42), sight=v[7] if v[3] else 0, area=[99 if r == 0xFFFF else r for r in v[10:12]],
-                           script=v[5], hidden=v[4]))       # not there while the story has the flag "hidden" set
+                           script=v[5], hidden=v[4], **picked, **(dict(param=v[7]) if 10520 <= v[5] < 10530 else {})))       # not there while the story has the flag "hidden" set
     for i in range(c):
         v = struct.unpack_from('<4H3H3H', e, p); p += 20
         x, z, w, h = rails.box(*v[4:9]) if v[3] else (v[4]//16 - x0, v[6]//16 - z0, *v[7:9])
@@ -330,7 +331,7 @@ def scene(zone, more=()):
     get = lambda x, z: grid.get((x, z), ('#', 0)); models = [m for m in models if (OUT / 'meshes' / (m['mesh'] + '.glb')).exists()]
     # The low bits separate rain variants, the desert sandstorm, snow, and the Giant Chasm haze.
     weather = {1: 'rain', 2: 'rain', 3: 'sand', 12: 'sand', 4: 'snow', 5: 'snow', 8: 'fog', 9: 'fog'}.get(H[14] & 0x3F, 'clear') if area(zone)[2] else 'clear'
-    return dict(**extra, zone=zone, beside=beside, weather=weather, x0=x0, z0=z0, script=H[3], text=H[5], triggers=triggers, **at_times(N['scripts'][H[4]]), outside=area(zone)[2], music=H[6], w=W, h=D, blocked=[''.join(get(x, z)[0] for x in range(W)) for z in range(D)],
+    return dict(**extra, zone=zone, beside=beside, weather=weather, x0=x0, z0=z0, script=H[3], text=H[5], triggers=triggers, **at_times(N['scripts'][H[4]]), outside=area(zone)[2], music=H[6], **(dict(tunes=H[6:10]) if len(set(H[6:10])) > 1 else {}), w=W, h=D, blocked=[''.join(get(x, z)[0] for x in range(W)) for z in range(D)],
                 height=[[get(x, z)[1] for x in range(W)] for z in range(D)], models=models, people=people, signs=signs, doors=doors)
 
 if __name__ == '__main__':

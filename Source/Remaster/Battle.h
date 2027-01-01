@@ -27,6 +27,7 @@ struct FMon
 	int Tag = 0; // which of a trainer's it is, in their battle
 	int Incubation = 0, From = 0; bool IsEgg() const { return Incubation > 0; } int Face() const { return IsEgg() ? 650 : Index; } // From: 1 the Day-Care Couple, 2 a gift; Face: of its small picture, the ROM's number of an Egg
 	int Ball = 4; // the one it lives in, by its item
+	int Home = 0; // the game it was met in, FGameKind::Game; 0: the one that is running
 	bool bShiny = false; int Friend = -1, Steps = 0; // friendship, -1: as its kind's at first; Steps: walked in the party since it was caught or evolved
 };
 

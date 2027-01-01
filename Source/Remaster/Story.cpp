@@ -107,8 +107,8 @@ FString FRunner::Name(const TCHAR* Kind, int Number) const
 
 TArray<FString> FRunner::Pages(int Text, int Number) const
 {
-	TArray<FString> Out; const TArray<TSharedPtr<FJsonValue>>* All;
-	if (!Game.Tale->GetObjectField(TEXT("texts"))->TryGetArrayField(FString::FromInt(Text), All) || !All->IsValidIndex(Number)) { UE_LOG(LogStory, Warning, TEXT("no text %d in file %d"), Number, Text); return Out; }
+	TArray<FString> Out; const TArray<TSharedPtr<FJsonValue>>* All; const FObj Files = Game.Tale->GetObjectField(TEXT("texts"));
+	if ((!Files->TryGetArrayField(FString::FromInt(Game.Mine(Text)), All) && !Files->TryGetArrayField(FString::FromInt(Text), All)) || !All->IsValidIndex(Number)) { UE_LOG(LogStory, Warning, TEXT("no text %d in file %d"), Number, Text); return Out; }
 	for (const auto& V : (*All)[Number]->AsArray())
 	{
 		FString& S = Out.Add_GetRef(V->AsString()); for (const auto& W : Words) S.ReplaceInline(*FString::Printf(TEXT("{w%d}"), W.Key), *W.Value);
@@ -158,10 +158,13 @@ static int Storey(int Zone, int High) { return Zone == 29 && High < 40 ? High / 
 
 void FRunner::Move(int Zone, int ToX, int ToZ, int Facing, int High)
 {
-	const TSharedPtr<FJsonObject>* S;
-	if (!Game.Data->GetObjectField(TEXT("scenes"))->TryGetObjectField(FString::FromInt(Zone), S)) { UE_LOG(LogStory, Warning, TEXT("zone %d is not part of this yet"), Zone); return; }
+	const TSharedPtr<FJsonObject>* S; Zone = Game.Mine(Zone);
+	if (!Game.Data->GetObjectField(TEXT("scenes"))->TryGetObjectField(FString::FromInt(Zone), S)) { UE_LOG(LogStory, Warning, TEXT("zone %d is not part of this yet"), Zone); Next = 0; Game.FadeTo = 0; if (!bNow) { Game.Say({ TEXT("(The way there is not made yet.)") }); Wait = EWait::Message; } return; }
 	Game.Arrive = { ToX + Storey(Zone, High) - (*S)->GetIntegerField(TEXT("x0")), ToZ - (*S)->GetIntegerField(TEXT("z0")) }; Game.ArriveFacing = Facing; Game.Going = Zone; Wait = EWait::Zone;
 }
+
+// The trades with people in houses, by the ROM's number: what they ask for, what they give
+static const TMap<int, TPair<int, int>> Traded = { { 24, { 546, 548 } }, { 26, { 587, 526 } } };
 
 // Where some walks lead that end in the open and are then taken away: file and place of the walk's command, and the tile. Doors close by and ways out of view are found without this; see WalkOff
 struct FGoal { int File, From; FIntPoint To; };
@@ -243,7 +246,7 @@ void FRunner::Step()
 	if (Fresh.Num() && Op != 0x69 && Op != 0x6B && Op != 0x6D)
 	{
 		const TArray<int> Who = MoveTemp(Fresh); Fresh.Reset(); bool bCome = false;
-		if (!bNow && Game.Fade < .5f && Game.FadeTo < .5f && !Game.Fight && !(Game.Zone == 445 && P.File == 890)) for (const int Id : Who) if (FFigure* F = Game.Who(Id); F && F->Id < 254 && F->Frames > 1 && F->Sprite < 8192 && F->Sprite != 182 && F->Quad->IsVisible() && !F->Busy() && !Door(F->At) && ARemasterGame::Open(Game.Ground(F->At)) && !Unseen(F->At))
+		if (!bNow && Game.Fade < .5f && Game.FadeTo < .5f && !Game.Fight && !(Game.Zone == 445 && P.File == 890)) for (const int Id : Who) if (FFigure* F = Game.Who(Id); F && F->Id < 254 && F->Frames > 1 && F->Sprite % BLOCK < 8192 && F->Sprite != 182 && F->Quad->IsVisible() && !F->Busy() && !Door(F->At) && ARemasterGame::Open(Game.Ground(F->At)) && !Unseen(F->At))
 		{
 			const auto Onto = [&](FIntPoint Q, FIntPoint T) { return Door(T) || CanStep(Q, T); }; const int Back = F->Facing ^ 1;
 			TArray<int> Path = Way(F->At, Back, Door, Onto, Game.bOutside ? 2 : 40); if (!Path.Num()) Path = Way(F->At, Back, Unseen, CanStep, 40);
@@ -305,7 +308,7 @@ void FRunner::Step()
 	case 0x156: S.Flags.Add(CLEARED); return;                // the Hall of Fame: the story is done
 	case 0xE0: Var(A[0]) = Game.Zone == 51 || Game.Zone == 490 || Game.Zone == 552 ? int(BLACK2) : S.Game; return; // 22 White 2, 23 Black 2. shortcut: these three places' doors lead to White 2's own Route 4 and frigate, until those are made
 	case 0xE1: Var(A[0]) = 0; return;                        // a boy
-	case 0xCC: Var(A[0]) = P.Text; return;
+	case 0xCC: Var(A[0]) = P.Text % BLOCK; return;
 	// Black 2's hours of day per season (arm9 @ 0x8bf89): 0 morning, 1 day, 2 evening, 3 night
 	case 0xCD: { static const int Morn[] = { 5, 4, 6, 7 }, DayH[] = { 10, 9, 10, 11 }, Eve[] = { 17, 19, 17, 17 }, Dark[] = { 20, 21, 20, 19 }; const int Seas = SeasonNow(), Hour = int(HourNow()) % 24; Var(A[0]) = Hour < Morn[Seas] ? 3 : Hour < DayH[Seas] ? 0 : Hour < Eve[Seas] ? 1 : Hour < Dark[Seas] ? 2 : 3; return; }
 	case 0xCF: Var(A[0]) = (int(FDateTime::Now().GetDayOfWeek()) + 1) % 7; return; // Sunday is 0
@@ -326,7 +329,7 @@ void FRunner::Step()
 		Game.Say({ TEXT("Which Pok\u00E9mon do you choose?") }); Game.bHold = true; Game.Ask({ Name(TEXT("species"), 495), Name(TEXT("species"), 498), Name(TEXT("species"), 501) }, { 0, 1, 2 }, 0, -1); Answer = A[0]; Wait = EWait::Choice; return;
 	// names put into the text
 	case 0x4C: Words.Add(A[0], S.Name); return;
-	case 0x290: Words.Add(A[0], TEXT("Hugh")); return;
+	case 0x290: Words.Add(A[0], Game.Info.Rival); return;
 	case 0x4D: case 0x4E: case 0x4F: Words.Add(A[0], Name(TEXT("items"), A[1])); return;
 	case 0x50: { int Move = 0; Game.Tale->GetObjectField(TEXT("tms"))->TryGetNumberField(FString::FromInt(A[1]), Move); Words.Add(A[0], Name(TEXT("moves"), Move)); return; } // of a TM
 	case 0x51: Words.Add(A[0], Name(TEXT("moves"), A[1])); return;
@@ -402,7 +405,7 @@ void FRunner::Step()
 	case 0x7B: if (FFigure* F = Game.Who(A[0])) { F->From = F->At; F->At = F->Start = FIntPoint(A[1], A[3]) - Zero; const float For = FMath::Abs(Game.Height(F->At) - Game.Height(F->From)) > 2 ? 0.95f : 16 / 30.f; F->Speed = 1 / For; F->Moving = 1; F->Hop = F->HopFor = For; } return;
 	case 0x1D9: Game.Placed.Add(A[0], { FIntPoint(A[2], A[4]) - Zero, A[1] & 3 }); return; // who, facing, x, height, z
 	case 0x69: if (A[4] >= 162 && A[4] <= 164) A[4] = Var(0x4020 + A[4] - 162); // looks that a variable tells
-		Game.Appear(A[3], A[4], FIntPoint(A[0], A[1]) - Zero, A[2] & 3); Fresh.AddUnique(A[3]); return;
+		Game.Appear(A[3], Game.Ours(A[4]), FIntPoint(A[0], A[1]) - Zero, A[2] & 3); Fresh.AddUnique(A[3]); return;
 	case 0x6A: for (const auto& V : Game.Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(Game.Zone))->GetArrayField(TEXT("people"))) if (V->AsObject()->GetIntegerField(TEXT("id")) == A[0]) Var(A[1]) = V->AsObject()->GetIntegerField(TEXT("hidden")); return; // the flag that keeps this person away: an item that was taken
 	case 0x6B: Game.Appear(A[0]); Fresh.AddUnique(A[0]); return;
 	case 0x6C:
@@ -433,6 +436,11 @@ void FRunner::Step()
 	case 0xB6: { int& Has = S.Bag.FindOrAdd(A[0]); Var(A[2]) = Has >= A[1]; Has = FMath::Max(0, Has - A[1]); if (!Has && S.RegisteredItem == A[0]) S.RegisteredItem = 0; return; }
 	case 0xB7: Var(A[2]) = 1; return;
 	case 0xB8: Var(A[2]) = S.Bag.FindRef(A[0]) >= A[1]; return;
+	case 0xB9: Var(A[1]) = S.Bag.FindRef(A[0]); return;
+	case 0x2D4: { int Own = 0; for (const auto& Disc : Game.Tale->GetObjectField(TEXT("tms"))->Values) Own += S.Bag.FindRef(FCString::Atoi(*FString(Disc.Key))) > 0; Var(A[0]) = Own; return; }
+	case 0x11B: { const int* T = S.Party.IsValidIndex(A[2]) ? Game.Dex.Kinds[S.Party[A[2]].Index].Types : nullptr; Var(A[0]) = T ? T[0] : 0; Var(A[1]) = T ? T[T[1] >= 0] : 0; return; }
+	case 0x79: Var(A[2]) = 0; for (const auto& V : Game.Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(Game.Zone))->GetArrayField(TEXT("people"))) if (int Own; V->AsObject()->GetIntegerField(TEXT("id")) == A[0] && V->AsObject()->TryGetNumberField(TEXT("param"), Own)) Var(A[2]) = Own; return; // the level of what looks like an item
+	case 0x214: Game.SoundLeft = Game.Speaker->Cry(A[0]); Wait = EWait::Sound; return; // shortcut: its cry without its picture; when a screen for one Pokemon is there
 	case 0xBC: Var(A[0]) = Game.Stir.Item; return; // what lay in the dust cloud or under the shadow
 	case 0xBA: Var(A[1]) = Game.Tale->GetObjectField(TEXT("tms"))->HasField(FString::FromInt(A[0])); return;
 	case 0xF9: S.Money += A[0]; return;
@@ -457,7 +465,7 @@ void FRunner::Step()
 	// sounds: tunes, effects, jingles, cries
 	case 0x98: case 0x235: Game.Speaker->Music(Game.FieldTune = A[0]); return;
 	case 0x9F: Game.Speaker->Music(A[0]); return;
-	case 0x9E: case 0x238: Game.FieldTune = Game.Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(Game.Zone))->GetIntegerField(TEXT("music")); Game.Speaker->Music(Game.FieldTune, true); return;
+	case 0x9E: case 0x238: Game.FieldTune = ARemasterGame::TuneOf(Game.Data->GetObjectField(TEXT("scenes"))->GetObjectField(FString::FromInt(Game.Zone))); Game.Speaker->Music(Game.FieldTune, true); return;
 	case 0xA1: case 0x245: case 0x246: Game.Speaker->Music(-1); return;
 	case 0xA2: Game.Speaker->Music(Game.FieldTune, true); return;
 	case 0xA6: Game.SoundLeft = Game.Speaker->Play(A[0]); return;
@@ -468,7 +476,14 @@ void FRunner::Step()
 	case 0x155: if (!bNow && (Game.Staging = FStaging::Call(Game, A[0])).IsValid()) Wait = EWait::Film; return;
 	// films. 0x154 sets out for other places too, which are not made; 0x19B's first numbers are for a boy, 55 to 62 for a girl
 	case 0x13F: case 0x141: case 0x142: return;              // the camera is always at hand here
-	case 0x154: if (!bNow && (Game.Staging = FStaging::Crossing(Game)).IsValid()) Wait = EWait::Film; return;
+	case 0x154: if (!bNow && (Game.Staging = A[0] == 24 ? FStaging::Flight(Game) : FStaging::Crossing(Game)).IsValid()) Wait = EWait::Film; return;
+	case 0x240: Game.Speaker->Dim(FMath::Max(A[0], 1) / 127.f, A[1] * FRAME); return;
+	case 0x241: Game.Speaker->Dim(1, A[0] * FRAME); return;
+	// a model of the place taken hold of by its tile, its movement, and the wait for it. shortcut: a swing about its top, as the Tower's bell has; when others move in another way
+	case 0x127: Var(A[0]) = Game.Hold(FIntPoint(A[2], A[1]) - Zero); return; // given as z, x, height
+	case 0x129: Game.Swing = 0; return;
+	case 0x12A: if (!bNow) Pause(3); return;
+	case 0x128: return;
 	case 0x19B: if (A[0] >= MEDAL_FX && A[0] < MEDAL_FX + 27) { if (!bNow) { Game.MedalUp = A[0] - MEDAL_FX + 1; Game.MedalSince = Game.GetWorld()->GetTimeSeconds(); } return; }
 		if (const int Badge = A[0] >= 55 && A[0] < 63 ? A[0] - 55 : A[0] == 2 ? 0 : A[0] > 3 && A[0] < 11 ? A[0] - 3 : -1; !bNow && Badge >= 0) { Game.Staging = FStaging::Award(Game, Badge); Wait = EWait::Film; } return;
 	// battles: a trainer and perhaps a second one; the player's partner and two trainers; a wild one
@@ -514,10 +529,10 @@ void FRunner::Step()
 	}
 	// one of the party: asked for (was one chosen, and which), how fond it is of the player, one of a kind, and the type its Hidden Power would have
 	case 0x107: Var(A[1]) = 0; if (bNow) return; Chosen = A[1]; Answer = A[2]; Game.Picking = 1; Game.Cursor = 0; Game.Turn(EScreen::Party); Wait = EWait::Member; return;
-	// a trade with somebody in a house: 0 when it is the one they ask for. shortcut: the one before the fifth badge, Cottonee for Petilil, without its film; when others are met, their table is needed
-	case 0x1B5: Var(A[0]) = !(A[1] == 24 && S.Party.IsValidIndex(A[2]) && !S.Party[A[2]].IsEgg() && S.Party[A[2]].Index == 546); return;
-	case 0x22F: Words.Add(A[0], Name(TEXT("species"), 546)); return; // the one that was given away; its nickname is not kept
-	case 0x1B4: if (A[0] == 24 && S.Party.IsValidIndex(A[1])) { S.Party[A[1]] = Game.Dex.Make(548, S.Party[A[1]].Level, Game.Luck); S.Own(548); Game.SoundLeft = Game.Speaker->Cry(548); Wait = EWait::Sound; } return;
+	// a trade with somebody in a house: 0 when it is the one they ask for. shortcut: those met so far (Traded), without the film; when others are met, they are added there
+	case 0x1B5: { const auto* Two = Traded.Find(A[1]); Var(A[0]) = !(Two && S.Party.IsValidIndex(A[2]) && !S.Party[A[2]].IsEgg() && S.Party[A[2]].Index == Two->Key); return; }
+	case 0x22F: Words.Add(A[0], Name(TEXT("species"), Traded[24].Key)); return; // the one that was given away; its nickname is not kept
+	case 0x1B4: if (const auto* Two = Traded.Find(A[0]); Two && S.Party.IsValidIndex(A[1])) { S.Party[A[1]] = Game.Dex.Make(Two->Value, S.Party[A[1]].Level, Game.Luck); S.Own(Two->Value); Game.SoundLeft = Game.Speaker->Cry(Two->Value); Wait = EWait::Sound; } return;
 	case 0xFC: Var(A[0]) = S.Party.IsValidIndex(A[1]) ? Game.Dex.Fond(S.Party[A[1]]) : 0; return;
 	case 0xFD: if (S.Party.IsValidIndex(A[0])) { FMon& M = S.Party[A[0]]; M.Friend = FMath::Clamp(A[2] == 1 ? Game.Dex.Fond(M) + A[1] : A[2] == 2 ? Game.Dex.Fond(M) - A[1] : A[1], 0, 255); } return;
 	case 0x118: { const int At = S.Party.IndexOfByPredicate([&](const FMon& M) { return !M.IsEgg() && M.Index == A[0]; }); Var(A[1]) = At != INDEX_NONE; Var(A[2]) = FMath::Max(At, 0); return; }
@@ -549,7 +564,7 @@ void FRunner::Step()
 	case 719: { const int Area = Game.AreaOf(A[0]); const auto All = Game.Dwellers(Area, -1, -1); Var(A[3]) = All.Num() && Game.Counted(All, false) == All.Num(); return; } // is that Habitat List filled up? By seeing them all
 	case 720: S.Flags.Add(HABITATS); return;
 	case 741: S.Vars.Add(HOLLOW, A[0]); return;
-	case 659: { const FIntPoint Out = Game.Hero.At + Zero; S.Vars.Add(HOLLOW + 1, Out.X); S.Vars.Add(HOLLOW + 2, Out.Y); S.Vars.Add(HOLLOW + 3, Game.Zone); return Move(518, 15, 26, 0); }
+	case 659: { const FIntPoint Out = Game.Hero.At + Zero; S.Vars.Add(HOLLOW + 1, Out.X); S.Vars.Add(HOLLOW + 2, Out.Y); S.Vars.Add(HOLLOW + 3, Game.Zone % BLOCK); return Move(518, 15, 26, 0); }
 	case 662: return Move(S.Vars.FindRef(HOLLOW + 3), S.Vars.FindRef(HOLLOW + 1), S.Vars.FindRef(HOLLOW + 2), 1);
 	case 661: S.Vars.Remove(HOLLOW); Game.Vanish(224); return;
 	case 742: if (const FObj* In; Game.Tale->GetObjectField(TEXT("grottos"))->TryGetObjectField(FString::FromInt(S.Vars.FindRef(HOLLOW)), In)) { Game.Appear(224, 9100 + (*In)->GetIntegerField(TEXT("who")), { 15, 12 }, 1); if (FFigure* F = Game.Who(224)) F->Script = 1; } return;

@@ -62,25 +62,11 @@ void ARemasterGame::BeginPlay()
 {
 	Super::BeginPlay();
 	const auto Read = [](const TCHAR* Name, FObj& Out) { FString Text; return FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("../extracted/game") / Name)) && FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Out); };
-	if (!Read(TEXT("scenes.json"), Data) || !Read(TEXT("story.json"), Tale))
+	if (!ReadGame(BLACK2))
 	{
-		Data.Reset(); UE_LOG(LogRemaster, Error, TEXT("extracted/game is missing or broken: run convert/aspertia.py"));
+		UE_LOG(LogRemaster, Error, TEXT("extracted/game is missing or broken: run convert/all.sh"));
 		return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false);
 	}
-	if (!Read(TEXT("edges.json"), Edges)) UE_LOG(LogRemaster, Warning, TEXT("no land past the maps' ends: run convert/edges.py"));
-	if (!Read(TEXT("over.json"), Crossings)) UE_LOG(LogRemaster, Warning, TEXT("no way over another: run convert/overpass.py"));
-	for (const auto& Pair : Tale->GetObjectField(TEXT("scripts"))->Values) FBase64::Decode(Pair.Value->AsString(), StoryFiles.Add(FCString::Atoi(*FString(Pair.Key))).Code);
-	for (const auto& Pair : Tale->GetObjectField(TEXT("commands"))->Values) { const auto& V = Pair.Value->AsArray(); Commands.Add(FCString::Atoi(*FString(Pair.Key)), { V[0]->AsString(), V[1]->AsString() }); }
-	const FObj Letters = Data->GetObjectField(TEXT("font")); const auto& C = Letters->GetArrayField(TEXT("cell"));
-	Cell = { (int)C[0]->AsNumber(), (int)C[1]->AsNumber() };
-	for (const auto& Pair : Letters->GetObjectField(TEXT("chars"))->Values)
-	{
-		const auto& V = Pair.Value->AsArray();
-		Font.Add((TCHAR)FCString::Atoi(*FString(Pair.Key)), { (int)V[0]->AsNumber(), (int)V[1]->AsNumber(), (int)V[2]->AsNumber() });
-	}
-	const TSharedPtr<FJsonObject>* SeasonObj = nullptr;
-	if (Data->TryGetObjectField(TEXT("seasons"), SeasonObj)) for (const auto& P : (*SeasonObj)->Values) { TArray<FString>& List = SeasonMats.Add(FString(P.Key)); for (const auto& V : P.Value->AsArray()) List.Add(V->AsString()); }
-	if (FObj New; Read(TEXT("../hd/seasons.json"), New)) for (const auto& P : New->Values) { TArray<FString>& List = SeasonMats.Add(FString(P.Key)); for (const auto& V : P.Value->AsArray()) List.Add(V->AsString()); }
 	if (!Dex.Load(FPaths::ProjectContentDir() / TEXT("../extracted/battle/battle.json")))
 	{
 		Data.Reset(); UE_LOG(LogRemaster, Error, TEXT("extracted/battle is missing or broken: run convert/battle.py"));
@@ -88,16 +74,18 @@ void ARemasterGame::BeginPlay()
 	}
 	Read(TEXT("shop.json"), ShopData); if (!Read(TEXT("options.json"), Extra)) UE_LOG(LogRemaster, Error, TEXT("extracted/game/options.json is missing: run convert/options.py"));
 	if (FObj D; Read(TEXT("dex.json"), D)) LoadDex(D); if (FObj D; Zukan && Read(TEXT("card.json"), D)) LoadCard(D); if (FObj D; Read(TEXT("medals.json"), D)) LoadMedals(D);
-	ReadFieldItems(); ReadWalk();
+	Bicycle = FMath::Max(0, Dex.Items.Find(FString(TEXT("Bicycle")))); ReadWalk();
 	if (FParse::Param(FCommandLine::Get(), TEXT("ShinyCheck"))) { CheckShiny(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("EggCheck"))) { CheckEggs(); CheckBreeding(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("SaveCheck"))) { CheckSaves(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
+	if (FParse::Param(FCommandLine::Get(), TEXT("TravelCheck"))) { CheckTravel(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("OwnCheck"))) { CheckWalk(); CheckOwn(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("FieldItemsCheck"))) { CheckFieldItems(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("ShopCheck"))) { Data.Reset(); CheckShop(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("BoxCheck"))) { const FObj Scenes = Data; Data.Reset(); CheckBoxes(Scenes, Dex); CheckNames(Scenes, Dex); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("DexCheck"))) { const FObj Scenes = Data; Data.Reset(); CheckDex(Scenes); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("WaterCheck"))) { CheckWater(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
+	if (FParse::Param(FCommandLine::Get(), TEXT("WindCheck"))) { CheckWind(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	Speaker = NewObject<USpeaker>(this);
 	if (FParse::Param(FCommandLine::Get(), TEXT("BattleCheck"))) { CheckWater(); Data.Reset(); Dex.Check(); CheckMoveShows(); CheckWeather(); Speaker->Check(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	bRecords = FParse::Param(FCommandLine::Get(), TEXT("Record")); Speaker->Begin(this);
@@ -113,7 +101,7 @@ void ARemasterGame::BeginPlay()
 	ScriptWait = 4; // time for textures and shaders
 	AtOnce(9600); // the ROM's own list of what a new game starts with
 	Story.Id = GetTypeHash(FGuid::NewGuid()) & 0xFFFF; Story.Began = FDateTime::Now().GetTicks();
-	int Start[3] = { 427, 0, 0 }; FString At;
+	int Start[3] = { Info.Start.Zone, 0, 0 }; FString At;
 	const bool bNew = !FCString::Strifind(FCommandLine::Get(), TEXT("-At="));
 	FString Set; if (FParse::Value(FCommandLine::Get(), TEXT("-Set="), Set, false)) // for tests: 40A1:3 a variable, F745:1 a flag, P501:5 a Pokemon and its level, I4:5 five of item 4, M57:0 Surf in the first place of the Pokemon named just before, B0:1 the first badge, R0:5000 a count for the Medals
 	{
@@ -122,13 +110,14 @@ void ARemasterGame::BeginPlay()
 	SeedEgg();
 	if (Bicycle && FParse::Param(FCommandLine::Get(), TEXT("Bike"))) Story.Bag.FindOrAdd(Bicycle) = 1;
 	if (FParse::Value(FCommandLine::Get(), TEXT("-At="), At, false)) { TArray<FString> P; At.ParseIntoArray(P, TEXT(",")); for (int i = 0; i < P.Num() && i < 3; i++) Start[i] = FCString::Atoi(*P[i]); }
+	if (FParse::Param(FCommandLine::Get(), TEXT("StoneCheck"))) { CheckStones(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (bNew && (!Script.Num() || FParse::Param(FCommandLine::Get(), TEXT("Boot")))) { Boot = ScriptWait = 0; return; } // tests begin at the title, unless they ask for the logo
 	if (bNew) return Title();
 	Load(Start[0], { Start[1], Start[2] }, SOUTH); Fade = 1;
 }
 
-void ARemasterGame::NewGame() { bRiding = bRepelExpired = false; bTitle = false; MenuOpen = 0; TitleShow.Reset(); OwnSave = {}; OwnBackup = {}; Staging = FStaging::Opening(*this); if (!Staging) Begun(); }
-void ARemasterGame::Begun() { Story.Began = FDateTime::Now().GetTicks(); Load(428, { 13, 5 }, SOUTH); Fade = 1; Begin(17); } // the player's room; Mom comes home
+void ARemasterGame::NewGame() { bRiding = bRepelExpired = false; bTitle = false; MenuOpen = 0; TitleShow.Reset(); OwnSave = {}; OwnBackup = {}; ReadGame(BLACK2); Staging = FStaging::Opening(*this); if (!Staging) Begun(); }
+void ARemasterGame::Begun() { Story.Began = FDateTime::Now().GetTicks(); Story.RestZone = Info.Rest.Zone; Story.RestAt = Info.Rest.At; Load(Info.Start.Zone, Info.Start.At, SOUTH); Fade = 1; if (Info.Begin) Begin(Info.Begin); } // the player's room; Mom comes home
 
 // ---- the scene ----
 
@@ -274,7 +263,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	if (!bOutside && Day) { Day->Destroy(); Day = nullptr; }
 	if (!Blend) Sparks.Reset();
 	ReadWeather(S);
-	FieldTune = Visit && Visit->bVisit ? Visit->Tune : S->GetIntegerField(TEXT("music")); Speaker->Music(FieldMusic(), true, Blend > 0 ? Blend : 0.4f, Blend > 0);
+	FieldTune = Visit && Visit->bVisit ? Visit->Tune : TuneOf(S); Speaker->Music(FieldMusic(), true, Blend > 0 ? Blend : 0.4f, Blend > 0);
 	Zone = NewZone; Learn(); Width = S->GetIntegerField(TEXT("w")); Depth = S->GetIntegerField(TEXT("h"));
 	Blocked = Strings(S, TEXT("blocked")); Heights.Reset(); People.Reset(); Signs.Reset(); Doors.Reset(); Triggers.Reset(); Waiting.Reset(); Placed.Reset(); Spotter = -1; Beside.Reset(); ReadStreets(S, Was); ReadCoaster(S); ReadRunway(S); ReadMine(S);
 	for (const auto& V : S->GetArrayField(TEXT("beside"))) { const FObj O = V->AsObject(); Beside.Add({ (int)O->GetIntegerField(TEXT("to")), (int)O->GetIntegerField(TEXT("x")), (int)O->GetIntegerField(TEXT("z")) }); }
@@ -312,6 +301,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	}
 	if (LooksDown) Slope = LooksDown;
 	const FBox Box = Stage->GetComponentsBoundingBox(true); Room = FBox2D(FVector2D(Box.Min), FVector2D(Box.Max));
+	Hero.At = At; ReadWind(); // after the room's size, which the fans outside it would change
 	Buddy = FFigure(); Hero = FFigure(); Hero.At = Hero.From = At; Hero.Facing = Facing; Hero.Id = 255; Dress(Hero, FieldSprite());
 	if (bSurfing) { SurfMount = NewObject<UStaticMeshComponent>(Stage); SurfMount->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *ModelPath(TEXT("hero_ride")))); SurfMount->SetCollisionEnabled(ECollisionEnabled::NoCollision); SurfMount->SetMobility(EComponentMobility::Movable); SurfMount->RegisterComponent(); }
 	const auto Scripts = [&](const TCHAR* Key) { for (const auto& V : S->GetArrayField(Key)) AtOnce((int)V->AsNumber()); };
@@ -340,6 +330,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 			if (Zone == 428 && Story.Vars.FindRef(0x40A0) == 1) if (FFigure* Mom = Who(0)) { Mom->At = Mom->From = { 8, 7 }; Pose(*Mom, false); }
 		}
 	}
+	PutClerk(); PutStones();
 	if (bOutside) for (const auto& D : Doors) if (D.W < 3 && D.H < 3) Lamp(Stage->GetRootComponent(), FVector(Bent(FVector2D(D.X + D.W / 2.f, D.Z + D.H + 0.3f)), Height({ D.X, D.Z }) + 2.8f)); // over the doorstep, where the way in is no road
 	if (bOutside) for (const FBeside& N : Beside) // the next zone's people, till it is walked into
 	{
@@ -404,7 +395,7 @@ FFigure* ARemasterGame::Who(int Id) { return Id == 255 ? &Hero : People.FindByPr
 
 void ARemasterGame::Appear(const FObj& O)
 {
-	const int Id = O->GetIntegerField(TEXT("id")); const auto* To = Placed.Find(Id); Appear(Id, O->GetIntegerField(TEXT("sprite")), To ? To->Key : Tile(O), To ? To->Value : O->GetIntegerField(TEXT("facing")));
+	const int Id = O->GetIntegerField(TEXT("id")); const auto* To = Placed.Find(Id); int Look = 0; Appear(Id, O->TryGetNumberField(TEXT("look"), Look) && Story.Vars.FindRef(Look) ? Ours(Story.Vars[Look]) : O->GetIntegerField(TEXT("sprite")), To ? To->Key : Tile(O), To ? To->Value : O->GetIntegerField(TEXT("facing")));
 	FFigure* F = Who(Id); if (!F) return;
 	F->bScenePerson = true;
 	for (const auto& W : O->GetArrayField(TEXT("ways"))) F->Ways.Add((int)W->AsNumber());
@@ -418,7 +409,7 @@ void ARemasterGame::Appear(int Id)
 
 void ARemasterGame::Appear(int Id, int Sprite, FIntPoint At, int Facing)
 {
-	if ((Sprite < 8195 || Sprite > 8197) && !Data->GetObjectField(TEXT("sprites"))->HasField(FString::FromInt(Sprite))) { UE_LOG(LogRemaster, Error, TEXT("no pictures of person %d"), Sprite); return; }
+	if ((Sprite < 8195 || Sprite > 8197) && Sprite != STONE && !Data->GetObjectField(TEXT("sprites"))->HasField(FString::FromInt(Sprite))) { UE_LOG(LogRemaster, Error, TEXT("no pictures of person %d"), Sprite); return; }
 	Vanish(Id); FFigure& F = People.AddDefaulted_GetRef(); F.Id = Id; F.Nudge = 1 + Id % 60; F.Start = F.At = F.From = At; F.Facing = F.Home = Facing;
 	if (Id == 254) F.Script = Story.Friend.Script;
 	Dress(F, Sprite);
@@ -499,7 +490,7 @@ void ARemasterGame::Ask(const TArray<FString>& What, const TArray<int>& Answers,
 bool ARemasterGame::Stepped()
 {
 	for (const FTrigger& T : Triggers) if (Hero.At.X >= T.X && Hero.At.X < T.X + T.W && Hero.At.Y >= T.Z && Hero.At.Y < T.Z + T.H && Story.Vars.FindRef(T.Var) == T.Value) return Begin(T.Script);
-	return false;
+	return Blown();
 }
 
 bool ARemasterGame::Seen() // by a trainer who has not been beaten: they come over, and then their script runs
@@ -517,7 +508,7 @@ bool ARemasterGame::Seen() // by a trainer who has not been beaten: they come ov
 bool ARemasterGame::Waits() // scripts that start as soon as a variable has a value; each once in a visit
 {
 	if (Strung >= 0 || Landing) return Slide();
-	if (Rides()) return true;
+	if (Rides() || Blown()) return true;
 	for (int i = 0; i < Waiting.Num(); i++) if (Story.Vars.FindRef(Waiting[i].Var) == Waiting[i].Value) { const int Number = Waiting[i].Script; Waiting.RemoveAt(i); return Begin(Number); }
 	return false;
 }
@@ -606,6 +597,7 @@ void ARemasterGame::Light()
 void ARemasterGame::Dress(FFigure& F, int Sprite)
 {
 	TRACE_CPUPROFILER_EVENT_SCOPE(DressFieldActor);
+	if (Sprite == STONE) return DressStone(F);
 	if (Sprite >= 8195 && Sprite <= 8197)
 	{
 		F.Sprite = Sprite; F.Frames = 1; F.Size = FVector2D(1, 1);
@@ -776,6 +768,7 @@ void ARemasterGame::Talk()
 	const FIntPoint T = Hero.At + STEP[Hero.Facing], Behind = T + STEP[Hero.Facing];
 	if (Ground(T) == 'P') { Begin(10090); return; } // the PC: a tile, not a person or a sign
 	if (const FFigure* F = Who(SWAPPER); F && F->At == T) return AskVersion();
+	if (const FFigure* F = Zone == Info.Port.Zone ? Who(Info.Desk) : nullptr; F && F->At == T) return AskDesk();
 	for (const FFigure& F : People) if (F.At == T && F.Script) { Begin(F.Script, F.Id); return; }
 	for (const FSign& S : Signs) if (S.At == T) { Begin(S.Script); return; }
 	// shortcut: over any blocked tile of a room, where the game asks if it is a counter; if someone ever talks through a wall
@@ -831,7 +824,7 @@ bool ARemasterGame::Cross(FIntPoint T) // over the edge into the next zone, with
 
 bool ARemasterGame::Alight(FIntPoint T) // off a pipe, down to the garden under it: the only way in there
 {
-	const float Fall = Floor(Hero).Value - Height(T); if (bSurfing || !Hero.bOver || Fall < STAIR || Fall > 2.5f || !Free(T)) return false;
+	const float Fall = Floor(Hero).Value - Height(T); if (bSurfing || !(Hero.bOver || OnBeam(Hero)) || Fall < STAIR || Fall > 2.5f || !Free(T)) return false;
 	Hero.From = Hero.At; Hero.At = T; Hero.Speed = 30.f / 16; Hero.Moving = 1; Hero.Hop = Hero.HopFor = 16 / 30.f; Follow(Hero.From); return true;
 }
 
@@ -852,7 +845,7 @@ void ARemasterGame::Walk(float Seconds)
 		bHatchStep = !Hatches.IsEmpty(); // finish the hatch before tile scripts can change the party
 		const bool bInterrupted = !bHatchStep && (Stepped() || Seen() || NavStep() || StirStep() || Rustle()); StepRepel(); if (bInterrupted || bRepelExpired || bHatchStep) { Hero.Moving = Held = 0; Hero.From = Hero.At; return Pose(Hero, false); } // what is left over goes into the next step, so that a run stays even
 	}
-	const int Way = Wanted();
+	const int Way = Flying.Num() ? -1 : Wanted(); // one waits till a pushed stone has arrived
 	if (Way < 0) { Hero.Moving = Held = 0; return Pose(Hero, false); }
 	if (Way != Hero.Facing && Held == 0) { Hero.Facing = Way; Held = KINDA_SMALL_NUMBER; Hero.Moving = 0; return Pose(Hero, false); }
 	Hero.Facing = Way; if (Held < TURN && Hero.Moving == 0) { Held += Seconds; return Pose(Hero, false); }
@@ -861,7 +854,7 @@ void ARemasterGame::Walk(float Seconds)
 	if (bSurfing && Reach(On, To, true) >= 0) { Hero.From = Hero.At; Hero.At = To; Hero.Speed = 8.f; Hero.Moving = FMath::Max(1 + Hero.Moving, 0.01f); Follow(Hero.From); }
 	else if (bSurfing && bGoes) { DismountSurf(To); }
 	else if (!bSurfing && bGoes) { Hero.From = Hero.At; Hero.At = To; Hero.Speed = Pace(); Hero.Moving = FMath::Max(1 + Hero.Moving, 0.01f); Follow(Hero.From); }
-	else if (!bSurfing && TryPushBoulder(To, Way)) {}
+	else if (!bSurfing && (TryPushBoulder(To, Way) || TryPushStone(To, Way))) {}
 	else if (Cross(To) || Leap(To) || Alight(To)) {}
 	else { Hero.Moving = 0; if (!Enter(To) && !Enter(Hero.At) && (Bumped -= Seconds) <= 0) { Speaker->Play(SE_BUMP); Bumped = 0.5f; } }
 	Pose(Hero, Hero.Moving > 0 && Hero.Speed > WALK);
@@ -887,7 +880,7 @@ void ARemasterGame::Land(FFigure& F, float Seconds) // the time of a jump, and t
 
 float ARemasterGame::Steep() const // how far down the camera looks
 {
-	if (bAway && Runway && FilmTilt) return FilmTilt;
+	if (bAway && (Runway || Gale) && FilmTilt) return FilmTilt;
 	if (LooksDown) return LooksDown;
 	if (!bOutside) return ROOM_PITCH;
 	return Zone == 427 && Hero.At.X < 8 && Hero.At.Y < 20 ? FMath::Lerp(VISTA, PITCH, FMath::SmoothStep(11.f, 19.f, float(Eyes.Y))) : PITCH; // Aspertia's lookout: up the stairs the land comes into view
@@ -1005,7 +998,7 @@ void ARemasterGame::Tick(float Seconds)
 	}
 	else if (Hero.Moving <= 0 && Hatches.Num()) HatchNext();
 	else if (bHatchStep) { bHatchStep = false; if (!Stepped()) Seen(); }
-	else if (Hero.Moving <= 0 && (Waits() || Seen())) {}
+	else if (Hero.Moving <= 0 && (Waits() || Seen() || AtDesk())) {}
 	else if (FieldMove.Move != EFieldMove::None) TickFieldMove(Seconds);
 	else if (Fish.Phase != EFishPhase::None) TickFishing(Seconds);
 	else if (Pressed(TEXT("Gamepad_Special_Right"), TEXT("Escape")) && Hero.Moving <= 0) { bMenu = true; Row = 0; }
@@ -1013,7 +1006,7 @@ void ARemasterGame::Tick(float Seconds)
 	else if (bRepelExpired) { bRepelExpired = false; Say({ TEXT("The Repel wore off.") }); }
 	else if (Hero.Moving <= 0 && RegisteredShortcut()) {}
 	else if (Confirm() && Hero.Moving <= 0) Talk();
-	else Walk(Seconds);
+	else { Walk(Seconds); Balance(Seconds); }
 	for (int i = Beyond.Num() - 1; i >= 0; --i)
 	{
 		FFigure& Exit = Beyond[i];
@@ -1024,11 +1017,11 @@ void ARemasterGame::Tick(float Seconds)
 		if (Exit.Reflect) Exit.Reflect->DestroyComponent();
 		Beyond.RemoveAtSwap(i);
 	}
-	if (Runner.On()) { Act(Hero, Seconds); for (FFigure& F : People) Act(F, Seconds); Runner.Run(Seconds); }
+	if (Runner.On() && !Voyage.bSails) { Act(Hero, Seconds); for (FFigure& F : People) Act(F, Seconds); Runner.Run(Seconds); }
 	else for (FFigure& F : People) Live(F, Seconds, !bMenu && !Pages.Num() && OnShow == EScreen::None && Spotter < 0 && FieldMove.Move == EFieldMove::None && Fish.Phase == EFishPhase::None);
 	UpdateSurfVisuals(Seconds); UpdateWaterEffects(Seconds);
 	if (bRush && !Staging && !Runner.On() && !bMenu && !Pages.Num() && OnShow == EScreen::None) Rush(Seconds);
-	PlayCoaster(Seconds); PlayRunway(Seconds); PlayMine(Seconds); Look(Seconds);
+	PlayCoaster(Seconds); PlayRunway(Seconds); PlayMine(Seconds); PlayWind(Seconds); TickStones(Seconds); Look(Seconds);
 }
 
 // ---- tests: U/D/L/R<tiles>, r<way><tiles> running, A B M buttons, G through a whole scene and its battles, C<row> or CB answers the next question, W<seconds>, P:<text> picks the row of a menu or question that begins so, T waits for a battle's next choice (or its end), X fights it to the end with the first move, Y like G but only until the opening or the choice of a Pokemon begins, F frame rate, K:<name> any key of the keyboard, S:<name> picture, V:<name>,<seconds>,<count> pictures all the while, Z:<zone>,<x>,<z> goes there, Q quit ----

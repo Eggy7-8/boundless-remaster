@@ -11,9 +11,10 @@ static constexpr float PAST_LEFT = 48, PAST_TOP = 40, SHEET_WIDE = 360, SHEET_HI
 static const FBox2D Lands(FVector2D(20, 105), FVector2D(1430, 1280)); // the part of the world's picture that has any land
 enum { AT_X, AT_Y, REACH, FROM_X, FROM_Y, TO_X, TO_Y, SHOWN_BY, NAME, SAID, THERE, LIFT }; // a place, as options.py writes it
 
-static const struct FRegion { const TCHAR* Name; float X, Y, Reach; } Regions[] = { // on the world's map; the first is the one that can be played
-	{ TEXT("Unova"), 422, 738, 110 }, { TEXT("Kanto"), 1100, 950, 85 }, { TEXT("Johto"), 925, 945, 85 }, { TEXT("Hoenn"), 700, 950, 95 }, { TEXT("Sinnoh"), 1250, 500, 110 }, { TEXT("Kalos"), 400, 480, 110 }, { TEXT("Alola"), 670, 1160, 110 }, { TEXT("Galar"), 165, 300, 120 }, { TEXT("Paldea"), 195, 748, 90 },
-	{ TEXT("Orre"), 710, 770, 105 }, { TEXT("Isle of Armor"), 325, 313, 50 }, { TEXT("Crown Tundra"), 165, 545, 75 }, { TEXT("Sevii Islands"), 1140, 1120, 85 }, { TEXT("Faraway Island"), 235, 930, 70 } };
+static const struct FRegion { const TCHAR* Name; float X, Y, Reach; int Id = -1; } Regions[] = { // on the world's map; Unova is the first, whose own map this is; Id: of Games.h, for those that are games
+	{ TEXT("Unova"), 422, 738, 110, UNOVA }, { TEXT("Kanto"), 1100, 950, 85, KANTO }, { TEXT("Johto"), 925, 945, 85, JOHTO }, { TEXT("Hoenn"), 700, 950, 95, HOENN }, { TEXT("Sinnoh"), 1250, 500, 110, SINNOH }, { TEXT("Kalos"), 400, 480, 110 }, { TEXT("Alola"), 670, 1160, 110 }, { TEXT("Galar"), 165, 300, 120 }, { TEXT("Paldea"), 195, 748, 90 },
+	{ TEXT("Orre"), 710, 770, 105 }, { TEXT("Isle of Armor"), 325, 313, 50 }, { TEXT("Crown Tundra"), 165, 545, 75 }, { TEXT("Sevii Islands"), 1140, 1120, 85 }, { TEXT("Faraway Island"), 235, 930, 70 }, { TEXT("Stand-in"), 450, 960, 80, STANDIN } };
+FString RegionName(int Region) { for (const FRegion& R : Regions) if (R.Id == Region) return R.Name; return FString(); }
 static FVector2D Worldly(FVector2D P) { return { 322 + P.X * 0.8, 662 + P.Y * 1.09 }; } // where a spot of Unova's map lies in the world's
 
 constexpr int KNOWN = 0xF000; // + a place's number: a flag the ROM has no use for, set once the player was there or was told of it
@@ -57,16 +58,21 @@ bool ARemasterGame::OpenMap()
 {
 	if (!Extra) return false;
 	if (OnShow != EScreen::Map) MapBack = OnShow;
-	const auto* P = MapPlace(Cursor = MapHere()); MapEye = MapAt = P ? FVector2D((*P)[AT_X]->AsNumber(), (*P)[AT_Y]->AsNumber()) : FVector2D(MAP_WIDE, MAP_HIGH) / 2; bWorld = false; MapOut = 0; Turn(EScreen::Map); return true;
+	const auto* P = MapPlace(Cursor = MapHere()); MapEye = MapAt = P ? FVector2D((*P)[AT_X]->AsNumber(), (*P)[AT_Y]->AsNumber()) : FVector2D(MAP_WIDE, MAP_HIGH) / 2; bWorld = false; MapOut = 0; Voyage.Map = 0; ReadShores(); Turn(EScreen::Map); return true;
 }
+
+static FVector2D OnWorld(int Region) { for (const FRegion& R : Regions) if (R.Id == Region) return { R.X, R.Y }; return { Regions[0].X, Regions[0].Y }; }
+void ARemasterGame::OpenWorld(int Why) { if (!OpenMap()) return; Voyage.Map = Why; bWorld = true; MapOut = 1; Cursor = -1; WorldAt = OnWorld(KindOf(Story.Game)->Region); }
 
 void ARemasterGame::PlayMap()
 {
 	const float Seconds = FMath::Min(GetWorld()->GetDeltaSeconds(), 0.1f); MapOut = FMath::FInterpConstantTo(MapOut, bWorld ? 1.f : 0.f, Seconds, 1.25f);
-	const auto Show = [&](bool bAll) { bWorld = bAll; Cursor = -1; if (bAll) WorldAt = FVector2D(Regions[0].X, Regions[0].Y); };
+	const auto Show = [&](bool bAll) { bWorld = bAll; Cursor = -1; if (bAll) WorldAt = OnWorld(KindOf(Story.Game)->Region); };
 	const bool bBack = Cancel(), bYes = Confirm(), bSwap = Pressed(TEXT("Gamepad_FaceButton_Top"), TEXT("C")) || Pressed(TEXT("Gamepad_LeftShoulder"), TEXT("PageUp")) || Pressed(TEXT("Gamepad_RightShoulder"), TEXT("PageDown"));
+	if (Voyage.Map && bBack) { Turn(EScreen::None); bMenu = false; Voyage.Map = 0; return; }
+	if (Voyage.Map > 1 && bYes && Cursor >= 0) return AskSail(Regions[Cursor].Id);
 	if (bBack && !bWorld) { Turn(MapBack); if (MapBack == EScreen::None) bMenu = false; return; }
-	if (bBack || bSwap || (bWorld && bYes && Cursor == 0)) return Show(!bWorld);
+	if (!Voyage.Map && (bBack || bSwap || (bWorld && bYes && Cursor == 0))) return Show(!bWorld);
 	if (bYes && !bWorld) { const auto* P = MapPlace(MapHere()); if (P) MapAt = FVector2D((*P)[AT_X]->AsNumber(), (*P)[AT_Y]->AsNumber()); } // back to where the player is
 	const auto Push = [&](const TCHAR* Name, const TCHAR* Key) { return Down(FName(FString(TEXT("Gamepad_DPad_")) + Name), Name, FName(FString(TEXT("Gamepad_LeftStick_")) + Name)) || Down(Key, NAME_None) ? 1 : 0; };
 	const FVector2D Way = FVector2D(Push(TEXT("Right"), TEXT("D")) - Push(TEXT("Left"), TEXT("A")), Push(TEXT("Down"), TEXT("S")) - Push(TEXT("Up"), TEXT("W"))).GetSafeNormal();
@@ -74,7 +80,7 @@ void ARemasterGame::PlayMap()
 	if (bWorld)
 	{
 		WorldAt += Way * Seconds * 480; WorldAt.X = FMath::Clamp(WorldAt.X, Lands.Min.X, Lands.Max.X); WorldAt.Y = FMath::Clamp(WorldAt.Y, Lands.Min.Y, Lands.Max.Y);
-		for (int i = 0; i < UE_ARRAY_COUNT(Regions); i++) Try(i, WorldAt, FVector2D(Regions[i].X, Regions[i].Y), Regions[i].Reach);
+		for (int i = 0; i < UE_ARRAY_COUNT(Regions); i++) if (Regions[i].Id != STANDIN || Voyage.Shores.Contains(STANDIN)) Try(i, WorldAt, FVector2D(Regions[i].X, Regions[i].Y), Regions[i].Reach);
 		return;
 	}
 	MapAt += Way * Seconds * (Was < 0 ? 90 : 55); // slower over a place, so that small ones are not missed
@@ -160,18 +166,31 @@ void ARemasterHUD::DrawMap(const ARemasterGame& G, int S, float X0, float Y0)
 	else if (G.MapOut >= 1) // the regions
 	{
 		const auto Of = [&](FVector2D P) { return Round(Mid + (P - Look) * Scale); };
-		for (int i = UE_ARRAY_COUNT(Regions) - 1; i >= 0; i--) { const bool bOn = i == G.Cursor; Tag(Regions[i].Name, Of(FVector2D(Regions[i].X, Regions[i].Y)), i ? Ink(bOn ? TEXT("3A444F") : TEXT("14191F"), bOn ? 1 : 0.72f) : bOn ? Ink(TEXT("2A918F")) : Deep, i > 0); }
+		const int Here = KindOf(G.Story.Game)->Region; const auto StateOf = [&](int i) { const auto* Q = G.Voyage.Shores.Find(Regions[i].Id); return Q ? Q->State : Regions[i].Id == Here ? EAccess::Going : EAccess::NotMade; };
+		for (int i = UE_ARRAY_COUNT(Regions) - 1; i >= 0; i--)
+		{
+			if (Regions[i].Id == STANDIN && !G.Voyage.Shores.Contains(STANDIN)) continue;
+			const bool bOn = i == G.Cursor, bHere = Regions[i].Id == Here; const EAccess Is = StateOf(i); const bool bShut = Is == EAccess::NotMade || Is == EAccess::Broken;
+			const FLinearColor Plate = bShut ? Ink(bOn ? TEXT("3A444F") : TEXT("14191F"), bOn ? 1 : 0.72f) : Is == EAccess::Open || bHere ? (bOn ? Ink(TEXT("2A918F")) : Deep) : Is == EAccess::New ? Ink(bOn ? TEXT("3C78C8") : TEXT("28508C")) : Ink(bOn ? TEXT("B87820") : TEXT("7C5014"));
+			Tag((Is == EAccess::Open ? TEXT("\u2605 ") : TEXT("")) + FString(Regions[i].Name), Of(FVector2D(Regions[i].X, Regions[i].Y)), Plate, bShut || (Is == EAccess::Going && !bHere));
+		}
 		Aim(Of(G.WorldAt), G.Cursor >= 0);
 		if (G.Cursor >= 0)
 		{
-			Name = Regions[G.Cursor].Name; bLocked = G.Cursor > 0; Said.Add(bLocked ? TEXT("Coming soon! This region is still in development.") : TEXT("Your journey is here.")); // shortcut: Unova is the only region there is; whoever adds the second one also saves which are open, and by whom: its Champion may travel on
-			if (!bLocked) There.Add(FString::Printf(TEXT("Badges: %d of 8"), G.Story.Badges.Num()));
+			const EAccess Is = StateOf(G.Cursor); const auto* Q = G.Voyage.Shores.Find(Regions[G.Cursor].Id); const bool bFree = G.Story.Flags.Contains(CLEARED); Name = Regions[G.Cursor].Name; bLocked = Is == EAccess::NotMade || Is == EAccess::Broken;
+			if (Is == EAccess::Open) Said.Add(TEXT("\u2605 Global access"));
+			if (Regions[G.Cursor].Id == Here) { Said.Add(TEXT("Your journey is here.")); There.Add(FString::Printf(TEXT("Badges: %d of 8"), G.Story.Badges.Num())); }
+			else if (Is == EAccess::NotMade) Said.Add(TEXT("Coming soon! This region is still in development."));
+			else if (Is == EAccess::Broken) Said.Add(TEXT("This journey cannot be opened now."));
+			else if (Is == EAccess::New) { Said.Add(TEXT("A new journey")); There.Add(TEXT("You start anew here.")); There.Add(TEXT("Your team is kept for you.")); }
+			else if (Is == EAccess::Going) Said.Add(FString::Printf(TEXT("Your journey goes on: %d %s."), Q->Badges, Q->Badges == 1 ? TEXT("badge") : TEXT("badges")));
+			else There.Add(bFree ? Q->bTeam ? TEXT("Your team may come along. Another one waits there.") : TEXT("Your team comes along.") : Q->bTeam ? TEXT("Your team there waits for you.") : TEXT("The team we keep for you waits there."));
 		}
 	}
 
 	// over the map: the bars, and the card of what the cursor is on
-	DrawRect(Dark, 0, 0, W, Top - S); DrawRect(Aqua, 0, Top - S, W, S); for (int i = 0; i < 4; i++) Slant(X0 + (12 + i * 7) * S, Y0 + 8 * S, 3 * S, 12, S, 6, Aqua); Write(G.bWorld ? FString(TEXT("World Map")) : G.Word(TEXT("map")), X0 + 48 * S, Y0 + 6 * S, S, 99, 1, true);
-	const FString Help = G.Named(G.bWorld ? TEXT("{btn:A} Choose   {btn:X} Unova   {btn:B} Back") : TEXT("{btn:A} Your place   {btn:X} World   {btn:B} Back"));
+	DrawRect(Dark, 0, 0, W, Top - S); DrawRect(Aqua, 0, Top - S, W, S); for (int i = 0; i < 4; i++) Slant(X0 + (12 + i * 7) * S, Y0 + 8 * S, 3 * S, 12, S, 6, Aqua); Write(G.Voyage.Map > 1 ? FString(TEXT("Where shall we sail?")) : G.bWorld ? FString(TEXT("World Map")) : G.Word(TEXT("map")), X0 + 48 * S, Y0 + 6 * S, S, 99, 1, true);
+	const FString Help = G.Named(G.Voyage.Map > 1 ? TEXT("{btn:A} Sail   {btn:B} Back") : G.Voyage.Map ? TEXT("{btn:B} Close") : G.bWorld ? TEXT("{btn:A} Choose   {btn:X} Unova   {btn:B} Back") : TEXT("{btn:A} Your place   {btn:X} World   {btn:B} Back"));
 	DrawRect(Dark, 0, Top + High, W, H - Top - High); DrawRect(Deep, 0, Top + High, W, S); Write(Help, X0 + (468 - Wide(Help)) * S, Y0 + 251 * S, S, 99, 1, true);
 	if (Name.Len())
 	{

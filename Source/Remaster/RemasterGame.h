@@ -47,7 +47,7 @@ struct FSpark { FVector At, Go; float Left, Life, Size, Fall; FLinearColor Ink; 
 enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer, Name, Target }; // Offer: change before the trainer's next one comes? Name: does the caught one get a nickname? Target: whom of four the move goes at
 struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
 enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop, Boxes, Options, Map, Name, Dex, DexPage, Card, Nav, Medals, Habitat, NewEntry, Debug };
-enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit, Shop, Trade, Box, KeyItem, FieldMove, Own, Version }; // what the question on the screen is about
+enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit, Shop, Trade, Box, KeyItem, FieldMove, Own, Version, Ship }; // what the question on the screen is about
 enum { DO_FIGHT = 21, DO_NEW = 23, DO_DEX = 25, DO_PARTY, DO_BAG, DO_RESUME, DO_CARD = DO_RESUME /* its icon; the one stands only on the title, the other only in the field */, DO_SAVE, DO_BUTTONS, DO_QUIT = 32, DO_DEBUG = 40 /* draws the options' icon */, NAV_ITEM = 431, MEDAL_ITEM = 627 /* these two by their item */, MEDAL_FX = 0x4E /* from here on a script's effect shows a Medal */ }; // the menu's rows, by their icon; DO_BUTTONS: the layout on the title, all options in the game
 struct FSavedPerson
 {
@@ -66,9 +66,12 @@ struct FSaveFileState
 };
 enum class ESaveResult { Failed, Written, Other, Unreadable, Newer };
 // the saved game's bytes, and back: Menus.cpp. Unpack refuses what breaks a rule
-constexpr uint32 SAVE_VERSION = 14; // 14: which version of the game, 13: whose Ball is which, 12: breeding, 8: Pokedex and Trainer Card, 9: nicknames, 10: registered item and Repel
+constexpr uint32 SAVE_VERSION = 15; // 15: the other games and where each Pokemon was met, 14: which version of the game, 13: whose Ball is which, 12: breeding, 8: Pokedex and Trainer Card, 9: nicknames, 10: registered item and Repel
 TArray<uint8> Pack(FSaved& G, int Items, uint32 Version = SAVE_VERSION);
-bool Unpack(const TArray<uint8>& Bytes, FSaved& G, const FObj& Data, const FDex& Dex);
+int GameOf(const TArray<uint8>& Bytes); // the running game's number; 0: no whole save, or a newer one
+bool Unpack(const TArray<uint8>& Bytes, FSaved& G, const FObj& Data, const FDex& Dex, bool bPlace = true); // bPlace off: Data is another game's, so places and people are not judged
+bool Depart(FSaved& Run, int To, bool bBring, const FSaved* Fresh, const FObj& Data, const FDex& Dex, FString& Why); bool Across(FStory& S, int Index, int There, int Here, const FObj& Data, const FDex& Dex); // Regions.cpp
+constexpr int STONE = 9100; // the looks of a floating stone: a number of our own, past the ROM's and the effects'
 struct FDoor { int To, Door, Way, X, Z, W, H; };
 struct FSign { FIntPoint At; int Script; };
 struct FTrigger { int Script, Value, Var, X, Z, W, H; int VisitId = INDEX_NONE; };
@@ -77,7 +80,7 @@ UCLASS()
 class ARemasterGame : public AGameModeBase
 {
 	GENERATED_BODY()
-	friend class FRunner; friend class ARemasterHUD; friend struct FNameBoard; friend struct FStaging; friend struct FOpening; friend struct FStarters; friend struct FCrossing; friend struct FAward; friend struct FBattleFieldFx; friend struct FBoardShow; friend struct FCall; friend struct FCup;
+	friend class FRunner; friend class ARemasterHUD; friend struct FNameBoard; friend struct FStaging; friend struct FOpening; friend struct FStarters; friend struct FCrossing; friend struct FFlight; friend struct FAward; friend struct FBattleFieldFx; friend struct FBoardShow; friend struct FCall; friend struct FCup; friend struct FSailing;
 public:
 	ARemasterGame();
 	virtual void BeginPlay() override;
@@ -127,7 +130,7 @@ public:
 	void OwnRules(); void AskOwn(bool bRelearn); void AnswerOwn(); void CheckOwn(); bool Switched(int Var) const; bool AutoRun() const; bool RepelsAll() const; TArray<int> OwnMoves; // Own.cpp. OwnMoves: those the relearner offers; none: a Bottle Cap asks for a stat
 	FFigure Buddy; TSharedPtr<struct FWalkTalk> Walker; bool bBuddyPops = false; void ReadWalk(); FMon* Lead(); bool BuddyOut() const; void BuddyTo(FIntPoint To); void TickBuddy(float Seconds); bool TalkBuddy(); void StartTurn(); bool BuddyTalks(float Seconds); void Felt(TArray<uint8>& R, const FMon& M) const; int Answering(const FMon& M, FRandomStream& With) const; bool Feels(FVector& Where, int& Picture) const; void CheckWalk(); // Walking.cpp: the Pokemon behind the player
 	// Living.cpp, and the birds in Walking.cpp. Leaves: the wings of the door that moves; Edge: the outer one of a wing that slides, 0 for one that swings
-	struct FLeaf { TWeakObjectPtr<USceneComponent> On; FVector Home; float Edge; }; TArray<FLeaf> Leaves; float DoorOpen = 0; void FindDoor(FIntPoint At, float Open); void MoveDoor(); bool DoorOpens(float Seconds); void Tread(const FFigure& F); void TickLiving(float Seconds);
+	struct FLeaf { TWeakObjectPtr<USceneComponent> On; FVector Home; float Edge; }; TArray<FLeaf> Leaves; float DoorOpen = 0; void FindDoor(FIntPoint At, float Open); void MoveDoor(); bool DoorOpens(float Seconds); void Tread(const FFigure& F); void TickLiving(float Seconds); TWeakObjectPtr<UStaticMeshComponent> Gripped; FTransform GrippedAt; float Swing = -1; int Hold(FIntPoint At); // Gripped: a model the story has taken hold of; Swing: seconds since it was set going
 	TWeakObjectPtr<AActor> LivingIn; bool bTrees = false; TArray<FIntPoint> Fireflies; FIntPoint GlowFrom = FIntPoint::ZeroValue; int GlowZone = -1; float LeafWait = 0; TArray<FFigure> Flock; float FlockWait = 3, FlockUp = -1; bool DressMon(FFigure& F, int Index); void TickFlock(float Seconds); void ClearFlock();
 	// Medals.cpp. Count: what the ROM counts, by its number; MedalUp: the picture shown while it is given, 0 none
 	TSharedPtr<struct FMedals> Medals; int MedalSort = 0, MedalAt = 0, MedalUp = 0; float MedalSince = 0; void LoadMedals(const FObj& D); void Count(int What, int By = 1); void CountToday(int What, int Record, int By); void CountCatch(bool bFished); bool MedalEarned(int Medal) const; void CheckMedals(); int MedalNumber(int Which) const; void OpenMedals(); void PlayMedals(int Along, int Across, int Side); void CheckMedalRules();
@@ -139,7 +142,7 @@ public:
 	struct FStir { bool bOn = false; FIntPoint At = FIntPoint::ZeroValue; TCHAR Kind = 0; int Item = 0, Beats = 0; float Beat = 0, Time = 0; } Stir; int StirSteps = 0;
 	void Encounter(FMon&& Wild, int Kind, bool bTwo); TCHAR Stirs(FIntPoint T) const; bool StirUp(); static int StirItem(TCHAR Kind, int Zone, FRandomStream& Luck); bool StirStep(); void TickStir(float Seconds); void CheckStir();
 	bool RegisteredShortcut(); bool RepelAllows(const FMon& Wild) const; void StepRepel();
-	int FieldSprite() const; int FieldMusic() const; void DressHero(); void Dismount();
+	int FieldSprite() const; int FieldMusic() const; static int TuneOf(const FObj& S); void DressHero(); void Dismount();
 	const TMap<int, int>& Bag() const;
 
 	// Options.cpp, TownMap.cpp and Nickname.cpp; Extra: extracted/game/options.json. MapAt: the cursor on the Town Map, in the ROM's map's pixels, Cursor the place under it; bWorld: all regions are shown, WorldAt the cursor there; MapOut: 0 Unova to 1 the world; MapEye: what the middle of the screen shows
@@ -200,7 +203,7 @@ private:
 	void ReadOptions(); void WriteOptions() const; void ShowWindow() const; float Reads() const; void PlayOptions(int Along, int Across); void PlayDebug(int Along, int Across); bool OpenMap(); void PlayMap(); // Reads: letters a second
 	bool bToName = false; FMon& Named(); void OpenNaming(int Member); void PlayNaming(); void Stow(); static void CheckNames(const FObj& Data, const FDex& Dex);
 	bool bDemo = false; int Thrower[2] = {}; void Demonstrate(); void Teach(); // Bianca's lesson: Demo.cpp. Thrower: whose backs stand at the left, in Dex.Faces
-	TArray<int> BoxActs; void OpenBoxes(int Mode); void PlayBoxes(int Along, int Across, int Side); void AnswerBoxes(); void LookAt(); void LookedAt(); static void CheckBoxes(const FObj& Data, const FDex& Dex);
+	TArray<int> BoxActs, BoxPages; int BoxPage = -1; FStory BoxAway; void ReadBoxPage(); bool MoveAcrossBox(int There, int Here); void OpenBoxes(int Mode); void PlayBoxes(int Along, int Across, int Side); void AnswerBoxes(); void LookAt(); void LookedAt(); static void CheckBoxes(const FObj& Data, const FDex& Dex);
 	void LoadDex(const FObj& D); void OpenDex(int Index = 0); void PlayDex(int Along, int Across, int Side); void Register(int Index); void CheckDex(const FObj& Scenes); void LoadCard(const FObj& D); void OpenCard(); void PlayCard(int Across);
 	void StartLesson(int Member, int Move); void PlayLesson();
 	void FinishChoice(); void BattleMessage(const FSaid& What);
@@ -216,6 +219,11 @@ private:
 	UPROPERTY() TObjectPtr<AActor> Eye;
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	TSharedPtr<FJsonObject> Data, Edges, Crossings;
+	const FGameKind* Newest(int Region) const; EAccess Access(int Region) const; FString Travel(int Region, bool bBring); void CheckTravel(); FSaved Snapshot() const; // Regions.cpp. Travel says why not; Snapshot: the running game as it would be saved
+	// Port.cpp. Map: why the world map is open, 0 as the Town Map, 1 the clerk shows it, 2 to choose; Next: what follows her words; Ask: her question; bSails: on the way, the story waits; Shores: the regions as they were when the map opened, none without ships; bTeam: one that can fight waits there
+	struct FVoyage { int Map = 0, Next = 0, Ask = 0, To = 0; bool bBring = true, bSails = false; struct FShore { EAccess State = EAccess::NotMade; int Badges = 0; bool bTeam = false; }; TMap<int, FShore> Shores; } Voyage;
+	bool Sails(int Region) const; bool Ships() const; void ReadShores(); void Tells(const FString& Text); void PutClerk(); void AskShip(int What, const FString& Text, const TArray<FString>& Answers, int IfCancelled, int First); void AskDesk(); void AskSail(int Region); void AnswerShip(); void Embark(bool bOver); bool AtDesk(); void OpenWorld(int Why);
+	FGameInfo Info; int Block = 0; bool ReadGame(int Game); int Mine(int Number) const { return Number < BLOCK ? Block * BLOCK + Number : Number; } int Ours(int Sprite) const; // Games.cpp. Mine: a number of 16 bits out of a script, in this game's block; Ours: a person's, shared with Unova if this game has no pictures of its own
 	int Width = 0, Depth = 0; FBox2D Room; bool bOutside = true;
 	FIntPoint Origin; int ScriptFile = 0, TextFile = 0; // the zone's first tile and files, as the ROM numbers them
 	TMap<FString, TArray<FString>> SeasonMats;
@@ -246,6 +254,7 @@ private:
 	float SurfTime = 0, SurfRippleLeft = 0;
 	bool TalkFieldMove(); void AnswerFieldMove(); void TickFieldMove(float Seconds);
 	bool TryPushBoulder(FIntPoint To, int Way);
+	TMap<int, float> Shaking; TSet<int> Flying; void PutStones(); void DressStone(FFigure& F); bool TryPushStone(FIntPoint To, int Way); void TickStones(float Seconds); void CheckStones(); float Balanced = 0; bool OnBeam(const FFigure& F) const; void Balance(float Seconds); // Stones.cpp, by person. Shaking: seconds left; Balanced: seconds without a step on a walkway
 	void MountSurf(int PartyIdx, FIntPoint To); void DismountSurf(FIntPoint To);
 	bool UseRod(int Item); void TickFishing(float Seconds);
 	void UpdateSurfVisuals(float Seconds); void UpdateWaterEffects(float Seconds);
@@ -268,6 +277,7 @@ private:
 	bool Climb(FIntPoint T); bool Slide(); void Rush(float Seconds);
 	TSharedPtr<struct FCoaster> Coaster; TOptional<FVector> Seat; void ReadCoaster(const FObj& S); void PressSwitch(int Which); bool BoardCart(FIntPoint T); bool Rides(); void PlayCoaster(float Seconds); // Nimbasa.cpp; Seat: where the player sits in a cart
 	TSharedPtr<struct FMine> Pit; void ReadMine(const FObj& S); bool RideBelt(); float RunLift(int What, int Which, int Up); void PlayMine(float Seconds); // Clay's Gym: Driftveil.cpp
+	TSharedPtr<struct FGale> Gale; void ReadWind(); bool Blown(); void PlayWind(float Seconds); float Gust(int Id); void Propellers(); void CheckWind(); // Skyla's Gym: Wind.cpp
 	TSharedPtr<struct FCup> Cup; int CupTune = 0; bool bCupAsked = false; void CountCup(); // the World Tournament: Tournament.cpp
 	TSharedPtr<struct FRunway> Runway; float FilmTilt = 0; void ReadRunway(const FObj& S); void Perform(int What, int A, int B, int C); void PlayRunway(float Seconds); // FilmTilt: how far down a film of the Gym looks
 	float Height(FIntPoint T) const;
@@ -335,7 +345,7 @@ public:
 	static bool bWhite; bool bPlain = false; FLinearColor Dye(FLinearColor In) const; void DrawRect(FLinearColor Ink, float X, float Y, float W, float H) { Super::DrawRect(Dye(Ink), X, Y, W, H); } // Version.cpp. bPlain: pictures and lights, which look the same in both
 	EScreen Covers = EScreen::None; // the screen that hid the whole world in the last picture
 private:
-	friend struct FNameBoard; friend struct FOpening; friend struct FStarters; friend struct FAward; friend struct FBattleFieldFx; friend struct FBoardShow; friend struct FCall;
+	friend struct FNameBoard; friend struct FOpening; friend struct FStarters; friend struct FAward; friend struct FBattleFieldFx; friend struct FBoardShow; friend struct FCall; friend struct FSailing;
 	UCanvas* HudCanvas() const { return Canvas; }
 	// drawn in pixels as big as the letters'; Cuts: how much of the corners is cut off, from the upper left one clockwise
 	void Shape(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Ink);

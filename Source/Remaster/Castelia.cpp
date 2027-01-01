@@ -125,28 +125,34 @@ void ARemasterGame::Rush(float Seconds)
 
 // ---- the ship ----
 
-struct FCrossing : FStaging // from the open sea into the harbour, on the harbour road's own land. shortcut: Castelia only; when the story sails elsewhere
+struct FCrossing : FStaging // from the open sea into the harbour, on the harbour road's own land
 {
 	UStaticMeshComponent* Ship = nullptr; FVector Home; bool bIndoors = false; TArray<class UPointLightComponent*> Lamps;
 	FCrossing(ARemasterGame& Game) : FStaging(Game) {}
-	bool Begin()
+	bool Begin(const TCHAR* Model = TEXT("ship"), const TCHAR* Land = TEXT("28"), bool bSea = true)
 	{
-		const FObj* S; UStaticMesh* Hull = LoadObject<UStaticMesh>(nullptr, *ModelPath(TEXT("ship"))); if (!Hull || !G.Data->GetObjectField(TEXT("scenes"))->TryGetObjectField(TEXT("28"), S)) return false;
+		const FObj* S; UStaticMesh* Hull = LoadObject<UStaticMesh>(nullptr, *ModelPath(Model)); if (!Hull || !G.Data->GetObjectField(TEXT("scenes"))->TryGetObjectField(Land, S)) return false;
 		G.FieldLook = G.Camera->PostProcessSettings; G.Field = G.Stage; G.Field->SetActorHiddenInGame(true); if (G.Day) G.Day->SetActorHiddenInGame(true);
 		Home = G.Base; G.Base = FVector::ZeroVector; Lamps = MoveTemp(G.Lamps); G.Lamps.Reset(); bIndoors = !G.bOutside; G.bOutside = true; G.Build(*S); G.Light();
 		Ship = NewObject<UStaticMeshComponent>(G.Stage); Ship->SetMobility(EComponentMobility::Movable); Ship->SetupAttachment(G.Stage->GetRootComponent()); Ship->SetStaticMesh(Hull); Ship->SetCollisionEnabled(ECollisionEnabled::NoCollision); Ship->bCastShadowAsTwoSided = true; Ship->RegisterComponent();
-		for (auto* C : TInlineComponentArray<UStaticMeshComponent*>(G.Stage)) if (C->GetStaticMesh() && C->GetStaticMesh()->GetName().EndsWith(TEXT("_far"))) C->SetVisibility(false); // skies painted on boards, for the streets
+		G.Sparks.Reset(); G.Fade = 1; G.FadeTo = 0; UE_LOG(LogRemasterCastelia, Display, TEXT("the %s sets out"), Model);
+		for (auto* C : TInlineComponentArray<UStaticMeshComponent*>(G.Stage)) if (C != Ship && C->GetStaticMesh() && (C->GetStaticMesh() == Hull || (bSea && C->GetStaticMesh()->GetName().EndsWith(TEXT("_far"))))) C->SetVisibility(false); // skies painted on boards, for the streets; and the one that stands there
+		if (!bSea) return true;
 		auto* Sea = NewObject<UProceduralMeshComponent>(G.Stage); Sea->SetMobility(EComponentMobility::Movable); Sea->SetupAttachment(G.Stage->GetRootComponent()); Sea->SetCollisionEnabled(ECollisionEnabled::NoCollision); Sea->SetCastShadow(false); Sea->RegisterComponent();
 		TArray<FVector> Corners; TArray<FVector2D> Uvs; TArray<FVector> Up; for (int i = 0; i < 4; i++) { const FVector2D P(i & 1 ? 6000 : -6000, i >> 1 ? 500 : -9000); Corners.Add(FVector(P, SEA) * TILE); Uvs.Add(P / 4); Up.Add(FVector::UpVector); } // to the horizon: the land's own sea ends in sight of its road
 		Sea->CreateMeshSection(0, Corners, { 0, 2, 1, 1, 2, 3 }, Up, Uvs, {}, {}, false); Sea->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boundless/materials/MI_t18_sea_mizu1_3o.MI_t18_sea_mizu1_3o")));
-		G.Sparks.Reset(); G.Fade = 1; G.FadeTo = 0; UE_LOG(LogRemasterCastelia, Display, TEXT("the ship sails")); return true;
+		return true;
 	}
 	virtual bool Tick(float Seconds) override
 	{
-		Time += Seconds; Clock += Seconds; if (G.Confirm() && Time > 1 && Time < LONG) Time = LONG;
+		Time += Seconds; Clock += Seconds; if ((G.Confirm() || G.Cancel()) && Time > 1 && Time < LONG) Time = LONG;
 		if (Time >= LONG) G.FadeTo = 1;
 		if (Time >= LONG && G.Fade >= 0.99f) { Leave(); return false; }
-		Ship->SetRelativeLocationAndRotation(FVector(47.4f, Bow(), SEA - 0.1f + 0.12f * FMath::Sin(Clock * 1.1f)) * TILE, FRotator(0.5f * FMath::Sin(Clock * 0.8f), -90, 0.8f * FMath::Sin(Clock * 0.6f))); return true;
+		Steer(); return true;
+	}
+	virtual void Steer()
+	{
+		Ship->SetRelativeLocationAndRotation(FVector(47.4f, Bow(), SEA - 0.1f + 0.12f * FMath::Sin(Clock * 1.1f)) * TILE, FRotator(0.5f * FMath::Sin(Clock * 0.8f), -90, 0.8f * FMath::Sin(Clock * 0.6f)));
 	}
 	static constexpr float LONG = 9, SEA = -2.72f; float Bow() const { return 175 - 7.5f * Clock; } // its middle, in tiles from the north
 	void Leave()
@@ -162,4 +168,18 @@ struct FCrossing : FStaging // from the open sea into the harbour, on the harbou
 	}
 	virtual void Draw(ARemasterHUD& On, int S) override {}
 };
+
+struct FFlight : FCrossing // down Mistralton's runway to the north, and up
+{
+	using FCrossing::FCrossing;
+	float Along() const { return 84 - 0.95f * Clock * Clock; } float High() const { const float T = FMath::Max(0.f, Clock - 3.8f); return 0.42f * T * T; }
+	virtual void Steer() override { const float Up = FMath::SmoothStep(3.4f, 5.5f, Clock); Ship->SetRelativeLocationAndRotation(FVector(15, Along(), High() + 0.02f * FMath::Sin(Clock * 40) * (1 - Up)) * TILE, (FRotator(14 * Up, -90, 1.5f * Up * FMath::Sin(Clock * 1.7f)).Quaternion() * FRotator(0, TURN + 90, 0).Quaternion()).Rotator()); }
+	static constexpr float TURN = 0; // the model's own
+	virtual void Look(float Seconds) override // low beside the runway while it gathers speed, then behind it as the land falls away
+	{
+		const float Up = FMath::SmoothStep(3.f, 7.f, Time); const FVector At(FMath::Lerp(29.f, 15.f, Up), Along() + FMath::Lerp(9.f, 17.f, Up), High() + FMath::Lerp(3.f, 7.f, Up));
+		G.Frame(At * TILE, FMath::Lerp(4.f, 14.f, Up), 2600, 4, FMath::Lerp(58.f, 0.f, Up));
+	}
+};
+TUniquePtr<FStaging> FStaging::Flight(ARemasterGame& G) { TUniquePtr<FFlight> O = MakeUnique<FFlight>(G); if (!O->Begin(TEXT("o9_331"), TEXT("107"), false)) return nullptr; return O; }
 TUniquePtr<FStaging> FStaging::Crossing(ARemasterGame& G) { TUniquePtr<FCrossing> O = MakeUnique<FCrossing>(G); if (!O->Begin()) return nullptr; return O; }

@@ -44,7 +44,7 @@ void ARemasterGame::WarmTravel(int To)
 
 	ClearTravel();
 	WarmingZone = To;
-	Speaker->WarmMusic((*Scene)->GetIntegerField(TEXT("music")));
+	Speaker->WarmMusic(TuneOf(*Scene));
 	TArray<FSoftObjectPath> Paths;
 	const FObj Sprites = Data->GetObjectField(TEXT("sprites"));
 	ZoneAssets(*Scene, Sprites, Paths);

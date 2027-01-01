@@ -1,4 +1,5 @@
 #include "RemasterGame.h"
+#include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
@@ -63,6 +64,31 @@ void ARemasterGame::CheckSaves()
 		OwnSave = SaveSource; Story.Money = 3600;
 		Check(WriteSave(false, At) == ESaveResult::Written && Matches(Bak, Previous) && ReadSave(At) && Saved.Story.Money == 3600, TEXT("a normal write rotates the previous main into the backup"));
 		UE_LOG(LogRemasterSaveCheck, Display, TEXT("%s case tested for refusal, backup recovery and repair"), Name);
+	}
+	// other games in the same file
+	const int Items = Dex.Items.Num(); const auto Parked = [&](int Game, int Money) { FSaved P = Example; P.Story.Game = Game; P.Story.Money = Money; P.Zone = 9900062; P.Story.RestZone = 9900065; for (auto& M : P.Story.Party) M.Home = Game; return Pack(P, Items); };
+	const auto Opens = [&](const FSaved& G, FSaved& Out) { FSaved Copy = G; return Unpack(Pack(Copy, Items), Out, Data, Dex); };
+	FSaved Many = Example, Back; Many.Story.Parked = { Parked(250, 11), Parked(21, 12), Parked(8, 13) }; const TArray<uint8> ManyBytes = Pack(Many, Items);
+	Check(Unpack(ManyBytes, Back, Data, Dex) && Back.Story.Parked == Many.Story.Parked && Pack(Back, Items) == ManyBytes && Back.Story.Party[0].Home == WHITE2, TEXT("three parked games come back byte for byte"));
+	FSaved Inner; Check(GameOf(Many.Story.Parked[1]) == 21 && Unpack(Many.Story.Parked[1], Inner, Data, Dex, false) && Inner.Story.Money == 12 && Inner.Story.Party[0].Home == 21 && Inner.Zone == 9900062, TEXT("a parked game opens without its places"));
+	Check(!Unpack(Many.Story.Parked[1], Inner, Data, Dex), TEXT("and not as one of this game's"));
+	FSaved Harmed = Many; Harmed.Story.Parked[1].Last() ^= 1; FSaved HurtBack; Check(Opens(Harmed, HurtBack) && HurtBack.Story.Parked == Harmed.Story.Parked && !GameOf(HurtBack.Story.Parked[1]), TEXT("a broken parked game is kept, and the rest loads"));
+	FSaved Twice = Many, Same = Many, Nested = Many, Strange = Many, None; Twice.Story.Parked.Add(Parked(20, 1)); Same.Story.Parked.Add(Parked(BLACK2, 1)); { FSaved Holds = Many; Holds.Story.Game = 3; Nested.Story.Parked = { Pack(Holds, Items) }; } Strange.Story.Game = 99;
+	Check(!Opens(Twice, None), TEXT("the same game twice is refused")); Check(!Opens(Same, None), TEXT("the running one among the parked is refused")); Check(!Opens(Nested, None), TEXT("a game in a parked game is refused")); Check(!Opens(Strange, None), TEXT("an unknown game is refused"));
+	FSaved Fourteen; Check(Unpack(Pack(Example, Items, 14), Fourteen, Data, Dex) && Fourteen.Story.Party[0].Home == WHITE2 && Fourteen.Story.Stored.FindRef(BOX_SIZE + 1).Home == WHITE2, TEXT("version 14: met in the game it is"));
+	FSaved Thirteen; Check(Unpack(Pack(Example, Items, 13), Thirteen, Data, Dex) && Thirteen.Story.Party[0].Home == BLACK2, TEXT("version 13: met in Black 2"));
+	{
+		FSaved Full = Example; for (int i = 0; i < BOXES * BOX_SIZE; i++) Full.Story.Stored.Add(i, Sample); const double Since = FPlatformTime::Seconds(); FSaved Read;
+		for (const int Game : { 250, 21, 8, 4, 3, 12 }) { FSaved P = Full; P.Story.Game = Game; P.Story.Parked.Reset(); Full.Story.Parked.Add(Pack(P, Items)); }
+		const TArray<uint8> Big = Pack(Full, Items); Check(Unpack(Big, Read, Data, Dex) && Read.Story.Parked.Num() == 6, TEXT("seven full games")); UE_LOG(LogRemasterSaveCheck, Display, TEXT("seven games with full boxes: %d KB, %.0f ms"), Big.Num() / 1024, (FPlatformTime::Seconds() - Since) * 1000);
+	}
+	// one game's files for another's, ten times
+	const int Zones = Data->GetObjectField(TEXT("scenes"))->Values.Num(); bool bLoads = true; const bool bOther = FPaths::DirectoryExists(FPaths::ProjectDir() / TEXT("extracted/standin"));
+	for (int i = 0; i < 10 && bOther; i++) bLoads = bLoads && ReadGame(250) && Mine(62) == 9900062 && Data->GetObjectField(TEXT("scenes"))->HasField(TEXT("9900062")) && ReadGame(WHITE2) && !Block && Data->GetObjectField(TEXT("scenes"))->Values.Num() == Zones && StoryFiles.Num() == Tale->GetObjectField(TEXT("scripts"))->Values.Num();
+	Check(bLoads, TEXT("ten times to the stand-in and back")); const FObj Was = Data; Check(!ReadGame(20) && !ReadGame(99) && Data == Was && !Block, TEXT("a game without files changes nothing"));
+	{
+		const FString At = Root / TEXT("test-missing.sav"); FSaved Gone = Example; Gone.Story.Game = 20; const TArray<uint8> Bytes = Pack(Gone, Items);
+		Check(Put(At, Bytes) && Put(At + TEXT(".bak"), Good) && !ReadSave(At) && !SaveNotice.IsEmpty() && Matches(At, Bytes) && Matches(At + TEXT(".bak"), Good), TEXT("a save whose files are missing is left alone"));
 	}
 	const FString Future = Root / TEXT("test-newer.sav");
 	const TArray<uint8> Newer = Pack(Example, Dex.Items.Num(), SAVE_VERSION + 1);

@@ -3,7 +3,9 @@
 /pictures/
 # The player's saved games
 /saves/
+/roms/
 *.nds
+*.gba
 *.sav
 *.uasset
 *.umap

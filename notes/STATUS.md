@@ -1,4 +1,12 @@
-# Where it stands (31 Dec 2026)
+# Where it stands (1 Jan 2027)
+
+## 1 January 2027: groundwork for more than one game (M0 in PLAN.md)
+- **One game's files** (`Games.h`, `Games.cpp`): `ReadGame(Game)` reads scenes, story and `game.json` from `extracted/<folder>`; all of them, or nothing changes. Numbers are block x 100,000 + the game's own (`Mine`, people `Ours`); Unova's sequels are block 0. What else a game owns (trainers, wild tables, town map, shops) still comes from Unova: to do with Black.
+- **Save version 15**: `Parked` (whole saves of other games) and `Home` of each Pokemon. A parked save that is broken is kept and only closes its region. Files of the saved game missing: no Continue, and nothing is written.
+- **Journeys** (`Regions.cpp`): `Access`, `Travel`, `Depart`, `Pool`, `Across` (PC to PC). Every journey counts all Pokemon, things and money before and after. Checks: `-SaveCheck`, `-TravelCheck`.
+- **Stand-in region** (`convert/standin.py`, game 250, block 99): three places of Driftveil under new numbers, only for tests.
+- **All Pokemon** (`convert/all_pokemon.py`, `convert/legends.json`): what each version offers today and in the whole ROM. Nowhere in Black 2: Torkoal and Turtonator. Still to make: 12 ways of evolving. Solosis has no picture, so White 2 keeps Gothita on Route 5.
+- ROMs here: Black, FireRed, Emerald, Platinum (`roms/`, never in git), SoulSilver (beside the original project).
 
 ## 31 December 2026, evening: a new look for all of it ("very AI" -> made by hand)
 - The user rejected the smooth, bevelled look. Now: pixel-art surfaces at one pixel size on sharp simple forms, "The look" in `notes/HD.md`. Pictures: `art/textures/pixel.py` -> `px/`. All models were rebuilt with it. The user has not judged it yet.

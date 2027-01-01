@@ -1,0 +1,152 @@
+== wild
+195 20 all_year grass rate 7 Joltik 31-34, Klink 31-34, Ferroseed 31-34, Tynamo 31-34, Magneton 31-34, Glimmet 31-34, Charjabug 31-34, Graveler/1 31-34, Togedemaru 31-34, Onix 31-34, Rotom 31-34, Mawile 31-34
+195 20 all_year shaking_grass rate 1 Joltik 31-34, Klink 31-34, Ferroseed 31-34, Tynamo 31-34, Magneton 31-34, Glimmet 31-34, Charjabug 31-34, Graveler/1 31-34, Togedemaru 31-34, Onix 31-34, Rotom 31-34, Mawile 31-34
+   same as the original: False
+196 21 all_year grass rate 7 Joltik 34-37, Klink 34-37, Ferroseed 34-37, Tynamo 34-37, Magneton 34-37, Glimmet 34-37, Charjabug 34-37, Lairon 34-37, Togedemaru 34-37, Onix 34-37, Rotom 34-37, Mawile 34-37
+196 21 all_year shaking_grass rate 1 Joltik 34-37, Klink 34-37, Ferroseed 34-37, Tynamo 34-37, Magneton 34-37, Glimmet 34-37, Charjabug 34-37, Lairon 34-37, Togedemaru 34-37, Onix 34-37, Rotom 34-37, Mawile 34-37
+   same as the original: False
+197 22 all_year grass rate 7 Joltik 34-37, Klink 34-37, Ferroseed 34-37, Tynamo 34-37, Magneton 34-37, Glimmet 34-37, Charjabug 34-37, Lairon 34-37, Togedemaru 34-37, Onix 34-37, Rotom 34-37, Mawile 34-37
+197 22 all_year shaking_grass rate 1 Joltik 34-37, Klink 34-37, Ferroseed 34-37, Tynamo 34-37, Magneton 34-37, Glimmet 34-37, Charjabug 34-37, Lairon 34-37, Togedemaru 34-37, Onix 34-37, Rotom 34-37, Mawile 34-37
+   same as the original: False
+337 111 spring grass rate 5 Unfezant 36-39, Zebstrika 36-39, Dubwool 36-39, Zangoose 36-39, Seviper 36-39, Girafarig 36-39, Kilwattrel 36-39, Oinkologne 36-39, Dodrio 36-39, Tauros 36-39, Tropius 36-39, Flamigo 36-39
+337 111 spring dark_grass rate 6 Unfezant 38-41, Zebstrika 38-41, Dubwool 38-41, Zangoose 38-41, Seviper 38-41, Girafarig 38-41, Kilwattrel 38-41, Oinkologne 38-41, Dodrio 38-41, Tauros 38-41, Tropius 38-41, Flamigo 38-41
+337 111 spring shaking_grass rate 1 Unfezant 36-39, Zebstrika 36-39, Dubwool 36-39, Zangoose 36-39, Seviper 36-39, Girafarig 36-39, Kilwattrel 36-39, Oinkologne 36-39, Dodrio 36-39, Tauros 36-39, Tropius 36-39, Flamigo 36-39
+337 111 summer grass rate 1 Unfezant 36-39, Zebstrika 36-39, Dubwool 36-39, Zangoose 36-39, Seviper 36-39, Girafarig 36-39, Kilwattrel 36-39, Oinkologne 36-39, Dodrio 36-39, Tauros 36-39, Tropius 36-39, Flamigo 36-39
+337 111 summer dark_grass rate 3 Unfezant 38-41, Zebstrika 38-41, Dubwool 38-41, Zangoose 38-41, Seviper 38-41, Girafarig 38-41, Kilwattrel 38-41, Oinkologne 38-41, Dodrio 38-41, Tauros 38-41, Tropius 38-41, Flamigo 38-41
+337 111 summer shaking_grass rate 1 Unfezant 36-39, Zebstrika 36-39, Dubwool 36-39, Zangoose 36-39, Seviper 36-39, Girafarig 36-39, Kilwattrel 36-39, Oinkologne 36-39, Dodrio 36-39, Tauros 36-39, Tropius 36-39, Flamigo 36-39
+337 111 autumn grass rate 1 Unfezant 36-39, Zebstrika 36-39, Dubwool 36-39, Zangoose 36-39, Seviper 36-39, Girafarig 36-39, Kilwattrel 36-39, Oinkologne 36-39, Dodrio 36-39, Tauros 36-39, Tropius 36-39, Flamigo 36-39
+337 111 autumn dark_grass rate 3 Unfezant 38-41, Zebstrika 38-41, Dubwool 38-41, Zangoose 38-41, Seviper 38-41, Girafarig 38-41, Kilwattrel 38-41, Oinkologne 38-41, Dodrio 38-41, Tauros 38-41, Tropius 38-41, Flamigo 38-41
+337 111 autumn shaking_grass rate 1 Unfezant 36-39, Zebstrika 36-39, Dubwool 36-39, Zangoose 36-39, Seviper 36-39, Girafarig 36-39, Kilwattrel 36-39, Oinkologne 36-39, Dodrio 36-39, Tauros 36-39, Tropius 36-39, Flamigo 36-39
+337 111 winter grass rate 1 Unfezant 36-39, Zebstrika 36-39, Dubwool 36-39, Zangoose 36-39, Seviper 36-39, Beartic 37-39, Kilwattrel 36-39, Oinkologne 36-39, Dodrio 36-39, Tauros 36-39, Tropius 36-39, Flamigo 36-39
+337 111 winter dark_grass rate 3 Unfezant 38-41, Zebstrika 38-41, Dubwool 38-41, Zangoose 38-41, Seviper 38-41, Beartic 38-41, Kilwattrel 38-41, Oinkologne 38-41, Dodrio 38-41, Tauros 38-41, Tropius 38-41, Flamigo 38-41
+337 111 winter shaking_grass rate 1 Unfezant 36-39, Zebstrika 36-39, Dubwool 36-39, Zangoose 36-39, Seviper 36-39, Beartic 37-39, Kilwattrel 36-39, Oinkologne 36-39, Dodrio 36-39, Tauros 36-39, Tropius 36-39, Flamigo 36-39
+   same as the original: False
+339 112 all_year grass rate 7 Litwick 37-39, Sinistea 37-39, Minior 37-39, Golbat 37-39, Phantump 37-39, Greavard 37-39, Drifblim 37-39, Chimecho 37-39, Pumpkaboo 37-39, Dusclops 37-39, Sigilyph 37-39, Lampent 37-39
+   same as the original: False
+340 113 all_year grass rate 7 Litwick 37-40, Sinistea 37-40, Minior 37-40, Greavard 37-40, Golbat 37-40, Phantump 37-40, Drifblim 37-40, Pumpkaboo 37-40, Dusclops 37-40, Chimecho 37-40, Lampent 37-40, Sigilyph 37-40
+   same as the original: False
+341 114 all_year grass rate 7 Litwick 38-40, Minior 38-40, Sinistea 38-40, Phantump 38-40, Golbat 38-40, Greavard 38-40, Drifblim 38-40, Dusclops 38-40, Pumpkaboo 38-40, Chimecho 38-40, Lampent 38-40, Houndstone 38-40
+   same as the original: False
+342 115 all_year grass rate 7 Litwick 38-41, Minior 38-41, Drifblim 38-41, Sinistea 38-41, Greavard 38-41, Phantump 38-41, Dusclops 38-41, Lampent 38-41, Houndstone 38-41, Pumpkaboo 38-41, Chimecho 38-41, Poltegeist 38-41
+   same as the original: False
+== trainers
+107 869 Leader Korrina at -1,-1 style 0 NO FACE speech Hawlucha 41 @Flying Gem; Mienshao 41 @Focus Sash; Machamp 41 @Expert Belt; Pangoro 41 @Life Orb; Conkeldurr 42 @Black Belt; Lucario 43 @Lucarionite
+108 149 Pilot Flynn at 20,33 style 0 NO FACE speech Staraptor (NO PICTURE) 41; Noctowl (NO PICTURE) 41; Swoobat 42
+108 150 Pilot Winslow at 2,41 style 0 NO FACE speech Togekiss (NO PICTURE) 41; Sigilyph 42
+108 151 Pilot Ewing at 10,25 style 0 NO FACE speech Pidgeot 41; Unfezant 42
+108 152 Pilot Chase at 15,18 style 0 NO FACE speech Mantine 41; Swoobat 41; Gyarados 41; Swanna 42
+108 155 Leader Skyla at -1,-1 style 0 NO FACE speech Skarmory 42 @Rocky Helmet; Talonflame 42 @Sharp Beak; Braviary (NO PICTURE) 42 @Sitrus Berry; Kilwattrel 43 @Magnet; Swanna 43 @Damp Rock; Altaria 44 @Altarianite
+108 332 Pilot Elron at 3,20 style 0 NO FACE speech Aerodactyl (NO PICTURE) 41; Unfezant 41; Archeops (NO PICTURE) 42
+108 769 Leader Skyla at -1,-1 style 0 NO FACE speech Skarmory 42 @Rocky Helmet; Talonflame 42 @Sharp Beak; Braviary (NO PICTURE) 42 @Sitrus Berry; Kilwattrel 43 @Magnet; Swanna 43 @Damp Rock; Altaria 44 @Altarianite
+195 537 Guitarist Anna at 12,18 style 0 face speech Rotom 32; Luxray 32; Emolga 33
+195 539 Hiker Otto at 65,25 style 0 face speech Diggersby 39; Lairon (NO PICTURE) 39; Probopass 40
+195 541 Scientist Ronald at 16,20 style 0 face speech Metang 32; Elgyem 32; Magneton 33
+195 544 ⒆⒇ Ranger Louis at 26,47 style 0 face speech Pyroar (NO PICTURE) 39; Raichu 39; Ampharos 40
+195 546 Ace Trainer Corky at 69,48 style 2 NO FACE speech Sandslash 39; Unfezant 39; Pawmot 39; Arboliva 40; Toucannon (NO PICTURE) 40; Klang 41
+195 548 Ace Trainer Mary at 52,13 style 0 NO FACE speech Armarouge 40; Magmar 40; Carracosta 41
+196 542 Scientist Lumi at 55,15 style 0 face speech Dedenne 39; Golbat 39; Galvantula (NO PICTURE) 40
+196 543 ⒆⒇ Ranger Briana at 60,38 style 0 face speech Gogoat 39; Cinccino 39; Excadrill 40
+196 671 Doctor Kit at 52,32 style 0 face speech Hattrem 39; Gothorita 39; Duosion (NO PICTURE) 40
+197 538 Guitarist Beverly at 7,17 style 0 face speech Loudred 39; Kilwattrel 39; Zebstrika 40
+197 540 Hiker Jeremy at 7,35 style 0 face speech Drednaw 39; Onix 39; Boldore 40
+197 545 Ace Trainer Vicki at 16,43 style 3 NO FACE speech Mabosstiff (NO PICTURE) 40; Stoutland 40; Krookodile 40; Granbull (NO PICTURE) 40; Arcanine/1 40; Ferrothorn 41
+197 547 Ace Trainer Shaye at 24,12 style 0 NO FACE speech Tinkaton 40; Electabuzz 40; Archeops (NO PICTURE) 41
+337 269 Lass Flo at 119,258 style 2 face speech Swanna 40; Talonflame 40; Swanna 40; Unfezant 41
+337 270 Youngster Cody at 113,271 style 3 face speech Greedent 40; Sawsbuck 40; Bewear 40; Stoutland 41
+337 271 Nursery Aide Hollie at 112,250 style 0 face speech Clefairy 40; Indeedee 40; Cinccino 41
+337 272 Preschooler Greg at 106,246 style 0 face speech Eldegoss (NO PICTURE) 40; Sunflora 41
+337 273 Preschooler Chrissy at 119,240 style 0 face speech Delphox (NO PICTURE) 40; Darmanitan 41
+337 274 Twins Sola & Ana at 140,241 style 1 face speech Gumshoos (NO PICTURE) 40; Arbok 40; Zangoose 41; Seviper 41
+337 274 Twins Sola & Ana at 140,242 style 1 face speech Gumshoos (NO PICTURE) 40; Arbok 40; Zangoose 41; Seviper 41
+337 275 Harlequin Pat at 150,244 style 0 NO FACE speech Mimikyu 41; Morgrem (NO PICTURE) 41; Claydol 42
+337 276 Harlequin Ian at 148,232 style 0 NO FACE speech Mr. Mime 41; Malamar 41; Claydol 42
+337 302 ⒆⒇ Breeder Marcus at 100,273 style 0 NO FACE speech Dachsbun 40; Swanna 40; Unfezant 41
+338 457 Waitress Jan at -1,-1 style 0 NO FACE speech Torkoal 53 @Heat Rock; Arcanine 53 @Choice Band; Magmortar 53 @Expert Belt; Chandelure 54 @Life Orb
+339 455 School Kid Alberta at -1,-1 style 0 face speech Gimmighoul (NO PICTURE) 41; Lampent 42
+339 458 Nursery Aide Ilse at -1,-1 style 0 face speech Lopunny 54 @Focus Sash; Miltank 54 @Leftovers; Bouffalant 54 @Choice Band; Chansey 54 @Eviolite; Kangaskhan 55 @Kangaskhanite
+339 549 Pokéfan Jude at 20,12 style 0 NO FACE speech Furfrou 41; Sylveon 41; Clefable 42
+339 554 Psychic Joyce at 12,18 style 0 face speech Hypno (NO PICTURE) 41; Gardevoir 41; Musharna (NO PICTURE) 42
+340 459 Clerk ⑮ Lana at -1,-1 style 0 face speech Abomasnow (NO PICTURE) 55 @NeverMeltIce; Cryogonal (NO PICTURE) 55 @Light Clay; Weavile 55 @Life Orb; Vanilluxe (NO PICTURE) 55 @Sitrus Berry; Lapras (NO PICTURE) 55 @Leftovers; Mamoswine 56 @Choice Band
+340 550 Pokéfan Georgia at 14,13 style 0 face speech Morpeko 41; Frosmoth (NO PICTURE) 41; Beartic (NO PICTURE) 42
+340 553 Psychic Micki at 18,17 style 0 face speech Espathra 41; Espeon 42
+340 555 Psychic Bryce at 23,17 style 0 face speech Rabsca 41; Orbeetle (NO PICTURE) 41; Elgyem 41; Reuniclus (NO PICTURE) 42
+340 673 Nurse Dixie at 21,20 style 0 face speech Comfey 41; Leavanny 42
+341 460 Maid Tammy at -1,-1 style 0 NO FACE speech Skarmory 56 @Rocky Helmet; Ferrothorn 56 @Leftovers; Escavalier 56 @Lum Berry; Bisharp 56 @Life Orb; Metagross 56 @Expert Belt; Steelix 57 @Steelixite
+341 551 Gentleman Daniel at 14,14 style 0 NO FACE speech Doublade (NO PICTURE) 42; Honchkrow 42; Umbreon 43
+341 552 Socialite Grace at 9,19 style 0 NO FACE speech Tsareena 42; Roserade (NO PICTURE) 43
+341 556 Psychic Sarah at 20,16 style 0 face speech Ceruledge 42; Gothitelle 42; Cofagrigus 43
+== items
+195 ball 7089 28,10 flag 1189 Hyper Potion 1 
+195 ball 7090 21,29 flag 1190 Max Repel 1 
+195 ball 7088 9,42 flag 1188 Full Heal 1 
+195 ball 7092 67,25 flag 1192 Carbos 1 
+195 ball 7093 51,51 flag 1193 Magnet 1 
+195 hidden 8062 43,21 flag 2 Hyper Potion 1 
+195 hidden 8063 25,54 flag 2 Carbos 1 
+195 hidden 8061 12,11 flag 2 Yellow Shard 1 
+196 ball 7094 36,21 flag 1194 Revive 1 
+196 ball 7095 61,34 flag 1195 Iron 1 
+196 hidden 8064 42,40 flag 2 Ultra Ball 1 
+197 ball 7096 24,5 flag 1196 Thunderstone 1 
+197 ball 7097 5,30 flag 1197 Escape Rope 1 
+197 ball 7098 16,48 flag 1198 Metal Coat 1 
+197 hidden 8065 20,34 flag 2 Electric Gem 1 
+107 ball 7099 95,309 flag 1199 TM58 1 
+107 ball 7100 72,341 flag 1200 Max Repel 1 
+107 ball 7397 70,263 flag 12643 Staraptite 1 (was None)
+107 hidden 8006 78,285 flag 2 Flying Gem 1 
+112 hidden 8007 1,8 flag 2 Iron 1 
+337 ball 7101 116,269 flag 1201 Zinc 1 
+337 ball 7102 155,244 flag 1202 TM81 1 
+337 ball 7103 105,246 flag 1203 Leaf Stone 1 
+337 ball 7104 122,239 flag 1204 Elixir 1 
+337 ball 7398 111,226 flag 12644 Absolite 1 (was None)
+337 hidden 8156 110,226 flag 2 TinyMushroom 1 
+337 hidden 8157 128,243 flag 2 Revive 1 
+339 ball 7105 7,16 flag 1205 Hyper Potion 1 
+339 ball 7106 24,16 flag 1206 TM61 1 
+340 ball 7107 12,14 flag 1207 Revive 1 
+341 ball 7108 8,16 flag 1208 PP Up 1 
+341 ball 7109 22,16 flag 1209 TM65 1 
+342 ball 7369 11,15 flag 12496 Chandelurite 1 (was None)
+342 hidden 8158 10,13 flag 2 Ghost Gem 1 
+== looks not in extracted/sprites
+194 []
+195 ['8436']
+196 []
+197 ['8614']
+107 ['105', '228', '316', '8329']
+108 ['228']
+109 ['316']
+110 ['316']
+111 ['105', '228']
+112 []
+337 []
+338 ['105', '8616']
+339 []
+340 []
+341 []
+342 ['4630', '8606']
+343 ['162']
+344 []
+== sounds not in extracted/sound
+{'1048': ['music of 194', 'music of 337', 'music of 343'], '1049': ['music of 194', 'music of 337', 'music of 343'], '1047': ['music of 194', 'music of 337', 'music of 343'], 'cry145': ['195 @35c'], 'cry1070': ['197 @58'], '1031': ['music of 107', 'music of 110', 'music of 111'], '1089': ['107 @342'], '1220': ['music of 108'], '1079': ['music of 338', 'music of 339', 'music of 340'], 'cry959': ['338 @486'], 'cry385': ['342 @2d8'], 'cry481': ['342 @1c8', '342 @13c']}
+== against the original
+194 Chargestone Cave pieces [55] | the same
+195 Chargestone Cave pieces [430, 431, 432, 433, 434, 435] | scripts; map scripts; words; events: people 16 -> 17, signs 23 -> 23, doors 5 -> 5, triggers 2 -> 2 new or changed: [(16, 8436, 9)]
+196 Chargestone Cave pieces [436, 437, 438, 439] | scripts; events: people 8 -> 9, signs 17 -> 17, doors 4 -> 4, triggers 0 -> 0 new or changed: [(8, 110, 5)]
+197 Chargestone Cave pieces [440, 441] | scripts; map scripts; words; events: people 7 -> 9, signs 10 -> 10, doors 1 -> 1, triggers 0 -> 0 new or changed: [(8, 110, 1), (9, 8614, 3)]
+107 Mistralton City pieces [56, 57, 58, 59] | scripts; words; events: people 18 -> 21, signs 19 -> 19, doors 6 -> 6, triggers 3 -> 3 new or changed: [(18, 110, 7397), (19, 110, 22), (20, 8329, 23)]
+108 Mistralton City pieces [863, 903] | scripts; words
+109 Mistralton City pieces [827] | the same
+110 Mistralton City pieces [848] | the same
+111 Mistralton City pieces [864] | the same
+112 Mistralton City pieces [848] | the same
+337 Route 7 pieces [60, 61, 62] | events: people 17 -> 18, signs 27 -> 27, doors 3 -> 3, triggers 2 -> 2 new or changed: [(17, 110, 7398)]
+338 Celestial Tower pieces [517] | scripts; map scripts; words; events: people 4 -> 5, signs 7 -> 7, doors 2 -> 2, triggers 0 -> 0 new or changed: [(4, 8616, 7)]
+339 Celestial Tower pieces [518] | the same
+340 Celestial Tower pieces [519] | scripts; events: people 6 -> 7, signs 6 -> 6, doors 2 -> 2, triggers 0 -> 0 new or changed: [(6, 110, 3)]
+341 Celestial Tower pieces [520] | the same
+342 Celestial Tower pieces [521] | scripts; map scripts; words; events: people 1 -> 3, signs 2 -> 2, doors 1 -> 1, triggers 1 -> 1 new or changed: [(1, 110, 7369), (2, 8606, 6)]
+343 Route 7 pieces [846] | the same
+344 Route 7 pieces [846] | the same

@@ -8,7 +8,9 @@ FX = lambda v: v/4096/16
 RAILS = {28: (11, [([1, 2, 3, 5, 4], 4, (123, 9))], None),
          30: (12, [([11, 0, 13, 1], 3, (4, 18)), ([2, 14, 3], 3, (12, 21)), ([4, 15, 5], 3, (20, 21)), ([12, 6, 16, 7], 3, (29, 18))], None),
          66: (2, [([1, 3, 2, 0], 3, (6, 2)), ([5, 4, 6], 4, (19, 34))], None),      # Gear Station. shortcut: a closed ring, cut open in the north; when its trains are made
-         36: (1, [([1, 0], 3, (16, 0))], 13.3)}      # the last: how far the camera is turned there, where it does not follow the way
+         36: (1, [([1, 0], 3, (16, 0))], 13.3),
+         338: (20, [([1, 0], 4, (27, 25))], None), 339: (21, [([2, 1, 0], 2, (14, 8))], None), 340: (22, [([2, 1, 0], 4, (22, 22))], None), 341: (23, [([1, 0, 2], 2, (13, 10))], None)}      # the last: how far the camera is turned there, where it does not follow the way. 338 to 341: Celestial Tower's round stairs
+WEST = {338: 12, 340: 5}      # tiles a place gets on its left, for stairs that go on that way
 
 CROWD = (52, 53)      # who fills the avenues
 
@@ -33,9 +35,10 @@ class Rails:
                     if turned is not None: yaw = turned
                     elif cameras[camera][0] in (5, 6): k = struct.unpack_from('<3i', N[file], o[3] + camera*36 + 12); yaw = math.degrees(math.atan2(FX(k[0]) - x, z - FX(k[2])))       # seen from outside the ring, towards its middle
                     elif way == 4: yaw = math.degrees(math.atan2(-dz, -dx))
+                    elif way == 2: yaw = math.degrees(math.atan2(dz, dx))
                     else: yaw = math.degrees(math.atan2(-dx, dz))
                     for i in range(w):
-                        side = i - w//2; tile = (x0 - step, z0 - side) if way == 4 else (x0 - side, z0 + step)
+                        side = i - w//2; tile = (x0 - step, z0 - side) if way == 4 else (x0 + step, z0 + side) if way == 2 else (x0 - side, z0 + step)
                         s.at[l, f, side] = tile; free = not kinds[f*w + i] >> 16 & 1
                         if tile not in s.cells or free: s.cells[tile] = (round(x - dz*side, 3), round(z + dx*side, 3), round(yaw, 2), round(a[1] + (b[1] - a[1])*t, 3), free, l, f, i)
                     step += 1

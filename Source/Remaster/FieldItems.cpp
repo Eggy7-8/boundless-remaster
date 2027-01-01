@@ -65,7 +65,6 @@ void ARemasterGame::ReadFieldItems()
 	}
 	else UE_LOG(LogRemasterFieldItems, Warning, TEXT("machine compatibility unavailable: run convert/data.py"));
 
-	Bicycle = FMath::Max(0, Dex.Items.Find(FString(TEXT("Bicycle"))));
 	const auto ReadSprite = [&](const TCHAR* Key, int& Out)
 	{
 		int V = 0;
@@ -154,6 +153,7 @@ bool ARemasterGame::RegisteredShortcut()
 }
 
 int ARemasterGame::FieldSprite() const { return bFishing && FishingSprite ? FishingSprite : bSurfing && SurfingSprite ? SurfingSprite : bRiding && RidingSprite ? RidingSprite : Data->GetIntegerField(TEXT("hero")); }
+int ARemasterGame::TuneOf(const FObj& S) { const TArray<TSharedPtr<FJsonValue>>* Four; return S->TryGetArrayField(TEXT("tunes"), Four) && Four->Num() == 4 ? int((*Four)[SeasonNow()]->AsNumber()) : S->GetIntegerField(TEXT("music")); } // the routes have a tune for each season
 int ARemasterGame::FieldMusic() const { return bSurfing && SurfingTune >= 0 ? SurfingTune : bRiding && RidingTune >= 0 ? RidingTune : FieldTune; }
 
 void ARemasterGame::DressHero()

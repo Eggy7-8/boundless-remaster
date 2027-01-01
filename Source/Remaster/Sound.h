@@ -24,6 +24,7 @@ public:
 	float Cry(int Index);
 	void Loud(int Tunes, int Effects) { MusicGain = Tunes * Tunes / 100.f; EffectGain = Effects * Effects / 100.f; } // the options: 0 to 10
 	void Hush() { FScopeLock Hold(&Lock); Voices.Reset(); } // cuts all effects off
+	void Dim(float To, float Seconds) { FScopeLock Hold(&Lock); if (Goal != 0) { Goal = To; Step = 1 / FMath::Max(1.f, Seconds * RATE); } } // the music, until it is told otherwise; To is above 0
 	float Move(int Move); // at most MOVE_LONG seconds: some of the ROM's go on for 5, long after our show is over
 	void Rain(float Loud) { Wet = Loud; } // 0 to 1, as the rain outside
 	virtual int32 OnGeneratePCMAudio(TArray<uint8>& Out, int32 Samples) override;

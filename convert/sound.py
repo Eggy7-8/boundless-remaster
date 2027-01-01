@@ -57,7 +57,7 @@ if __name__ == '__main__':
     for i in sorted(name):
         m = re.match(r'SEQ_SE_W(\d+)_', name[i])
         if m: moves.setdefault(int(m[1]), i)
-    music = {0, *MUSIC, *(t for t in game['tunes'] if t in name), *(z['music'] for z in scenes.values())}
+    music = {0, *MUSIC, *(t for t in game['tunes'] if t in name), *(z['music'] for z in scenes.values()), *(t for z in scenes.values() for t in z.get('tunes', ()))}
     jobs = [('music', n) for n in sorted(music)] + [('effect', n) for n in sorted(i for i in name if name[i].startswith('SEQ_ME_') or i in moves.values() or (name[i].startswith('SEQ_SE_') and not re.match(r'SEQ_SE_W\d', name[i])))] + [('cry', int(i)) for i in (*battle['pictures'], 573, 646)]      # and the one Juniper shows, and the title's
     manifest = OUT / 'sound.json'; OUT.mkdir(exist_ok=True)
     try: known = json.loads(manifest.read_text('utf8'))

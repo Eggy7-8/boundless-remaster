@@ -52,8 +52,22 @@ void ARemasterGame::Tread(const FFigure& F)
 	for (int i : { -1, 1 }) Sparks.Add({ At + FVector(-W.Y, W.X, 0) * 11 * i + Onward * 22 * i, FVector::ZeroVector, 4, 4, 15, 0, FLinearColor(0.30f, 0.19f, 0.09f, 0.5f), 0 });
 }
 
+int ARemasterGame::Hold(FIntPoint At) // the nearest prop
+{
+	float Near = 4; Gripped = nullptr; Swing = -1;
+	for (auto* C : TInlineComponentArray<UStaticMeshComponent*>(Stage)) if (C->GetStaticMesh() && !C->GetStaticMesh()->GetName().StartsWith(TEXT("map")) && !C->GetStaticMesh()->GetName().StartsWith(TEXT("hd_")))
+		if (const float Far = FVector2D::Distance(FVector2D(C->GetRelativeLocation()) / TILE, FVector2D(At) + .5f); Far < Near) { Near = Far; Gripped = C; }
+	if (!Gripped.IsValid()) return 0;
+	Gripped->SetMobility(EComponentMobility::Movable); GrippedAt = Gripped->GetRelativeTransform(); return 1;
+}
+
 void ARemasterGame::TickLiving(float Seconds)
 {
+	if (Swing >= 0 && Gripped.IsValid()) // about its top
+	{
+		Swing += Seconds; const bool bStill = Swing > 6; const FVector Peak(0, 0, Gripped->GetStaticMesh()->GetBoundingBox().Max.Z); const FQuat Lean(FVector::ForwardVector, bStill ? 0 : FMath::DegreesToRadians(14) * FMath::Exp(-.6f * Swing) * FMath::Sin(Swing * 4.5f));
+		const FVector Pin = GrippedAt.TransformPosition(Peak); FTransform T = GrippedAt; T.SetRotation(Lean * GrippedAt.GetRotation()); T.SetLocation(Pin - T.TransformVector(Peak)); Gripped->SetRelativeTransform(T); if (bStill) Swing = -1;
+	}
 	if (LivingIn != Stage) // a new place: does it have trees
 	{
 		LivingIn = Stage; bTrees = false; TInlineComponentArray<UStaticMeshComponent*> All(Stage.Get());

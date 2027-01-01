@@ -148,7 +148,7 @@ Never: smooth "AI" models, glare, sounds on menu moves, a hero other than the ch
 ## 9. Still open, only the user can say
 
 1. Where and how the player agrees to move on from Black/White (before the end of M2).
-2. Which ROMs they can dump, which decides whether Kanto or Sinnoh comes first.
+2. ROMs: Black, FireRed, Emerald, Platinum and SoulSilver are here (1 January 2027). Later: Omega Ruby, as a decrypted .3ds.
 3. Facilities worth having: Battle Subway, Tournament, Musical, Pokestar, Frontiers, Contests.
 4. Whether they like Wren and the end at sea.
 

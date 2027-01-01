@@ -42,7 +42,7 @@ void ARemasterGame::TickVersion() // the title shows the saved game's, the field
 
 void ARemasterGame::SwapVersion() // only the number changes; the place is set up anew, so that the other version's people and things are there
 {
-	Story.Game = Story.Game == WHITE2 ? BLACK2 : WHITE2; TickVersion(); UE_LOG(LogRemasterVersion, Display, TEXT("the game is version %d now"), Story.Game);
+	Story.Settle(); Story.Game = Story.Game == WHITE2 ? BLACK2 : WHITE2; TickVersion(); UE_LOG(LogRemasterVersion, Display, TEXT("the game is version %d now"), Story.Game);
 	if (!Fight && !Runner.On() && !Staging) { Load(Zone, Hero.At, Hero.Facing); Fade = 1; }
 }
 
