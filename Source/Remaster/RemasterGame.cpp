@@ -941,14 +941,7 @@ void ARemasterGame::Tick(float Seconds)
 	if (!Stage) return;
 	TickBuddy(FMath::Min(Seconds, 0.1f));
 	if ((bOutside || Fight) && !bTitle && !Staging && FMath::Abs(HourNow() - LitFor) > 0.015f) Daylight(); // once a minute
-	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); if (!bTitle && !Staging && !Evolving) Weather(Seconds); SoundLeft -= Seconds; if (HealFx.bOn)
-	{
-		const float Before = HealFx.Time;
-		HealFx.Time += Seconds;
-		for (int I = 0; I < HealFx.Count; ++I) if (const float Lands = 1.22f + I * 0.32f; Before < Lands && HealFx.Time >= Lands) Speaker->Play(SE_OUT); // each Ball put down, with the ROM's own sound for it (overlay 33)
-		if (Before < HealFx.Dur-3.4f && HealFx.Time >= HealFx.Dur-3.4f) Speaker->Play(1300,true);
-		if (HealFx.Time >= HealFx.Dur) EndHealing();
-	} if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);
+	Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); if (!bTitle && !Staging && !Evolving) Weather(Seconds); SoundLeft -= Seconds; if (HealFx.bOn) TickHealing(Seconds); if (bRecords) Speaker->OnGeneratePCMAudio(Recorded, FMath::RoundToInt(Seconds * USpeaker::RATE) * 2);
 	const bool bChoosing = Choosing(), bReading = Pages.Num() && !Fight && !bChoosing, bOpen = bMenu || (bTitle && bAsked); const uint32 Was = Spot() + Page * 7919 + Pages.Num();
 	ON_SCOPE_EXIT { Ring(bChoosing, bReading, bOpen, Was); if (OnShow == EScreen::Party || (Fight && Board == EBoard::Party)) { Camera->PostProcessSettings.DepthOfFieldFocalDistance = 30; Camera->PostProcessSettings.DepthOfFieldSensorWidth = 400; } }; // the game behind the Pokemon screen is out of focus; Look and Frame set both anew at every picture
 	MenuOpen = FMath::Clamp(MenuOpen + (bMenu || (bTitle && bAsked) ? Seconds : -Seconds) * 8, 0.f, 1.f);
@@ -969,6 +962,7 @@ void ARemasterGame::Tick(float Seconds)
 	if (bTitle) { PlayTitle(Seconds); return Look(Seconds); }
 	Played += Seconds; Wipe = FMath::Min(1.f, Wipe + Seconds * 6);
 	if (Staging && !Staging->Tick(Seconds)) { Staging.Reset(); return Look(Seconds); }
+	SavedFor = bMenu ? FMath::Max(0.f, SavedFor - Seconds) : 0;
 	if (bMenu)
 	{
 		const TArray<FCell> Cells = MenuRows();
@@ -977,6 +971,7 @@ void ARemasterGame::Tick(float Seconds)
 		else if (Pressed(TEXT("Gamepad_DPad_Left"), TEXT("Left"), TEXT("Gamepad_LeftStick_Left")) || Pressed(TEXT("A"), NAME_None)) MovePause(Cells, FIntPoint(-1, 0));
 		else if (Pressed(TEXT("Gamepad_DPad_Right"), TEXT("Right"), TEXT("Gamepad_LeftStick_Right")) || Pressed(TEXT("D"), NAME_None)) MovePause(Cells, FIntPoint(1, 0));
 		if (Cancel() || Pressed(TEXT("Gamepad_Special_Right"), TEXT("Escape"))) bMenu = false;
+		else if (Pressed(TEXT("Gamepad_FaceButton_Top"), TEXT("R"))) QuickSave();
 		else if (Confirm()) Pick(Cells[Row].Type);
 	}
 	else if (Rows.Num() && (!Pages.Num() || Shown >= Letters(Pages[Page])))
@@ -1108,7 +1103,7 @@ void ARemasterGame::RunScript(float Seconds)
 		for (FShow& S : Fight->Shows) if (S.What == EShow::Ball) { S.Move = Item; if (S.B) Fight->Wild.Ball = Item; else S.A = Shakes; } FinishChoice(); return;
 	}
 	if (T == TEXT("PreviewShop") && !Fight) { OpenShop(255,4); return; }
-	if (T == TEXT("PreviewHeal") && !Fight) { const FFigure* Nurse=People.FindByPredicate([](const FFigure& F){ return F.Script==2100; }); PlayHealFx(6,Nurse ? Nurse->Id : -1); return; }
+	if (T == TEXT("PreviewHeal") && !Fight) { const FFigure* Nurse=People.FindByPredicate([](const FFigure& F){ return F.Script==2100; }); for (int i = 0; i < Story.Party.Num(); i++) Story.Party[i].Now = Dex.Most(Story.Party[i]) * (i * 17 + 5) / 100; PlayHealFx(6,Nurse ? Nurse->Id : -1); return; }
 	if (T == TEXT("PreviewHit") && Fight && Fighters[0].Quad)
 	{
 		Show({EShow::Hit,0,16,1}); Show({EShow::Hp,0,1}); return;
@@ -1184,6 +1179,7 @@ void ARemasterGame::RunScript(float Seconds)
 	}
 	else if (T.StartsWith(TEXT("E:")) || T.StartsWith(TEXT("J:")) || T.StartsWith(TEXT("JB:"))) ControllerStep(T);
 	else if (T.StartsWith(TEXT("K:"))) { ScriptKey = *T.Mid(2); Press(ScriptKey, true); ScriptWait = 0.05f; }
+	else if (T.StartsWith(TEXT("C:"))) GEngine->Exec(GetWorld(), *T.Mid(2).Replace(TEXT("~"), TEXT(" "))); // a console command, ~ for a space
 	else if (T.StartsWith(TEXT("O:"))) Begin(FCString::Atoi(*T.Mid(2))); // a script by its number
 	else if (T.StartsWith(TEXT("Stir"))) // rustling grass at once; Stir:1,0 a tile to the right
 	{

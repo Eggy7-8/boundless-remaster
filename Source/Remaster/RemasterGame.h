@@ -250,16 +250,9 @@ private:
 	bool UseRod(int Item); void TickFishing(float Seconds);
 	void UpdateSurfVisuals(float Seconds); void UpdateWaterEffects(float Seconds);
 	void PlayCutFx(); void PlayCutIn(int PartyIdx); void SpawnWaterTests(); void CheckWater();
-	struct FHealFxState { bool bOn = false; int Count = 0; float Time = 0, Dur = 2.4f; FVector At = FVector::ZeroVector;
-		TWeakObjectPtr<class UProceduralMeshComponent> Rig;
-		TWeakObjectPtr<UStaticMeshComponent> Portraits[6], Machine;
-		TWeakObjectPtr<class UPointLightComponent> Glow;
-		TWeakObjectPtr<UMaterialInterface> OriginalScreen;
-		int ScreenSlot = -1;
-		int Members[6] = {};
-	} HealFx;
-	void FilmHealing();
-	void EndHealing();
+	struct FHealFxState { bool bOn = false; float Time = 0, Dur = 0, Starts = 0; int Nurse = -1; TArray<int> Members; TArray<float> From; /* Starts: when the light does; From: how well each one was */
+		TWeakObjectPtr<class UProceduralMeshComponent> Rig; TWeakObjectPtr<UStaticMeshComponent> Machine; TWeakObjectPtr<class UPointLightComponent> Glow; TArray<TPair<TWeakObjectPtr<class ULightComponentBase>, float>> Lights; } HealFx; // Healing.cpp
+	TArray<float> Hurt; double HurtAt = 0; void NoteHurt(); void TickHealing(float Seconds); void FilmHealing(); void EndHealing(); float SavedFor = 0; void StoreSave(bool bOver); void QuickSave(); // SavedFor: seconds the menu still says so
 	float PlayHealFx(int Count, int PersonId);
 	TWeakObjectPtr<class UMaterialParameterCollection> Wind;
 	FRandomStream WeatherLuck{1729};

@@ -377,6 +377,22 @@ void ARemasterGame::Question(EAsk What, const FString& Text, const TArray<FStrin
 	Ask(Answers, Numbers, First, IfCancelled); Asked = What;
 }
 
+void ARemasterGame::StoreSave(bool bOver)
+{
+	Count(1); const ESaveResult Result = WriteSave(bOver); if (Result != ESaveResult::Written) Count(1, -1); // it counts itself
+	if (Result == ESaveResult::Other || Result == ESaveResult::Unreadable)
+		return Question(EAsk::Over, Result == ESaveResult::Unreadable ? TEXT("This slot contains a save the game cannot read.\nReplace it with this one?") : TEXT("There is a save from another journey.\nReplace it with this one?"), { TEXT("Yes"), TEXT("No") }, 1, 1);
+	if (Result == ESaveResult::Newer) return Say({ TEXT("This save needs a newer version.") });
+	if (Result == ESaveResult::Written) Speaker->Play(SE_SAVE);
+	Say({ Result == ESaveResult::Written ? *(Story.Name + TEXT(" saved the game.")) : TEXT("The game could not be saved.\nPlease try again.") });
+}
+
+void ARemasterGame::QuickSave() // at once and without leaving the menu; only if something is in the way, by the usual page
+{
+	Count(1); if (WriteSave(false) == ESaveResult::Written) { Speaker->Play(SE_SAVE); SavedFor = 2; return; }
+	Count(1, -1); bMenu = false; MenuAt = Row; Turn(EScreen::Save); StoreSave(false);
+}
+
 void ARemasterGame::Answered()
 {
 	const EAsk Was = Asked; Asked = EAsk::No;
@@ -389,12 +405,7 @@ void ARemasterGame::Answered()
 	else if (Was == EAsk::Save || Was == EAsk::Over)
 	{
 		if (Chosen) return Turn(EScreen::None);
-		Count(1); const ESaveResult Result = WriteSave(Was == EAsk::Over); if (Result != ESaveResult::Written) Count(1, -1); // it counts itself
-		if (Result == ESaveResult::Other || Result == ESaveResult::Unreadable)
-			return Question(EAsk::Over, Result == ESaveResult::Unreadable ? TEXT("This slot contains a save the game cannot read.\nReplace it with this one?") : TEXT("There is a save from another journey.\nReplace it with this one?"), { TEXT("Yes"), TEXT("No") }, 1, 1);
-		if (Result == ESaveResult::Newer) return Say({ TEXT("This save needs a newer version.") });
-		if (Result == ESaveResult::Written) Speaker->Play(SE_SAVE);
-		Say({ Result == ESaveResult::Written ? *(Story.Name + TEXT(" saved the game.")) : TEXT("The game could not be saved.\nPlease try again.") });
+		StoreSave(Was == EAsk::Over);
 	}
 	else if (Was == EAsk::Mon)
 	{

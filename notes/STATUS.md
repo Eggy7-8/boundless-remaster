@@ -253,3 +253,8 @@ Not done: doors and moving signs don't move, and Running Shoes don't matter yet 
 - Season materials (`_s1`..`_s3`) take their settings from the summer picture (`hd_import.py` `instance`): autumn and winter grass was not cut out. New grass colours; dark grass has its own plants (`hd_kusa_dark_a/b`), set where the ROM has `kusa_ec1s`.
 - `steps()` no longer takes narrow sloping rails for a second flight (Virbank Complex's stairs were 0.5 m too high).
 - The Habitat List has a line for each part of a place where other kinds live (`PARTS` in `Pokedex.cpp`): Tinkatink is only in Virbank Complex outer (zone 456). `-DexCheck` meets 4000 in each of the 95 tables and compares them with the list.
+
+## 1 January 2027, later: the healing machine, quick save
+
+- The Center's healing scene is new (`Healing.cpp`): it had gone with the old machine model, as it looked for a picture of that one. Each Ball of its own kind flies into its dish of `i1_34`, light and rings, the monitor fills everyone's HP from what it was (`NoteHurt`, as the ROM heals by 0x104), the Balls return to the nurse. Change `healer` in `rooms_1.py` and the measures at the top of `Healing.cpp` go along. `PreviewHeal` in `-Play` shows it.
+- Triangle / Y / R in the pause menu saves at once and stays there ("Saved!"); a save from another journey still asks first (`QuickSave`, `StoreSave`).

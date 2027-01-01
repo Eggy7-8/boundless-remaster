@@ -105,7 +105,8 @@ void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
 		const FIntPoint Pos = PauseAt(Cell.Type, Cells);
 		const bool bLarge = Cell.Type == DO_DEX || Cell.Type == DO_PARTY || Cell.Type == DO_BAG || Cell.Type == DO_SAVE || Cell.Type == NAV_ITEM, bOn = i == G.Row;
 		const float In = Come(i);
-		const FString Label = Cell.Type == DO_QUIT ? FString(TEXT("Quit")) : Cell.Text;
+		const bool bSaves = Cell.Type == DO_SAVE, bSaved = bSaves && G.SavedFor > 0;
+		const FString Label = bSaved ? FString(TEXT("Saved!")) : Cell.Type == DO_QUIT ? FString(TEXT("Quit")) : Cell.Text;
 		if (bLarge)
 		{
 			const float Px = Pos.X - 200 * (1 - In), Py = Pos.Y;
@@ -116,9 +117,11 @@ void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
 			if (bOn) Hexagon(Px, Py, Wd + 10, Ht + 8, Faint, true);
 			else Hexagon(Px, Py, Wd - 12, Ht - 12, Ink(TEXT("5CCFC9"), 0.12f), true);
 			if (Cell.Type == NAV_ITEM) Item(NAV_ITEM, X(Px - 11.5f), Y(Py - 12), bOn ? 1 : 0.75f); else Icon(Cell.Type, X(Px - 16), Y(Py - 16), 2 * S, Alpha * (bOn ? 1 : 0.75f));
-			Slant(X(Px - 50), Y(Py + 37), 92 * S, 19, S, 9, bOn ? Lit : Sheet);
-			DrawRect(bOn ? Aqua : Deep, X(Px - 50), Y(Py + 56), 92 * S, (bOn ? 2 : 1) * S);
-			Put(Fit(Label, 84), Px - Wide(Label) / 2, Py + 39);
+			Slant(X(Px - 50), Y(Py + 37), 92 * S, 19, S, 9, bOn || bSaved ? Lit : Sheet);
+			DrawRect(bOn || bSaved ? Aqua : Deep, X(Px - 50), Y(Py + 56), 92 * S, (bOn ? 2 : 1) * S);
+			const FString Key = bSaves && !bSaved ? G.Named(TEXT("{btn:X}")) : FString(); // saves at once, as Run has its button in battle
+			const float Side = Key.Len() ? Wide(Key) + 5 : 0; if (Side) Put(Key, Px - (Wide(Label) + Side) / 2, Py + 39, true, 0.75f);
+			Put(Fit(Label, 84), Px - (Wide(Label) - Side) / 2, Py + 39);
 			if (bOn) for (int k = 0; k < 2; k++) // two marks that close in on it
 			{
 				const float Away = Wd / 2.f + 11 + FMath::RoundToFloat(float(FMath::Sin(Now * 6)) * 2);
@@ -162,6 +165,6 @@ void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
 
 	DrawRect(Sheet, 0, Y(248), W, H - Y(248));
 	DrawRect(Deep, 0, Y(248), W, S);
-	const FString Help = G.Named(TEXT("{btn:A} Choose   {btn:B} Back"));
+	const FString Help = G.Named(TEXT("{btn:X} Quick save   {btn:A} Choose   {btn:B} Back"));
 	Put(Help, 468 - Wide(Help), 251);
 }

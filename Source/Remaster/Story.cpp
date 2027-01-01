@@ -444,7 +444,7 @@ void FRunner::Step()
 	case 0x103: { int Count = 0; for (const FMon& M : S.Party) Count += A[1] == 5 ? 0 : A[1] == 1 ? !M.IsEgg() : A[1] == 3 ? M.IsEgg() : A[1] != 2 || M.Now > 0; Var(A[0]) = A[1] == 5 ? 6 - S.Party.Num() : Count; return; } // 1: no Eggs, 2: those that can fight, 3: Eggs, 5: free places
 	case 0x101: Var(A[0]) = S.Party.IsValidIndex(A[1]) && S.Party[A[1]].Now == Game.Dex.Most(S.Party[A[1]]); return;
 	case 0x24E: Var(A[0]) = S.Party.IsValidIndex(A[1]) && !S.Party[A[1]].Moves.ContainsByPredicate([&](const FSlot& M) { return M.PP < Game.Dex.Moves[M.Move].PP; }); return;
-	case 0x104: for (FMon& M : S.Party) Game.Dex.Heal(M); if (!Game.bOutside) { S.RestZone = Game.Zone; S.RestAt = Game.Hero.At; } return;
+	case 0x104: Game.NoteHurt(); for (FMon& M : S.Party) Game.Dex.Heal(M); if (!Game.bOutside) { S.RestZone = Game.Zone; S.RestAt = Game.Hero.At; } return;
 	case 0x188: { int& Has = S.Records.FindOrAdd(0xF002); Has = FMath::Min(9999, Has + A[0]); UE_LOG(LogStory, Display, TEXT("%d BP"), Has); return; } // shortcut: BP are only kept, under a number of our own; when a place sells for them
 	case 0x10C: { FMon Gift = Game.Dex.Make(A[1], A[3], Game.Luck); Gift.bShiny = !Game.Luck.RandHelper(8192); S.Keep(Game.Dex, Gift); } Var(A[0]) = 1; UE_LOG(LogStory, Display, TEXT("%s joins, level %d"), *Name(TEXT("species"), A[1]), A[3]); return;
 	case 0x105: Var(A[0]) = 0; if (bNow || !S.Party.IsValidIndex(A[1]) || S.Party[A[1]].IsEgg()) return; Answer = A[0]; Game.OpenNaming(A[1]); Wait = EWait::Name; return; // 1: it has a nickname
