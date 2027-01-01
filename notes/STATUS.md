@@ -1,5 +1,12 @@
 # Where it stands (31 Dec 2026)
 
+## 31 December 2026, evening: a new look for all of it ("very AI" -> made by hand)
+- The user rejected the smooth, bevelled look. Now: pixel-art surfaces at one pixel size on sharp simple forms, "The look" in `notes/HD.md`. Pictures: `art/textures/pixel.py` -> `px/`. All models were rebuilt with it. The user has not judged it yet.
+- Everything again: every script in `art/models` that has a `__main__`, `terrain.py` for all maps (about 3 minutes with 7 Blenders), then `convert/hd.py` (about 25 minutes for all).
+- Pause menu: **Debug** (`PlayDebug` in `Options.cpp`) chooses season and time of day, seen at once; not kept in the save. It took the place of the tests' "Wild battle" cell.
+- No snow in rooms. The border of snow is drawn in pixels (M_HD). Stairs one above the other are separate flights (`steps()`), smoke is `hd_smoke` + M_HD_Smoke.
+- Still of the old kind: firs, Castelia's lime trees, hedges, lavender (single modelled leaves), and the patterned floors that are reduced from their paintings instead of drawn.
+
 ## 31 December 2026: every asset made anew (Gamma Emerald's way)
 - All land, buildings, rooms, objects and battle stages are new models with painted textures; people and Pokemon stay the ROM's pixel sprites. Contract, names, how to make and import one: `notes/HD.md`; models `art/models`, textures `art/textures`, land rules `terrain.py` + `land_*.py`.
 - Import: `python -X utf8 convert/hd.py` (only what changed; run it again until "0 problems": a game that is open holds its files). Do NOT build the C++ while it runs. The game takes a new model when there is one (`ModelPath`), else the ROM's.

@@ -557,7 +557,7 @@ void ARemasterGame::Daylight()
 	if (Fight && !Above) return;
 	const AActor* On = Day && !Field ? Day : ToRawPtr(Stage); auto* Sun = On->FindComponentByClass<UDirectionalLightComponent>(); auto* Sky = On->FindComponentByClass<USkyLightComponent>(); const int Season = SeasonNow(); const FHour* Hours = HoursFor(Season); const float At = LitFor = HourNow(); int i = 0; while (Hours[i + 1].At < At) i++;
 	const FHour &A = Hours[i], &B = Hours[i + 1]; const float Part = (At - A.At) / (B.At - A.At), Power = FMath::Lerp(A.Power, B.Power, Part), Dark = 1 - FMath::SmoothStep(0.75f, 2.4f, Power);
-	Sun->SetLightColor(FMath::Lerp(A.Sun, B.Sun, Part)); Sky->SetLightColor(FMath::Lerp(A.Sky, B.Sky, Part)); WeatherLight(On, Power * (1.25f + 0.10f * Dark) * SunScale, FMath::Lerp(A.SkyPower, B.SkyPower, Part) * (1.15f + 0.65f * Dark) * SkyScale * (LooksDown && !Field ? 1.7f + 0.9f * Dark : 1)); // a night one can still find the way in
+	Sun->SetLightColor(FMath::Lerp(A.Sun, B.Sun, Part)); Sky->SetLightColor(FMath::Lerp(A.Sky, B.Sky, Part)); WeatherLight(On, Power * (1.25f + 0.10f * Dark) * SunScale, FMath::Lerp(A.SkyPower, B.SkyPower, Part) * (1.45f + 0.35f * Dark) * SkyScale * (LooksDown && !Field ? 1.7f + 0.9f * Dark : 1)); // a night one can still find the way in
 	TArray<UMaterialInstanceDynamic*> Painted = Heavens; if (Above) Painted.Add(Above);
 	const float Rain = WeatherMix[(int)EWeather::Rain], Fog = WeatherMix[(int)EWeather::Fog], Snow = WeatherMix[(int)EWeather::Snow], Sand = WeatherMix[(int)EWeather::Sand];
 	const float Overcast = FMath::Clamp(Rain + Fog + Snow + Sand * 0.78f, 0.f, 1.f);
@@ -597,7 +597,7 @@ void ARemasterGame::Light()
 		Floor->SetRelativeLocation(FVector(Room.GetCenter(), FMath::Min(-400., Stage->GetComponentsBoundingBox(true).Min.Z - 100))); Floor->SetRelativeScale3D(FVector(100, 100, 1)); Floor->SetCastShadow(false); Floor->SetCollisionEnabled(ECollisionEnabled::NoCollision); Floor->RegisterComponent();
 	}
 	P.bOverride_DepthOfFieldFstop = P.bOverride_DepthOfFieldSensorWidth = P.bOverride_DepthOfFieldFocalDistance = true; P.DepthOfFieldFstop = 2.2f;
-	P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.5f; P.bOverride_VignetteIntensity = true; P.VignetteIntensity = bOutside ? 0.45f : 0.7f;
+	P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.5f; P.bOverride_VignetteIntensity = true; P.VignetteIntensity = bOutside ? 0.32f : 0.6f;
 	if (LooksDown && !Field) { P.bOverride_LumenSkylightLeaking = true; P.LumenSkylightLeaking = 0.6f; } // Castelia's streets are so deep that no sky would reach their shade
 	P.bOverride_ExpandGamut = P.bOverride_ToneCurveAmount = true; P.ExpandGamut = 0; P.ToneCurveAmount = 0.75f; // the pixel art keeps its own colours
 }
@@ -1168,7 +1168,7 @@ void ARemasterGame::RunScript(float Seconds)
 		int Way = -1, Far = 0; if (!Guide(Where, Way, Far)) { if (++ScriptLost < 60) { ScriptWait = 0.2f; return; } UE_LOG(LogRemaster, Error, TEXT("script: no way from zone %d, %d,%d to %s"), Zone, Hero.At.X, Hero.At.Y, *Where); ScriptLost = 0; Script.RemoveAt(0); return; }
 		ScriptLost = 0; if (!Far && Where[0] != 'z') { Script.RemoveAt(0); if (Way < 0) return; }
 		const FName Keys[] = { TEXT("Gamepad_DPad_Up"), TEXT("Gamepad_DPad_Down"), TEXT("Gamepad_DPad_Left"), TEXT("Gamepad_DPad_Right") };
-		ScriptKey = Keys[Way]; ScriptGoal = Hero.At + STEP[Way] * FMath::Max(Far, 1); ScriptSteps = Far ? 60 : 12; if (bRun) Press(Runs, true); Press(ScriptKey, true); ScriptWait = 0; return;
+		ScriptKey = Keys[Way]; ScriptGoal = Hero.At + STEP[Way] * FMath::Max(Far, 1); ScriptSteps = Far ? 60 : 40; if (bRun) Press(Runs, true); Press(ScriptKey, true); ScriptWait = 0; return;
 	}
 	const int N = FCString::Atoi(*T.Mid(1)); int Way = INDEX_NONE;
 	if (T.Len() > 1 && FString(TEXT("UDLR")).FindChar(T[0], Way))

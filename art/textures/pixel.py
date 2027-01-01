@@ -151,7 +151,7 @@ def blades(w, h, many, seed, low=.5):
     def f():
         a = np.full((h, w), -1); r = random.Random(seed)
         for i in range(many):
-            x = w*(.5 + (r.random() - .5)*.62); lean = (x - w/2)/w*1.5 + r.uniform(-.25, .25); H = h*r.uniform(low, 1)*(1 - abs(x/w - .5)*.5); t = r.choice((2, 3, 3, 4)) if i > many*.45 else r.choice((1, 2)); W = r.choice((2, 3))
+            x = w*(.5 + (r.random() - .5)*.62); lean = (x - w/2)/w*1.5 + r.uniform(-.25, .25); H = h*r.uniform(low, 1)*(1 - abs(x/w - .5)*.5); t = r.choice((3, 3, 4, 4)) if i > many*.45 else r.choice((2, 2, 3)); W = r.choice((2, 3))
             for j in range(int(H)):
                 k = j/H; c = x + lean*h*.42*k*k; q = max(1, round(W*(1 - k**2.2))); b = int(round(c - q/2)); y = h - 1 - j
                 for e in range(q):
