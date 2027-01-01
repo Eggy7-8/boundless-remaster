@@ -110,7 +110,7 @@ def slopes(F):
     """Slanting faces that belong together: (faces, direction upward (flat), corners' ranges along and across, heights)."""
     D = {}
     for f in F:
-        if .25 < f.n.z < .985: d = V((-f.n.x, -f.n.y, 0)).normalized(); D.setdefault((round(d.x, 1), round(d.y, 1)), (d, []))[1].append(f)
+        if .25 < f.n.z < .985 and max(q := [p.x*-f.n.y + p.y*f.n.x for p in f.p]) - min(q) > .3*math.hypot(f.n.x, f.n.y): d = V((-f.n.x, -f.n.y, 0)).normalized(); D.setdefault((round(d.x, 1), round(d.y, 1)), (d, []))[1].append(f)
     for d, G in D.values():
         for g, lo, hi in groups(G, .06):
             s = V((-d.y, d.x, 0)); P = [p for f in g for p in f.p]; a, b = [p.dot(d) for p in P], [p.dot(s) for p in P]; yield g, d, s, min(a), max(a), min(b), max(b), lo.z, hi.z

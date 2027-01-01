@@ -168,14 +168,16 @@ def blossoms(seed, *petals):
                     if c != '.': a[y + j, x + q] = 10 + 'abc'.index(c) + 3*(i % len(petals))
         return a, petals
     return f
-PLANTS = dict(leafskirt=leafskirt, kusa_px=blades(32, 24, 30, 3), kusa_px2=blades(32, 24, 26, 8), tuft_px=blades(14, 9, 8, 4), bloom_a=blossoms(1, 'c85878 f79ab4 ffe48c', 'c8ccdc ffffff ffe48c'), bloom_b=blossoms(2, 'c8ccdc ffffff f8d048', 'd8a030 fce06c e89030'), bloom_c=blossoms(3, 'a02840 e8485c ffe48c', 'd07890 ffb8c8 fff0a0'), bloom_d=blossoms(4, '7a48a8 b878dc ffe48c', 'b8b0d8 f4ecff ffe48c'))
+PLANTS = dict(leafskirt=leafskirt, kusa_px=blades(32, 24, 30, 3), kusa_px2=blades(32, 24, 26, 8), kusa_dark=blades(32, 32, 36, 5, .6), kusa_dark2=blades(32, 32, 32, 12, .6), tuft_px=blades(14, 9, 8, 4), bloom_a=blossoms(1, 'c85878 f79ab4 ffe48c', 'c8ccdc ffffff ffe48c'), bloom_b=blossoms(2, 'c8ccdc ffffff f8d048', 'd8a030 fce06c e89030'), bloom_c=blossoms(3, 'a02840 e8485c ffe48c', 'd07890 ffb8c8 fff0a0'), bloom_d=blossoms(4, '7a48a8 b878dc ffe48c', 'b8b0d8 f4ecff ffe48c'))
+MEADOW = dict(_autumn=tones('6e3420', '96501f', 'c07a26', 'dc9c34', 'eebc48', 'f8d66c', 'fff0a8'), _winter=tones('24506a', '34687c', '4c8490', '68a0a2', '88b8b4', 'a8ccc4', 'c8e0d8'))
+DARK = dict(_=tones('06202a', '0a3034', '10443e', '185844', '226c4a', '328252', '489a5c'), _autumn=tones('220c1c', '381424', '501e28', '6a2c2a', '843e2c', '9c5430', 'b46c36'), _winter=tones('081828', '0e2638', '163648', '204856', '2c5a64', '3c6e74', '508484'))
 def plant(name):
     a = PLANTS[name](); a, petals = a if isinstance(a, tuple) else (a, ())
     for season, R in GREEN.items():
-        grass = name != 'leafskirt'; b = a.copy()
-        if grass and season == '_autumn': R = tones('3a3418', '54501e', '747024', '94902e', 'b4a83a', 'd0c050', 'e8dc78')
+        grass = name != 'leafskirt'; dark = 'dark' in name; b = a.copy()
+        if grass: R = DARK.get(season, DARK['_']) if dark else MEADOW.get(season, R)
         if grass and season == '_winter':      # snow lies on the blades
-            R = np.vstack([R, tones('5f7fae', '9fb8da', 'dfeaf8')]); y = np.arange(len(a))[:, None]/len(a); top = (a >= 0) & (y < .62); b[top] = np.where(a >= 10, a, 9)[top]; b[(a >= 0) & (y >= .62) & (y < .72) & (a < 10)] = 8
+            R = np.vstack([R, tones('5f7fae', '9fb8da', 'dfeaf8')]); r = random.Random(3); y = np.arange(len(a))[:, None]/len(a); end = np.array([(.26 if dark else .36) + r.choice((-.12, -.06, 0, .06, .12)) for _ in range(a.shape[1])]); top = (a >= 0) & (y < end); b[top] = np.where(a >= 10, a, 9)[top]; b[(a >= 0) & (y >= end) & (y < end + .07) & (a < 10)] = 8
         R = np.vstack([R[:10], np.zeros((10 - len(R[:10]), 3)), *[tones(*p.split()) for p in petals]]); im = np.dstack([R[np.maximum(b, 0)], np.where(a >= 0, 255, 0)]); im[a < 0, :3] = R[1]; Image.fromarray(im.astype('uint8')).save(f'{HERE}/px/{name}{"" if season == "_" else season}.png')
 if __name__ == '__main__':
     os.makedirs(HERE + '/px', exist_ok=True)

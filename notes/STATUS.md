@@ -247,3 +247,9 @@ Not done: doors and moving signs don't move, and Running Shoes don't matter yet 
 - The shop (`Shop.cpp`, `convert/shop.py`; made by ChatGPT, tested here): the clerks in the Center buy and sell; stock and badge steps from the ROM
   (`a/2/8/2`, `a/2/8/3`, table in overlay 36), selling at half price. `-ShopCheck`: 0 wrong. Badge steps beyond 0 not seen in the game.
 - The front page (`README.md`) with the progress bar is written by `convert/progress.py` before every commit (`.git/hooks/pre-commit`): tick things off in `notes/progress.json`. The user's own list of what to fix: `notes/FEEDBACK.md`.
+
+## 1 January 2027: grass by season, dark grass, stairs, habitats by part
+
+- Season materials (`_s1`..`_s3`) take their settings from the summer picture (`hd_import.py` `instance`): autumn and winter grass was not cut out. New grass colours; dark grass has its own plants (`hd_kusa_dark_a/b`), set where the ROM has `kusa_ec1s`.
+- `steps()` no longer takes narrow sloping rails for a second flight (Virbank Complex's stairs were 0.5 m too high).
+- The Habitat List has a line for each part of a place where other kinds live (`PARTS` in `Pokedex.cpp`): Tinkatink is only in Virbank Complex outer (zone 456). `-DexCheck` meets 4000 in each of the 95 tables and compares them with the list.

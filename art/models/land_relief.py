@@ -250,7 +250,8 @@ def beam(m, a, b, t, mat, high=None, bevel=.01):
 def steps(mat=None, rise=.17, side=None):
     """Sloping faces with painted steps become steps; what stands or lies stays."""
     def rule(land, slot, F):
-        S = [f for f in F if .25 < f.n.z < .97]; rest = [f for f in F if not .25 < f.n.z < .97]; c = mat or tinted('plaster', main_colour(slot))
+        wide = lambda f: max(q) - min(q) if (q := [p.x*-f.n.y + p.y*f.n.x for p in f.p]) else 0
+        S = [f for f in F if .25 < f.n.z < .97 and wide(f) > .3*math.hypot(f.n.x, f.n.y)]; rest = [f for f in F if f not in S]; c = mat or tinted('plaster', main_colour(slot))
         for g, lo, hi in groups(S, .02):
             kinds = {}
             for f in g: kinds.setdefault((round(f.n.x, 1), round(f.n.y, 1), round(f.n.dot(f.p[0]) + .013, 1)), []).append(f)

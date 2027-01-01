@@ -81,4 +81,5 @@ if __name__ == '__main__':
     for i, k in enumerate((dict(height=3.15, radius=1.06), dict(height=2.75, radius=1.14, trunk=.62, storeys=3, shape=(1, .86, .58)), dict(height=3.45, radius=1.0, trunk=.85))): tree(f'hd_tree_{"abc"[i]}', seed=i + 11, **k)
     for i in range(3): card(Model(f'hd_tuft_{"abc"[i]}'), 'tuft_px', .44, .28, (.2 + i, 1.9 + i), .05, i + 7, .05).save(ao=0)
     for i in range(2): card(Model(f'hd_kusa_{"ab"[i]}'), ('kusa_px', 'kusa_px2')[i], 1.0, .75, (-.15, .9, 2.1), .12, i + 20).save(ao=0)
+    for i in range(2): card(Model(f'hd_kusa_dark_{"ab"[i]}'), ('kusa_dark', 'kusa_dark2')[i], 1.05, 1.0, (-.15, .9, 2.1), .12, i + 30).save(ao=0)
     for i in range(4): card(Model(f'hd_flowers_{"abcd"[i]}'), 'bloom_' + 'abcd'[i], .62, .62, (.1 + i*.3, 1.5 + i*.3), .03, i + 3, .05).save(ao=0)

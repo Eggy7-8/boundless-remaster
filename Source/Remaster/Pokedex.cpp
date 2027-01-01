@@ -183,12 +183,17 @@ void ARemasterHUD::DrawDex(const ARemasterGame& G, int S, float X0, float Y0)
 
 bool ARemasterGame::HasHabitats() const { return Zukan && (Story.Flags.Contains(HABITATS) || Story.Vars.FindRef(0x4153) >= 2); } // the second: Bianca added it before we kept note of that
 
+// Places the Town Map shows as one, but where other kinds live in each part: the list has a line for each. A spot is the area + 1000 * the part.
+static const struct { int Zone, Part; const TCHAR* Name; } PARTS[] = { { 157, 1, TEXT("Desert Resort, entry") }, { 158, 2, TEXT("Desert Resort") }, { 456, 1, TEXT("Virbank Complex outer") }, { 457, 2, TEXT("Virbank Complex inner") }, { 503, 1, TEXT("Relic Passage, east") }, { 504, 2, TEXT("Relic Passage, west") }, { 505, 2, TEXT("Relic Passage, west") } };
+int ARemasterGame::SpotOf(int Of) const { const int I = AreaOf(Of); if (I >= 0) for (const auto& P : PARTS) if (P.Zone == Of) return I + 1000 * P.Part; return I; }
+FString ARemasterGame::PartName(int Spot) const { for (const auto& P : PARTS) if (SpotOf(P.Zone) == Spot) return P.Name; return FString(); }
+
 TArray<ARemasterGame::FDweller> ARemasterGame::Dwellers(int Area, int Way, int Season, bool* bSeasons) const
 {
 	TArray<FDweller> R; const TMap<int, FDex::FGrass>* Tables[] = { &Dex.Wild, &Dex.DarkWild, &Dex.Shaking, &Dex.SurfWild, &Dex.Rippling, &Dex.FishWild };
 	for (int k = 0; k < 6; k++) if (Way < 0 || k == Way) for (const auto& Z : *Tables[k])
 	{
-		if (AreaOf(Z.Key) != Area) continue;
+		if ((Area < 1000 ? AreaOf(Z.Key) : SpotOf(Z.Key)) != Area) continue;
 		const auto& All = Z.Value.Seasons; if (bSeasons && All.Num() == 4) *bSeasons = true;
 		for (int i = 0; i < All.Num(); i++)
 		{
@@ -209,7 +214,7 @@ TArray<ARemasterGame::FDweller> ARemasterGame::Dwellers(int Area, int Way, int S
 TArray<int> ARemasterGame::Habitats() const // along the story's way
 {
 	if (Nature.Only) return Nature.Areas;
-	static constexpr int WAY[] = { 427, 437, 614, 446, 445, 448, 456, 500, 495, 326, 157, 503, 329, 383, 253, 331, 333, 506 }; TArray<int> R; const auto Add = [&](int Of) { if (const int I = AreaOf(Of); I >= 0 && MapPlace(I)) R.AddUnique(I); };
+	static constexpr int WAY[] = { 427, 437, 614, 446, 445, 448, 456, 457, 500, 495, 326, 157, 158, 503, 504, 329, 383, 253, 331, 333, 506 }; TArray<int> R; const auto Add = [&](int Of) { if (const int I = SpotOf(Of); I >= 0 && MapPlace(I % 1000)) R.AddUnique(I); };
 	for (const int Z : WAY) Add(Z);
 	for (const auto* Table : { &Dex.Wild, &Dex.DarkWild, &Dex.Shaking, &Dex.SurfWild, &Dex.Rippling, &Dex.FishWild }) for (const auto& Z : *Table) Add(Z.Key);
 	return R;
@@ -236,7 +241,7 @@ void ARemasterGame::OpenHabitats(int Only) // where the player is, if anyone liv
 {
 	Nature = {}; const TArray<int> All = Habitats(); Nature.Only = Only; Nature.Season = SeasonNow();
 	if (Only) Nature.Areas = All.FilterByPredicate([&](int I) { return Sought(Dwellers(I, -1, -1)) >= 0; });
-	Nature.Area = FMath::Max(0, Habitats().Find(MapHere())); Browse(Only ? SOUGHT : 0); Turn(EScreen::Habitat);
+	Nature.Area = FMath::Max(0, Habitats().Find(SpotOf(Zone))); Browse(Only ? SOUGHT : 0); Turn(EScreen::Habitat);
 }
 
 static constexpr int ABREAST = 7;
@@ -277,7 +282,7 @@ void ARemasterHUD::DrawHabitats(const ARemasterGame& G, int S, float X0, float Y
 	{
 		const int I = All[Top + i]; const bool bOn = Top + i == N.Area; const float Px = 10 + (bOn ? 8 : 0), Py = 35 + i * 22.5f;
 		Slant(X(Px + 2), Y(Py + 2), 168 * S, 20, S, 8, Shade); Slant(X(Px), Y(Py), 168 * S, 20, S, 8, bOn && !N.bIn ? Lit : bOn ? Ink(TEXT("1B5B5E")) : Sheet); DrawRect(bOn ? Aqua : Deep, X(Px), Y(Py + 20), 168 * S, S);
-		if (I == G.MapHere()) DrawRect(Aqua, X(Px + 7), Y(Py + 8), 3 * S, 5 * S); // the player is here
+		if (I == G.SpotOf(G.Zone)) DrawRect(Aqua, X(Px + 7), Y(Py + 8), 3 * S, 5 * S); // the player is here
 		Put(G.AreaName(I), Px + 15, Py + 2, bOn ? 1 : 0.8f); Stamp(G.Dwellers(I, -1, -1), Px + 143, Py + 2);
 	}
 	if (All.Num() > ROWS) { const float Tall = 202.f * ROWS / All.Num(); DrawRect(Sheet, X(4), Y(36), 2 * S, 202 * S); DrawRect(Aqua, X(4), Y(36 + (202 - Tall) * Top / (All.Num() - ROWS)), 2 * S, Tall * S); }
@@ -286,7 +291,7 @@ void ARemasterHUD::DrawHabitats(const ARemasterGame& G, int S, float X0, float Y
 
 	// how they are met there: three kinds, and under them the pages of this one
 	const TCHAR* Kinds[] = { TEXT("Land"), TEXT("Water"), TEXT("Fishing") }; const auto KindOf = [](int P) { return P < 3 ? 0 : P < 5 ? 1 : 2; }; bool Has[6], bAny[3] = {}; for (int p = 0; p < 6; p++) { Has[p] = G.Dwellers(Area, p, N.Season).Num() > 0; bAny[KindOf(p)] |= Has[p]; }
-	bool bOpen = false, bSand = Area == G.AreaOf(157); for (const auto* Table : { &G.Dex.Wild, &G.Dex.DarkWild, &G.Dex.Shaking }) for (const auto& Z : *Table) if (const FObj* Scene = nullptr; G.AreaOf(Z.Key) == Area && G.Data->GetObjectField(TEXT("scenes"))->TryGetObjectField(FString::FromInt(Z.Key), Scene)) bOpen |= (*Scene)->GetBoolField(TEXT("outside"));
+	bool bOpen = false, bSand = Area % 1000 == G.AreaOf(157); for (const auto* Table : { &G.Dex.Wild, &G.Dex.DarkWild, &G.Dex.Shaking }) for (const auto& Z : *Table) if (const FObj* Scene = nullptr; G.SpotOf(Z.Key) == Area && G.Data->GetObjectField(TEXT("scenes"))->TryGetObjectField(FString::FromInt(Z.Key), Scene)) bOpen |= (*Scene)->GetBoolField(TEXT("outside"));
 	const TCHAR* Names[] = { bSand ? TEXT("Sand") : bOpen ? TEXT("Tall grass") : TEXT("Cave"), TEXT("Dark grass"), !bOpen ? TEXT("Dust cloud") : Has[0] ? TEXT("Rustling grass") : TEXT("Flying shadow"), TEXT("Surfing"), TEXT("Rippling water"), TEXT("Fishing") };
 	for (int k = 0; k < 3; k++)
 	{
@@ -338,6 +343,16 @@ void ARemasterGame::CheckDex(const FObj& Scenes)
 		const auto Lives = [](const TArray<FDweller>& In, int Index) { return In.ContainsByPredicate([&](const FDweller& D) { return D.Index == Index; }); };
 		Is(Lives(Land, 504) && !Lives(Dwellers(Way, 5, 0), 504) && All.Num() > Land.Num() && !Dwellers(-2, -1, -1).Num(), TEXT("who lives on Route 19")); Dwellers(AreaOf(446), 3, 0, &bFour); Is(bFour, TEXT("Route 20's water has seasons"));
 		for (int p = 0; p < 6; p++) { int Sum = 0; for (const FDweller& D : Dwellers(Way, p, 0)) Sum += D.Most; Is(Sum == (p == 1 ? 0 : 100), TEXT("the chances of a page make 100")); }
+		const int Outer = SpotOf(456), Inner = SpotOf(457), Tink = 834; Is(Lives(Dwellers(Outer, 0, 0), Tink) && !Lives(Dwellers(Inner, -1, -1), Tink) && Lives(Dwellers(AreaOf(456), 0, 0), Tink), TEXT("Tinkatink lives outside Virbank Complex, not inside"));
+		const TMap<int, FDex::FGrass>* Tables[] = { &Dex.Wild, &Dex.DarkWild, &Dex.Shaking, &Dex.SurfWild, &Dex.Rippling, &Dex.FishWild }; static constexpr int KINDS[] = { 0, 3, 4, 1, 5, 2 }, TIMES = 4000; int Lists = 0; double Off = 0; // what one meets against what the list says
+		for (int p = 0; p < 6; p++) for (const auto& Z : *Tables[p])
+		{
+			TMap<int, int> Came; for (int i = 0; i < TIMES; i++) Came.FindOrAdd(Dex.Meet(Any, Z.Key, KINDS[p]).Index)++;
+			const auto Said = Dwellers(SpotOf(Z.Key), p, SeasonNow()); int Listed = 0; Lists++;
+			for (const FDweller& D : Said) { const double Of = 100. * Came.FindRef(D.Index) / TIMES; Listed += Came.FindRef(D.Index); Off = FMath::Max(Off, FMath::Max(D.Least - Of, Of - D.Most)); }
+			Is(Listed == TIMES, *FString::Printf(TEXT("zone %d, page %d: someone is met who is not listed"), Z.Key, p));
+		}
+		UE_LOG(LogRemasterDex, Display, TEXT("%d tables met %d times each: at most %.1f points off the list"), Lists, TIMES, Off); Is(Off < 4, TEXT("wild Pokemon come as often as the list says"));
 		Story.Flags.Add(0xF000 + Way); Is(Habitats().Num() == 1 && Habitats()[0] == Way, TEXT("only known places are listed")); for (const FDweller& D : All) { Is(Counted(All, false) < All.Num(), TEXT("not all met yet")); Story.Seen.Add(D.Index); } Is(Counted(All, false) == All.Num() && !Counted(All, true), TEXT("all met, none caught"));
 		Story = Kept;
 	}

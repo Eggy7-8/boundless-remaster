@@ -82,7 +82,7 @@ MASTERS = (('M_HD', 'plain'), ('M_HD_Leaf', 'leaf'), ('M_HD_Cut', 'cut'), ('M_HD
 linear = lambda h: [c/12.92 if c <= .04045 else ((c + .055)/1.055)**2.4 for c in (int(h[i:i+2], 16)/255 for i in (0, 2, 4))]
 seasons_file = HD + '/seasons.json'; seasons = json.load(open(seasons_file)) if os.path.exists(seasons_file) else {}; made = {}
 def instance(asset, slot, tex):
-    name, _, tint = slot[3:].partition('__'); s = SETS.get(tex, {}); special = 'clear' if name in ('clear', 'beam') else name if name in ('window', 'water', 'smoke') else 'window' if name == 'glass' else 'leaf' if name.endswith('_ramp') or name == 'leaf_flat' else 'cut' if s.get('cutout') else 'plain'
+    name, _, tint = slot[3:].partition('__'); s = SETS.get(tex) or SETS.get(name, {}); special = 'clear' if name in ('clear', 'beam') else name if name in ('window', 'water', 'smoke') else 'window' if name == 'glass' else 'leaf' if name.endswith('_ramp') or name == 'leaf_flat' else 'cut' if s.get('cutout') else 'plain'
     path = f'{TO}/materials/{asset}'; i = u.load_asset(path) if lib.does_asset_exist(path) else tools.create_asset(asset, TO + '/materials', u.MaterialInstanceConstant, u.MaterialInstanceConstantFactoryNew()); mel.set_material_instance_parent(i, M[special])
     t = texture(tex); n = None if os.path.exists(f'{ROOT}/art/textures/px/{tex}.png') else texture(tex, True) if s.get('bump') else None      # pixel art has its light drawn in
     if t: mel.set_material_instance_texture_parameter_value(i, 'Tex', t)

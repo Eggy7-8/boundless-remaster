@@ -157,9 +157,11 @@ def flowers(kind, many=3, up=0):
             for k in range(many): q = f.at(i + land.r.uniform(.2, .8), j + land.r.uniform(.2, .8)); land.put(kind + land.r.choice('ab'), q - V((0, 0, up)), land.r.uniform(0, 360), land.r.uniform(.8, 1.15))
     return rule
 def tall_grass(land, slot, F):
+    shade = [f for s, G in land.S.items() if re.fullmatch('kusa_ec1s', key(s)) for f in G]; spots = {(math.floor(f.middle.x), math.floor(f.middle.y)) for f in shade}      # the tiles of the dark kind have pictures of their own
     for f, i, j, p in cells(F):
+        kind = 'hd_kusa_dark_' if (math.floor(p.x), math.floor(p.y)) in spots else 'hd_kusa_'
         s = min((f.at(i + 1, j) - f.at(i, j)).length, 1)
-        for k in range(4): q = f.at(i + .25 + .5*(k % 2) + land.r.uniform(-.09, .09), j + .25 + .5*(k//2) + land.r.uniform(-.09, .09)); land.put('hd_kusa_' + land.r.choice('ab'), q - V((0, 0, .12)), land.r.uniform(0, 360), s*land.r.uniform(.92, 1.12))
+        for k in range(4): q = f.at(i + .25 + .5*(k % 2) + land.r.uniform(-.09, .09), j + .25 + .5*(k//2) + land.r.uniform(-.09, .09)); land.put(kind + land.r.choice('ab'), q - V((0, 0, .12)), land.r.uniform(0, 360), s*land.r.uniform(.92, 1.12))
 def tufts(land, slot, F):
     for f, i, j, p in cells(F):
         for k in range(3): q = f.at(i + land.r.uniform(.2, .8), j + .1); land.put('hd_tuft_' + land.r.choice('abc'), V((q.x, q.y + land.r.uniform(-.2, .2), min(c.z for c in f.p) - .19)), land.r.uniform(0, 360), land.r.uniform(.9, 1.4))

@@ -82,6 +82,8 @@
  "leafskirt": {"metres": 2, "rough": 0.9, "bump": 0, "cutout": true, "season": ["leafskirt_spring", "leafskirt", "leafskirt_autumn", "leafskirt_winter"], "values": {"Sway": 5, "Bend": 0}},
  "kusa_px": {"metres": 2, "rough": 0.9, "bump": 0, "cutout": true, "season": ["kusa_px", "kusa_px", "kusa_px_autumn", "kusa_px_winter"], "values": {"Sway": 4, "Bend": 1, "SnowOn": 0}},
  "kusa_px2": {"metres": 2, "rough": 0.9, "bump": 0, "cutout": true, "season": ["kusa_px2", "kusa_px2", "kusa_px2_autumn", "kusa_px2_winter"], "values": {"Sway": 4, "Bend": 1, "SnowOn": 0}},
+ "kusa_dark": {"metres": 2, "rough": 0.9, "bump": 0, "cutout": true, "season": ["kusa_dark", "kusa_dark", "kusa_dark_autumn", "kusa_dark_winter"], "values": {"Sway": 4, "Bend": 1, "SnowOn": 0}},
+ "kusa_dark2": {"metres": 2, "rough": 0.9, "bump": 0, "cutout": true, "season": ["kusa_dark2", "kusa_dark2", "kusa_dark2_autumn", "kusa_dark2_winter"], "values": {"Sway": 4, "Bend": 1, "SnowOn": 0}},
  "tuft_px": {"metres": 2, "rough": 0.9, "bump": 0, "cutout": true, "season": ["tuft_px", "tuft_px", "tuft_px_autumn", "tuft_px_winter"], "values": {"Sway": 4, "Bend": 1, "SnowOn": 0}},
  "bloom_a": {"metres": 2, "rough": 0.9, "bump": 0, "cutout": true, "season": ["bloom_a", "bloom_a", "bloom_a_autumn", "bloom_a_winter"], "values": {"Sway": 4, "Bend": 1, "SnowOn": 0}},
  "bloom_b": {"metres": 2, "rough": 0.9, "bump": 0, "cutout": true, "season": ["bloom_b", "bloom_b", "bloom_b_autumn", "bloom_b_winter"], "values": {"Sway": 4, "Bend": 1, "SnowOn": 0}},

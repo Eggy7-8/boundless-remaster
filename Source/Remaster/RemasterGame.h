@@ -110,7 +110,7 @@ public:
 	// its Habitat List. Page: the table, 0 tall grass, 1 dark grass, 2 rustling grass, 3 surfing, 4 rippling water, 5 fishing; bIn: the cursor is among the Pokemon; bFrom: the page was opened there
 	struct FDweller { int Index, Least, Most, Low, High; }; // Least, Most: its chance of 100 where it is met, by part of the place; Low, High: its levels
 	struct { int Area = -1, Page = 0, Season = 0, Pick = 0; bool bIn = false, bFrom = false; int Only = 0; TArray<int> Areas; } Nature; /* Only: the kind that is looked for, and where it lives */ bool HasHabitats() const; TArray<int> Habitats() const; TArray<FDweller> Dwellers(int Area, int Page, int Season, bool* bSeasons = nullptr) const; // Page, Season: -1 for all of them
-	int Counted(const TArray<FDweller>& Some, bool bCaught) const; void OpenHabitats(int Only = 0); int Sought(const TArray<FDweller>& In) const; void Browse(int Way); void PlayHabitats(int Along, int Across, int Side); int AreaOf(int Of) const; FString AreaName(int I) const;
+	int Counted(const TArray<FDweller>& Some, bool bCaught) const; void OpenHabitats(int Only = 0); int Sought(const TArray<FDweller>& In) const; void Browse(int Way); void PlayHabitats(int Along, int Across, int Side); int AreaOf(int Of) const; int SpotOf(int Of) const; FString PartName(int Spot) const; FString AreaName(int I) const;
 	TSharedPtr<struct FCard> Card; int CardSide = 0, CardPick = 0; double CardTurned = -9, CardSince = 0; // the Trainer Card: Card.cpp. CardPick: the badge
 	TArray<int> Goods(int FromPocket = INDEX_NONE) const; // in this pocket
 	// FieldItems.cpp
