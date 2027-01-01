@@ -126,26 +126,32 @@ def tower(m):
         m.cyl((x,y,z+1.32),(x,y,z+1.51),.067,light('ffcf57'))
 
 def greenhouse(m):
-    # Seven glazed bays on a raised kerb. Section follows the original bent ribs.
+    # Six glazed bays on a kerb; every pane is blue with a pale band drawn over it, the ribs dark. Section follows the original bent ribs.
     path=[(-1.76,.21),(-1.76,1.11),(-1.76,1.96),(-1.53,2.58),(-.89,3.17),(0,3.39),(.89,3.17),(1.53,2.58),(1.76,1.96),(1.76,1.11),(1.76,.21)]
-    frame=metal('778790')
-    m.box((-4.13,-1.81,.125),(4,1.81,.31),frame,.035)
-    for j in range(7):
-        x=-4.07+j*1.145
+    frame,rib=metal('5b626c'),metal('737b86')
+    m.box((-4.13,-1.81,.125),(4,1.81,.31),frame,.03)
+    w=8.01/6
+    for j in range(6):
+        x=-4.07+j*w
         for i,((y,z),(v,h)) in enumerate(zip(path,path[1:])):
             T=put(x,y,z,Matrix.Rotation(atan2(h-z,v-y),4,'X'))
             L=hypot(v-y,h-z)
-            m.box((.035,.035,-.09),(1.11,L-.035,.004),glass('92d0e9' if i%3 else 'a2dbef'),.022,M=T,segments=1)
-    for i in range(8):m.tube([(-4.07+i*1.145,y,z) for y,z in path],.057,frame,8)
-    for y,z in path:m.cyl((-4.07,y,z),(3.94,y,z),.055,frame,8)
+            def glazing():
+                m.box((.03,.03,-.09),(w-.03,L-.03,.0),glass('4f8fc4' if i%2 else '5a9cd0'),0,M=T)
+                a,b=(.52,.86) if i<5 else (.14,.48)
+                m.quad([(.09,L*a,.004),(w-.09,L*a,.004),(w-.09,L*b,.004),(.09,L*b,.004)],glass('86bfe6'),M=T)
+                m.quad([(.09,L*(.10 if i<5 else .84),.004),(w-.09,L*(.10 if i<5 else .84),.004),(w-.09,L*(.16 if i<5 else .90),.004),(.09,L*(.16 if i<5 else .90),.004)],glass('3f78ac'),M=T)
+            plain(m,glazing)
+    for i in range(7):m.tube([(-4.07+i*w,y,z) for y,z in path],.075,frame,6)
+    for y,z in path:m.cyl((-4.07,y,z),(3.94,y,z),.055,rib if z>2 else frame,6)
     for x in (-4.07,3.94):
-        m.prism(path,x-.025,x+.025,glass('b0e1f3'),.015,axis='x')
-        for y in (-.59,.59):m.cyl((x,y,.28),(x,y,3.23),.052,frame,8)
-        for z,y in ((1.12,1.76),(1.96,1.76),(2.6,1.50)):m.cyl((x,-y,z),(x,y,z),.055,frame,8)
+        m.prism(path,x-.02,x+.02,glass('6fb0de'),.01,axis='x')
+        for y in (-.59,.59):m.cyl((x,y,.28),(x,y,3.23),.06,frame,6)
+        for z,y in ((1.12,1.76),(1.96,1.76),(2.6,1.50)):m.cyl((x,-y,z),(x,y,z),.055,frame,6)
 
 def plane(m,prop):
     accent=metal('da9d22') if prop else metal('256b97')
-    body=metal('e2e1df')
+    body=metal('d0d2d4')
     tire=flat('30313b')
     # Stations from nose to tail: y, centre height, half width, half height.
     stations=([(-2.72,1.14,.18,.17),(-2.54,1.15,.35,.30),(-2.39,1.16,.39,.35),
@@ -162,7 +168,7 @@ def plane(m,prop):
     rings=[station(s) for s in stations]
     for j,(a,b) in enumerate(zip(rings,rings[1:])):
         mat=accent if prop and j in (0,1,8,10) else body
-        skin(m,[b,a],mat,True)
+        plain(m,lambda:skin(m,[b,a],mat,True))      # the rings of the seams would shade its few corners
     for i in (0,-1):
         p=rings[i]
         m.prism([(a,c) for a,b,c in p],p[0][1]-.01,p[0][1]+.01,steel,.004)

@@ -13,7 +13,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogRemasterStones, Log, All);
 
 namespace
 {
-constexpr float TILE = 100, SHAKE = 0.5f, HOVER = 0.3f; constexpr int FIRST = 200, FAR = 32, STONE_PUSH = 1742, STONE_HIT = 1699, STONE_SHAKE = 1370; // FIRST: the first stone's number among the people
+constexpr float TILE = 100, SHAKE = 0.5f, HOVER = 0.08f; constexpr int FIRST = 200, FAR = 32, STONE_PUSH = 1742, STONE_HIT = 1699, STONE_SHAKE = 1370; // FIRST: the first stone's number among the people HOVER: the model has its dark spot .3 m below the stone
 const FIntPoint STEP[] = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
 struct FStones { TArray<FIntPoint> At, Crystals, Beams; };
 

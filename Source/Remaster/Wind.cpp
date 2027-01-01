@@ -78,7 +78,9 @@ bool ARemasterGame::Blown() // at the end of a step and while standing: does the
 
 void ARemasterGame::PlayWind(float Seconds)
 {
-	if (!Gale) return; auto& W = *Gale; const auto Sound = [&](int Se, float Long = 0) { if (Speaker) Speaker->Play(Se, false, Long); };
+	if (!Gale) return; auto& W = *Gale; auto& L = WeatherLuck;
+	const auto Dust = [&](FVector At) { if (Stage) for (int i = 0; i < 9; i++) { const float Life = L.FRandRange(0.3f, 0.6f); Sparks.Add({ Base + At * TILE + FVector(L.FRandRange(-35, 35), L.FRandRange(-10, 30), 0), FVector(L.FRandRange(-130, 130), L.FRandRange(20, 160), 50), Life, Life, float(L.FRandRange(6.f, 12.f)), 0, FLinearColor(0.34f, 0.31f, 0.25f, 0.6f), 0 }); } }; // Puff's is white, and blinds in this dark hall
+	const auto Sound = [&](int Se, float Long = 0) { if (Speaker) Speaker->Play(Se, false, Long); };
 	if (W.Blast < 0) { if (W.bOn && W.On(Hero.At) != STILL && !Runner.On() && !bMenu && !Pages.Num() && OnShow == EScreen::None && Spotter < 0 && !Staging && !FadeTo) W.Clock = FMath::Min(BLOWS, W.Clock + Seconds * RATE); }
 	else if (FFigure* F = W.Id == 255 ? &Hero : Who(W.Id); !F) W.Blast = -1;
 	else
@@ -94,11 +96,11 @@ void ARemasterGame::PlayWind(float Seconds)
 			F->Raise = FMath::Sin(PI * Gone) * (W.bOut ? 2.2f : W.bOver ? 1.3f : 0.35f);
 			for (auto& C : W.Crates) if (W.bOut && C.Broken < 0 && Line >= C.At.Y)
 			{
-				C.Broken = 0; Sound(SE_CRATE); for (auto* M : C.Whole) M->SetVisibility(false); for (auto& B : C.Bits) B.Key->SetVisibility(true); if (Stage) Puff(Base + (FVector(C.At) + FVector(0.5f, 0.5f, 0.6f)) * TILE, 40);
+				C.Broken = 0; Sound(SE_CRATE); for (auto* M : C.Whole) M->SetVisibility(false); for (auto& B : C.Bits) B.Key->SetVisibility(true); Dust(FVector(C.At) + FVector(0.5f, 0.5f, 0.6f));
 			}
 			if (F->Moving <= 0)
 			{
-				W.bDown = true; F->bStill = false; F->Raise = 0; F->Facing = W.bOut ? SOUTH : NORTH; F->From = F->At; Sound(W.bAgainst || W.Id != 255 ? SE_AGAINST : SE_LAND); if (Stage) Puff(Base + Place(*F), 30);
+				W.bDown = true; F->bStill = false; F->Raise = 0; F->Facing = W.bOut ? SOUTH : NORTH; F->From = F->At; Sound(W.bAgainst || W.Id != 255 ? SE_AGAINST : SE_LAND); Dust(Place(*F) / TILE);
 				if (W.bAgainst) if (FFigure* P = People.FindByPredicate([&](const FFigure& Q) { return Q.At == F->At + FIntPoint(0, 1); })) // a trainer one is blown against looks up, and wants a battle
 				{
 					const int Looked = P->Facing; P->Facing = NORTH; if (Sees(*P)) F->Facing = SOUTH; else P->Facing = Looked; if (Stage) Pose(*P, false);
@@ -119,14 +121,14 @@ void ARemasterGame::PlayWind(float Seconds)
 	}
 	if (W.bHum && ((W.HumLeft -= Seconds) <= 0 || Force != W.Heard)) { const float Loud[] = { 0.3f, 0.55f, 0.9f }; W.Heard = Force; W.HumLeft = 1; if (Speaker) Speaker->Play(SE_HUM, false, 1.1f, Loud[Force]); } // shortcut: louder, not higher as in the ROM; when the speaker can bend a pitch
 	// the air: thin lines and dust just over the open floor, longer and closer together until it blows
-	const float Grows = Force == 2 ? 1 : Force ? 0.15f + 0.45f * (W.Clock - RISES) / (BLOWS - RISES) : 0; const bool bDust = !Grows; auto& L = WeatherLuck;
-	for (W.Streaks += Seconds * (bDust ? 5 : 190 * Grows); W.Streaks >= 1; W.Streaks--)
+	const float Grows = Force == 2 ? 1 : Force ? 0.15f + 0.45f * (W.Clock - RISES) / (BLOWS - RISES) : 0; const bool bDust = !Grows;
+	for (W.Streaks += Seconds * (bDust ? 8 : 520 * Grows); W.Streaks >= 1; W.Streaks--)
 	{
-		const FIntPoint T = Hero.At + FIntPoint(L.RandRange(-13, 13), L.RandRange(-9, 7)); int Clear = 0; while (Clear < 9 && W.On(T + FIntPoint(0, Clear)) == OPEN && Open(Ground(T + FIntPoint(0, Clear)))) Clear++;
+		const FIntPoint T = Hero.At + FIntPoint(L.RandRange(-17, 17), L.RandRange(-15, 8)); int Clear = 0; while (Clear < 9 && W.On(T + FIntPoint(0, Clear)) == OPEN && Open(Ground(T + FIntPoint(0, Clear)))) Clear++;
 		if (Clear < 2 || Sparks.Num() > 260) continue; // the last tile before a wall is half hidden behind nothing, the lines are drawn over everything
 		const FVector At = Base + FVector(T.X + L.FRand(), T.Y + L.FRand() * 0.5f, Height(T) + L.FRandRange(0.06f, 0.5f)) * TILE; const float Pace = FMath::Min(FMath::Lerp(3.f, 13.f, Grows), (Clear - 1) / 0.5f), Life = FMath::Clamp((Clear - 1) / Pace - 0.35f, 0.14f, 0.45f);
-		if (bDust || L.FRand() < 0.35f) Sparks.Add({ At, FVector(L.FRandRange(-12, 12), Pace * TILE * 0.8f, 6), Life, Life, float(L.FRandRange(4.f, 7.f)), 0, FLinearColor(0.50f, 0.46f, 0.36f, 0.55f), 0 });
-		else Sparks.Add({ At, FVector(0, Pace * TILE, 0), Life, Life, 3, 0, FLinearColor(0.52f, 0.63f, 0.64f, 0.16f + 0.24f * Grows), 2 });
+		if (bDust || L.FRand() < 0.35f) Sparks.Add({ At, FVector(L.FRandRange(-12, 12), Pace * TILE * 0.8f, 6), Life, Life, float(L.FRandRange(4.f, 7.f)), 0, FLinearColor(0.58f, 0.53f, 0.41f, 0.7f), 0 });
+		else Sparks.Add({ At, FVector(0, Pace * TILE, 0), Life, Life, 3, 0, FLinearColor(0.60f, 0.72f, 0.72f, 0.25f + 0.35f * Grows), 2 });
 	}
 }
 

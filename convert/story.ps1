@@ -1,4 +1,4 @@
-# Plays the story by itself, from "New game" to the fifth badge and the mouth of Chargestone Cave, and says where it got stuck. Saves are its own (saves\story*.sav), never the player's.
+# Plays the story by itself, from "New game" to the sixth badge and the plane to Lentimas Town, and says where it got stuck. Saves are its own (saves\story*.sav), never the player's.
 #   .\convert\story.ps1            three pieces side by side, each from the save the last good run left before it (about 6 minutes)
 #   .\convert\story.ps1 -InOrder   one unbroken run, needed when a piece or the start of the story has changed (about 20)     -From 5: from that piece on
 param([int]$From = 1, [int]$Only = 0, [switch]$InOrder)
@@ -33,7 +33,14 @@ $pieces = @(    # what it should reach, and the way there
     @(552, '+: rN:z191 W1 G rN:37,24 W1 G rN:z552 W1 G'),
     @(552, '+: rN:p1 A W1 G'),
     @(191, '+: rN:p0 A W1 G W2 G'),
-    @(194, '+:P430:80 rN:z106 W1 G rN:z96 W1 G rN:z331 W1 G rN:43,21 W1 G rN:42,21 W1 G W1 G +: rN:z331 W1 G rN:8,13 W1 G rN:6,13 W1 G W1 G +: rN:z194 W1 G')
+    @(194, '+:P430:80 rN:z106 W1 G rN:z96 W1 G rN:z331 W1 G rN:43,21 W1 G rN:42,21 W1 G W1 G +: rN:z331 W1 G rN:8,13 W1 G rN:6,13 W1 G W1 G +: rN:z194 W1 G'),
+    @(196, '+:P430:80 rN:z195 W1 G rN:9,50 W1 G +: rN:16,39 L1 W2 G rN:8,26 R1 W2 G rN:25,16 L1 W2 G rN:24,16 D1 W2 G +: rN:47,42 W1 G W1 G rN:60,41 D1 W2 G rN:z196 W1 G'),
+    @(107, '+: rN:46,14 L1 W2 G rN:43,13 U1 W2 G +: rN:z195 W1 G rN:z107 W1 G rN:38,45 W1 G W1 G'),
+    @(338, '+: rN:z337 W1 G rN:40,20 W1 G +: rN:z338 W1 G rN:p0 A W1 G W1 G'),
+    @(342, '+: rN:z339 W1 G +: rN:z340 W1 G +: rN:z341 W1 G +: rN:z342 W1 G rN:16,11 U1 A W1 G W4 G'),
+    @(108, '+:P430:80 rN:z341 W1 G rN:z340 W1 G rN:z339 W1 G rN:z338 W1 G rN:z337 W1 G +: rN:z107 W1 G rN:z108 W1 G rN:11,48 W1 G W2 G +:'),
+    @(107, "$strong rN:p3 A W1 G W2 G rN:z107 W1 G W2 G"),
+    @(111, '+: rN:z111 W1 G rN:p4 A W1 G W3 G W12 G')
 )
 if ($Only) # one piece, with a save of its own so that several can run side by side
 {

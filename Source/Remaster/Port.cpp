@@ -11,7 +11,7 @@ namespace
 {
 constexpr int TOLD = 0xF102; // a flag of our own: the clerk has told of global access
 constexpr int CLERK = 361, HORN = 1757; // her pictures; the ROM's deep horn of three notes
-constexpr int LONGEST = 34; // letters a line
+constexpr int LONGEST = 32; // letters a line
 enum { SEE_MAP, SAIL, TEAMS, REPLACE }; // Voyage.Ask
 enum { NOTHING, LOOK, CHOOSE, SAVE };   // Voyage.Next, once the clerk has spoken; the first three are Voyage.Map's too
 bool Champion(const FStory& S) { return S.Flags.Contains(CLEARED); }

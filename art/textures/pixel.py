@@ -107,15 +107,57 @@ def speckle(seed, chips=34, patch=.16, cracks=0):
             for _ in range(s.r.randrange(9, 17)): s.dot(x, y, 1); s.dot(x, y + 1, 4); x += s.r.choice((0, 1, 1)); y += s.r.choice((-1, 0, 1))
         return s
     return f
+def asphalt():
+    """A runway: wide, dark, calm; a few large faint patches, single chips, one or two cracks."""
+    s = Sheet(256, 61); n = noise(256, 64, 61)*.7 + noise(256, 16, 62)*.3; s.a[n < .22] = 2
+    for _ in range(420): x, y = s.r.randrange(256), s.r.randrange(256); s.dot(x, y, 4); s.dot(x, y + 1, 2)
+    for _ in range(40): s.row(s.r.randrange(256), s.r.randrange(256), s.r.choice((2, 3, 4)), s.r.choice((2, 4)))
+    for _ in range(3):
+        x, y = s.r.randrange(256), s.r.randrange(256)
+        for _ in range(s.r.randrange(22, 40)): s.dot(x, y, 1); x += s.r.choice((0, 1, 1)); y += s.r.choice((-1, 0, 1))
+    return s
 def pavers(w, h, seed, odd=.2):
     """Street stones in courses, thin joints."""
     def f():
         s = courses(w, h, seed, odd, 1)(); s.a[s.a == 5] = 4; return s
     return f
-DRAWN = dict(grass=grass, dirt_path=dirt_path, sand=sand, planks=boards(16, 21), wood=boards(32, 22, False), plaster=plaster, brick=courses(16, 8, 23), roof_tiles=roof_tiles, cliff_rock=rocks(31, 26), cliff_sand=rocks(32, 26), rock_grey=rocks(33, 30), cliff_top=rocks(34, 30), stone_wall=rocks(35, 34), bark=bark, metal_painted=metal_painted, michi02b=pavers(16, 8, 41), **{n: speckle(50 + i) for i, n in enumerate(('michi01b', '17miti00', '17miti02', 'c3_yuka', 'c3bay_yuka1', 'c3bay_yuka1_2', 'c3bay_yuka3', 'gake_michi', 'd0yuka_001', 'd0yuka_002', 'in27yuka001', '17kabe01', 'c3_line'))}, **{n: sand for n in ('sabaku01', 'sabaku_e01', 'sabaku_el_1o')}, carpet=speckle(70, 60, 0))
-COLOUR = dict(grass=(92, 158, 62), dirt_path=(206, 172, 110))
+def crystal():
+    """Glowing crystal: long facets, upright streaks, a few glints."""
+    s = Sheet(64, 61)
+    for x in range(0, 64, 8): t = s.r.choice((2, 3, 3, 4)); s.a[:, x:x+8] = t; s.col(x, 0, 64, min(5, t + 1))
+    for _ in range(26): x, y, h = s.r.randrange(64), s.r.randrange(64), s.r.randrange(5, 16); [s.dot(x + q//4, y + q, 4 if x % 2 else 2) for q in range(h)]
+    for _ in range(9): x, y = s.r.randrange(64), s.r.randrange(64); s.stamp(x, y, ['.6.', '656', '.6.'] if x % 3 == 0 else ['6', '6', '5'])
+    return s
+def charge_floor():
+    """Chargestone Cave's ground: calm packed stone, few marks, four metres before it repeats."""
+    s = Sheet(128, 65); n = noise(128, 32, 65)*.6 + noise(128, 8, 66)*.4; s.a[n < .22] = 2
+    for _ in range(46): x, y, w = s.r.randrange(128), s.r.randrange(128), s.r.choice((2, 2, 3, 4)); s.row(x, y, w, 4); s.row(x, y + 1, w, 2)
+    for _ in range(5):
+        x, y = s.r.randrange(128), s.r.randrange(128)
+        for _ in range(s.r.randrange(8, 15)): s.dot(x, y, 1); s.dot(x, y + 1, 4); x += s.r.choice((0, 1, 1)); y += s.r.choice((-1, 0, 1))
+    return s
+def zigzag():
+    """The Celestial Tower's blue floor: a band of zigzags."""
+    s = Sheet(64, 62)
+    for y in range(64):
+        for x in range(64): k = (y + abs(x % 16 - 8)) % 16; s.dot(x, y, 1 if k in (0, 8) else 4 if k in (1, 9) else 3 if k < 8 else 2)
+    return s
+def cobbles(seed):
+    """Rounded stones in rows, pale."""
+    def f():
+        s = Sheet(64, seed, 1)
+        for k, y in enumerate(range(0, 64, 8)):
+            x = -3 if k % 2 else 0; end = x + 64
+            while x < end:
+                w = s.r.choice((9, 11, 13)); w = end - x if end - x < w + 7 else w; t = s.r.choice((3, 3, 4, 2))
+                for j in range(1, 8): c = j in (1, 7); s.row(x + 1 + c, y + j, w - 1 - 2*c, t + (1 if j == 1 else -1 if j == 7 else 0))
+                s.col(x + 1, y + 2, 4, t + 1); x += w
+        return s
+    return f
+DRAWN = dict(asphalt=asphalt, crystal=crystal, tower_zigzag=zigzag, tower_cobble=cobbles(63), tower_block=courses(32, 16, 64, .35), grass=grass, dirt_path=dirt_path, sand=sand, planks=boards(16, 21), wood=boards(32, 22, False), plaster=plaster, brick=courses(16, 8, 23), roof_tiles=roof_tiles, cliff_rock=rocks(31, 26), cliff_sand=rocks(32, 26), rock_grey=rocks(33, 30), cliff_top=rocks(34, 30), stone_wall=rocks(35, 34), bark=bark, metal_painted=metal_painted, michi02b=pavers(16, 8, 41), **{n: speckle(50 + i) for i, n in enumerate(('michi01b', '17miti00', '17miti02', 'c3_yuka', 'c3bay_yuka1', 'c3bay_yuka1_2', 'c3bay_yuka3', 'gake_michi', 'd0yuka_001', 'd0yuka_002', 'in27yuka001', '17kabe01', 'c3_line'))}, **{n: sand for n in ('sabaku01', 'sabaku_e01', 'sabaku_el_1o')}, carpet=speckle(70, 60, 0))
+COLOUR = dict(asphalt=(92, 95, 102), grass=(92, 158, 62), dirt_path=(206, 172, 110))
 def drawn(name):
-    s = DRAWN[name](); R = ramp(COLOUR.get(name, mean(name))); k = dict(grass=(.62, 1.45), plaster=(.55, 1.16), roof_tiles=(.45, 1.16), cliff_rock=(.56, 1.3), cliff_top=(.56, 1.25), dirt_path=(.5, 1.16), planks=(.42, 1.14), wood=(.5, 1.12), michi02b=(.62, 1.16), metal_painted=(.55, 1.12), carpet=(.7, 1.1), stone_wall=(.5, 1.2), c3_yuka=(.6, 1.25), c3bay_yuka1=(.6, 1.25), c3bay_yuka1_2=(.6, 1.25)).get(name); R = ramp(COLOUR.get(name, mean(name)), 7, *k) if k else R
+    s = DRAWN[name](); R = ramp(COLOUR.get(name) or mean(name)); k = dict(asphalt=(.82, 1.16), tower_cobble=(.5, 1.14), tower_block=(.5, 1.1), grass=(.62, 1.45), plaster=(.55, 1.16), roof_tiles=(.45, 1.16), cliff_rock=(.56, 1.3), cliff_top=(.56, 1.25), dirt_path=(.5, 1.16), planks=(.42, 1.14), wood=(.5, 1.12), michi02b=(.62, 1.16), metal_painted=(.55, 1.12), carpet=(.7, 1.1), stone_wall=(.5, 1.2), c3_yuka=(.6, 1.25), c3bay_yuka1=(.6, 1.25), c3bay_yuka1_2=(.6, 1.25)).get(name); R = ramp(COLOUR.get(name) or mean(name), 7, *k) if k else R
     return R[np.clip(s.a, 0, 6)]
 def joints(m):
     """Broken lines become whole, single specks go."""
@@ -184,5 +226,5 @@ if __name__ == '__main__':
     for name in PLANTS:
         if not sys.argv[1:] or name in sys.argv[1:]: plant(name)
     for name, s in SETS.items():
-        if sys.argv[1:] and name not in sys.argv[1:] or s.get('cutout') or '_ramp' in name or name == 'leaf_flat' or not os.path.exists(f'{HERE}/{name}.png'): continue
+        if sys.argv[1:] and name not in sys.argv[1:] or s.get('cutout') or '_ramp' in name or name == 'leaf_flat' or not os.path.exists(f'{HERE}/{name}.png') and name not in COLOUR: continue
         Image.fromarray(np.clip(drawn(name) if name in DRAWN else reduced(name), 0, 255).astype('uint8')).save(f'{HERE}/px/{name}.png')

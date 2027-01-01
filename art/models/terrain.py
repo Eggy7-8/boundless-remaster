@@ -226,7 +226,8 @@ RULES = [
     (r'kusa_ec3s?', tall_grass), (r'kusa_ec[12]s?', drop), (r'ike01|sea_mizu1|kawa_soko', water), (r'C12_ight', lamp), (r'C12_l_hikari', drop), (r'C12_kadan01', planter), (r'C12_kadan02|c12_flower', planted),
     (r'c12_tesuri', ornate), (r'c12_tesuri02', railing('metal_painted__c4c8cc')), (r'C12_saku01', pickets)]
 sys.modules['terrain'] = sys.modules[__name__]      # land_*.py say 'from terrain import *'
-for f in sorted(glob.glob(os.path.dirname(os.path.abspath(__file__)) + '/land_*.py')): RULES = importlib.import_module(os.path.basename(f)[:-3]).RULES + RULES
+for f in sorted(glob.glob(os.path.dirname(os.path.abspath(__file__)) + '/land_*.py'), key=lambda f: ('mistralton' in f, f)):      # Mistralton's rules hold in its own pieces only and are asked first
+    RULES = importlib.import_module(os.path.basename(f)[:-3]).RULES + RULES
 
 def cliffs(land):
     """All rock faces of one material as one: cut fine, pushed into round boulders in layers, dark in the joints; the borders stay where they were."""

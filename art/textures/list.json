@@ -1,4 +1,5 @@
 {
+ "asphalt": {"metres": 8, "rough": 0.92, "bump": 0, "cutout": false, "season": ["asphalt", "asphalt", "asphalt", "asphalt"]},
  "grass": {"metres": 8, "rough": 0.94, "bump": 0.014, "cutout": false, "season": ["grass", "grass", "grass", "grass"]},
  "dirt_path": {"metres": 8, "rough": 0.92, "bump": 0.016, "cutout": false, "season": ["dirt_path", "dirt_path", "dirt_path", "dirt_path"]},
  "cliff_rock": {"metres": 2, "rough": 0.93, "bump": 0.068, "cutout": false, "season": ["cliff_rock", "cliff_rock", "cliff_rock", "cliff_rock"]},
@@ -88,5 +89,10 @@
  "bloom_a": {"metres": 2, "rough": 0.9, "bump": 0, "cutout": true, "season": ["bloom_a", "bloom_a", "bloom_a_autumn", "bloom_a_winter"], "values": {"Sway": 4, "Bend": 1, "SnowOn": 0}},
  "bloom_b": {"metres": 2, "rough": 0.9, "bump": 0, "cutout": true, "season": ["bloom_b", "bloom_b", "bloom_b_autumn", "bloom_b_winter"], "values": {"Sway": 4, "Bend": 1, "SnowOn": 0}},
  "bloom_c": {"metres": 2, "rough": 0.9, "bump": 0, "cutout": true, "season": ["bloom_c", "bloom_c", "bloom_c_autumn", "bloom_c_winter"], "values": {"Sway": 4, "Bend": 1, "SnowOn": 0}},
- "bloom_d": {"metres": 2, "rough": 0.9, "bump": 0, "cutout": true, "season": ["bloom_d", "bloom_d", "bloom_d_autumn", "bloom_d_winter"], "values": {"Sway": 4, "Bend": 1, "SnowOn": 0}}
+ "bloom_d": {"metres": 2, "rough": 0.9, "bump": 0, "cutout": true, "season": ["bloom_d", "bloom_d", "bloom_d_autumn", "bloom_d_winter"], "values": {"Sway": 4, "Bend": 1, "SnowOn": 0}},
+ "crystal": {"metres": 2, "rough": 0.3, "bump": 0, "cutout": false, "values": {"Glow": 0.5, "Shine": 0.4, "Vary": 0}, "season": ["crystal", "crystal", "crystal", "crystal"]},
+ "tower_zigzag": {"metres": 2, "rough": 0.85, "bump": 0, "cutout": false, "season": ["tower_zigzag", "tower_zigzag", "tower_zigzag", "tower_zigzag"]},
+ "tower_cobble": {"metres": 2, "rough": 0.88, "bump": 0, "cutout": false, "season": ["tower_cobble", "tower_cobble", "tower_cobble", "tower_cobble"]},
+ "tower_block": {"metres": 2, "rough": 0.88, "bump": 0, "cutout": false, "season": ["tower_block", "tower_block", "tower_block", "tower_block"]},
+ "charge_floor": {"metres": 4, "rough": 0.9, "bump": 0, "cutout": false, "season": ["charge_floor", "charge_floor", "charge_floor", "charge_floor"]}
 }
