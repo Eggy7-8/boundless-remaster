@@ -7,17 +7,17 @@ def md5(f): return hashlib.md5(open(f, 'rb').read()).hexdigest()
 
 # ---- textures: smooth, with mip levels
 def texture(name, normal=False):
-    f = f'{HD}/tex/{name}_n.png' if normal else f'{ROOT}/art/textures/{name}.png'
+    f = f'{HD}/tex/{name}_n.png' if normal else f'{ROOT}/art/textures/px/{name}.png'; pixel = not normal and os.path.exists(f); f = f if normal or pixel else f'{ROOT}/art/textures/{name}.png'
     if not os.path.exists(f): return None
-    path = f'{TO}/hd/T_{name}{"_n" if normal else ""}'; mark = md5(f) + '2'
+    path = f'{TO}/hd/T_{name}{"_n" if normal else ""}'; mark = md5(f) + '3'
     if lib.does_asset_exist(path) and lib.get_metadata_tag(u.load_asset(path), 'Source') == mark: return u.load_asset(path)
-    t = u.AssetImportTask(); t.filename = f; t.destination_path = TO + '/hd'; t.destination_name = path.split('/')[-1]; t.automated = t.replace_existing = True; t.save = False; tools.import_asset_tasks([t]); x = u.load_asset(path); ramp = '_ramp' in name; wrap = u.TextureAddress.TA_CLAMP if ramp else u.TextureAddress.TA_WRAP
+    t = u.AssetImportTask(); t.filename = f; t.destination_path = TO + '/hd'; t.destination_name = path.split('/')[-1]; t.automated = t.replace_existing = True; t.save = False; tools.import_asset_tasks([t]); x = u.load_asset(path); ramp = '_ramp' in name or pixel; clamp = '_ramp' in name; wrap = u.TextureAddress.TA_CLAMP if clamp else u.TextureAddress.TA_WRAP
     for k, v in dict(compression_settings=u.TextureCompressionSettings.TC_NORMALMAP if normal else u.TextureCompressionSettings.TC_EDITOR_ICON if ramp else u.TextureCompressionSettings.TC_DEFAULT, srgb=not normal, lod_group=u.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP if normal else u.TextureGroup.TEXTUREGROUP_WORLD, address_x=wrap, address_y=wrap,
-                     mip_gen_settings=u.TextureMipGenSettings.TMGS_NO_MIPMAPS if ramp else u.TextureMipGenSettings.TMGS_SHARPEN2, never_stream=True).items(): x.set_editor_property(k, v)
+                     mip_gen_settings=u.TextureMipGenSettings.TMGS_NO_MIPMAPS if clamp else u.TextureMipGenSettings.TMGS_SIMPLE_AVERAGE if pixel else u.TextureMipGenSettings.TMGS_SHARPEN2, filter=u.TextureFilter.TF_NEAREST if pixel else u.TextureFilter.TF_DEFAULT, never_stream=True).items(): x.set_editor_property(k, v)
     lib.set_metadata_tag(x, 'Source', mark); return x
 
 # ---- the materials
-VERSION = '7'
+VERSION = '8'
 def master(name, kind):
     path = f'{TO}/{name}'; mark = VERSION + md5(os.path.abspath(__file__) if '__file__' in globals() else ROOT + '/convert/hd_import.py')
     if lib.does_asset_exist(path):
@@ -44,6 +44,10 @@ def master(name, kind):
     NOISE = """struct F { float h(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
  float n(float2 p) { float2 i = floor(p), f = p - i; f = f*f*(3 - 2*f); return lerp(lerp(h(i), h(i + float2(1,0)), f.x), lerp(h(i + float2(0,1)), h(i + 1), f.x), f.y); } } q;
 """
+    if kind == 'smoke':      # drawn like a cartoon's: round puffs in two tones that rise, drift off to the west and shrink away
+        put(custom('float l = dot(N, normalize(float3(.35, .45, .8))) + .12*sin(dot(Pos, float3(.05, .07, .06))); return Tint.rgb * (l > .25 ? 1 : l > -.25 ? float3(.70, .74, .84) : float3(.48, .53, .68));', 3, N=up, Pos=where, Tint=vector('Tint', (.6, .62, .7, 1))), P.MP_BASE_COLOR); put(scalar('Rough', 1), P.MP_ROUGHNESS); put(scalar('Shine', 0), P.MP_SPECULAR)
+        put(custom('if (A < .01) return float3(0, 0, 0); float own = 50 + 2*round(A*18 - .5); float u = frac(T*.085 + A), e = smoothstep(0, .10, u)*(1 - smoothstep(.55, 1, u)), k = A*57; float3 c = float3(-880*u*u - 60*u, 70*u*sin(u*6 + k), 210*(1 - exp(-3.2*u)) + 60*u); return c + N*((30 + 105*u)*e*(.8 + .35*frac(k*.37))*(1 + .13*sin(dot(N, float3(4, 5, 4.5)) + k + T)) - own);', 3, T=time, A=alpha, N=up), P.MP_WORLD_POSITION_OFFSET)
+        mel.recompile_material(m); lib.set_metadata_tag(m, 'Source', mark); return m
     if kind == 'water':
         base = custom(NOISE + """float2 p = Pos.xy * 0.01; float a = q.n(p*1.1 + float2(T*.16, T*.10)) + q.n(p*2.3 - float2(T*.13, -T*.17))*.5; float b = q.n(p*3.1 + float2(-T*.22, T*.15)) ; float lines = 1 - smoothstep(.0, .055, abs(a - .75 + (b - .5)*.25)); float glint = smoothstep(.80, .92, q.n(p*float2(1.3, 5) + float2(T*.3, 0)));
 return lerp(lerp(Tint.rgb*.62, Tint.rgb, saturate(a*.7)), float3(.75, .92, 1), saturate(lines*.30 + glint*.35)) * Ink.rgb;""", 3, Pos=where, T=time, Tint=vector('Tint', (.05, .27, .66, 1)), Ink=ink)
@@ -51,9 +55,10 @@ return lerp(lerp(Tint.rgb*.62, Tint.rgb, saturate(a*.7)), float3(.75, .92, 1), s
         put(scalar('Rough', .28), P.MP_ROUGHNESS); put(scalar('Shine', .35), P.MP_SPECULAR); mel.recompile_material(m); lib.set_metadata_tag(m, 'Source', mark); return m
     code = NOISE + """float3 c = Tex.rgb * Tint.rgb * Ink.rgb; float2 p = Pos.xy * .01;
 float v = q.n(p*.23 + 3)*.6 + q.n(p*.71)*.4; c *= 1 + (v - .5) * 2 * Vary; c = lerp(c, c * float3(1.05, 1.0, .82), saturate((q.n(p*.11 + 9) - .45)*2) * Vary * 2);
-c = lerp(c, c*.70, Wet*.65);
-float s = Snow * SnowOn * smoothstep(.45, .75, Up.z + (q.n(p*2.7) - .5)*.35); return lerp(c, float3(.78, .85, .95) * (.6 + .4*Ink.g), s);"""
-    base = custom(code, 3, Tex=(pic, 'RGB'), Tint=vector('Tint', (1, 1, 1, 1)), Ink=ink, Pos=where, Vary=scalar('Vary', .06), Wet=wet, Snow=world('Snow'), SnowOn=scalar('SnowOn', 1), Up=up)
+c *= 1 + Edge * A * .55; c = lerp(c, c*.70, Wet*.65);
+float2 g = (floor(p*32) + .5)/32; float k = Snow * SnowOn * (Up.z + (q.n(g*2.7) - .5)*.42 + (q.n(g*9) - .5)*.30); float s = step(.62, k), rim = step(.54, k) - s;      // its border is drawn in pixels, with a blue line of shade under it
+c = lerp(c, c*float3(.55, .66, .92), rim); return lerp(c, (k > .80 ? float3(.80, .87, .96) : float3(.62, .74, .92)) * (.6 + .4*Ink.g), s);"""
+    base = custom(code, 3, Tex=(pic, 'RGB'), Tint=vector('Tint', (1, 1, 1, 1)), Ink=ink, Pos=where, Vary=scalar('Vary', .06), Wet=wet, Snow=world('Snow'), SnowOn=scalar('SnowOn', 1), Up=up, A=alpha, Edge=scalar('Edge', 0 if kind in ('leaf', 'cut', 'clear') else 1))
     if kind == 'window':       # panes: sky in them by day, warm light in the evening (Lit: MPC)
         base = custom("""float s = frac((Pos.x + Pos.y)*.006 + Pos.z*.009); float band = smoothstep(.35, .38, s) * (1 - smoothstep(.55, .58, s)) + smoothstep(.62, .64, s)*(1 - smoothstep(.68, .70, s)); return lerp(Tint.rgb, float3(.80, .90, .98), band*.45) * Ink.rgb;""", 3, Pos=where, Tint=vector('Tint', (.22, .38, .55, 1)), Ink=ink)
         put(custom('return float3(1.0, .62, .26) * Lit * Bright * Ink.rgb;', 3, Lit=world('Evening'), Bright=scalar('Bright', 1.6), Ink=ink), P.MP_EMISSIVE_COLOR)
@@ -73,16 +78,16 @@ wind = u.load_asset(TO + '/MPC_FieldWind'); year = u.load_asset(TO + '/hd/MPC_Se
 for n in ('Snow', 'Evening'):
     if n not in [str(s.get_editor_property('parameter_name')) for s in S]: v = u.CollectionScalarParameter(); v.set_editor_property('parameter_name', n); v.set_editor_property('default_value', 0); S.append(v)
 year.set_editor_property('scalar_parameters', S)
-MASTERS = (('M_HD', 'plain'), ('M_HD_Leaf', 'leaf'), ('M_HD_Cut', 'cut'), ('M_HD_Window', 'window'), ('M_HD_Water', 'water'), ('M_HD_Clear', 'clear'))
+MASTERS = (('M_HD', 'plain'), ('M_HD_Leaf', 'leaf'), ('M_HD_Cut', 'cut'), ('M_HD_Window', 'window'), ('M_HD_Water', 'water'), ('M_HD_Clear', 'clear'), ('M_HD_Smoke', 'smoke'))
 linear = lambda h: [c/12.92 if c <= .04045 else ((c + .055)/1.055)**2.4 for c in (int(h[i:i+2], 16)/255 for i in (0, 2, 4))]
 seasons_file = HD + '/seasons.json'; seasons = json.load(open(seasons_file)) if os.path.exists(seasons_file) else {}; made = {}
 def instance(asset, slot, tex):
-    name, _, tint = slot[3:].partition('__'); s = SETS.get(tex, {}); special = 'clear' if name in ('clear', 'beam') else name if name in ('window', 'water') else 'window' if name == 'glass' else 'leaf' if name.endswith('_ramp') or name == 'leaf_flat' else 'cut' if s.get('cutout') else 'plain'
+    name, _, tint = slot[3:].partition('__'); s = SETS.get(tex, {}); special = 'clear' if name in ('clear', 'beam') else name if name in ('window', 'water', 'smoke') else 'window' if name == 'glass' else 'leaf' if name.endswith('_ramp') or name == 'leaf_flat' else 'cut' if s.get('cutout') else 'plain'
     path = f'{TO}/materials/{asset}'; i = u.load_asset(path) if lib.does_asset_exist(path) else tools.create_asset(asset, TO + '/materials', u.MaterialInstanceConstant, u.MaterialInstanceConstantFactoryNew()); mel.set_material_instance_parent(i, M[special])
-    t = texture(tex); n = texture(tex, True) if s.get('bump') else None
+    t = texture(tex); n = None if os.path.exists(f'{ROOT}/art/textures/px/{tex}.png') else texture(tex, True) if s.get('bump') else None      # pixel art has its light drawn in
     if t: mel.set_material_instance_texture_parameter_value(i, 'Tex', t)
     elif special == 'plain' and name not in ('flat', 'lamp', 'leaf_flat'): missing.add(name)
-    if n: mel.set_material_instance_texture_parameter_value(i, 'Bump', n)
+    mel.set_material_instance_texture_parameter_value(i, 'Bump', n or u.load_asset('/Engine/EngineMaterials/DefaultNormal'))
     if tint or (special == 'plain' and not t): mel.set_material_instance_vector_parameter_value(i, 'Tint', u.LinearColor(*linear(tint or 'b0b0b0'), 1))
     V = dict(Rough=s.get('rough', .8))
     if special == 'leaf': V |= dict(Sway=4 if name != 'leaf_ramp' else 6, Bend=0 if name == 'leaf_ramp' else 1, Vary=.10, SnowOn=0)
@@ -92,6 +97,7 @@ def instance(asset, slot, tex):
     if name == 'clear': V |= dict(Alpha=.45, Rough=.2, Shine=.5, SnowOn=0)
     if name == 'beam': V |= dict(Alpha=.16, Glow=1, SnowOn=0)
     if name == 'lamp': V |= dict(Glow=1)
+    if name == 'smoke': V = {}
     if special in ('window', 'water'): V.pop('Rough'); V |= dict(Rough=.18 if special == 'window' else .28, Shine=.4)
     V |= s.get('values', {})
     for k, v in V.items(): mel.set_material_instance_scalar_parameter_value(i, k, v)
@@ -124,7 +130,7 @@ for f in sorted(glob.glob(HD + '/meshes/*.glb')):
     if not mesh: u.log_error('REMASTER no mesh from ' + n); bad += 1; continue
     slots = []
     for s in mesh.static_materials:
-        k = str(s.material_slot_name); i = material(k)
+        k = re.sub(r'\.\d+$', '', str(s.material_slot_name)); i = material(k)
         if i: s.set_editor_property('material_interface', i)
         else: u.log_error(f'REMASTER {n}: no material {k}'); bad += 1
         slots.append(s)
@@ -134,7 +140,7 @@ for f in sorted(glob.glob(HD + '/meshes/*.glb')):
         for part, size in ((1, 1), (.5, .22), (.22, .09)): x = u.StaticMeshReductionSettings(); x.percent_triangles = part; x.screen_size = size; L.append(x)
         o.reduction_settings = L; sub.set_lods(mesh, o)
     lib.set_metadata_tag(mesh, 'Source', mark); done += 1
-    if lib.save_asset(path, only_if_is_dirty=False) and None not in [made.get(str(x.material_slot_name)) for x in slots]: os.makedirs(HD + '/done', exist_ok=True); open(f'{HD}/done/{n}', 'w').write(mark)
+    if lib.save_asset(path, only_if_is_dirty=False) and None not in [made.get(re.sub(r'\.\d+$', '', str(x.material_slot_name))) for x in slots]: os.makedirs(HD + '/done', exist_ok=True); open(f'{HD}/done/{n}', 'w').write(mark)
     else: u.log_error('REMASTER not saved: ' + n); bad += 1
 if looks: json.dump(seasons, open(seasons_file, 'w')); lib.save_directory(TO, only_if_is_dirty=True, recursive=True)
 u.log(f'REMASTER hd: {done} models new, {bad} problems; textures not painted yet: {" ".join(sorted(missing)) or "none"}')

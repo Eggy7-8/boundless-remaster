@@ -143,7 +143,7 @@ def forest(land, slot, F):
                     for f, i, j, p in cells(G): land.crowns[round(p.x), round(p.y)] = kind
     for f, i, j, p in cells(F):
         near = [land.crowns[q] for q in ((round(p.x) + a, round(p.y) + b) for a in (0, -1, 1) for b in (0, -1, 1)) if q in land.crowns]; kind = 'hd_oak_' if key(slot).startswith('54') else near[0] if near else 'hd_tree_'
-        land.put(kind + land.r.choice('ab' if kind == 'hd_oak_' else 'abc'), p - V((0, 0, .19)), land.r.uniform(0, 360), land.r.uniform(.94, 1.05), land.r.uniform(.93, 1.08))
+        land.put(kind + land.r.choice('ab' if kind == 'hd_oak_' else 'abc'), p + V((land.r.uniform(-.2, .2), land.r.uniform(-.14, .2), -.19)), land.r.uniform(0, 360), land.r.uniform(.90, 1.14), land.r.uniform(.86, 1.16))
 def rock(mat='cliff_rock', deep=1.0):
     def rule(land, slot, F): land.cliffs.setdefault(mat, (mat, [], deep))[1].extend(F)
     return rule
@@ -238,6 +238,10 @@ def cliffs(land):
             long = [e for e in bm.edges if e.calc_length() > size*1.5]
             if not long: break
             bmesh.ops.subdivide_edges(bm, edges=long, cuts=1, use_grid_fill=True)
+        u = bm.loops.layers.uv.new('u'); bm.normal_update(); size = SETS.get(mat.split('__')[0], {}).get('metres', 2)*2      # the drawn stones lie on the wall as it was, before it is pushed about, turned by eighths only, so that they stay whole
+        for f in bm.faces:
+            n = f.normal; flat = abs(n.z) > .72; a = round(math.atan2(n.y, n.x)/(math.pi/4))*math.pi/4; t = V((1, 0, 0)) if flat else V((-math.sin(a), math.cos(a), 0)); up = V((0, 1, 0)) if flat else V((0, 0, 1))
+            for l in f.loops: l[u].uv = (l.vert.co.dot(t)/size, l.vert.co.dot(up)/size)
         bmesh.ops.triangulate(bm, faces=bm.faces); bm.normal_update()
         far = {v: 0 for v in bm.verts if v.is_boundary}; ring = list(far)      # how far from the border, in steps
         for k in range(1, 3):
@@ -250,11 +254,9 @@ def cliffs(land):
         move, dark = {}, {}
         for v in bm.verts:
             p = v.co; q = V((p.x*.8, p.y*.8, p.z*1.35 + .35*noise.noise(p*.5))); d, _ = noise.voronoi(q + V((3, 7, 1))); lump = min(1, (d[1] - d[0])*1.7); lump = math.sqrt(lump*(2 - lump)); layer = noise.noise(V((p.x*.25, p.y*.25, p.z*2.1))); fine = noise.noise(p*3.1)
-            t = min(1, far.get(v, 3)/2); n = V((v.normal.x, v.normal.y, v.normal.z*.35)); move[v] = n*deep*((.36*lump + .10*layer + .02*fine - .18)*t); dark[v] = .42*(1 - lump)**1.5*t
+            t = min(1, far.get(v, 3)/2); n = V((v.normal.x, v.normal.y, v.normal.z*.35)); calm = .25 if v.normal.z > .9 else 1; move[v] = n*deep*calm*((.20*lump + .12*layer - .10)*t); dark[v] = .30*(1 - lump)**1.5*t*calm
         for v, d in move.items(): v.co += d
-        order = [dark[v] for v in bm.verts]; base = len(land.m.bm.verts); many = len(land.m.bm.faces); land.m.add(bm, mat); land.m.bm.verts.ensure_lookup_table(); land.m.bm.faces.ensure_lookup_table()
-        for f in land.m.bm.faces[many:]:      # the picture twice as large: slabs, not splinters
-            for l in f.loops: l[land.m.uv].uv *= .5
+        order = [dark[v] for v in bm.verts]; base = len(land.m.bm.verts); land.m.add(bm, mat, uv='keep'); land.m.bm.verts.ensure_lookup_table()
         for i, x in enumerate(order): land.m.bm.verts[base + i][land.m.dark] = x
     for a, b, out in edges(land.lips):
         o = V((out.x, out.y, 0))

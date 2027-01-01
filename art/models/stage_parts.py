@@ -1,6 +1,6 @@
 """What the battle stages (stages_hd.py) are put together from. A Stage collects finished parts as plain arrays and writes one .glb; everything else is made with kit.Model.
 Axes as in kit: x east, y NORTH (away from the battle's camera), z up. The camera stands at (0, -6.4, 2.3), looks north, 6 degrees down, 35 degrees high (BattleScreen.cpp EYE, LOW, NARROW)."""
-import os, struct, sys, tempfile; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import os, re, struct, sys, tempfile; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kit, foliage, trees_more, terrain
 from kit import *
 import numpy as np
@@ -37,7 +37,7 @@ class Stage:
     def __init__(s, name, seed=3): clear(); s.name = name; s.r = random.Random(seed); s.S = {}; s.m = Model(name + '_own'); s.kinds = {}; s.feet = []
     def add(s, part, at=(0, 0, 0), yaw=0, size=1, high=None, light=1, tint=(1, 1, 1)):
         a = math.radians(yaw); R = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]]); k = np.array((size, size, high or size)); T = np.array((*(light*t for t in tint), 1))
-        for n, (P, N, q, C, I) in part.items(): m = N/k @ R.T; s.S.setdefault(n, []).append((P*k @ R.T + np.array(tuple(at)), m/np.maximum(1e-9, np.linalg.norm(m, axis=1, keepdims=True)), q, C*T, I))
+        for n, (P, N, q, C, I) in part.items(): n = re.sub(r'\.\d{3}$', '', n); m = N/k @ R.T; s.S.setdefault(n, []).append((P*k @ R.T + np.array(tuple(at)), m/np.maximum(1e-9, np.linalg.norm(m, axis=1, keepdims=True)), q, C*T, I))
     def put(s, mesh, p, yaw=0, size=1, high=None):      # so that terrain.lip() can plant its tufts here
         if mesh not in s.kinds: s.kinds[mesh] = read(f'{REAL}/{mesh}.glb')
         s.add(s.kinds[mesh], p, yaw, size, high)

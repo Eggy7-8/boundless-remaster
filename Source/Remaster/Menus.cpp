@@ -338,6 +338,7 @@ TArray<FCell> ARemasterGame::MenuRows() const // Type: the row's icon, which als
 		Add(TEXT("Bag"), DO_BAG); Add(TEXT("Save"), DO_SAVE); if (Card) Add(TEXT("Card"), DO_CARD);
 		if (Medals && Story.Bag.FindRef(MEDAL_ITEM) > 0) Add(Dex.Items[MEDAL_ITEM], MEDAL_ITEM);
 		if (FString Tested; FParse::Value(FCommandLine::Get(), TEXT("-Play="), Tested)) Add(TEXT("Wild battle"), DO_FIGHT); // for tests; players meet them in the grass
+		Add(TEXT("Debug"), DO_DEBUG);
 	}
 	Add(bTitle ? Named(TEXT("{btn:A} confirms, {btn:B} runs")) : FString(TEXT("Options")), DO_BUTTONS); Add(TEXT("Quit to desktop"), DO_QUIT); return R;
 }
@@ -353,6 +354,7 @@ void ARemasterGame::Pick(int What)
 	else if (What == DO_PARTY) { Cursor = 0; Turn(EScreen::Party); }
 	else if (What == DO_BAG) Turn(EScreen::Bag);
 	else if (What == DO_BUTTONS) { Cursor = 0; Turn(EScreen::Options); }
+	else if (What == DO_DEBUG) { Cursor = 0; Turn(EScreen::Debug); }
 	else if (What == DO_DEX) OpenDex();
 	else if (What == DO_CARD) OpenCard();
 	else if (What == NAV_ITEM) OpenNav();
@@ -496,6 +498,7 @@ void ARemasterGame::PlayScreen()
 	if (OnShow == EScreen::Shop) return PlayShop(Down1, ShopCount ? Right1 : Across);
 	if (OnShow == EScreen::Boxes) return PlayBoxes(Down1, Right1, Side);
 	if (OnShow == EScreen::Options) return PlayOptions(Along, Across);
+	if (OnShow == EScreen::Debug) return PlayDebug(Along, Across);
 	if (OnShow == EScreen::Map) return PlayMap();
 	if (OnShow == EScreen::NewEntry) return; // Registering
 	if (OnShow == EScreen::Name) return PlayNaming();
@@ -807,7 +810,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 	if (G.Lesson) return DrawLesson(G, S);
 	if (G.OnShow == EScreen::Shop) return DrawShop(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Boxes) return DrawBoxes(G, S, X0, Y0);
-	if (G.OnShow == EScreen::Options) return DrawOptions(G, S, X0, Y0);
+	if (G.OnShow == EScreen::Options || G.OnShow == EScreen::Debug) return DrawOptions(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Map) return DrawMap(G, S, X0, Y0);
 	if (G.OnShow == EScreen::NewEntry) return DrawRegister(G, S, X0, Y0);
 	if (G.OnShow == EScreen::Name) return DrawNaming(G, S, X0, Y0);

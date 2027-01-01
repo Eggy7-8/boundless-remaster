@@ -15,30 +15,41 @@ def leaf(bm, uv, at, out, side, length, width, droop, tone, bent, middle, lay):
         for l in f.loops: l[uv].uv = (min(.985, max(.015, tone + .10*row[l.vert] - .04)), lay)
     for v in row: n = (v.co - middle); n.z *= .75; q = .50 + .50*row[v]; bent[v] = ((n.normalized()*.72 + up*.42).normalized(), (q, q + .02*(1 - row[v]), q + .06*(1 - row[v])))
 
-def tree(name, tiers=5, height=2.95, radius=1.0, trunk=.55, seed=1, per=21):
-    m = Model(name); r = random.Random(seed); bark = 'bark__c9a878'
-    m.lathe([(.23, 0), (.17, .10), (.135, .3), (.125, trunk), (.10, trunk + .5)], (0, 0, 0), bark, 10)
-    for i in range(6):      # a star of roots
-        a = i*math.pi/3 + r.uniform(-.2, .2); d = V((math.cos(a), math.sin(a), 0)); L = r.uniform(.34, .46); m.tube([d*.08 + V((0, 0, .24)), d*.19 + V((0, 0, .10)), d*L*.8 + V((0, 0, .03)), d*L + V((0, 0, -.03))], [.085, .075, .05, .02], bark, 7)
-    crown = height - trunk; middle = V((0, 0, trunk + crown*.42)); bm = bmesh.new(); uv = bm.loops.layers.uv.new('u'); bent = {}
-    widths = {5: [.86, 1.0, .98, .87, .66], 4: [.82, 1, .86, .56], 3: [.9, 1, .66], 6: [.72, .92, 1, .92, .74, .46]}[tiers]
-    core = []
-    for k in range(tiers):
-        z0 = trunk + crown*(k + .12)/(tiers + .15); R = radius*widths[k]; H = crown/tiers; core.append((R*.66, z0 + H*.30)); core.append((R*.50, z0 + H*.92)); tone = k/(tiers - 1)
-        for q, (dz, dr, n, ln) in enumerate(((1.0, .40, .6, 1), (.86, .68, .8, 1), (.62, .88, .95, 1), (.36, 1.0, .9, 1.1))):      # three rows of leaves on each tier, the lowest longest
-            n = max(6, round(per*widths[k]*n)); off = r.random()*6.28
-            for i in range(n):
-                a = off + (i + r.uniform(-.22, .22))*2*math.pi/n; out = V((math.cos(a), math.sin(a), 0)); side = V((-math.sin(a), math.cos(a), 0)); w = 2*math.pi*R*dr/n*r.uniform(1.15, 1.4)
-                L = min(.5, R*.46)*ln*r.uniform(.9, 1.12); start = out*(R*dr - L*.62) + V((0, 0, z0 + H*dz + r.uniform(-.03, .03)))
-                leaf(bm, uv, start, (out + V((0, 0, .18 - .12*q))).normalized(), side, L, w, r.uniform(.5, .8), tone*.66 + .10 + (.10, .03, .06, .17)[q] + r.uniform(-.035, .035), bent, middle, r.random())
-    top = trunk + crown*.93
-    for i in range(16):       # the light cap
-        a = i*2*math.pi/8 + (.3 if i < 8 else .7); k = 1 if i < 8 else .62; out = V((math.cos(a), math.sin(a), .22)).normalized(); leaf(bm, uv, V((0, 0, top + (-.02 if i < 8 else .02))), out, V((-math.sin(a), math.cos(a), 0)), radius*.42*k, radius*.36*k, .55, .93 + r.uniform(-.03, .03), bent, middle, r.random())
-    base = len(m.bm.verts); order = list(bm.verts); normals = [bent[v] for v in order]; m.add(bm, 'leaf_ramp', uv='keep', sway=lambda p: min(1, max(0, (p.z - trunk*.8)/height)))
-    for i, n in enumerate(normals): m.bent[base + i] = n
-    m.lathe([(core[0][0]*.55, core[0][1] - .12)] + core + [(radius*.30, top - .10), (radius*.10, top + .02)], (0, 0, 0), 'flat__0d4440', 12, shade=.25)
+def skirt(bm, uv, at, r0, z0, r1, z1, turns, start, r, bent, tone, n=22, v0=1., v1=0.):
+    """One storey of leaves (leafskirt): a cone that hangs over the one below, its border waved in and out. tone: a colour over the picture."""
+    wave = [r.uniform(-1, 1) for _ in range(n)]; wave = [(wave[i-1] + 2*wave[i] + wave[(i+1) % n])/4 for i in range(n)]; rows = []
+    for k, t in enumerate((0, .45, .8, 1)):
+        R = r0 + (r1 - r0)*(t**.78); z = z0 + (z1 - z0)*(t**1.7); rows.append([bm.verts.new(at + V((math.cos(a)*q, math.sin(a)*q, z - .07*t*wave[i % n]))) for i in range(n + 1) for a, q in ((start + i*2*math.pi/n, R*(1 + .17*t*wave[i % n])),)])
+        for i, v in enumerate(rows[-1]): o = (v.co - at); o.z = 0; f = .55 + .45*t; bent[v] = ((o.normalized()*(.45 + .35*t) + V((0, 0, .85 - .35*t))).normalized(), (tone[0]*f, tone[1]*f, tone[2]*f))
+    for k in range(3):
+        for i in range(n):
+            f = bm.faces.new((rows[k][i], rows[k+1][i], rows[k+1][i+1], rows[k][i+1])); T = (0, .45, .8, 1)
+            for l, (a, b) in zip(f.loops, ((i, k), (i, k+1), (i+1, k+1), (i+1, k))): l[uv].uv = (a/n*turns + start, v0 + (v1 - v0)*T[b])
+def tree(name, height=3.1, radius=1.05, trunk=.75, seed=1, storeys=4, lean=.06, shape=(1, .93, .76, .52)):
+    """A broad crown of leaf storeys over dark gaps, on a trunk one can see. No two grow alike: every storey is pushed and turned."""
+    m = Model(name); r = random.Random(seed); bark = 'bark__a88a6c'; off = V((r.uniform(-lean, lean), r.uniform(-lean, lean), 0))
+    m.lathe([(.27, 0), (.18, .12), (.15, .35), (.14, trunk + .5)], (0, 0, 0), bark, 7, smooth=False)
+    for i in range(5): a = i*2*math.pi/5 + r.uniform(-.3, .3); d = V((math.cos(a), math.sin(a), 0)); L = r.uniform(.34, .5); m.tube([d*.10 + V((0, 0, .2)), d*L*.7 + V((0, 0, .06)), d*L + V((0, 0, -.04))], [.085, .06, .02], bark, 5, smooth=False)
+    bm = bmesh.new(); uv = bm.loops.layers.uv.new('u'); bent = {}; crown = height - trunk
+    for k in range(storeys):
+        t = k/(storeys - 1); R = radius*shape[k]*r.uniform(.94, 1.06); at = off*(1 + 2*t) + V((r.uniform(-.07, .07), r.uniform(-.07, .07), 0))*(1 if k < storeys - 1 else .5); low = trunk + crown*(.84*k/storeys); up = min(height, low + crown*(.31 if k < storeys - 1 else .30)); c = (.74 + .26*t, .80 + .20*t, .88)
+        skirt(bm, uv, at, R*.34 if k < storeys - 1 else .02, up, R, low, max(1, round(2*math.pi*R/3)), r.random()*6.28, r, bent, c)
+    base = len(m.bm.verts); N = [bent[v] for v in bm.verts]; m.add(bm, 'leafskirt', uv='keep', sway=lambda p: min(1, max(0, (p.z - trunk*.8)/height)))
+    for i, n in enumerate(N): m.bent[base + i] = n
+    m.lathe([(radius*.45, trunk + .25), (radius*.66, trunk + crown*.25), (radius*.34, trunk + crown*.55), (.02, trunk + crown*.66)], off, 'flat__0c3338', 9, shade=.2, smooth=False)      # the dark inside
     return m.save(floor=0, reach=.8)
-
+def card(m, tex, w, h, turns, spread=0, seed=1, back=.10, cols=2):
+    """Pictures of a plant that stand crosswise, each bent a little backwards."""
+    r = random.Random(seed); bm = bmesh.new(); uv = bm.loops.layers.uv.new('u'); bent = {}
+    for a in turns:
+        d = V((math.cos(a), math.sin(a), 0)); n = V((-d.y, d.x, 0)); o = n*r.uniform(-spread, spread) + d*r.uniform(-spread, spread)*.5; q = [[bm.verts.new(o + d*w*(i/cols - .5) + n*(back*t*t + .10*w*math.cos((i/cols - .5)*3.1)) + V((0, 0, h*t))) for i in range(cols + 1)] for t in (0, .5, 1)]; flip = r.random() < .5
+        for j in range(2):
+            for i in range(cols):
+                f = bm.faces.new((q[j][i], q[j][i+1], q[j+1][i+1], q[j+1][i]))
+                for l, (x, y) in zip(f.loops, ((i, j), (i+1, j), (i+1, j+1), (i, j+1))): l[uv].uv = (1 - x/cols if flip else x/cols, y/2)
+        for j, L in enumerate(q):
+            for v in L: bent[v] = (V((0, 0, 1)), (.72 + .14*j,)*3)
+    finish(m, bm, bent, tex, h); return m
 def blade(bm, uv, at, a, height, width, lean, tone, bent, rows=3):
     """A broad blade of grass that bends outward."""
     out = V((math.cos(a), math.sin(a), 0)); side = V((-math.sin(a), math.cos(a), 0)); R = []
@@ -66,9 +77,8 @@ def flower(name, seed, colours, n=6):
         m.add(bm, 'flat__' + c, sway=lambda q: q.z/.4); m.ball(p + up*.012, .017, 'flat__f8d860', n=1, sway=lambda q: q.z/.4)
     return m
 if __name__ == '__main__':
-    clear(); want = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
-    TREES = {f'hd_tree_{"abc"[i]}': dict(seed=i + 1, height=(2.95, 2.8, 3.1)[i], radius=(1.0, 1.03, .98)[i]) for i in range(3)}
-    for n, k in TREES.items(): tree(n, **k)
-    for i in range(3): tuft(f'hd_tuft_{"abc"[i]}', i + 7, (7, 9, 6)[i], (.15, .12, .18)[i], .042, .10, 'grass_ramp', .5).save(ao=0)
-    for i in range(2): tuft(f'hd_kusa_{"ab"[i]}', i + 20, 15, .52, .105, .30, 'kusa_ramp', .3).save(ao=0)
-    for i, c in enumerate((['f7a0b8', 'ffffff'], ['ffffff', 'fbe08a'], ['e8486a', 'f7b8c8'], ['c880d8', 'f8f0ff'])): flower(f'hd_flowers_{"abcd"[i]}', i + 3, c).save(ao=0)
+    clear()
+    for i, k in enumerate((dict(height=3.15, radius=1.06), dict(height=2.75, radius=1.14, trunk=.62, storeys=3, shape=(1, .86, .58)), dict(height=3.45, radius=1.0, trunk=.85))): tree(f'hd_tree_{"abc"[i]}', seed=i + 11, **k)
+    for i in range(3): card(Model(f'hd_tuft_{"abc"[i]}'), 'tuft_px', .44, .28, (.2 + i, 1.9 + i), .05, i + 7, .05).save(ao=0)
+    for i in range(2): card(Model(f'hd_kusa_{"ab"[i]}'), ('kusa_px', 'kusa_px2')[i], 1.0, .75, (-.15, .9, 2.1), .12, i + 20).save(ao=0)
+    for i in range(4): card(Model(f'hd_flowers_{"abcd"[i]}'), 'bloom_' + 'abcd'[i], .62, .62, (.1 + i*.3, 1.5 + i*.3), .03, i + 3, .05).save(ao=0)

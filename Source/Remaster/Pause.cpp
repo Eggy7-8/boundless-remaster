@@ -7,7 +7,7 @@ static FIntPoint PauseAt(int What, const TArray<FCell>& Cells)
 {
 	const auto Has = [&](int Which) { return Cells.ContainsByPredicate([&](const FCell& C) { return C.Type == Which; }); };
 	if (const int Above[] = { DO_DEX, NAV_ITEM, DO_PARTY, DO_BAG, DO_SAVE }; Has(NAV_ITEM)) for (int i = 0; i < 5; i++) if (Above[i] == What) return FIntPoint(48 + 96 * i, 82);
-	if (const int Below[] = { DO_CARD, MEDAL_ITEM, DO_FIGHT, DO_BUTTONS, DO_QUIT }; Has(MEDAL_ITEM)) for (int i = 0; i < 5; i++) if (Below[i] == What) return FIntPoint(52 + 94 * i, 228);
+	if (const int Below[] = { DO_CARD, MEDAL_ITEM, DO_DEBUG, DO_BUTTONS, DO_QUIT }; Has(MEDAL_ITEM)) for (int i = 0; i < 5; i++) if (Below[i] == What) return FIntPoint(52 + 94 * i, 228);
 	switch (What)
 	{
 	case DO_DEX: return FIntPoint(69, 82);
@@ -15,7 +15,7 @@ static FIntPoint PauseAt(int What, const TArray<FCell>& Cells)
 	case DO_BAG: return FIntPoint(297, 82);
 	case DO_SAVE: return FIntPoint(411, 82);
 	case DO_CARD: return FIntPoint(66, 228);
-	case DO_FIGHT: return FIntPoint(182, 228);
+	case DO_DEBUG: return FIntPoint(182, 228);
 	case DO_BUTTONS: return FIntPoint(298, 228);
 	default: return FIntPoint(414, 228);
 	}
@@ -27,7 +27,7 @@ void ARemasterGame::MovePause(const TArray<FCell>& Cells, FIntPoint Direction)
 	int Best = Row, Cost = MAX_int32;
 	for (int i = 0; i < Cells.Num(); i++)
 	{
-		if (i == Row) continue;
+		if (i == Row || Cells[i].Type == DO_FIGHT) continue; // a test's, picked by its name
 		const FIntPoint Delta = PauseAt(Cells[i].Type, Cells) - From;
 		const int Forward = Delta.X * Direction.X + Delta.Y * Direction.Y;
 		const int Side = FMath::Abs(Delta.X * Direction.Y - Delta.Y * Direction.X);
@@ -101,7 +101,7 @@ void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
 	const TArray<FCell> Cells = G.MenuRows();
 	for (int i = 0; i < Cells.Num(); i++)
 	{
-		const FCell& Cell = Cells[i];
+		const FCell& Cell = Cells[i]; if (Cell.Type == DO_FIGHT) continue;
 		const FIntPoint Pos = PauseAt(Cell.Type, Cells);
 		const bool bLarge = Cell.Type == DO_DEX || Cell.Type == DO_PARTY || Cell.Type == DO_BAG || Cell.Type == DO_SAVE || Cell.Type == NAV_ITEM, bOn = i == G.Row;
 		const float In = Come(i);
@@ -115,7 +115,7 @@ void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
 			Hexagon(Px, Py, Wd - (bOn ? 6 : 2), Ht - (bOn ? 6 : 2), bOn ? Ink(TEXT("1B5B5E")) : Sheet);
 			if (bOn) Hexagon(Px, Py, Wd + 10, Ht + 8, Faint, true);
 			else Hexagon(Px, Py, Wd - 12, Ht - 12, Ink(TEXT("5CCFC9"), 0.12f), true);
-			if (Cell.Type == NAV_ITEM) Item(NAV_ITEM, X(Px - 16), Y(Py - 16), bOn ? 1 : 0.75f); else Icon(Cell.Type, X(Px - 16), Y(Py - 16), 2 * S, Alpha * (bOn ? 1 : 0.75f));
+			if (Cell.Type == NAV_ITEM) Item(NAV_ITEM, X(Px - 11.5f), Y(Py - 12), bOn ? 1 : 0.75f); else Icon(Cell.Type, X(Px - 16), Y(Py - 16), 2 * S, Alpha * (bOn ? 1 : 0.75f));
 			Slant(X(Px - 50), Y(Py + 37), 92 * S, 19, S, 9, bOn ? Lit : Sheet);
 			DrawRect(bOn ? Aqua : Deep, X(Px - 50), Y(Py + 56), 92 * S, (bOn ? 2 : 1) * S);
 			Put(Fit(Label, 84), Px - Wide(Label) / 2, Py + 39);
@@ -134,7 +134,7 @@ void ARemasterHUD::DrawPause(const ARemasterGame& G, float Alpha)
 			Slant(X(Px), Y(Py), Wd * S, 23, S, 10, bOn ? Lit : Sheet);
 			DrawRect(bOn ? Aqua : Deep, X(Px), Y(Py + 23), Wd * S, (bOn ? 2 : 1) * S);
 			if (bOn) DrawRect(Ink(TEXT("1B5B5E")), X(Px + 6), Y(Py), 22 * S, 23 * S);
-			if (Cell.Type == MEDAL_ITEM) Item(Cell.Type, X(Px - 1), Y(Py - 2), 1); else Icon(Cell.Type, X(Px + Text - 23), Y(Py + 4), S, Alpha);
+			if (Cell.Type == MEDAL_ITEM) Item(Cell.Type, X(Px - 1), Y(Py - 2), 1); else Icon(Cell.Type == DO_DEBUG ? DO_BUTTONS : Cell.Type, X(Px + Text - 23), Y(Py + 4), S, Alpha);
 			Put(Fit(Label, Wd - Text - 6), Px + Text, Py + 4);
 		}
 	}

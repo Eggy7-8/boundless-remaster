@@ -132,12 +132,12 @@ void ARemasterGame::Begun() { Story.Began = FDateTime::Now().GetTicks(); Load(42
 
 // ---- the scene ----
 
-void ARemasterGame::ApplySeason(UStaticMeshComponent* C, const TMap<FString, TArray<FString>>& Map) const
+void ARemasterGame::ApplySeason(UStaticMeshComponent* C, const TMap<FString, TArray<FString>>& Map, bool bAgain) const
 {
-	const int S = SeasonNow(); if (S == 0 || !C || !C->GetStaticMesh()) return;
+	const int S = bOutside ? SeasonNow() : 0; if ((S == 0 && !bAgain) || !C || !C->GetStaticMesh()) return;
 	const TArray<FStaticMaterial>& Slots = C->GetStaticMesh()->GetStaticMaterials();
 	for (int i = 0; i < Slots.Num(); i++)
-		if (const TArray<FString>* Variants = Map.Find(Slots[i].MaterialSlotName.ToString()); Variants && Variants->IsValidIndex(S) && (*Variants)[S] != (*Variants)[0])
+		if (const TArray<FString>* Variants = Map.Find(Slots[i].MaterialSlotName.ToString()); Variants && Variants->IsValidIndex(S) && (bAgain || (*Variants)[S] != (*Variants)[0]))
 			if (UMaterialInterface* Mat = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Boundless/materials/MI_%s.MI_%s"), *(*Variants)[S], *(*Variants)[S])))
 				C->SetMaterial(i, Mat);
 }
@@ -172,6 +172,7 @@ static void Strew(AActor* Stage, UStaticMeshComponent* Land, const FString& Name
 		const FString Kind(K.Mesh); UStaticMesh** Found = Meshes.Find(Kind); UStaticMesh* Mesh = Found ? *Found : Meshes.Add(Kind, LoadObject<UStaticMesh>(nullptr, *ModelPath(Kind)));
 		if (!Mesh) { UE_LOG(LogRemaster, Error, TEXT("no model %s"), *Kind); At += int64(K.Count) * 24; continue; }
 		auto* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(Stage); C->SetupAttachment(Land); C->SetStaticMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->bCastShadowAsTwoSided = true; C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;
+		if (Kind == TEXT("hd_smoke")) C->SetCastShadow(false);
 		if (Kind.StartsWith(TEXT("hd_tuft"))) { C->SetCastShadow(false); C->bAffectDistanceFieldLighting = false; C->SetCullDistances(3200, 4200); }
 		TArray<FTransform> All; All.Reserve(K.Count);
 		for (int i = 0; i < K.Count; i++, At += 24) { float V[6]; FMemory::Memcpy(V, &Raw[At], 24); All.Emplace(FRotator(0, V[3], 0), FVector(V[0], V[2], V[1]) * 100, FVector(V[4], V[4], V[5])); }
@@ -547,15 +548,16 @@ static const FHour* HoursFor(int Season)
 	return Curve[Season];
 }
 
-int SeasonNow() { static int Set = -1; static const bool bSet = FParse::Value(FCommandLine::Get(), TEXT("-Season="), Set); return bSet ? FMath::Clamp(Set, 0, 3) : (FDateTime::Now().GetMonth() - 1) % 4; }
-extern float FilmHour; float HourNow() { if (FilmHour >= 0) return FilmHour; static float Set = -1; static const bool bSet = FParse::Value(FCommandLine::Get(), TEXT("-Hour="), Set); const FDateTime Now = FDateTime::Now(); return bSet ? Set : Now.GetHour() + Now.GetMinute() / 60.f; } // -Hour: for tests
+int DebugSeason = 0, DebugTime = 0;
+int SeasonNow() { if (DebugSeason) return DebugSeason - 1; static int Set = -1; static const bool bSet = FParse::Value(FCommandLine::Get(), TEXT("-Season="), Set); return bSet ? FMath::Clamp(Set, 0, 3) : (FDateTime::Now().GetMonth() - 1) % 4; }
+extern float FilmHour; float HourNow() { if (FilmHour >= 0) return FilmHour; if (DebugTime) { static const float Times[4][4] = { { 6.5f, 12, 17.8f, 23 }, { 5.5f, 12, 19.8f, 23 }, { 7.5f, 12, 17.8f, 23 }, { 8.5f, 12, 17.6f, 23 } }; return Times[SeasonNow()][DebugTime - 1]; } static float Set = -1; static const bool bSet = FParse::Value(FCommandLine::Get(), TEXT("-Hour="), Set); const FDateTime Now = FDateTime::Now(); return bSet ? Set : Now.GetHour() + Now.GetMinute() / 60.f; } // -Hour: for tests
 
 void ARemasterGame::Daylight()
 {
 	if (Fight && !Above) return;
 	const AActor* On = Day && !Field ? Day : ToRawPtr(Stage); auto* Sun = On->FindComponentByClass<UDirectionalLightComponent>(); auto* Sky = On->FindComponentByClass<USkyLightComponent>(); const int Season = SeasonNow(); const FHour* Hours = HoursFor(Season); const float At = LitFor = HourNow(); int i = 0; while (Hours[i + 1].At < At) i++;
 	const FHour &A = Hours[i], &B = Hours[i + 1]; const float Part = (At - A.At) / (B.At - A.At), Power = FMath::Lerp(A.Power, B.Power, Part), Dark = 1 - FMath::SmoothStep(0.75f, 2.4f, Power);
-	Sun->SetLightColor(FMath::Lerp(A.Sun, B.Sun, Part)); Sky->SetLightColor(FMath::Lerp(A.Sky, B.Sky, Part)); WeatherLight(On, Power * (1 + 0.35f * Dark) * SunScale, FMath::Lerp(A.SkyPower, B.SkyPower, Part) * (1 + 0.8f * Dark) * SkyScale * (LooksDown && !Field ? 1.7f + 0.9f * Dark : 1)); // a night one can still find the way in
+	Sun->SetLightColor(FMath::Lerp(A.Sun, B.Sun, Part)); Sky->SetLightColor(FMath::Lerp(A.Sky, B.Sky, Part)); WeatherLight(On, Power * (1.25f + 0.10f * Dark) * SunScale, FMath::Lerp(A.SkyPower, B.SkyPower, Part) * (1.15f + 0.65f * Dark) * SkyScale * (LooksDown && !Field ? 1.7f + 0.9f * Dark : 1)); // a night one can still find the way in
 	TArray<UMaterialInstanceDynamic*> Painted = Heavens; if (Above) Painted.Add(Above);
 	const float Rain = WeatherMix[(int)EWeather::Rain], Fog = WeatherMix[(int)EWeather::Fog], Snow = WeatherMix[(int)EWeather::Snow], Sand = WeatherMix[(int)EWeather::Sand];
 	const float Overcast = FMath::Clamp(Rain + Fog + Snow + Sand * 0.78f, 0.f, 1.f);
@@ -571,6 +573,7 @@ void ARemasterGame::Daylight()
 
 void ARemasterGame::Light()
 {
+	if (auto* Year = bOutside ? nullptr : LoadObject<UMaterialParameterCollection>(nullptr, TEXT("/Game/Boundless/hd/MPC_Season.MPC_Season"))) GetWorld()->GetParameterCollectionInstance(Year)->SetScalarParameterValue(TEXT("Snow"), 0); // no snow in a room
 	const bool bKept = bOutside && !Field && Day; AActor* On = Stage;
 	if (bOutside && !Field && !Day) { On = Day = GetWorld()->SpawnActor<AActor>(); Day->SetRootComponent(NewObject<USceneComponent>(Day, TEXT("Root"))); Day->GetRootComponent()->RegisterComponent(); }
 	UDirectionalLightComponent* Sun = bKept ? nullptr : Add<UDirectionalLightComponent>(On); USkyLightComponent* Sky = bKept ? nullptr : Add<USkyLightComponent>(On);
@@ -578,7 +581,7 @@ void ARemasterGame::Light()
 	if (bKept) Daylight();
 	else if (bOutside)
 	{
-		Sun->SetRelativeRotation(FRotator(-48, -62, 0)); Sun->SetAtmosphereSunLight(true);
+		Sun->SetRelativeRotation(FRotator(-43, -58, 0)); Sun->SetAtmosphereSunLight(true); // low enough for long shadows
 		Sun->DynamicShadowDistanceMovableLight = 9000; Sun->LightSourceAngle = 0.8f; Sun->SetLightFunctionMaterial(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boundless/M_Clouds.M_Clouds"))); Sun->RegisterComponent();
 		Add<USkyAtmosphereComponent>(On)->RegisterComponent();
 		Sky->bRealTimeCapture = true; Sky->RegisterComponent();
@@ -586,7 +589,7 @@ void ARemasterGame::Light()
 	}
 	else
 	{
-		Sun->SetRelativeRotation(FRotator(-72, -50, 0)); Sun->SetIntensity(Zone == 29 ? 1.3f : Zone == 97 ? 0.7f : 2.2f); Sun->SetLightColor(FLinearColor(1, 0.95f, 0.88f)); Sun->LightSourceAngle = 3; Sun->RegisterComponent();
+		Sun->SetRelativeRotation(FRotator(-56, -52, 0)); Sun->SetIntensity(Zone == 29 ? 1.3f : Zone == 97 ? 0.7f : 1.9f); Sun->SetLightColor(FLinearColor(1, 0.90f, 0.72f)); Sun->LightSourceAngle = 3; Sun->RegisterComponent();
 		if (LooksDown || Zone == 97) { auto* Fill = Add<UDirectionalLightComponent>(Stage); Fill->SetRelativeRotation(FRotator(-35, -110, 0)); Fill->SetIntensity(Zone == 29 ? 0.2f : Zone == 97 ? 0.35f : 0.9f); Fill->SetLightColor(FLinearColor(0.85f, 0.92f, 1)); Fill->SetCastShadows(false); Fill->RegisterComponent(); } // halls and sewers whose own walls would keep them black
 		UPointLightComponent* Lamp = Add<UPointLightComponent>(Stage); Lamp->SetRelativeLocation(FVector(7, 12, 6) * TILE); Lamp->SetIntensityUnits(ELightUnits::Unitless);
 		Lamp->SetIntensity(Zone == 97 ? 0 : 12000); Lamp->SetAttenuationRadius(1800); Lamp->SetLightColor(FLinearColor(1, 0.9f, 0.75f)); Lamp->SetCastShadows(false); Lamp->RegisterComponent();
@@ -594,7 +597,7 @@ void ARemasterGame::Light()
 		Floor->SetRelativeLocation(FVector(Room.GetCenter(), FMath::Min(-400., Stage->GetComponentsBoundingBox(true).Min.Z - 100))); Floor->SetRelativeScale3D(FVector(100, 100, 1)); Floor->SetCastShadow(false); Floor->SetCollisionEnabled(ECollisionEnabled::NoCollision); Floor->RegisterComponent();
 	}
 	P.bOverride_DepthOfFieldFstop = P.bOverride_DepthOfFieldSensorWidth = P.bOverride_DepthOfFieldFocalDistance = true; P.DepthOfFieldFstop = 2.2f;
-	P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.5f; P.bOverride_VignetteIntensity = true; P.VignetteIntensity = 0.35f;
+	P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.5f; P.bOverride_VignetteIntensity = true; P.VignetteIntensity = bOutside ? 0.45f : 0.7f;
 	if (LooksDown && !Field) { P.bOverride_LumenSkylightLeaking = true; P.LumenSkylightLeaking = 0.6f; } // Castelia's streets are so deep that no sky would reach their shade
 	P.bOverride_ExpandGamut = P.bOverride_ToneCurveAmount = true; P.ExpandGamut = 0; P.ToneCurveAmount = 0.75f; // the pixel art keeps its own colours
 }

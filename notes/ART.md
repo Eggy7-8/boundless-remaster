@@ -1,4 +1,5 @@
 # How our own scenery must look
+**Since 31 December 2026 the surfaces and shapes follow "The look" in notes/HD.md (pixel-art surfaces, sharp simple shapes). Where this file says smooth or painted, HD.md counts.**
 
 Measured on Black 2's own pictures (trees `ki03`, `C12_ki01`, `54ki02`; hedge `C12_yama002`; tall grass `kusa_ec1`). Pictures that broke these rules (realistic oaks, painted city) were rejected: "stray away from pokemon", "out of place".
 

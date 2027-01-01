@@ -4,16 +4,26 @@ The user's order (31 December 2026): "remaster all assets from scratch ... just 
 for people and Pokemon, in a world that is newly modelled. So: figures, Pokemon, icons and portraits stay the ROM's own pixels; every ground, cliff, tree, house, prop and room is new.
 Its files are never opened or copied; only the way of working is followed. The design is Black 2's own: same building, same colours, same place and size, recognised at once. notes/ART.md still counts (nothing glares, teal to mint trees).
 
+## The look (changed on 31 December 2026; replaces the smooth, bevelled look)
+The user: "all models look very AI ... look man made, to look like gamma emerald". Put side by side, ours had soft round edges everywhere, noise that had no scale, neon green, one tree copied in rows and even light.
+Gamma Emerald is a **paper-sharp model stage dressed in pixel art**. So:
+1. **One pixel size.** Every surface is pixel art, 32 pixels a metre, never smoothed, as if the sprites' artist had drawn it. Few tones (5 to 7), shade goes to blue, light to warm yellow. Joints are whole dark lines with a light line beside them.
+2. **Simple, clear shapes.** Flat faces, one narrow cut along an edge (it is painted brighter: a drawn edge light), no soft bevels, no round-everything. What is small (nails, seams, cracks, chips) is drawn in the picture, not modelled.
+3. **Nothing twice in a row.** Trees differ in height, width, lean and place; stones, tiles and boards change tone; marks are set one by one, not by noise.
+4. **Rest and detail.** Large calm areas, detail where a hand would have put it: at edges, doors, foot of walls.
+5. **Light tells where to look.** Low warm sun, long shadows, cool shade, darker corners; a room stands in the dark.
+6. **Deep greens** with dark gaps and a trunk one can see; only the top of a tree is bright.
+Where it is made: `art/textures/pixel.py` (all pictures: DRAWN by hand-written rules, the rest reduced from its painting; plants too) -> `art/textures/px/`; `kit.py` (edges); `foliage.py` (trees of leaf storeys, plants as crossed pictures); M_HD in `convert/hd_import.py` (edge light, snow whose border is drawn in pixels).
+A new surface: add its painting or, better, a drawn function in pixel.py. A plant: PLANTS in pixel.py. The smooth paintings `art/textures/NAME.png` are only the source of colours and patterns.
+
 ## What "new" means
-- **Form**: real thickness. Walls with plinth, corner posts, frames, sills, roof overhang, ridge and gutter; windows set back 6 to 10 cm with frame and glass; doors set back; railings with posts and round bars.
-  Every hard edge is bevelled (2 to 5 cm on props, 4 to 8 cm on buildings, 2 segments), smooth shaded with weighted normals. No bare box, no paper-thin plate, no picture of a window on a flat wall.
-- **Surface**: painted, clean, stylised (as a good modern HD-2D game or animated film). Large calm shapes with a few hand-made accents. NO pixel grid, NO photo, NO noise, no text or signs that mean nothing, no baked light direction or shadows, no black outlines.
-  Colours are measured on the original texture (extracted/textures) and kept within a few steps; darks lean to blue.
+- **Form**: real thickness. Walls with plinth, corner posts, frames, sills, roof overhang, ridge and gutter; windows set back 6 to 10 cm with frame and glass; doors set back; railings with posts and bars. No paper-thin plate, no picture of a window on a flat wall.
+- **Surface**: pixel art as above. NO photo, NO smooth noise, no text or signs that mean nothing, no baked direction of light on big forms. Colours are measured on the original texture (extracted/textures) and kept within a few steps; darks lean to blue.
 - **Size**: 1 tile = 1 metre = 1 Blender unit. A figure is about 1.4 high. Triangles: small prop 300 to 3000, tree 3000 to 8000 (leaf cards count), house 5000 to 25000, piece of land up to 150000.
 - **Same place**: a new model has the old one's name, origin, footprint, door place and height (within 0.1 where the player can touch it), because walls, doors and heights of the game stay.
 
 ## Files
-- `art/textures/NAME.png` 1024x1024, sRGB colour, tileable in both directions, covers 2x2 m unless its line in `art/textures/list.json` says another `metres`. `NAME_h.png` (grey, 16 or 8 bit): height, white is high. Cards with alpha: `NAME.png` RGBA, `cutout: true`.
+- `art/textures/NAME.png` (source painting, see The look) 1024x1024, sRGB colour, tileable in both directions, covers 2x2 m unless its line in `art/textures/list.json` says another `metres`. `NAME_h.png` (grey, 16 or 8 bit): height, white is high. Cards with alpha: `NAME.png` RGBA, `cutout: true`.
   list.json: `{"NAME": {"metres": 2, "rough": 0.9, "bump": 0.03, "cutout": false, "season": ["NAME", "NAME", "NAME_autumn", "NAME"]}}`. The importer makes normal, roughness and shade out of the height.
 - `art/models/*.py`: Blender scripts (run by `C:/Users/blake/Documents/Blender/blender-5.3.1-windows-x64/blender.exe -b --factory-startup -P script.py -- args`). They use `art/models/kit.py`. Output: `extracted/hd/meshes/OLDNAME.glb` (Y up, the old .glb's axes: x east, y up, z south).
 - Material slots in a new model are called `HD_NAME` (texture) or `HD_NAME__RRGGBB` (the texture times this sRGB colour) or `HD_flat__RRGGBB`. Glass `HD_glass`, windows that shine in the evening `HD_window`, water `HD_water`, leaves that move `HD_leaf_...`, grass `HD_grass_...`.

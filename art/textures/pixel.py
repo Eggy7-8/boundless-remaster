@@ -1,0 +1,186 @@
+"""Every surface as pixel art at the figures' own scale: art/textures/NAME.png (the painting) -> art/textures/px/NAME.png, 32 pixels a metre.
+  python art/textures/pixel.py [names]
+What matters most is drawn by hand below (DRAWN); the rest keeps its painting's pattern: reduced, few tones, joints as clean dark lines with a light edge."""
+import json, os, random, sys
+import numpy as np
+from PIL import Image
+HERE = os.path.dirname(os.path.abspath(__file__)); SETS = json.load(open(HERE + '/list.json', encoding='utf8')); DENSE = 32
+def ramp(mean, n=7, low=.42, high=1.30):
+    """Tones of one colour as a painter mixes them: shade goes to blue, light to warm yellow. The middle one is the colour itself."""
+    c = np.array(mean, float); R = []
+    for i in range(n):
+        k = i/(n - 1)*2 - 1
+        if k < 0: f = 1 + k*(1 - low); d = c*f; R.append(d + (np.array([.72, .86, 1.25])*d - d)*(-k)*.55)
+        else: f = 1 + k*(high - 1); d = c*f; R.append(d + (np.array([1.06, 1.02, .84])*d - d)*k*.8)
+    return np.clip(np.array(R), 0, 255)
+def mean(name): return np.asarray(Image.open(f'{HERE}/{name}.png').convert('RGB'), float).mean((0, 1))
+def noise(n, cell, seed):
+    """Soft noise that tiles."""
+    g = np.random.default_rng(seed).random((n//cell, n//cell)); y, x = np.mgrid[0:n, 0:n]/cell; i, j = y.astype(int), x.astype(int); u, v = y - i, x - j; u, v = u*u*(3-2*u), v*v*(3-2*v); m = n//cell; a = lambda p, q: g[p % m, q % m]
+    return (a(i, j)*(1-v) + a(i, j+1)*v)*(1-u) + (a(i+1, j)*(1-v) + a(i+1, j+1)*v)*u
+class Sheet:
+    def __init__(s, n=64, seed=1, base=3): s.n = n; s.a = np.full((n, n), base); s.r = random.Random(seed); s.seed = seed
+    def dot(s, x, y, t): s.a[int(y) % s.n, int(x) % s.n] = t
+    def row(s, x, y, w, t): [s.dot(x + i, y, t) for i in range(w)]
+    def col(s, x, y, h, t): [s.dot(x, y + i, t) for i in range(h)]
+    def stamp(s, x, y, rows):
+        for j, line in enumerate(rows):
+            for i, c in enumerate(line):
+                if c != '.': s.dot(x + i, y + j, int(c))
+def grass():
+    s = Sheet(256, 4); n = noise(256, 64, 2)*.55 + noise(256, 16, 3)*.3 + noise(256, 4, 8)*.15; s.a[n < .36] = 2      # a few darker patches, then tufts set by hand-like marks
+    T = [['5.5', '454', '.2.'], ['5..5', '.45.', '.22.'], ['.5.', '54.', '.2.'], ['5.', '45', '.2'], ['.5..5', '.4545', '..22.']]
+    for _ in range(330): s.stamp(s.r.randrange(256), s.r.randrange(256), s.r.choice(T))
+    for _ in range(260): x, y = s.r.randrange(256), s.r.randrange(256); s.row(x, y, 2, 2)
+    return s
+def dirt_path():
+    s = Sheet(256, 5); n = noise(256, 64, 6)*.5 + noise(256, 16, 7)*.3 + noise(256, 4, 9)*.2; s.a[n > .62] = 4
+    for _ in range(90): s.stamp(s.r.randrange(256), s.r.randrange(256), s.r.choice([['.55.', '5445', '1221'], ['55', '21'], ['.5.', '544', '121']]))
+    for _ in range(300): s.row(s.r.randrange(256), s.r.randrange(256), s.r.choice((1, 2, 2, 3)), s.r.choice((2, 2, 4)))
+    return s
+def sand():
+    s = Sheet(64, 7)
+    for _ in range(15): x, y, w = s.r.randrange(64), s.r.randrange(64), s.r.randrange(5, 13); s.row(x, y, w, 2); s.row(x + 1, y + 1, w, 4)
+    for _ in range(20): s.dot(s.r.randrange(64), s.r.randrange(64), s.r.choice((2, 5)))
+    return s
+def boards(wide, seed, nails=True):
+    def f():
+        s = Sheet(64, seed)
+        for k, y in enumerate(range(0, 64, wide)):
+            t = s.r.choice((3, 3, 4, 2)); s.a[y:y+wide] = t; s.row(0, y, 64, 1); s.row(0, y + 1, 64, min(5, t + 1)); s.row(0, y + wide - 1, 64, max(1, t - 1))
+            for _ in range(wide//2): s.row(s.r.randrange(64), y + s.r.randrange(3, wide - 1), s.r.randrange(4, 15), t - 1 if s.r.random() < .7 else t + 1)
+            x = (k*27 + 9) % 64; s.col(x, y, wide, 1); s.col(x + 1, y + 1, wide - 2, min(5, t + 1))
+            if nails and wide > 9:
+                for e in (-3, 4): s.dot(x + e, y + 4, 1); s.dot(x + e, y + wide - 4, 1)
+        return s
+    return f
+def plaster():
+    s = Sheet(64, 9); n = noise(64, 16, 10); s.a[n < .12] = 2      # nearly plain: a few trowel marks
+    for _ in range(9): x, y = s.r.randrange(64), s.r.randrange(64); s.row(x, y, s.r.randrange(3, 7), 2); s.row(x + 1, y + 1, 3, 4)
+    return s
+def courses(w, h, seed, odd=.25, joint=1):
+    def f():
+        s = Sheet(64, seed, joint)
+        for k, y in enumerate(range(0, 64, h)):
+            for x in range(0, 64, w):
+                x0 = x + (w//2 if k % 2 else 0); t = s.r.choice((2, 4)) if s.r.random() < odd else 3
+                for j in range(1, h): s.row(x0 + 1, y + j, w - 1, t)
+                s.row(x0 + 1, y + 1, w - 1, t + 1); s.col(x0 + 1, y + 1, h - 1, t + 1); s.row(x0 + 1, y + h - 1, w - 1, t - 1)
+                if s.r.random() < .35: s.row(x0 + s.r.randrange(3, max(4, w - 3)), y + s.r.randrange(2, h - 1), 2, t - 1)
+        return s
+    return f
+def roof_tiles():
+    s = Sheet(48, 11)
+    for k, y in enumerate(range(0, 48, 12)):
+        for x in range(0, 48, 12):
+            x0 = x + (6 if k % 2 else 0); t = s.r.choice((3, 3, 3, 3, 4))
+            for j in range(12): s.row(x0, y + j, 12, t if j < 9 else t)
+            s.col(x0, y, 12, 1); s.col(x0 + 1, y + 1, 9, t + 1); s.col(x0 + 11, y, 11, t - 1)
+            for i, d in enumerate((2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2)): s.dot(x0 + i, y + 11 - d, 0); s.dot(x0 + i, y + 10 - d, t + 1); [s.dot(x0 + i, y + 11 - q, 1) for q in range(d)]
+    return s
+def rocks(seed, many, joint=1, low=.85):
+    def f():
+        n = 128; s = Sheet(n, seed); r = np.random.default_rng(seed); P = r.random((many, 2))*n; y, x = np.mgrid[0:n, 0:n]; D = []
+        for p in P: dy = (y - p[0] + n/2) % n - n/2; dx = (x - p[1] + n/2) % n - n/2; D.append(np.maximum(np.abs(dx)*.72 + np.abs(dy)*.30, np.abs(dy)*1.05))      # blocky, broader than high
+        D = np.array(D); o = np.argsort(D, 0); d0 = np.take_along_axis(D, o[:1], 0)[0]; d1 = np.take_along_axis(D, o[1:2], 0)[0]; k = o[0]; gap = d1 - d0
+        fy = ((y - P[k, 0] + n/2) % n - n/2); fx = ((x - P[k, 1] + n/2) % n - n/2); tone = r.choice([2, 3, 3, 3], many)[k]; s.a = tone.copy(); s.a[(fy*1.0 + fx*.5) < -5] += 1; s.a[(fy + fx*.4) > 6] -= 1      # every stone has a lit and a shaded side
+        for _ in range(150): a, b, w = s.r.randrange(n), s.r.randrange(n), s.r.randrange(2, 6); s.row(a, b, w, max(1, s.a[b, a] - 1)); s.row(a, b + 1, w - 1, min(5, s.a[b, a] + 1))
+        s.a[gap < 1.5] = joint; edge = (gap >= 1.5) & (gap < 3) & (fy < 0); s.a[edge] = 5; s.a[gap < .6] = 0; return s
+    return f
+def bark():
+    s = Sheet(64, 14)
+    for x in range(0, 64, 5):
+        y = s.r.randrange(64); h = s.r.randrange(26, 50); w = x + s.r.randrange(-1, 2); s.col(w, y, h, 1); s.col(w + 1, y + 2, h - 5, 4); s.col(w + 2, y + 6, h//2, 2)
+    return s
+def metal_painted():
+    s = Sheet(64, 15)
+    for k in (0, 32): s.col(k, 0, 64, 2); s.col(k + 1, 0, 64, 4)      # seams of the sheets
+    for k, y in ((0, 6), (32, 38)): s.row(k, y, 32, 2); s.row(k, y + 1, 32, 4)
+    return s
+def speckle(seed, chips=34, patch=.16, cracks=0):
+    """Asphalt, packed earth, rough floors: calm, with small chips that have a lit and a dark side."""
+    def f():
+        s = Sheet(64, seed); n = noise(64, 16, seed); s.a[n < patch] = 2
+        for _ in range(chips): x, y, w = s.r.randrange(64), s.r.randrange(64), s.r.choice((1, 1, 2, 3)); s.row(x, y, w, 4); s.row(x, y + 1, w, 2) if s.r.random() < .6 else None
+        for _ in range(cracks):
+            x, y = s.r.randrange(64), s.r.randrange(64)
+            for _ in range(s.r.randrange(9, 17)): s.dot(x, y, 1); s.dot(x, y + 1, 4); x += s.r.choice((0, 1, 1)); y += s.r.choice((-1, 0, 1))
+        return s
+    return f
+def pavers(w, h, seed, odd=.2):
+    """Street stones in courses, thin joints."""
+    def f():
+        s = courses(w, h, seed, odd, 1)(); s.a[s.a == 5] = 4; return s
+    return f
+DRAWN = dict(grass=grass, dirt_path=dirt_path, sand=sand, planks=boards(16, 21), wood=boards(32, 22, False), plaster=plaster, brick=courses(16, 8, 23), roof_tiles=roof_tiles, cliff_rock=rocks(31, 26), cliff_sand=rocks(32, 26), rock_grey=rocks(33, 30), cliff_top=rocks(34, 30), stone_wall=rocks(35, 34), bark=bark, metal_painted=metal_painted, michi02b=pavers(16, 8, 41), **{n: speckle(50 + i) for i, n in enumerate(('michi01b', '17miti00', '17miti02', 'c3_yuka', 'c3bay_yuka1', 'c3bay_yuka1_2', 'c3bay_yuka3', 'gake_michi', 'd0yuka_001', 'd0yuka_002', 'in27yuka001', '17kabe01', 'c3_line'))}, **{n: sand for n in ('sabaku01', 'sabaku_e01', 'sabaku_el_1o')}, carpet=speckle(70, 60, 0))
+COLOUR = dict(grass=(92, 158, 62), dirt_path=(206, 172, 110))
+def drawn(name):
+    s = DRAWN[name](); R = ramp(COLOUR.get(name, mean(name))); k = dict(grass=(.62, 1.45), plaster=(.55, 1.16), roof_tiles=(.45, 1.16), cliff_rock=(.56, 1.3), cliff_top=(.56, 1.25), dirt_path=(.5, 1.16), planks=(.42, 1.14), wood=(.5, 1.12), michi02b=(.62, 1.16), metal_painted=(.55, 1.12), carpet=(.7, 1.1), stone_wall=(.5, 1.2), c3_yuka=(.6, 1.25), c3bay_yuka1=(.6, 1.25), c3bay_yuka1_2=(.6, 1.25)).get(name); R = ramp(COLOUR.get(name, mean(name)), 7, *k) if k else R
+    return R[np.clip(s.a, 0, 6)]
+def joints(m):
+    """Broken lines become whole, single specks go."""
+    shut = lambda m, ax, k: ~wide(~wide(m, ax, k), ax, k)
+    def wide(m, ax, k): return np.any([np.roll(m, q, ax) for q in range(-k, k + 1)], 0)
+    def thin(m, ax, k): return wide(np.all([np.roll(m, q, ax) for q in range(-k, k + 1)], 0), ax, k)
+    L = [thin(shut(m, ax, 4), ax, 5) for ax in (0, 1)]; near = sum(np.roll(m, (a, b), (0, 1)) for a in (-1, 0, 1) for b in (-1, 0, 1)); rest = m & (near >= 4)
+    return L[0] | L[1] | rest
+def reduced(name):
+    """A painting's own pattern. Its joints come from the height picture, its areas get four tones each."""
+    s = SETS[name]; im = Image.open(f'{HERE}/{name}.png').convert('RGB'); n = round(s['metres']*DENSE); a = np.asarray(im.resize((n*4, n*4), Image.BOX), float).reshape(n, 4, n, 4, 3).transpose(0, 2, 1, 3, 4).reshape(n, n, 16, 3); a = np.median(a, 2); g = a.mean(2)
+    f = f'{HERE}/{name}_h.png'
+    im = Image.fromarray(np.clip((a - a.mean((0, 1)))*1.25 + a.mean((0, 1)), 0, 255).astype('uint8')).quantize(9, Image.MEDIANCUT, dither=Image.NONE).convert('RGB'); out = np.asarray(im, float).copy()
+    if os.path.exists(f):
+        h = np.asarray(Image.open(f).convert('F').resize((n, n), Image.BOX), float); h = (h - h.min())/max(1e-6, np.ptp(h)); near = sum(np.roll(h, q, x) for q in (-2, 2) for x in (0, 1))/4; deep = near - h; m = joints(deep > max(.10, np.quantile(deep, .93))); lit = np.roll(m, 1, 0) & ~m; out[m] = a[m]*.55*np.array([.9, .95, 1.1]); out[lit] = np.clip(a[lit]*1.14, 0, 255)
+    return out
+# ---- plants: cut out, each in the colours of four seasons
+def tones(*h): return np.array([[int(x[i:i+2], 16) for i in (0, 2, 4)] for x in h], float)
+GREEN = dict(_=tones('0e3c3a', '17584a', '23794c', '37994c', '5cb84e', '92d45c', 'caee80'), _spring=tones('123c3c', '1c5c4c', '2c7e50', '46a256', '6cc05e', 'a0dc74', 'd6f29c'), _autumn=tones('4a1c20', '742a20', 'a04222', 'c86426', 'e48a30', 'f4b048', 'fcd880'), _winter=tones('123440', '1c4a52', '2a6460', '3c7c6c', '54947a', '7cb092', 'b0d0b4'))
+def leafskirt():
+    """One storey of a tree: four rows of leaves lying over each other, the lowest row ragged. 96 x 40, u goes round, top is the trunk."""
+    w, h = 96, 40; a = np.full((h, w), -1); r = random.Random(5); a[:31] = 0
+    L = ['...111...', '.1133441.', '113344551', '123445551', '123444541', '122344431', '.1233441.', '.1223341.', '..12231..', '..11221..', '...111...', '....1....']
+    for k, (y, n, t) in enumerate(((27, 12, 0), (18, 12, 0), (9, 12, 0), (0, 12, 1))):      # from below to above, so the upper ones lie on top
+        for i in range(n):
+            x0 = round((i + (.5 if k % 2 else 0))*w/n) + r.choice((-1, 0, 0, 1)); y0 = y + r.choice((-1, 0, 0, 1, 2)); d = r.choice((-1, 0, 0, 0)) + t; flip = r.random() < .5
+            for j, line in enumerate(L):
+                for q, c in enumerate(line[::-1] if flip and j > 3 else line):
+                    if c != '.' and 0 <= y0 + j < h: a[y0 + j, (x0 + q) % w] = max(0, min(6, int(c) + (d if c != '1' else min(0, d))))
+    return a
+def blades(w, h, many, seed, low=.5):
+    """A bunch of grass seen from the front."""
+    def f():
+        a = np.full((h, w), -1); r = random.Random(seed)
+        for i in range(many):
+            x = w*(.5 + (r.random() - .5)*.62); lean = (x - w/2)/w*1.5 + r.uniform(-.25, .25); H = h*r.uniform(low, 1)*(1 - abs(x/w - .5)*.5); t = r.choice((2, 3, 3, 4)) if i > many*.45 else r.choice((1, 2)); W = r.choice((2, 3))
+            for j in range(int(H)):
+                k = j/H; c = x + lean*h*.42*k*k; q = max(1, round(W*(1 - k**2.2))); b = int(round(c - q/2)); y = h - 1 - j
+                for e in range(q):
+                    if 0 <= b + e < w: a[y, b + e] = max(0, min(6, t + (1 if k > .6 else 0) - (2 if k < .2 else 0) + (1 if e == 0 and q > 1 else -1 if e == q - 1 and q > 1 else 0)))
+        return a
+    return f
+def blossoms(seed, *petals):
+    def f():
+        a = blades(20, 20, 11, seed, .3)(); a[:9] = np.where(a[:9] >= 0, -1, -1); r = random.Random(seed)
+        for i, (x, y) in enumerate(((3, 7), (9, 2), (14, 6), (7, 10))):
+            for j in range(y + 3, 20): a[j, x + 1] = 1 if a[j, x + 1] < 0 else a[j, x + 1]
+            for j, line in enumerate(('.b.', 'bcb', 'aba') if i % 2 else ('.bb.', 'bccb', 'bccb', '.aa.')):
+                for q, c in enumerate(line):
+                    if c != '.': a[y + j, x + q] = 10 + 'abc'.index(c) + 3*(i % len(petals))
+        return a, petals
+    return f
+PLANTS = dict(leafskirt=leafskirt, kusa_px=blades(32, 24, 30, 3), kusa_px2=blades(32, 24, 26, 8), tuft_px=blades(14, 9, 8, 4), bloom_a=blossoms(1, 'c85878 f79ab4 ffe48c', 'c8ccdc ffffff ffe48c'), bloom_b=blossoms(2, 'c8ccdc ffffff f8d048', 'd8a030 fce06c e89030'), bloom_c=blossoms(3, 'a02840 e8485c ffe48c', 'd07890 ffb8c8 fff0a0'), bloom_d=blossoms(4, '7a48a8 b878dc ffe48c', 'b8b0d8 f4ecff ffe48c'))
+def plant(name):
+    a = PLANTS[name](); a, petals = a if isinstance(a, tuple) else (a, ())
+    for season, R in GREEN.items():
+        grass = name != 'leafskirt'; b = a.copy()
+        if grass and season == '_autumn': R = tones('3a3418', '54501e', '747024', '94902e', 'b4a83a', 'd0c050', 'e8dc78')
+        if grass and season == '_winter':      # snow lies on the blades
+            R = np.vstack([R, tones('5f7fae', '9fb8da', 'dfeaf8')]); y = np.arange(len(a))[:, None]/len(a); top = (a >= 0) & (y < .62); b[top] = np.where(a >= 10, a, 9)[top]; b[(a >= 0) & (y >= .62) & (y < .72) & (a < 10)] = 8
+        R = np.vstack([R[:10], np.zeros((10 - len(R[:10]), 3)), *[tones(*p.split()) for p in petals]]); im = np.dstack([R[np.maximum(b, 0)], np.where(a >= 0, 255, 0)]); im[a < 0, :3] = R[1]; Image.fromarray(im.astype('uint8')).save(f'{HERE}/px/{name}{"" if season == "_" else season}.png')
+if __name__ == '__main__':
+    os.makedirs(HERE + '/px', exist_ok=True)
+    for name in PLANTS:
+        if not sys.argv[1:] or name in sys.argv[1:]: plant(name)
+    for name, s in SETS.items():
+        if sys.argv[1:] and name not in sys.argv[1:] or s.get('cutout') or '_ramp' in name or name == 'leaf_flat' or not os.path.exists(f'{HERE}/{name}.png'): continue
+        Image.fromarray(np.clip(drawn(name) if name in DRAWN else reduced(name), 0, 255).astype('uint8')).save(f'{HERE}/px/{name}.png')

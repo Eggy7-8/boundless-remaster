@@ -2,6 +2,7 @@
 #include "RemasterGame.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Canvas.h"
+#include "EngineUtils.h"
 #include "ImageUtils.h"
 #include "Engine/Texture2D.h"
 #include "HAL/FileManager.h"
@@ -105,6 +106,18 @@ void ARemasterGame::PlayOptions(int Along, int Across)
 	Speaker->Loud(Options.Music, Options.Sounds); if (Across) Speaker->Play(SE_MOVE); WriteOptions();
 }
 
+void ARemasterGame::PlayDebug(int Along, int Across) // season and time of day by hand, until the game is closed
+{
+	if (Along) Cursor = 1 - Cursor;
+	if (Cancel()) return Turn(EScreen::None);
+	const int By = Across ? Across : Confirm() ? 1 : 0; if (!By) return;
+	int& V = Cursor ? DebugTime : DebugSeason; V = (V + By + 5) % 5; LitFor = -1; Speaker->Play(SE_MOVE);
+	if (bOutside) for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		TInlineComponentArray<UStaticMeshComponent*> Parts(*It); for (UStaticMeshComponent* C : Parts) ApplySeason(C, SeasonMats, true);
+	}
+}
+
 // ---- drawing ----
 
 static FLinearColor Ink(const TCHAR* Digits, float A = 1) { FLinearColor C(FColor::FromHex(Digits)); C.A = A; return C; }
@@ -127,9 +140,13 @@ void ARemasterHUD::DrawOptions(const ARemasterGame& G, int S, float X0, float Y0
 {
 	const auto X = [&](float V) { return X0 + V * S; }; const auto Y = [&](float V) { return Y0 + V * S; }; const auto Put = [&](const FString& T, float Px, float Py, float A = 1) { Write(T, X(Px), Y(Py), S, 999, A, true); };
 	const FLinearColor Aqua = Ink(TEXT("5CCFC9")), Deep = Ink(TEXT("1D6264")), Lit = Ink(TEXT("2A918F")), Sheet = Ink(TEXT("14181D")); const ARemasterGame::FOptions& O = G.Options;
-	DrawSheet(S, X0, Y0, G.Word(TEXT("title")), DO_BUTTONS, G.Named(TEXT("\u2190 \u2192 Change   {btn:B} Back")));
+	const bool bDebug = G.OnShow == EScreen::Debug;
+	DrawSheet(S, X0, Y0, bDebug ? FString(TEXT("DEBUG")) : G.Word(TEXT("title")), DO_BUTTONS, G.Named(TEXT("\u2190 \u2192 Change   {btn:B} Back")));
 	const FString Low = G.Named(G.bPlayStationLayout ? TEXT("{btn:A}") : TEXT("{btn:B}")), Side = G.Named(G.bPlayStationLayout ? TEXT("{btn:B}") : TEXT("{btn:A}"));
-	const struct { FString Name; TArray<FString> Are; int Is; FString Said; } Rows[OPTIONS] = {
+	struct FRow { FString Name; TArray<FString> Are; int Is; FString Said; };
+	const TArray<FRow> Rows = bDebug ? TArray<FRow>{
+		{ TEXT("SEASON"), { TEXT("REAL"), TEXT("SPRING"), TEXT("SUMMER"), TEXT("AUTUMN"), TEXT("WINTER") }, DebugSeason, TEXT("REAL follows the calendar.") },
+		{ TEXT("TIME"), { TEXT("REAL"), TEXT("DAWN"), TEXT("DAY"), TEXT("DUSK"), TEXT("NIGHT") }, DebugTime, TEXT("REAL follows the clock.") } } : TArray<FRow>{
 		{ G.Word(TEXT("speed")), { G.Word(TEXT("slow")), G.Word(TEXT("mid")), G.Word(TEXT("fast")) }, O.Speed, G.Word(TEXT("speed_said")) },
 		{ G.Word(TEXT("scene")), { G.Word(TEXT("on")), G.Word(TEXT("off")) }, !O.bScenes, G.Word(TEXT("scene_said")) },
 		{ G.Word(TEXT("style")), { G.Word(TEXT("shift")), G.Word(TEXT("set")) }, O.bSet, G.Word(TEXT("style_said")) },
@@ -138,7 +155,7 @@ void ARemasterHUD::DrawOptions(const ARemasterGame& G, int S, float X0, float Y0
 		{ TEXT("BUTTONS"), { Low + TEXT(" CONFIRMS"), Side + TEXT(" CONFIRMS") }, !G.bPlayStationLayout, G.Named(TEXT("{btn:A} confirms, {btn:B} goes back and runs.")) },
 		{ TEXT("QUICK RUN"), { G.Word(TEXT("on")), G.Word(TEXT("off")) }, !O.bQuickRun, G.Named(TEXT("In wild battles, {btn:X} runs at once.")) },
 		{ TEXT("AVATAR"), { G.Avatars[G.Avatar] }, 0, TEXT("Choose your overworld trainer.") } };
-	for (int i = 0; i < OPTIONS; i++)
+	for (int i = 0; i < Rows.Num(); i++)
 	{
 		const auto& R = Rows[i]; const bool bOn = i == G.Cursor; const float Px = bOn ? 24 : 32, Py = 30 + i * 39 / 2; const int Wd = bOn ? 432 : 416;
 		Slant(X(Px + 2), Y(Py + 3), Wd * S, 17, S, 9, Ink(TEXT("000000"), 0.5f)); Slant(X(Px), Y(Py), Wd * S, 17, S, 9, bOn ? Ink(TEXT("1B4A4D")) : Sheet); DrawRect(bOn ? Aqua : Deep, X(Px), Y(Py + 17), Wd * S, (bOn ? 2 : 1) * S);
@@ -147,8 +164,8 @@ void ARemasterHUD::DrawOptions(const ARemasterGame& G, int S, float X0, float Y0
 		if (R.Are.Num()) { const int Cell = 240 / R.Are.Num(); for (int k = 0; k < R.Are.Num(); k++) { const bool bIs = k == R.Is; const float At = 192 + k * Cell; if (bIs) { Slant(X(At), Y(Py + 1), (Cell - 6) * S, 15, S, 7, bOn ? Lit : Deep); } Put(R.Are[k], At + (Cell - Wide(R.Are[k])) / 2, Py + 1, bIs ? 1 : 0.4f); } }
 		else { for (int k = 0; k < 10; k++) Slant(X(194 + k * 20), Y(Py + 4), 13 * S, 10, S, 5, k < R.Is ? bOn ? Aqua : Lit : Ink(TEXT("5CCFC9"), 0.13f)); const FString N = FString::FromInt(R.Is); Put(N, 424 - Wide(N), Py + 1, bOn ? 1 : 0.8f); }
 	}
-	Panel(X(24), Y(207), 432, 38, S, FIntVector4(3, 8, 3, 8), Ink(TEXT("101317")), Deep); if (G.Cursor >= 0 && G.Cursor < OPTIONS) Put(Rows[G.Cursor].Said, 36, 209);
-	if (G.Cursor == ROW_AVATAR) if (UTexture2D* T = G.AvatarArt(231)) // the whole trainer, in a window that opens over the rows
+	Panel(X(24), Y(207), 432, 38, S, FIntVector4(3, 8, 3, 8), Ink(TEXT("101317")), Deep); if (Rows.IsValidIndex(G.Cursor)) Put(Rows[G.Cursor].Said, 36, 209);
+	if (!bDebug && G.Cursor == ROW_AVATAR) if (UTexture2D* T = G.AvatarArt(231)) // the whole trainer, in a window that opens over the rows
 	{
 		Panel(X(330), Y(29), 128, 155, S, FIntVector4(3, 14, 3, 14), Ink(TEXT("101317")), Aqua); for (int i = 0; i < 4; i++) Slant(X(336 + i * 7), Y(172), 3 * S, 8, S, 4, Deep);
 		const int Frame = 3 + int(GetWorld()->GetTimeSeconds()*5) % 3;

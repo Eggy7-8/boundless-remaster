@@ -24,10 +24,10 @@ def look(m):
     v = t.nodes.new('ShaderNodeVertexColor'); out = mix(v.outputs[0], (*c, 1))
     if tex in ('glass', 'window'): out = mix(v.outputs[0], (*linear(tint or ('8fb8d8' if tex == 'glass' else 'cfe0ea')), 1)); b.inputs['Roughness'].default_value = .12
     if tex == 'water': out = mix(v.outputs[0], (*linear('3f8fd8'), 1)); b.inputs['Roughness'].default_value = .1
-    if s and os.path.exists(f'{TEX}/{tex}.png'):
-        i = t.nodes.new('ShaderNodeTexImage'); i.image = bpy.data.images.load(f'{TEX}/{tex}.png', check_existing=True); out = mix(out, i.outputs[0])
+    if s and (os.path.exists(f'{TEX}/{tex}.png') or os.path.exists(f'{TEX}/px/{tex}.png')):
+        i = t.nodes.new('ShaderNodeTexImage'); px = os.path.exists(f'{TEX}/px/{tex}.png'); i.image = bpy.data.images.load(f'{TEX}/px/{tex}.png' if px else f'{TEX}/{tex}.png', check_existing=True); i.interpolation = 'Closest' if px else 'Linear'; out = mix(out, i.outputs[0])
         if s.get('cutout'): t.links.new(i.outputs[1], b.inputs['Alpha']); m.surface_render_method = 'DITHERED'
-        if os.path.exists(f'{TEX}/{tex}_h.png'):
+        if not px and os.path.exists(f'{TEX}/{tex}_h.png'):
             h = t.nodes.new('ShaderNodeTexImage'); h.image = bpy.data.images.load(f'{TEX}/{tex}_h.png', check_existing=True); h.image.colorspace_settings.name = 'Non-Color'
             u = t.nodes.new('ShaderNodeBump'); u.inputs['Distance'].default_value = s.get('bump', .03); t.links.new(h.outputs[0], u.inputs['Height']); t.links.new(u.outputs[0], b.inputs['Normal'])
     t.links.new(out, b.inputs['Base Color'])
@@ -35,15 +35,16 @@ def look(m):
 def clear(): bpy.ops.wm.read_factory_settings(use_empty=True)
 
 class Model:
-    def __init__(s, name): s.name = name; s.mats = []; s.bm = bmesh.new(); s.uv = s.bm.loops.layers.uv.new('UVMap'); s.dark = s.bm.verts.layers.float.new('dark'); s.sway = s.bm.verts.layers.float.new('sway'); s.bent = {}      # dark: how much shade a part has of its own; sway: how far the wind moves it (0..1), kept in the colour's alpha
+    def __init__(s, name): s.name = name; s.mats = []; s.bm = bmesh.new(); s.uv = s.bm.loops.layers.uv.new('UVMap'); s.dark = s.bm.verts.layers.float.new('dark'); s.sway = s.bm.verts.layers.float.new('sway'); s.line = s.bm.faces.layers.int.new('line'); s.bent = {}      # dark: how much shade a part has of its own; sway: how far the wind moves it (0..1), kept in the colour's alpha
     def mat(s, name):
         if name not in s.mats: s.mats.append(name)
         return s.mats.index(name)
     def add(s, bm, mat, bevel=0, turn=False, M=None, shade=0, smooth=True, segments=2, uv=None, angle=30, sway=None):
         """Takes over a bmesh (which it empties). uv: None = by the faces' direction, in metres; 'keep' = the bmesh has its own."""
-        if bevel:
-            e = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(angle)]
-            bmesh.ops.bevel(bm, geom=e, offset=bevel, offset_type='OFFSET', segments=segments, profile=.6, affect='EDGES', clamp_overlap=True, miter_outer='ARC')
+        cut = set()
+        if bevel:      # one clean cut, as by hand; it catches the light as a drawn bright line (the alpha of plain materials)
+            smooth = False; e = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(angle)]
+            r = bmesh.ops.bevel(bm, geom=e, offset=bevel, offset_type='OFFSET', segments=1, profile=.5, affect='EDGES', clamp_overlap=True); cut = set(r['faces'])
         if M is not None:
             bm.transform(M)
             if M.determinant() < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
@@ -52,7 +53,7 @@ class Model:
         for f in bm.faces:
             try: g = s.bm.faces.new([new[v] for v in f.verts])
             except ValueError: continue
-            g.material_index = k; g.smooth = smooth; n = f.normal
+            g.material_index = k; g.smooth = smooth; g[s.line] = f in cut; n = f.normal
             if uv == 'keep' and old:
                 for a, b in zip(g.loops, f.loops): a[s.uv].uv = b[old].uv
             else:
@@ -165,11 +166,11 @@ class Model:
                     if w.z < -.05: g = (ground - o.z)/w.z; far = g if 0 <= g < reach and (far is None or g < far) else far
                     if far is not None: hit += 1 - far/reach
             a = max(.4, 1 - ao*.75*hit/len(rays))*(1 - v[s.dark]); c = V(own or (1, 1, 1))
-            for l in v.link_loops: l[col] = (a*c.x, a*c.y, a*(c.z*.96 + .04), v[s.sway])
+            for l in v.link_loops: l[col] = (a*c.x, a*c.y, a*(c.z*.96 + .04), 1 if l.face[s.line] else v[s.sway])
         bend = {i: V(b[0]) for i, b in s.bent.items() if b[0]}; bm.verts.index_update(); bm.to_mesh(me); bm.free(); ob = bpy.data.objects.new(s.name, me); bpy.context.collection.objects.link(ob); me.color_attributes.active_color = me.color_attributes['Color']; me.color_attributes.render_color_index = 0
         if bend: me.normals_split_custom_set_from_vertices([bend.get(i, v.normal) for i, v in enumerate(me.vertices)])
         elif auto:
-            w = ob.modifiers.new('w', 'WEIGHTED_NORMAL'); w.keep_sharp = False; w.weight = 80; w.mode = 'FACE_AREA'
+            w = ob.modifiers.new('w', 'WEIGHTED_NORMAL'); w.keep_sharp = True; w.weight = 80; w.mode = 'FACE_AREA'
         bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active = ob; os.makedirs(out or OUT, exist_ok=True); path = f'{out or OUT}/{s.name}.glb'
         bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_apply=True, export_yup=True, export_materials='EXPORT', export_image_format='NONE', export_vertex_color='ACTIVE', export_animations=False, export_tangents=False)
         dg = bpy.context.evaluated_depsgraph_get(); e = ob.evaluated_get(dg).to_mesh(); e.calc_loop_triangles(); lo = [round(min(v.co[i] for v in e.vertices), 2) for i in range(3)]; hi = [round(max(v.co[i] for v in e.vertices), 2) for i in range(3)]

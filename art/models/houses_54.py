@@ -437,15 +437,9 @@ def stacks(n):
             m.lathe([(.303,z),(.303,z+.912 if i==2 else z+.36)],(x,y,0),red,18)
         m.lathe([(.312,h-.169),(.36,h-.126),(.36,h),(.262,h)],(x,y,0),red,18)
         m.cyl((x,y,h-.162),(x,y,h-.16),.246,coal,16,0)
-        # Thin curved trails keep the original long, windblown silhouette.
-        dx,dy=((-10.12,4.71),(-7.36,2.51),(-12.44,5.004))[i]
-        r=random.Random(i)
-        for k in range(26):
-            t=k/25
-            f=math.sin(math.pi*min(1,t*.93+.07))**.7
-            y_=.35*math.sin(t*7+i)*t
-            m.ball((x+dx*t+r.uniform(-.1,.1),y+dy*t+y_,h+.01+.079*math.sin(3*t)),.17+.36*f*(.8+.4*r.random()),'clear__dfe4e8',(1.35,.85,.165),n=2,sway=lambda p:.36)
-    m.save()
+    m.save(); import json,struct; import numpy as np      # the smoke moves: a model of its own (props.py), stood on each mouth
+    mouths=[[x,h-.1,-y,0,1,1] for x,y,h in ((-1.25,-1.25,6.92),(1.25,-1.25,6.92),(1.186,1.125,7.919))]
+    json.dump({'hd_smoke':mouths},open(f'{ROOT}/extracted/hd/places/{n}.json','w')); open(f'{ROOT}/extracted/hd/places/{n}.bin','wb').write(struct.pack('<32si',b'hd_smoke',len(mouths))+np.array(mouths,'<f4').tobytes())
 
 def shed(n):
     m=Model(n)

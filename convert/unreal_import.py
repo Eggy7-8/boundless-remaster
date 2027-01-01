@@ -143,11 +143,11 @@ return float3(sway * (3.8 + 4 * dip) + bend, -15 * dip + 4 * sin(phase + T*2.1))
     mel.recompile_material(m); return m
 
 def around():
-    """What lies around a room: dusk blue with slow, faint slanting bands."""
+    """What lies around a room: the dark, a little blue close to it."""
     path = TO + '/M_Around'
     if lib.does_asset_exist(path): lib.delete_asset(path)
     m = tools.create_asset('M_Around', TO, u.Material, u.MaterialFactoryNew()); m.set_editor_property('shading_model', u.MaterialShadingModel.MSM_UNLIT); c = mel.create_material_expression(m, u.MaterialExpressionCustom, -300, 0)
-    c.set_editor_property('code', 'float band = smoothstep(0.46, 0.54, abs(frac((UV.x + UV.y) * 14 + T * 0.02) * 2 - 1)); return lerp(float3(0.010, 0.016, 0.034), float3(0.014, 0.023, 0.046), band);')
+    c.set_editor_property('code', 'float d = length(UV - .5) * 9; return lerp(float3(0.016, 0.025, 0.050), float3(0.0025, 0.0040, 0.0095), smoothstep(.1, 1.0, d)) + 0*T;')
     c.set_editor_property('output_type', u.CustomMaterialOutputType.CMOT_FLOAT3); ins = []
     for n in ('UV', 'T'): i = u.CustomInput(); i.set_editor_property('input_name', n); ins.append(i)
     c.set_editor_property('inputs', ins)

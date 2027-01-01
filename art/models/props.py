@@ -259,6 +259,11 @@ def hd_toll_post(m):
     T = Matrix.Translation((0, -.195, 2.11)) @ Matrix.Rotation(math.radians(-7.3), 4, 'X'); f = lambda a, c, mat, h=.02: m.box((a[0], -h, a[1]), (c[0], .02, c[1]), mat, .008, M=T)
     f((-.30, -.08), (.30, .42), k); f((-.25, -.03), (.25, .37), 'window__9cb8b0', .028); f((-.16, .14), (-.02, .28), 'window__b8f0b8', .034)
     for x, c in ((-.22, 'a0b8a0'), (-.12, 'e8f0e8'), (-.02, '28b048'), (.12, 'd82c34')): f((x, -.34), (x + (.08 if c != 'd82c34' else .15), -.18), 'metal_painted__' + c, .035)
+@prop
+def hd_smoke(m):
+    """Puffs for a chimney's mouth. They all lie round the origin, each a little larger (Unreal joins corners that lie in one place); the material (M_HD_Smoke) sends each on its way, its turn is in the alpha."""
+    for i in range(18): m.ball((0, 0, 0), .5 + .02*i, 'smoke__c9ced8', n=2, sway=lambda q, a=(i + .5)/18: a)
+    for p in ((-10, 1, 4), (1, -1, 0)): m.box(p, [c + .01 for c in p], 'smoke__c9ced8', 0, sway=lambda q: 0)      # as far as they go, so that the picture's edge does not cut them
 if __name__ == '__main__':
     want = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
     for n, f in ALL.items():

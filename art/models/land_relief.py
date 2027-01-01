@@ -253,7 +253,7 @@ def steps(mat=None, rise=.17, side=None):
         S = [f for f in F if .25 < f.n.z < .97]; rest = [f for f in F if not .25 < f.n.z < .97]; c = mat or tinted('plaster', main_colour(slot))
         for g, lo, hi in groups(S, .02):
             kinds = {}
-            for f in g: kinds.setdefault((round(f.n.x, 1), round(f.n.y, 1)), []).append(f)
+            for f in g: kinds.setdefault((round(f.n.x, 1), round(f.n.y, 1), round(f.n.dot(f.p[0]) + .013, 1)), []).append(f)
             for q in kinds.values():
                 d = V((q[0].n.x, q[0].n.y, 0)).normalized(); w = V((-d.y, d.x, 0)); P = [p for f in q for p in f.p]; s0, s1 = min(p.dot(d) for p in P), max(p.dot(d) for p in P); w0, w1 = min(p.dot(w) for p in P), max(p.dot(w) for p in P); z0, z1 = min(p.z for p in P), max(p.z for p in P); n = max(1, round((z1 - z0)/rise)); run = (s1 - s0)/n; h = (z1 - z0)/n
                 T = Matrix(((d.x, w.x, 0, 0), (d.y, w.y, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))

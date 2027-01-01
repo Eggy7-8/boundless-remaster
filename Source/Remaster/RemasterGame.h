@@ -13,7 +13,7 @@ using FObj = TSharedPtr<FJsonObject>;
 
 // Directions as the ROM numbers them
 enum { NORTH, SOUTH, WEST, EAST };
-int SeasonNow(); float HourNow(); bool Night(); // 0 spring .. 3 winter; -Season= and -Hour= for tests
+int SeasonNow(); float HourNow(); extern int DebugSeason, DebugTime; /* the debug menu's; 0: the real one */ bool Night(); // 0 spring .. 3 winter; -Season= and -Hour= for tests
 
 UTexture2D* ShinyPicture(const FString& Name, const TCHAR* Folder = TEXT("shiny")); void Dye(class UMaterialInstanceDynamic* Look, const FMon& M, const FString& Name); // Shiny.cpp
 struct FFigure
@@ -46,9 +46,9 @@ enum class EWeather : uint8 { Clear, Rain, Fog, Leaves, Petals, Snow, Sun, Sand,
 struct FSpark { FVector At, Go; float Left, Life, Size, Fall; FLinearColor Ink; int Kind; }; // Kind: 0 a square, 1 dust, 2 a thin ray, 3 a spike of a burst; Size in cm
 enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer, Name, Target }; // Offer: change before the trainer's next one comes? Name: does the caught one get a nickname? Target: whom of four the move goes at
 struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
-enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop, Boxes, Options, Map, Name, Dex, DexPage, Card, Nav, Medals, Habitat, NewEntry };
+enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop, Boxes, Options, Map, Name, Dex, DexPage, Card, Nav, Medals, Habitat, NewEntry, Debug };
 enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit, Shop, Trade, Box, KeyItem, FieldMove, Own }; // what the question on the screen is about
-enum { DO_FIGHT = 21, DO_NEW = 23, DO_DEX = 25, DO_PARTY, DO_BAG, DO_RESUME, DO_CARD = DO_RESUME /* its icon; the one stands only on the title, the other only in the field */, DO_SAVE, DO_BUTTONS, DO_QUIT = 32, NAV_ITEM = 431, MEDAL_ITEM = 627 /* these two by their item */, MEDAL_FX = 0x4E /* from here on a script's effect shows a Medal */ }; // the menu's rows, by their icon; DO_BUTTONS: the layout on the title, all options in the game
+enum { DO_FIGHT = 21, DO_NEW = 23, DO_DEX = 25, DO_PARTY, DO_BAG, DO_RESUME, DO_CARD = DO_RESUME /* its icon; the one stands only on the title, the other only in the field */, DO_SAVE, DO_BUTTONS, DO_QUIT = 32, DO_DEBUG = 40 /* draws the options' icon */, NAV_ITEM = 431, MEDAL_ITEM = 627 /* these two by their item */, MEDAL_FX = 0x4E /* from here on a script's effect shows a Medal */ }; // the menu's rows, by their icon; DO_BUTTONS: the layout on the title, all options in the game
 struct FSavedPerson
 {
 	int Id = 0, Sprite = 0, Facing = 0, Home = 0; FIntPoint At = FIntPoint::ZeroValue, Start = FIntPoint::ZeroValue;
@@ -197,7 +197,7 @@ private:
 	void Seek(); void Open(); void Close(); void Play(float Seconds); void Show(const FShow& S); void Choose(); void Stand(float Seconds); void Aim();
 	TArray<FMon>& Team() { return Lent.Num() ? Lent : Story.Party; }
 	TArray<int> CandyLessons;
-	void ReadOptions(); void WriteOptions() const; void ShowWindow() const; float Reads() const; void PlayOptions(int Along, int Across); bool OpenMap(); void PlayMap(); // Reads: letters a second
+	void ReadOptions(); void WriteOptions() const; void ShowWindow() const; float Reads() const; void PlayOptions(int Along, int Across); void PlayDebug(int Along, int Across); bool OpenMap(); void PlayMap(); // Reads: letters a second
 	bool bToName = false; FMon& Named(); void OpenNaming(int Member); void PlayNaming(); void Stow(); static void CheckNames(const FObj& Data, const FDex& Dex);
 	bool bDemo = false; int Thrower[2] = {}; void Demonstrate(); void Teach(); // Bianca's lesson: Demo.cpp. Thrower: whose backs stand at the left, in Dex.Faces
 	TArray<int> BoxActs; void OpenBoxes(int Mode); void PlayBoxes(int Along, int Across, int Side); void AnswerBoxes(); void LookAt(); void LookedAt(); static void CheckBoxes(const FObj& Data, const FDex& Dex);
@@ -219,7 +219,7 @@ private:
 	int Width = 0, Depth = 0; FBox2D Room; bool bOutside = true;
 	FIntPoint Origin; int ScriptFile = 0, TextFile = 0; // the zone's first tile and files, as the ROM numbers them
 	TMap<FString, TArray<FString>> SeasonMats;
-	void ApplySeason(UStaticMeshComponent* C, const TMap<FString, TArray<FString>>& Map) const;
+	void ApplySeason(UStaticMeshComponent* C, const TMap<FString, TArray<FString>>& Map, bool bAgain = false) const;
 	TArray<FString> Blocked; TArray<TArray<float>> Heights; TArray<FFigure> People; TArray<FSign> Signs; TArray<FDoor> Doors; TArray<FTrigger> Triggers, Waiting; TMap<int, TPair<FIntPoint, int>> Placed; // Placed: where the story puts people before they appear
 	FFigure Hero; float Held = 0, CameraHeight = 0, Slope = 50; FVector Base = FVector::ZeroVector; /* where the zone lies in the world: next to its neighbours */ AActor* Day = nullptr; /* the light outside, kept from zone to zone */ TArray<UMaterialInstanceDynamic*> Heavens; TSharedPtr<struct FStreamableHandle> Ahead, TravelAhead; int WarmingZone = INDEX_NONE; TArray<FFigure> Beyond; /* the people over the border */ float Blend = 0, Banner = -1, SeasonBanner = -1; int SeenSeason = -1; FString Known; /* the place whose name was last shown */ int Going = -1; FIntPoint Arrive; int ArriveFacing = SOUTH;
 

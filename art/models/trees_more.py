@@ -45,7 +45,7 @@ def bush(name, seed, colours, flowers=None, core='0c3a28'):
         for k in range(5): t = k*1.257 + a; o = s1*math.cos(t) + s2*math.sin(t); m.ball(c + o*.042, .034, 'flat__' + flowers[i % len(flowers)], scale=(1, 1, .6), n=1)
         m.ball(c + up*.022, .022, 'flat__f8d860', n=1)
     return m.save(floor=0)
-ALL = {'hd_fir_a': lambda n: fir(n, 1), 'hd_fir_b': lambda n: fir(n, 2, 3.0, 1.04, 6), 'hd_fir_c': lambda n: fir(n, 3, 3.4, .96, 7), 'hd_oak_a': lambda n: tree(n, tiers=4, height=3.9, radius=1.62, trunk=.85, seed=11, per=26), 'hd_oak_b': lambda n: tree(n, tiers=4, height=3.7, radius=1.7, trunk=.8, seed=12, per=26),
+ALL = {'hd_fir_a': lambda n: fir(n, 1), 'hd_fir_b': lambda n: fir(n, 2, 3.0, 1.04, 6), 'hd_fir_c': lambda n: fir(n, 3, 3.4, .96, 7), 'hd_oak_a': lambda n: tree(n, height=3.9, radius=1.66, trunk=.95, seed=21), 'hd_oak_b': lambda n: tree(n, height=3.6, radius=1.74, trunk=.9, seed=22),
     'hd_tree_lime_a': lambda n: lime(n, 1), 'hd_tree_lime_b': lambda n: lime(n, 5, 4.5, 2.15), 'hd_bush_a': lambda n: bush(n, 1, BUSH), 'hd_bush_b': lambda n: bush(n, 2, BUSH), 'hd_bush_olive': lambda n: bush(n, 3, OLIVE, core='1a300a'), 'hd_flowerbush_a': lambda n: bush(n, 4, BUSH, ['f8c8e0', 'ffffff']), 'hd_flowerbush_b': lambda n: bush(n, 5, BUSH, ['e8485a', 'f8c048'])}
 if __name__ == '__main__':
     want = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
