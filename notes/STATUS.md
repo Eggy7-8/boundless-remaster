@@ -258,3 +258,13 @@ Not done: doors and moving signs don't move, and Running Shoes don't matter yet 
 
 - The Center's healing scene is new (`Healing.cpp`): it had gone with the old machine model, as it looked for a picture of that one. Each Ball of its own kind flies into its dish of `i1_34`, light and rings, the monitor fills everyone's HP from what it was (`NoteHurt`, as the ROM heals by 0x104), the Balls return to the nurse. Change `healer` in `rooms_1.py` and the measures at the top of `Healing.cpp` go along. `PreviewHeal` in `-Play` shows it.
 - Triangle / Y / R in the pause menu saves at once and stays there ("Saved!"); a save from another journey still asks first (`QuickSave`, `StoreSave`).
+
+## 1 January 2027, night: lighter on the graphics card, Black 2 and White 2, plans for the other regions
+
+- Measured with `convert/gpu_cost.py` (six places, 3440x1440, RTX 3070 Ti, GPU ms): 446 8.57 -> 6.43, 427 8.83 -> 6.69, 28 7.96 -> 5.80, 435 7.68 -> 5.52, battle 7.88 -> 5.60. The settings are in `Config/DefaultScalability.ini` (TSR history 100 %, cheaper Lumen probes); `convert/gpu_look.py` puts old and new pictures side by side: no difference seen.
+- Option FRAME RATE (60, 120, no limit; 60 at first). In a full-screen menu the world behind it is not drawn, and without focus the game runs at 20 fps (`EaseOff`, `Options.cpp`). Measured before: 98 % and 293 W; at 60 fps 43 % and 165 W; menu open 19 % and 33 W. `-Limit` lets a test obey the limit.
+- **Versions** (`Version.cpp`): `FStory::Game` is the ROM's own number (22 White 2, 23 Black 2), in saves from version 14 on; older saves are Black 2, and the file as it was is kept once as `*.kept-*`. The ROM's scripts ask for it themselves (0xE0, 0x49).
+  Colours: every menu rectangle goes through `Dye`; pictures, effects and battle buttons keep theirs (`bPlain`). Wild Pokemon: `convert/white2_wild.json`, pairs that go both ways, so no family is missing from either version.
+  Swap: pause menu, Debug, VERSION; and a man in Aspertia's Pokemon Center once the story is done (flag 61697, set by the Hall of Fame; `-Set=F61697:1`).
+  Left out on purpose: White 2's own Route 4, frigate doors and the seasonal market rooms (Black 2's are used, see `notes/black-white/versions/README.md`), Basculin's stripes, the title's Kyurem. White 2 fights Boundless's Black 2 trainers, as Boundless never changed White 2's.
+- **Plans, nothing built:** Black/White before the sequel (`notes/black-white/`), and travel, story and data for the other regions (`notes/regions/`). The user's rules: every region works like Boundless with all Pokemon, legendaries only in their own region; global access comes from becoming Champion.

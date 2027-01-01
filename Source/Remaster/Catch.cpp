@@ -117,7 +117,7 @@ bool ARemasterGame::CatchShot(const FVector& Wide, FVector& To, float& Down, flo
 }
 
 void ARemasterHUD::DrawCatch(const ARemasterGame& G, int S) // over the picture of the place: the Ball's trail, the light it draws in, the stars, and what is said of a catch
-{
+{ const TGuardValue<bool> AsIs(bPlain, true);
 	const float W = Canvas->SizeX, H = Canvas->SizeY, T = G.BallTime, V = G.Verdict(); const TPair<FLinearColor, FLinearColor> Inks = G.Dex.BallInks.FindRef(G.BallKind); const FVector P = G.BallPath(T), At = Project(P);
 	const float Cm = FMath::Abs(Project(P + FVector(0, 0, 100)).Y - At.Y) / 100; const auto Snap = [&](float N) { return FMath::GridSnap<float>(N, S); }; const auto Dot = [&](float X, float Y, float Side, FLinearColor C) { Side = FMath::Max<float>(S, Snap(Side)); DrawRect(C, Snap(X - Side / 2), Snap(Y - Side / 2), Side, Side); };
 	if (T > 0 && T < HITS + 0.12f) for (int i = 14; i > 1; i--) if (const float Then = T - i * 0.013f; Then > 0 && Then < HITS)

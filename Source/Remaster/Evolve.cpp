@@ -283,7 +283,7 @@ bool ARemasterGame::AimEvolve()
 }
 
 bool ARemasterHUD::DrawEvolve(const ARemasterGame& G, int S)
-{
+{ const TGuardValue<bool> AsIs(bPlain, true);
 	if (!G.Evolving || !G.Evolving->bStage) return false;
 	const FEvolve& E = *G.Evolving; const float W = Canvas->SizeX, H = Canvas->SizeY;
 	if (E.bHatch && !E.bNew)

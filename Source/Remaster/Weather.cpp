@@ -220,7 +220,7 @@ bool ARemasterHUD::DrawFieldSpark(const FSpark& P, FVector At, float Cm, float R
 }
 
 void ARemasterHUD::DrawWeather(const ARemasterGame& G, int S)
-{
+{ const TGuardValue<bool> AsIs(bPlain, true);
 	if (!G.bOutside && !G.Fight) return;
 	const double W = Canvas->SizeX, H = Canvas->SizeY, T = G.WeatherTime;
 	const auto Frac = [](double X) { return X - FMath::FloorToDouble(X); };

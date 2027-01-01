@@ -89,7 +89,7 @@ void ARemasterHUD::DrawTech(int S, float X0, float Y0, int Sign, const FString& 
 {
 	const float W = Canvas->SizeX, H = Canvas->SizeY, T = GetWorld()->GetTimeSeconds(); const auto X = [&](float V) { return X0 + V * S; }; const auto Y = [&](float V) { return Y0 + V * S; };
 	const FLinearColor Aqua = Ink(TEXT("5CCFC9")), Faint = Ink(TEXT("5CCFC9"), 0.30f), Bar = Ink(TEXT("101317")); const int Grid = 16 * S;
-	DrawRect(Ink(TEXT("0A0D10")), 0, 0, W, H);
+	DrawRect(Ink(TEXT("0A0D10")), 0, 0, W, H); Covers = GetWorld()->GetAuthGameMode<ARemasterGame>()->OnShow;
 	for (float V = FMath::Fmod(X0, float(Grid)); V < W; V += Grid) DrawRect(Ink(TEXT("5CCFC9"), 0.055f), V, 0, S, H);
 	for (float V = FMath::Fmod(Y0, float(Grid)); V < H; V += Grid) DrawRect(Ink(TEXT("5CCFC9"), 0.055f), 0, V, W, S);
 	const float Drift = FMath::Fmod(T * 6, 48.f);

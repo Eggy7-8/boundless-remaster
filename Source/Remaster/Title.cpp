@@ -225,7 +225,7 @@ void ARemasterHUD::DrawTitle(const ARemasterGame& G, int S)
 		if (const float Run = FMath::Fmod(T - LANDS, 6.5f) - 0.5f; T > LANDS && Run > 0 && Run < 0.9f) for (int y = 0; y < Nh; y++) for (int k = 0; k < 2; k++) { const float From = Run / 0.9f * (Nw + 70) - 30 - y * 0.6f - k * 15, Left = FMath::Clamp(From, 0.f, Nw), Right = FMath::Clamp(From + (k ? 4 : 10), 0.f, Nw); if (Right > Left) DrawTexture(Name, X + Left * S, Y + y * S, (Right - Left) * S, S, Left / Nw, y / Nh, (Right - Left) / Nw, 1 / Nh, FLinearColor(1, 1, 1, k ? 0.35f : 0.6f), BLEND_Additive); } // a light runs over it
 		if (const float A = Part(T, LANDS + 0.15f, LANDS + 0.5f) * (1 - Show->Slid); A > 0.01f)
 		{
-			const FString Under = TEXT("BLACK 2 DELUXE"); const float Uw = Wide(Under) * S, Ux = FMath::RoundToFloat((W - Uw) / 2), Uy = (7 + Nh + 1) * S, Line = FMath::RoundToFloat(56 * A) * S; Write(Under, Ux, Uy, S, 99, A, true);
+			const FString Under = bWhite ? TEXT("WHITE 2 DELUXE") : TEXT("BLACK 2 DELUXE"); const float Uw = Wide(Under) * S, Ux = FMath::RoundToFloat((W - Uw) / 2), Uy = (7 + Nh + 1) * S, Line = FMath::RoundToFloat(56 * A) * S; Write(Under, Ux, Uy, S, 99, A, true);
 			for (int k = 0; k < 8; k++) { const FLinearColor Ink(0.35f, 0.75f, 1, 0.9f * A * (1 - k / 8.f)); DrawRect(Ink, Ux - 10 * S - Line * (k + 1) / 8, Uy + 7 * S, Line / 8, S); DrawRect(Ink, Ux + Uw + 10 * S + Line * k / 8, Uy + 7 * S, Line / 8, S); }
 		}
 		if (Hit > 0.03f) DrawRect(FLinearColor(0.8f, 0.95f, 1, 0.5f * Hit * Hit), 0, 0, W, H);

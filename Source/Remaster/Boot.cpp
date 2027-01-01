@@ -20,7 +20,7 @@ void ARemasterGame::PlayBoot(float Seconds)
 }
 
 void ARemasterHUD::DrawBoot(const ARemasterGame& G)
-{
+{ const TGuardValue<bool> AsIs(bPlain, true);
 	const float W = Canvas->SizeX, H = Canvas->SizeY, T = G.Boot, Hit = T > BURST ? FMath::Exp(-(T - BURST) * 5) : 0, Knock = T > SLAM ? FMath::Exp(-(T - SLAM) * 12) : 0;
 	const FLinearColor Blue(FColor::FromHex(TEXT("1092E3"))), Navy(FColor::FromHex(TEXT("141B2B"))), White(FLinearColor::White); const auto Faint = [](FLinearColor C, float A) { C.A = A; return C; };
 	DrawRect(Navy, 0, 0, W, H);

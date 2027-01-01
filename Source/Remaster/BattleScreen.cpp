@@ -594,7 +594,7 @@ void ARemasterGame::FinishChoice()
 
 void ARemasterHUD::Plate(const ARemasterGame& G, int Who, int S) // hangs over its Pokemon and points at it
 {
-	if (G.Throwing()) return;
+	if (G.Throwing()) return; const TGuardValue<bool> AsIs(bPlain, true);
 	const FFighter& F = G.Fighters[Who]; if (!F.Quad || F.Size < 0.9f || F.SunkTo > 0 || F.Came >= 0) return;
 	const FMon& M = F.Mon; const bool bIts = Who & 1, bAimed = G.Aimed(Who); const int W = bIts ? 116 : 118, H = bIts ? 32 : 45; FVector Head = Project(G.Spot(Who, G.Tall(Who) + (G.BattleFx && G.BattleFx->Confused(Who) ? 62 : 14)));
 	if (G.Fight->bDouble) { const float Gap = Project(G.Mid(Who & 1, 0)).X - Head.X, Room = (W / 2 + 3) * S; if (FMath::Abs(Gap) < Room && G.Fighters[Who ^ 2].Quad) Head.X -= (Gap < 0 ? -1 : 1) * (Room - FMath::Abs(Gap)); } // never over the one beside it
@@ -656,7 +656,7 @@ void ARemasterHUD::Plate(const ARemasterGame& G, int Who, int S) // hangs over i
 }
 
 void ARemasterHUD::DrawSparks(const ARemasterGame& G, int S) // squares of the letters' size, whatever they show
-{
+{ const TGuardValue<bool> AsIs(bPlain, true);
 	// Canvas particles have no scene depth. Project each visible walking quad once,
 	// including its camera tilt, so ground marks cannot paint over a passing character.
 	TArray<FBox2D,TInlineAllocator<2>> Masks;
@@ -698,7 +698,7 @@ void ARemasterHUD::Trainer(const ARemasterGame& G, int Look, float X, float Feet
 }
 
 void ARemasterHUD::DrawParade(const ARemasterGame& G, int S) // the trainer before racing stripes
-{
+{ const TGuardValue<bool> AsIs(bPlain, true);
 	const float W = Canvas->SizeX, H = Canvas->SizeY, T = G.Parade, Gone = FMath::Clamp((T - PARADE + 0.35f) / 0.35f, 0.f, 1.f); const FTrainer& Who = G.Dex.Trainers[G.Foe];
 	const FLinearColor Main = Colour(G.Tune() == TUNE_LEADER ? TEXT("E8B010") : G.Tune() == TUNE_RIVAL ? TEXT("C8283C") : TEXT("1590A8")); const auto Shade = [&](float V) { FLinearColor C = Main * V; C.A = 1 - Gone; return C; };
 	DrawRect(Shade(1), 0, 0, W, H);
@@ -721,7 +721,7 @@ void ARemasterHUD::DrawParade(const ARemasterGame& G, int S) // the trainer befo
 }
 
 void ARemasterHUD::DrawVersus(const ARemasterGame& G, int S) // the band over the field, before a battle that matters
-{
+{ const TGuardValue<bool> AsIs(bPlain, true);
 	const float W = Canvas->SizeX, H = Canvas->SizeY, T = G.Versus, Top = FMath::RoundToFloat(H * 0.28f), Tall = FMath::RoundToFloat(H * 0.42f), Mid = W / 2; const auto In = [&](float From, float For) { return 1 - FMath::Square(1 - FMath::Clamp((T - From) / For, 0.f, 1.f)); };
 	const float Open = In(0, 0.25f) * W / 2; DrawRect(FLinearColor(0, 0, 0, 0.45f * In(0, 0.3f)), 0, 0, W, H);
 	const int Check = 12 * S; for (int y = 0; y * S < Tall; y++) // seam: a slant
@@ -855,7 +855,7 @@ void ARemasterHUD::DrawFight(const ARemasterGame& G, int S)
 		const float Push = i == 3 && G.Fleeing > 0 && !bMoves ? FMath::Sin(PI * FMath::Clamp(1 - G.Fleeing / FLEE, 0.f, 1.f)) : 0.f, Lift = 2 * Focus + 2 * FMath::Sin(PI * Focus) - 5 * Push;
 		const float X = X0 + i % 2 * (Bw + Gap) * S, Y = Y0 + (i / 2 * (Bh + Gap) - Lift) * S; const FIntVector4 Cuts(i == 3 ? Cut : 3, i == 2 ? Cut : 3, i == 0 ? Cut : 3, i == 1 ? Cut : 3); const bool bOn = i == G.Row;
 		if (!Cells.IsValidIndex(i) || Cells[i].Text.IsEmpty()) { Panel(X, Y, Bw, Bh, S, Cuts, FLinearColor(0.02f, 0.021f, 0.028f, 0.8f), FLinearColor(0.05f, 0.052f, 0.065f, 0.8f)); continue; }
-		const FCell& C = Cells[i]; FLinearColor Face = Colour(bTarget ? Faces[i < 2 ? 0 : 3] : bMoves ? COLOURS[C.Type] : Faces[i]) * (bMoves ? 0.55f : 1.f) * (bOn ? 1.f : 0.62f) * (C.bOff ? 0.4f : 1.f) * (1 + 0.7f * Push); Face.A = 1; FLinearColor Edge = bOn ? FLinearColor(Pulse, Pulse, Pulse) : Face * 0.45f; Edge.A = 1;
+		const TGuardValue<bool> AsIs(bPlain, true); const FCell& C = Cells[i]; FLinearColor Face = Colour(bTarget ? Faces[i < 2 ? 0 : 3] : bMoves ? COLOURS[C.Type] : Faces[i]) * (bMoves ? 0.55f : 1.f) * (bOn ? 1.f : 0.62f) * (C.bOff ? 0.4f : 1.f) * (1 + 0.7f * Push); Face.A = 1; FLinearColor Edge = bOn ? FLinearColor(Pulse, Pulse, Pulse) : Face * 0.45f; Edge.A = 1;
 		Panel(X, Y, Bw, Bh, S, Cuts, Face, Edge); FLinearColor Shade = Face * 0.78f; Shade.A = 1; DrawRect(Shade, X + 3 * S, Y + (Bh / 2) * S, (Bw - 6) * S, S); // a seam, as on Black 2's buttons
 		if (!bMoves) { const int Icons[] = { 21, 26, 22, 24 }; const int Big = S + S / 3; Icon(Icons[i], X + (Bw - 4) * S - 16 * Big, Y + (Bh * S - 16 * Big) / 2, Big, bOn ? 0.6f : 0.4f); const FString Key = i == 3 && G.Options.bQuickRun && !G.Foe ? G.Named(TEXT("{btn:X}")) : FString(); const float Tx = X + ((Bw - 14) * S - Wide(C.Text) * Big - (Key.Len() ? (Wide(Key) + 3) * S : 0)) / 2;
 			Write(C.Text, Tx, Y + (Bh * S - 14 * Big) / 2, Big, 99, 1, true); if (Key.Len()) Write(Key, Tx + Wide(C.Text) * Big + 3 * S, Y + (Bh - 14) * S / 2, S, 99, 1, true); continue; }

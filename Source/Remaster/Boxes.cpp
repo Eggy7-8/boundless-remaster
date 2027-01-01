@@ -176,7 +176,7 @@ void ARemasterHUD::DrawBoxes(const ARemasterGame& G, int S, float X0, float Y0) 
 	const auto Ink = [](const TCHAR* Digits, float A = 1) { FLinearColor C(FColor::FromHex(Digits)); C.A = A; return C; };
 	const FLinearColor Dark = Ink(TEXT("19191D")), Deep = Ink(TEXT("222227")), Rim = Ink(TEXT("45454B")), Accent = Ink(TEXT("9DDACD"));
 	const FDex& Dex = G.Dex; const FStory& Story = G.Story;
-	DrawRect(Ink(TEXT("141416")), 0, 0, W, H);
+	DrawRect(Ink(TEXT("141416")), 0, 0, W, H); Covers = G.OnShow;
 	for (int i = -20; i < 60; i++) Slant(i * 24 * S, Y(35), 9 * S, 200, S, 60, Ink(TEXT("FFFFFF"), 0.018f));
 	DrawRect(Dark, 0, 0, W, Y(35)); DrawRect(Dark, 0, Y(235), W, H - Y(235)); DrawRect(Rim, 0, Y(34), W, S); DrawRect(Rim, 0, Y(235), W, S);
 	const TCHAR* Modes[] = { TEXT("deposit"), TEXT("withdraw"), TEXT("move") };

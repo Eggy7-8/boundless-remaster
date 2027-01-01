@@ -80,7 +80,8 @@ static void OwnFields(FArchive& Ar, FStory& S, const uint32 Version) // the DexN
 }
 static void All(FArchive& Ar, FSaved& G, uint32 Version, int Items)
 {
-	FStory& S = G.Story; Ar << G.Zone << G.At.X << G.At.Y << G.Facing << G.Played;
+	FStory& S = G.Story; if (Version >= 14) Ar << S.Game; if (!Between(S.Game, WHITE2, BLACK2)) return Ar.SetError();
+	Ar << G.Zone << G.At.X << G.At.Y << G.Facing << G.Played;
 	// UE's v1/v2 containers wrote an int32 count followed by elements (key then value for a map).
 	Numbers(Ar, S.Flags); Numbers(Ar, S.Beaten); Numbers(Ar, S.Badges); Entries(Ar, S.Vars, ROM_WORD + 1, 8); Entries(Ar, S.Bag, Items, 8);
 	Ar << S.Money << S.Difficulty; const int N = Count(Ar, S.Party.Num(), 6, Version >= 7 ? 101 : Version >= 4 ? 93 : 89); if (Ar.IsLoading()) S.Party.SetNum(N);
@@ -301,6 +302,7 @@ ESaveResult ARemasterGame::WriteSave(bool bApproved, const FString& PathOverride
 	// Protect the previous good primary before publishing the new one.
 	if (Main.bPresent && !bOwnMain && !::CopyFileW(*Path, *(Path + TEXT(".replaced-") + Id), true)) return ESaveResult::Failed;
 	if (bMain && Back.bPresent && (!bBack || !(Back == OwnBackup)) && !::CopyFileW(*Bak, *(Bak + TEXT(".replaced-") + Id), true)) return ESaveResult::Failed;
+	if (bMain && Main.Bytes[4] != uint8(SAVE_VERSION) && !::CopyFileW(*Path, *(Path + TEXT(".kept-") + Id), true)) return ESaveResult::Failed; // the last one an older game can read
 	if (bMain && !StageBytes(Previous, Main.Bytes)) return ESaveResult::Failed;
 	ON_SCOPE_EXIT { if (bMain) ::DeleteFileW(*Previous); };
 	if (!(Main == FileState(Path)) || !(Back == FileState(Bak))) return ESaveResult::Failed;
@@ -397,6 +399,7 @@ void ARemasterGame::Answered()
 {
 	const EAsk Was = Asked; Asked = EAsk::No;
 	if (Was == EAsk::Own) return AnswerOwn();
+	if (Was == EAsk::Version) { if (Chosen == 0) SwapVersion(); return; }
 	if (Was == EAsk::Box) return AnswerBoxes();
 	if (Was == EAsk::KeyItem) return AnswerKeyItem();
 	if (Was == EAsk::FieldMove) return AnswerFieldMove();
@@ -711,7 +714,7 @@ void ARemasterHUD::DrawParty(const ARemasterGame& G, int S, float X0, float Y0, 
 		}
 		const int HpX = 212 - Wide(Hp), Ill = bOut ? 6 : int(M.Status) - 1;
 		const int BarEnd = HpX - (Ill >= 0 ? 34 : 6);
-		Bar(X(Px + 43), Y(Py + 20), (BarEnd - 43) * S, 5 * S, S, float(M.Now) / Dex.Most(M), Accent);
+		Bar(X(Px + 43), Y(Py + 20), (BarEnd - 43) * S, 5 * S, S, float(M.Now) / Dex.Most(M), bWhite ? Hex(TEXT("2FB05A")) : Accent); // White 2's accent is red, which here would say nearly out
 		if (Ill >= 0) Picture(TEXT("status"), TEXT("ui"), FIntRect(0, Ill * 12, 28, Ill * 12 + 12), X(Px + BarEnd + 2), Y(Py + 15), S);
 		Write(Hp, X(Px + HpX), Y(Py + 14), S, 99, Alpha, true);
 	}
@@ -753,7 +756,7 @@ static const TCHAR* const Tints[] = { TEXT("A8A77A"), TEXT("C22E28"), TEXT("A98F
 
 void ARemasterHUD::MoveCard(const ARemasterGame& G, int Id, const FString& Before, float X, float Y, int S)
 {
-	const FMove& V=G.Dex.Moves[Id]; const FLinearColor Hue=Hex(Tints[V.Type]);
+	const TGuardValue<bool> AsIs(bPlain,true); const FMove& V=G.Dex.Moves[Id]; const FLinearColor Hue=Hex(Tints[V.Type]);
 	const auto TextAt=[&](const FString& Words,int U,int Down){ Write(Words,X+U*S,Y+Down*S,S,999,1,true); };
 	Panel(X,Y,264,108,S,FIntVector4(3,8,3,8),Hex(TEXT("1F2938")),Hue);
 	Panel(X,Y,264,22,S,FIntVector4(3,8,3,8),FMath::Lerp(Hex(TEXT("101722")),Hue,.49f),Hue);

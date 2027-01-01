@@ -47,7 +47,7 @@ struct FSpark { FVector At, Go; float Left, Life, Size, Fall; FLinearColor Ink; 
 enum class EBoard : uint8 { None, Commands, Moves, Balls, Party, Offer, Name, Target }; // Offer: change before the trainer's next one comes? Name: does the caught one get a nickname? Target: whom of four the move goes at
 struct FCell { FString Text, Note; int Type = -1; FString Hint; bool bOff = false; };
 enum class EScreen : uint8 { None, Party, Summary, Bag, Save, Shop, Boxes, Options, Map, Name, Dex, DexPage, Card, Nav, Medals, Habitat, NewEntry, Debug };
-enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit, Shop, Trade, Box, KeyItem, FieldMove, Own }; // what the question on the screen is about
+enum class EAsk : uint8 { No, Mon, Item, Save, Over, Quit, Shop, Trade, Box, KeyItem, FieldMove, Own, Version }; // what the question on the screen is about
 enum { DO_FIGHT = 21, DO_NEW = 23, DO_DEX = 25, DO_PARTY, DO_BAG, DO_RESUME, DO_CARD = DO_RESUME /* its icon; the one stands only on the title, the other only in the field */, DO_SAVE, DO_BUTTONS, DO_QUIT = 32, DO_DEBUG = 40 /* draws the options' icon */, NAV_ITEM = 431, MEDAL_ITEM = 627 /* these two by their item */, MEDAL_FX = 0x4E /* from here on a script's effect shows a Medal */ }; // the menu's rows, by their icon; DO_BUTTONS: the layout on the title, all options in the game
 struct FSavedPerson
 {
@@ -66,7 +66,7 @@ struct FSaveFileState
 };
 enum class ESaveResult { Failed, Written, Other, Unreadable, Newer };
 // the saved game's bytes, and back: Menus.cpp. Unpack refuses what breaks a rule
-constexpr uint32 SAVE_VERSION = 13; // 13: whose Ball is which, 12: breeding, 8: Pokedex and Trainer Card, 9: nicknames, 10: registered item and Repel
+constexpr uint32 SAVE_VERSION = 14; // 14: which version of the game, 13: whose Ball is which, 12: breeding, 8: Pokedex and Trainer Card, 9: nicknames, 10: registered item and Repel
 TArray<uint8> Pack(FSaved& G, int Items, uint32 Version = SAVE_VERSION);
 bool Unpack(const TArray<uint8>& Bytes, FSaved& G, const FObj& Data, const FDex& Dex);
 struct FDoor { int To, Door, Way, X, Z, W, H; };
@@ -146,7 +146,7 @@ public:
 	TArray<FString> Avatars;
 	int Avatar = 0;
 	UTexture2D* AvatarArt(int Sprite) const; int OwnBack() const { return Avatars.IsValidIndex(Avatar) ? Dex.Throws.FindRef(Avatars[Avatar]) : 0; }
-	struct FOptions { int Speed = 1, Music = 10, Sounds = 10; bool bScenes = true, bSet = false, bWindow = false, bQuickRun = true; } Options;
+	struct FOptions { int Speed = 1, Music = 10, Sounds = 10; bool bScenes = true, bSet = false, bWindow = false, bQuickRun = true; int Frames = 0; } Options; void EaseOff(); int WildOf = BLACK2; void TickVersion(); void SwapVersion(); void AskVersion(); // Frames: 60, 120 or as many as it can
 	FObj Extra; EScreen MapBack = EScreen::None; FVector2D MapAt = FVector2D::ZeroVector, WorldAt = FVector2D::ZeroVector, MapEye = FVector2D::ZeroVector; bool bWorld = false; float MapOut = 0; FNameBoard Namer; int NamingAt = -1; // NamingAt: who in the party, -1 the one just caught
 	FString Word(const TCHAR* Key) const; const TArray<TSharedPtr<FJsonValue>>* MapPlace(int I) const; int MapHere() const; void Learn(const TArray<FString>* Told = nullptr); void Recall();
 
@@ -332,6 +332,8 @@ class ARemasterHUD : public AHUD
 	GENERATED_BODY()
 public:
 	virtual void DrawHUD() override;
+	static bool bWhite; bool bPlain = false; FLinearColor Dye(FLinearColor In) const; void DrawRect(FLinearColor Ink, float X, float Y, float W, float H) { Super::DrawRect(Dye(Ink), X, Y, W, H); } // Version.cpp. bPlain: pictures and lights, which look the same in both
+	EScreen Covers = EScreen::None; // the screen that hid the whole world in the last picture
 private:
 	friend struct FNameBoard; friend struct FOpening; friend struct FStarters; friend struct FAward; friend struct FBattleFieldFx; friend struct FBoardShow; friend struct FCall;
 	UCanvas* HudCanvas() const { return Canvas; }

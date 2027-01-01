@@ -24,7 +24,7 @@ void ARemasterGame::CheckSaves()
 	{
 		TArray<uint8> Actual; return FFileHelper::LoadFileToArray(Actual, *At) && Actual == Bytes;
 	};
-	FSaved Example; Example.Zone = 427; Example.At = { 15, 58 }; Example.Story.Money = 1200;
+	FSaved Example; Example.Zone = 427; Example.Story.Game = WHITE2; Example.At = { 15, 58 }; Example.Story.Money = 1200;
 	FRandomStream Seed(17);
 	FMon Sample = Dex.Make(498, 8, Seed); Sample.Nick = TEXT("Sample"); Sample.Ball = 3;
 	Example.Story.Party.Add(Sample); Example.Story.Own(Sample.Index); Example.Story.Stored.Add(BOX_SIZE + 1, Sample);
@@ -34,6 +34,7 @@ void ARemasterGame::CheckSaves()
 		const FString At = Root / FString::Printf(TEXT("test-v%u.sav"), Version);
 		const bool bPass = Put(At, Pack(Example, Dex.Items.Num(), Version)) && ReadSave(At)
 			&& Saved.Story.Money == 1200 && Saved.Zone == Example.Zone && !bSavedFromBackup
+			&& Saved.Story.Game == (Version >= 14 ? WHITE2 : BLACK2)
 			&& Saved.Story.Party.Num() == 1 && Saved.Story.Party[0].Index == Sample.Index
 			&& Saved.Story.Stored.Num() == (Version >= 6 ? 1 : 0)
 			&& Saved.Story.Party[0].Nick == (Version >= 9 ? Sample.Nick : FString())

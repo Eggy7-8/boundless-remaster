@@ -332,6 +332,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	{
 		Scripts(TEXT("first")); for (const auto& V : S->GetArrayField(TEXT("people"))) if (!Story.Flags.Contains(V->AsObject()->GetIntegerField(TEXT("hidden")))) Appear(V->AsObject());
 		if (Story.Friend.bOn) { Appear(254, Story.Friend.Sprite, At, Facing); if (FFigure* F = Who(254)) F->Quad->SetVisibility(false); }
+		if (Zone == 435 && Story.Flags.Contains(CLEARED)) Appear(SWAPPER, 34, { 6, 17 }, EAST); // Aspertia's Pokemon Center, after the story
 		Scripts(TEXT("then"));
 		if (Visit)
 		{
@@ -774,6 +775,7 @@ void ARemasterGame::Talk()
 	if (TalkBuddy() || TalkFieldMove()) return;
 	const FIntPoint T = Hero.At + STEP[Hero.Facing], Behind = T + STEP[Hero.Facing];
 	if (Ground(T) == 'P') { Begin(10090); return; } // the PC: a tile, not a person or a sign
+	if (const FFigure* F = Who(SWAPPER); F && F->At == T) return AskVersion();
 	for (const FFigure& F : People) if (F.At == T && F.Script) { Begin(F.Script, F.Id); return; }
 	for (const FSign& S : Signs) if (S.At == T) { Begin(S.Script); return; }
 	// shortcut: over any blocked tile of a room, where the game asks if it is a counter; if someone ever talks through a wall
@@ -937,6 +939,7 @@ void ARemasterGame::Look(float Seconds)
 
 void ARemasterGame::Tick(float Seconds)
 {
+	TickVersion(); ON_SCOPE_EXIT { EaseOff(); };
 	Super::Tick(Seconds); if (Boot >= 0) { Seconds = FMath::Min(Seconds, 0.1f); RunScript(Seconds); return PlayBoot(Seconds); }
 	if (!Stage) return;
 	TickBuddy(FMath::Min(Seconds, 0.1f));
@@ -1179,7 +1182,8 @@ void ARemasterGame::RunScript(float Seconds)
 	}
 	else if (T.StartsWith(TEXT("E:")) || T.StartsWith(TEXT("J:")) || T.StartsWith(TEXT("JB:"))) ControllerStep(T);
 	else if (T.StartsWith(TEXT("K:"))) { ScriptKey = *T.Mid(2); Press(ScriptKey, true); ScriptWait = 0.05f; }
-	else if (T.StartsWith(TEXT("C:"))) GEngine->Exec(GetWorld(), *T.Mid(2).Replace(TEXT("~"), TEXT(" "))); // a console command, ~ for a space
+	else if (T == TEXT("Alone")) { Hero.Quad->SetHiddenInGame(true); if (Buddy.Quad) Buddy.Quad->SetHiddenInGame(true); for (FFigure& F : People) if (F.Quad) F.Quad->SetHiddenInGame(true); for (FFigure& F : Flock) if (F.Quad) F.Quad->SetHiddenInGame(true); } // the place without anyone, for pictures
+	else if (T.StartsWith(TEXT("#:"))) GEngine->Exec(GetWorld(), *T.Mid(2).Replace(TEXT("~"), TEXT(" "))); // a console command, ~ for a space
 	else if (T.StartsWith(TEXT("O:"))) Begin(FCString::Atoi(*T.Mid(2))); // a script by its number
 	else if (T.StartsWith(TEXT("Stir"))) // rustling grass at once; Stir:1,0 a tile to the right
 	{
@@ -1223,7 +1227,7 @@ UTexture2D* ARemasterHUD::Art(const TCHAR* Name, const TCHAR* Folder)
 	TObjectPtr<UTexture2D>& T = Arts.FindOrAdd(Name); if (!T) T = LoadObject<UTexture2D>(nullptr, *FString::Printf(TEXT("/Game/Boundless/%s/T_%s.T_%s"), Folder, Name, Name)); return T;
 }
 
-void ARemasterHUD::Icon(int Which, float X, float Y, int S, float Alpha) { if (UTexture2D* T = Art(TEXT("icons"))) DrawTexture(T, X, Y, 16 * S, 16 * S, Which % 8 / 8.f, Which / 8 * 16.f / T->GetSizeY(), 1 / 8.f, 16.f / T->GetSizeY(), FLinearColor(1, 1, 1, Alpha)); }
+void ARemasterHUD::Icon(int Which, float X, float Y, int S, float Alpha) { if (UTexture2D* T = Art(TEXT("icons"))) DrawTexture(T, X, Y, 16 * S, 16 * S, Which % 8 / 8.f, Which / 8 * 16.f / T->GetSizeY(), 1 / 8.f, 16.f / T->GetSizeY(), bWhite && !bPlain && Which > 20 && (Which < 33 || Which > 35) ? FLinearColor(0.02f, 0.02f, 0.025f, Alpha) : FLinearColor(1, 1, 1, Alpha)); }
 
 void ARemasterHUD::Shape(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Ink)
 {
@@ -1269,7 +1273,7 @@ int ARemasterHUD::Wide(const FString& Text) const
 
 void ARemasterHUD::Write(const FString& Text, float X, float Y, int Scale, int Count, float Alpha, bool bLight)
 {
-	const ARemasterGame* G = GetWorld()->GetAuthGameMode<ARemasterGame>(); UTexture2D* Ink = Art(bLight ? TEXT("light") : TEXT("font")); if (!Ink) return;
+	const ARemasterGame* G = GetWorld()->GetAuthGameMode<ARemasterGame>(); UTexture2D* Ink = Art(bLight != (bWhite && !bPlain) ? TEXT("light") : TEXT("font")); if (!Ink) return;
 	const float U = 1.f / Ink->GetSizeX(), V = 1.f / Ink->GetSizeY(); float At = X;
 	for (int i = 0; i < Text.Len() && i < Count; i++)
 	{
@@ -1282,7 +1286,7 @@ void ARemasterHUD::Write(const FString& Text, float X, float Y, int Scale, int C
 
 void ARemasterHUD::DrawHUD()
 {
-	Super::DrawHUD(); const ARemasterGame* G = GetWorld()->GetAuthGameMode<ARemasterGame>(); if (!G) return;
+	Covers = EScreen::None; Super::DrawHUD(); const ARemasterGame* G = GetWorld()->GetAuthGameMode<ARemasterGame>(); if (!G) return;
 	const float W = Canvas->SizeX, H = Canvas->SizeY; const int S = FMath::Max(1, FMath::RoundToInt(H / 288)); const auto Ease = [](float T) { return 1 - FMath::Square(1 - T); };
 	if (G->Boot >= 0) return DrawBoot(*G);
 	if (DrawEvolve(*G, S)) return;
@@ -1291,7 +1295,7 @@ void ARemasterHUD::DrawHUD()
 	if (G->bBare) { if (G->Fight) DrawFight(*G, S); else if (G->bTitle) DrawTitle(*G, S); if (G->Fade > 0) DrawRect(FLinearColor(0, 0, 0, FMath::Min(1.f, G->Fade)), 0, 0, W, H); return; }
 	if (G->Fight) DrawFight(*G, S);
 	if (G->bTitle) DrawTitle(*G, S);
-	if (G->Staging) G->Staging->Draw(*this, S);
+	if (G->Staging) { const TGuardValue<bool> AsIs(bPlain, true); G->Staging->Draw(*this, S); }
 	if (G->Turning < 0 && G->Fight && G->Fight->End == FBattle::EEnd::Lost && !G->Lent.Num())
 	{
 		const float Curtain = H * 0.5f * FMath::SmoothStep(0.f, 0.92f, G->Fade);

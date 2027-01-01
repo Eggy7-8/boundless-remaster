@@ -302,7 +302,8 @@ void FRunner::Step()
 	case 0x29: { const int V = Var(A[1]); Var(A[0]) = V; return; }
 	case 0x2B: Var(A[0]) = Var(A[0]) * A[1] & 0xFFFF; return;
 	case 0xCB: Var(A[0]) = FMath::RandHelper(FMath::Max(1, A[1])); return;
-	case 0xE0: Var(A[0]) = 23; return;                       // Black 2
+	case 0x156: S.Flags.Add(CLEARED); return;                // the Hall of Fame: the story is done
+	case 0xE0: Var(A[0]) = Game.Zone == 51 || Game.Zone == 490 || Game.Zone == 552 ? int(BLACK2) : S.Game; return; // 22 White 2, 23 Black 2. shortcut: these three places' doors lead to White 2's own Route 4 and frigate, until those are made
 	case 0xE1: Var(A[0]) = 0; return;                        // a boy
 	case 0xCC: Var(A[0]) = P.Text; return;
 	// Black 2's hours of day per season (arm9 @ 0x8bf89): 0 morning, 1 day, 2 evening, 3 night
@@ -315,7 +316,7 @@ void FRunner::Step()
 	case 0x34: case 0x35: case 0x38: case 0x43: return Message(OWN_TEXT, A[0]);
 	case 0x3A: case 0x4A: return Message(OWN_TEXT, A[0]);
 	case 0x3C: case 0x3D: case 0x48: return Message(A[0], A[1]);
-	case 0x49: return Message(A[0], A[2]);                   // other words in Black 2 than in White 2
+	case 0x49: return Message(A[0], S.Game == WHITE2 ? A[1] : A[2]); // other words in Black 2 than in White 2
 	case 0x36: Game.MedalUp = 0; [[fallthrough]]; case 0x39: case 0x3B: case 0x3E: case 0x3F: case 0x44: if (Game.bHold) { Game.bHold = false; Game.Pages.Reset(); } return;
 	case 0x47: Game.Ask({ TEXT("Yes"), TEXT("No") }, { 0, 1 }, 0, 1); Answer = A[0]; Wait = EWait::Choice; return;
 	case 0xAD: case 0xAE: case 0xB2: Game.Offer.Reset(); Game.OfferHints.Reset(); Game.Values.Reset(); Game.Row = A[2]; Game.OnCancel = A[3] & 1 ? CANCELLED : -1; Answer = A[4]; return;
@@ -474,6 +475,7 @@ void FRunner::Step()
 	case 663: if (A[2] && Game.Dex.Kinds.IsValidIndex(A[0]) && Game.Dex.Kinds[A[0]].Form) A[0] = Game.Dex.Kinds[A[0]].Form + A[2] - 1; [[fallthrough]]; // its species, level, form and ways
 	case 0x86: case 0x85: case 0x174:
 	{
+		if (Op == 0x85) for (const int Black : { 339, 366 }) if (A[0] == Black + 1) A[0] = Black; // Boundless gave only Black 2's trainers new teams; White 2 fights the same ones
 		const bool bCan = S.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; }), bTrainer = Op == 0x85 || Op == 0x86, bPartner = Op == 0x86; const int First = A[bPartner], Then = !bTrainer ? 0 : bPartner ? A[2] : A[1] != A[0] ? A[1] : 0;
 		if (!bCan || !(bTrainer ? Game.Dex.Shown(First) && (!Then || Game.Dex.Shown(Then)) && (!bPartner || (Game.Dex.Shown(A[0]) && Game.Dex.Faces.Contains(Game.Backs(A[0])))) : Game.Dex.Pictures.Contains(A[0]))) { Game.bWon = true; Game.bTook = false; UE_LOG(LogStory, Warning, TEXT("no pictures for the battle with %d"), First); Game.Say({ TEXT("(This battle is not made yet.\nIt counts as won.)") }); Wait = EWait::Message; return; }
 		if (bTrainer) { Game.Foe = First; Game.Foe2 = Then; Game.Ally = bPartner ? A[0] : 0; } else { Game.Met = Game.Dex.Make(A[0], A[1], Game.Luck); Game.Met.bShiny = Game.Dex.Shines(Game.Luck); Game.bMet = true; }

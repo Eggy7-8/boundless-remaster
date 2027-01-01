@@ -274,7 +274,7 @@ bool FBattleFieldFx::MoveLight(const ARemasterGame& G, FVector& At, FLinearColor
 }
 
 void ARemasterHUD::DrawMoveShow(const ARemasterGame& G)
-{
+{ const TGuardValue<bool> AsIs(bPlain, true);
 	const auto Draw = [&](const ARemasterGame::FMoveCue& Cue, bool bHit)
 	{
 		if (Cue.Long <= 0 || G.Clock >= Cue.At + Cue.Long) return;

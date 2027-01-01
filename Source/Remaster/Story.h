@@ -9,8 +9,10 @@ constexpr int HABITATS = 0xF100; // a flag of our own, past those of the Town Ma
 constexpr int BOXES = 24, BOX_SIZE = 30, PARTY = 10000; // a place for a Pokemon: box * BOX_SIZE + slot, or PARTY + its place in the party
 
 // What the story remembers
+enum { WHITE2 = 22, BLACK2 = 23, CLEARED = 0xF101, SWAPPER = 253 }; // CLEARED: a flag of our own, this game's story is done; SWAPPER: the man who swaps the versions; // the ROM's own numbers
 struct FStory
 {
+	int Game = BLACK2; // which version it is played as: Version.cpp
 	TSet<int> Flags, Beaten, Badges; TMap<int, int> Vars, Bag; int Money = 0, Difficulty = 1; FString Name = TEXT("Nate");
 	TMap<int, FMon> Stored; int BoxShown = 0; // the PC's boxes, by place; BoxShown: the one last looked at
 	TSet<int> Seen, Caught; void Own(int Index) { Seen.Add(Index); Caught.Add(Index); } // the Pokedex, by number, forms too: Pokedex.cpp
