@@ -74,11 +74,15 @@ Playable now: from a new game in Aspertia City to the **{['first','second','thir
 ## The road
 
 - [x] Unova's Black 2, to the fifth badge
-- [ ] Every model and texture remade from scratch
 - [x] White 2 with its own theme, and the man who swaps the two
-- [ ] Black 2 and White 2 to the League and beyond
+- [ ] Black 2 and White 2 to the League
 - [ ] Black and White, which then come first
-- [ ] Travel between regions, and the next region
+- [ ] After the League, with every Unova Legendary
+- [ ] Travel, and Johto
+- [ ] Kanto, Sinnoh, Hoenn with the Delta Episode
+- [ ] Kalos, Alola, Galar, Paldea, Orre
+
+The whole plan, with sizes and order: [notes/PLAN.md](notes/PLAN.md)
 
 ## Inside
 

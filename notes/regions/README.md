@@ -9,4 +9,4 @@ Decided by the user on 1 January 2027. Where a study below says otherwise, this 
 5. **Alola, Galar and Paldea stay in the plan.** How, and how large, is worked out when we get there.
 6. Every region works like Boundless and offers every ordinary Pokemon; global access comes from becoming Champion.
 
-Studies: `travel/` (boat and plane, desk, saves), `story/` (one story for all), `data/` (sources, engine, effort). Nothing is built yet.
+Studies: `travel/` (boat and plane, desk, saves), `story/` (one story for all), `data/` (sources, engine, effort). Nothing is built yet. The order of work is in `../PLAN.md`.
