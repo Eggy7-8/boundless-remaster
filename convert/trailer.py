@@ -52,7 +52,7 @@ SHOTS = dict(
     beam=fight(149, 63, 248, 0, 1.8, hour=18.4),
     comet=fight(373, 434, 130, 4, 1.8), leaf=fight(497, 437, 503, 0, 1.8), claw=fight(445, 337, 373, 9, 1.8), strike=fight(612, 200, 445, 13, 1.8), blitz=fight(59, 394, 497, 0, 1.8, hour=18.4),
     end=field('427,5,6', '6,4,10.4,-10,3,11,36,25;6,2,11.2,6,1,15,38,20', 3, sky='', hour=18.3),
-    **{f'season{n}': field('439,16,40', f'17,26,5,{-11.5 + 6.6*n:.1f},12,40,34,14;17,26,5,{-3.6 + 6.6*n:.1f},12,40,34,14', 1.8, more=[f'-Season={n}'], hour=11) for n in range(3)})      # one flight, cut from season to season
+    **{f'season{n}': field('439,16,40', f'17,26,5,{-11.5 + 6.6*n:.1f},12,40,34,14;17,26,5,{-3.6 + 6.6*n:.1f},12,40,34,14', 1.8, more=[f'-Season={(0, 2, 3)[n]}'], hour=11) for n in range(3)})      # one flight, cut from spring to autumn to winter
 
 def shoot(name):
     s = SHOTS[name]; fps = FPS*s.get('slow', 1); n = int(s['secs']*fps) + 2; folder = TAKES / name; folder.mkdir(parents=True, exist_ok=True); [p.unlink() for p in folder.iterdir()]

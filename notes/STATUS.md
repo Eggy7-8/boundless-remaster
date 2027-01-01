@@ -5,7 +5,7 @@
 - Import: `python -X utf8 convert/hd.py` (only what changed; run it again until "0 problems": a game that is open holds its files). Do NOT build the C++ while it runs. The game takes a new model when there is one (`ModelPath`), else the ROM's.
 - Seasons and evening light are in the materials (`MPC_Season`, `seasons.json`), in battles too. Skies and ground circles: `convert/sky_hd.py` (again after a whole `unreal_import.py`).
 - Weak: ways seen from behind in Castelia's zone 28, pipes in Virbank Complex, `c3_kanban/common/saku` are still reliefs. Rooms 981, 715, 1014 and map622 are at the limit of 150,000 triangles.
-- To do: whole story run and frame rate with the new land, then the trailer again.
+- Checked: whole story run (29 of 29), about 100 fps at 3440x1440. The trailer waits until the user asks for it.
 
 ## 31 December 2026, night: six areas at once
 - **Attacks** (`MoveShow.cpp`, `BattleFieldFx.cpp`): sizes follow attacker and target; streams, beams, bolts, falling rocks, quakes and cuts fill the way, light and debris on the hit.
