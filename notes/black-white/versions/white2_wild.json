@@ -1,0 +1,708 @@
+{
+ "about": "Boundless's Black 2 wild tables -> White 2's. Look at 'tables' for the table first, then 'map'; apply once to every slot at the same moment (some go both ways); levels, chances and rates stay; a replaced kind takes form 0; then 'forms' (kind -> form -> form). Table numbers are those of extracted/data/encounters.json.",
+ "map": {
+  "546": 548,
+  "547": 549,
+  "574": 577,
+  "575": 578,
+  "576": 579,
+  "325": 322,
+  "326": 323,
+  "629": 627,
+  "427": 300,
+  "428": 301,
+  "240": 239,
+  "367": 368,
+  "214": 127,
+  "616": 588,
+  "588": 616,
+  "539": 538,
+  "538": 539,
+  "630": 628,
+  "467": 466,
+  "126": 125,
+  "617": 589,
+  "589": 617
+ },
+ "tables": {
+  "105": {
+   "568": 572
+  }
+ },
+ "forms": {
+  "550": {
+   "0": 1,
+   "1": 0
+  }
+ },
+ "from_plain_lists": [
+  214,
+  240,
+  325,
+  326,
+  367,
+  427,
+  428,
+  538,
+  539,
+  546,
+  547,
+  574,
+  575,
+  576,
+  588,
+  616,
+  629
+ ],
+ "by_family_only": [
+  126,
+  467,
+  589,
+  617,
+  630
+ ],
+ "tables_only_in_white2": [
+  49,
+  50,
+  51,
+  52,
+  53,
+  54,
+  105
+ ],
+ "tables_only_in_black2": [
+  55,
+  56,
+  57,
+  58,
+  59,
+  60,
+  104
+ ],
+ "tables_left_as_in_plain_black2": [
+  55,
+  56,
+  57,
+  58,
+  59,
+  60,
+  98,
+  105
+ ],
+ "slots": [
+  {
+   "black2": 546,
+   "white2": 548,
+   "names": [
+    "Cottonee",
+    "Petilil"
+   ],
+   "slots": 3,
+   "tables": {
+    "1": [
+     500
+    ]
+   },
+   "in_remaster": [
+    1
+   ]
+  },
+  {
+   "black2": 547,
+   "white2": 549,
+   "names": [
+    "Whimsicott",
+    "Lilligant"
+   ],
+   "slots": 9,
+   "tables": {
+    "9": [
+     155
+    ],
+    "123": [
+     376
+    ],
+    "136": [
+     616
+    ],
+    "148": [
+     1027
+    ]
+   },
+   "in_remaster": []
+  },
+  {
+   "black2": 574,
+   "white2": 577,
+   "names": [
+    "Gothita",
+    "Solosis"
+   ],
+   "slots": 3,
+   "tables": {
+    "106": [
+     329
+    ]
+   },
+   "in_remaster": [
+    106
+   ]
+  },
+  {
+   "black2": 575,
+   "white2": 578,
+   "names": [
+    "Gothorita",
+    "Duosion"
+   ],
+   "slots": 10,
+   "tables": {
+    "61": [
+     462
+    ],
+    "62": [
+     510
+    ],
+    "63": [
+     511
+    ],
+    "64": [
+     512
+    ],
+    "65": [
+     513
+    ],
+    "66": [
+     514
+    ],
+    "67": [
+     569
+    ],
+    "68": [
+     570
+    ],
+    "69": [
+     571
+    ],
+    "70": [
+     572
+    ]
+   },
+   "in_remaster": []
+  },
+  {
+   "black2": 576,
+   "white2": 579,
+   "names": [
+    "Gothitelle",
+    "Reuniclus"
+   ],
+   "slots": 13,
+   "tables": {
+    "61": [
+     462
+    ],
+    "62": [
+     510
+    ],
+    "63": [
+     511
+    ],
+    "64": [
+     512
+    ],
+    "65": [
+     513
+    ],
+    "66": [
+     514
+    ],
+    "67": [
+     569
+    ],
+    "68": [
+     570
+    ],
+    "69": [
+     571
+    ],
+    "70": [
+     572
+    ],
+    "162": [
+     1049
+    ],
+    "179": [
+     1123
+    ],
+    "180": [
+     1124
+    ]
+   },
+   "in_remaster": []
+  },
+  {
+   "black2": 325,
+   "white2": 322,
+   "names": [
+    "Spoink",
+    "Numel"
+   ],
+   "slots": 6,
+   "tables": {
+    "55": [
+     537
+    ],
+    "56": [
+     538
+    ],
+    "57": [
+     539
+    ],
+    "58": [
+     540
+    ],
+    "59": [
+     541
+    ],
+    "60": [
+     542
+    ]
+   },
+   "in_remaster": []
+  },
+  {
+   "black2": 326,
+   "white2": 323,
+   "names": [
+    "Grumpig",
+    "Camerupt"
+   ],
+   "slots": 12,
+   "tables": {
+    "48": [
+     461
+    ],
+    "55": [
+     537
+    ],
+    "56": [
+     538
+    ],
+    "57": [
+     539
+    ],
+    "58": [
+     540
+    ],
+    "59": [
+     541
+    ],
+    "60": [
+     542
+    ],
+    "179": [
+     1123
+    ],
+    "180": [
+     1124
+    ],
+    "183": [
+     1178
+    ]
+   },
+   "in_remaster": []
+  },
+  {
+   "black2": 629,
+   "white2": 627,
+   "names": [
+    "Vullaby",
+    "Rufflet"
+   ],
+   "slots": 6,
+   "tables": {
+    "125": [
+     383
+    ],
+    "145": [
+     635
+    ]
+   },
+   "in_remaster": [
+    125
+   ]
+  },
+  {
+   "black2": 427,
+   "white2": 300,
+   "names": [
+    "Buneary",
+    "Skitty"
+   ],
+   "slots": 3,
+   "tables": {
+    "1": [
+     500
+    ]
+   },
+   "in_remaster": [
+    1
+   ]
+  },
+  {
+   "black2": 428,
+   "white2": 301,
+   "names": [
+    "Lopunny",
+    "Delcatty"
+   ],
+   "slots": 4,
+   "tables": {
+    "159": [
+     1045
+    ]
+   },
+   "in_remaster": []
+  },
+  {
+   "black2": 240,
+   "white2": 239,
+   "names": [
+    "Magby",
+    "Elekid"
+   ],
+   "slots": 5,
+   "tables": {
+    "46": [
+     456
+    ],
+    "47": [
+     457
+    ]
+   },
+   "in_remaster": [
+    46,
+    47
+   ]
+  },
+  {
+   "black2": 367,
+   "white2": 368,
+   "names": [
+    "Huntail",
+    "Gorebyss"
+   ],
+   "slots": 11,
+   "tables": {
+    "93": [
+     515
+    ],
+    "105": [
+     551
+    ],
+    "154": [
+     1039
+    ],
+    "169": [
+     1079
+    ],
+    "182": [
+     1168
+    ],
+    "204": [
+     1225
+    ]
+   },
+   "in_remaster": []
+  },
+  {
+   "black2": 214,
+   "white2": 127,
+   "names": [
+    "Heracross",
+    "Pinsir"
+   ],
+   "slots": 8,
+   "tables": {
+    "9": [
+     155
+    ],
+    "126": [
+     385
+    ],
+    "142": [
+     623
+    ]
+   },
+   "in_remaster": []
+  },
+  {
+   "black2": 616,
+   "white2": 588,
+   "names": [
+    "Shelmet",
+    "Karrablast"
+   ],
+   "slots": 3,
+   "tables": {
+    "126": [
+     385
+    ]
+   },
+   "in_remaster": []
+  },
+  {
+   "black2": 588,
+   "white2": 616,
+   "names": [
+    "Karrablast",
+    "Shelmet"
+   ],
+   "slots": 3,
+   "tables": {
+    "126": [
+     385
+    ]
+   },
+   "in_remaster": []
+  },
+  {
+   "black2": 539,
+   "white2": 538,
+   "names": [
+    "Sawk",
+    "Throh"
+   ],
+   "slots": 19,
+   "tables": {
+    "8": [
+     154
+    ],
+    "122": [
+     374
+    ],
+    "124": [
+     378
+    ],
+    "127": [
+     387
+    ],
+    "131": [
+     475
+    ],
+    "145": [
+     635
+    ],
+    "212": [
+     1246
+    ]
+   },
+   "in_remaster": []
+  },
+  {
+   "black2": 538,
+   "white2": 539,
+   "names": [
+    "Throh",
+    "Sawk"
+   ],
+   "slots": 13,
+   "tables": {
+    "8": [
+     154
+    ],
+    "122": [
+     374
+    ],
+    "127": [
+     387
+    ],
+    "131": [
+     475
+    ],
+    "212": [
+     1246
+    ]
+   },
+   "in_remaster": []
+  },
+  {
+   "black2": 630,
+   "white2": 628,
+   "names": [
+    "Mandibuzz",
+    "Braviary"
+   ],
+   "slots": 4,
+   "tables": {
+    "131": [
+     475
+    ],
+    "212": [
+     1246
+    ]
+   },
+   "in_remaster": []
+  },
+  {
+   "black2": 467,
+   "white2": 466,
+   "names": [
+    "Magmortar",
+    "Electivire"
+   ],
+   "slots": 16,
+   "tables": {
+    "49": [
+     531
+    ],
+    "50": [
+     532
+    ],
+    "51": [
+     533
+    ],
+    "52": [
+     534
+    ],
+    "53": [
+     535
+    ],
+    "54": [
+     536
+    ],
+    "172": [
+     1093
+    ]
+   },
+   "in_remaster": []
+  },
+  {
+   "black2": 126,
+   "white2": 125,
+   "names": [
+    "Magmar",
+    "Electabuzz"
+   ],
+   "slots": 0,
+   "tables": {},
+   "in_remaster": []
+  },
+  {
+   "black2": 617,
+   "white2": 589,
+   "names": [
+    "Accelgor",
+    "Escavalier"
+   ],
+   "slots": 31,
+   "tables": {
+    "2": [
+     113
+    ],
+    "116": [
+     345
+    ],
+    "117": [
+     346
+    ],
+    "119": [
+     365
+    ],
+    "181": [
+     1129
+    ]
+   },
+   "in_remaster": []
+  },
+  {
+   "black2": 589,
+   "white2": 617,
+   "names": [
+    "Escavalier",
+    "Accelgor"
+   ],
+   "slots": 31,
+   "tables": {
+    "2": [
+     113
+    ],
+    "116": [
+     345
+    ],
+    "117": [
+     346
+    ],
+    "119": [
+     365
+    ],
+    "181": [
+     1129
+    ]
+   },
+   "in_remaster": []
+  },
+  {
+   "black2": 568,
+   "white2": 572,
+   "names": [
+    "Trubbish",
+    "Minccino"
+   ],
+   "slots": 3,
+   "tables": {
+    "105": [
+     551
+    ]
+   },
+   "in_remaster": []
+  }
+ ],
+ "slots_form_only": 143,
+ "slots_changed": 359,
+ "slots_changed_in_remaster": 53,
+ "only_in_black2": [
+  214,
+  240,
+  278,
+  320,
+  325,
+  326,
+  328,
+  331,
+  367,
+  427,
+  428,
+  449,
+  458,
+  467,
+  546,
+  547,
+  574,
+  575,
+  576,
+  629,
+  630,
+  794,
+  803,
+  827,
+  881
+ ],
+ "only_in_white2": [
+  324,
+  456,
+  466,
+  577,
+  578,
+  627,
+  931
+ ],
+ "swarms": {
+  "311": 312,
+  "313": 314,
+  "185": 122,
+  "168": 166
+ },
+ "swarms_about": "Plain game code, for swarms only; not applied to the tables. The third to fourth swarm also move: Route 3 is 314 in White 2."
+}
