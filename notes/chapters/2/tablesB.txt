@@ -1,0 +1,145 @@
+== wild
+368 120 all_year grass rate 1 Ledian 44-47, Roselia 44-47, Volbeat 44-47, Illumise 44-47, Vivillon 44-47, Combee 44-47, Oricorio/1 44-47, Applin 44-47, Beedrill 44-47, Flapple 44-47, Appletun 44-47, Snorlax 44-47
+368 120 all_year dark_grass rate 3 Ledian 46-49, Roselia 46-49, Volbeat 46-49, Illumise 46-49, Vivillon 46-49, Combee 46-49, Oricorio/1 46-49, Applin 46-49, Beedrill 46-49, Flapple 46-49, Appletun 46-49, Snorlax 46-49
+368 120 all_year shaking_grass rate 1 Ledian 44-47, Roselia 44-47, Volbeat 44-47, Illumise 44-47, Vivillon 44-47, Combee 44-47, Oricorio/1 44-47, Applin 44-47, Beedrill 44-47, Flapple 44-47, Appletun 44-47, Snorlax 44-47
+   same as the original: False
+255 97 all_year grass rate 1 Maushold 45-48, Purugly 45-48, Ambipom 45-48, Mightyena 45-48, Gumshoos 45-48, Luxray 45-48, Staraptor 45-48, Kricketune 45-48, Bewear 45-48, Togetic 45-48, Morpeko 45-48, Dunsparce 45-48
+255 97 all_year dark_grass rate 3 Maushold 47-50, Purugly 47-50, Ambipom 47-50, Mightyena 47-50, Gumshoos 47-50, Luxray 47-50, Staraptor 47-50, Kricketune 47-50, Bewear 47-50, Togetic 47-50, Morpeko 47-50, Dunsparce 47-50
+255 97 all_year shaking_grass rate 1 Maushold 45-48, Purugly 45-48, Ambipom 45-48, Mightyena 45-48, Gumshoos 45-48, Luxray 45-48, Staraptor 45-48, Kricketune 45-48, Bewear 45-48, Togetic 45-48, Morpeko 45-48, Dunsparce 45-48
+255 97 all_year surf rate 10 Clodsire 45-49, Politoed 45-49, Bibarel 45-49, Slowbro/1 45-49, Azumarill 45-49
+255 97 all_year rippling_surf rate 1 Clodsire 45-49, Politoed 45-49, Bibarel 45-49, Slowbro/1 45-49, Azumarill 45-49
+255 97 all_year fishing rate 50 Whiscash 47-62, Basculin 47-62, Clodsire 47-62, Quagsire 47-62, Politoed 47-62
+255 97 all_year rippling_fishing rate 1 Whiscash 47-62, Basculin 47-62, Clodsire 47-62, Quagsire 47-62, Politoed 47-62
+   same as the original: False
+365 119 all_year grass rate 1 Accelgor 46-49, Escavalier 46-49, Gligar 46-49, Weepinbell 46-49, Sudowoodo 46-49, Falinks 46-49, Hattrem 46-49, Morgrem 46-49, Orbeetle 46-49, Eldegoss 46-49, Comfey 46-49, Ninjask 46-49
+365 119 all_year dark_grass rate 3 Accelgor 48-51, Escavalier 48-51, Gligar 48-51, Weepinbell 48-51, Sudowoodo 48-51, Falinks 48-51, Hattrem 48-51, Morgrem 48-51, Orbeetle 48-51, Eldegoss 48-51, Comfey 48-51, Ninjask 48-51
+365 119 all_year shaking_grass rate 1 Accelgor 46-49, Escavalier 46-49, Gligar 46-49, Weepinbell 46-49, Sudowoodo 46-49, Falinks 46-49, Hattrem 46-49, Morgrem 46-49, Orbeetle 46-49, Eldegoss 46-49, Comfey 46-49, Ninjask 46-49
+365 119 all_year surf rate 10 Seismitoad 46-50, Araquanid 46-50, Dragonair 46-50, Barrskewda 46-50, Kingdra 46-50
+365 119 all_year rippling_surf rate 1 Seismitoad 46-50, Araquanid 46-50, Dragonair 46-50, Barrskewda 46-50, Kingdra 46-50
+365 119 all_year fishing rate 50 Barrskewda 48-63, Dragonair 48-63, Seismitoad 48-63, Araquanid 48-63, Kingdra 48-63
+365 119 all_year rippling_fishing rate 1 Barrskewda 48-63, Dragonair 48-63, Seismitoad 48-63, Araquanid 48-63, Kingdra 48-63
+   same as the original: False
+== trainers
+120 583 Team Plasma Shadow at -1,-1 style 0 NO FACE speech Sneasler (NO PICTURE) 52 @Focus Sash; Bisharp 52 @BlackGlasses; Absol 52 @Scope Lens; Kingambit 53 @Life Orb
+120 584 Team Plasma Zinzolin at -1,-1 style 0 NO FACE speech Cryogonal 53 @Leftovers; Avalugg (NO PICTURE) 53; Cetitan (NO PICTURE) 53 @Sitrus Berry; Weavile 54 @Razor Claw
+120 585 Team Plasma Grunt at -1,-1 style 0 face speech Thievul 51; Watchog 51; Muk 52
+120 586 Team Plasma Grunt at -1,-1 style 0 face speech Bombirdier 51; Seviper 51; Toxtricity 51; Weezing 52
+120 587 Team Plasma Grunt at -1,-1 style 0 face speech Grafaiai 51; Crobat 51; Garbodor 52
+120 859 Hoopster Leon at -1,-1 style 0 NO FACE speech Seismitoad 70 @Leftovers; Aegislash (NO PICTURE) 70 @Life Orb; Dragapult (NO PICTURE) 70 @Choice Specs; Haxorus 70 @Lum Berry; Rhyperior 71 @Life Orb; Charizard (NO PICTURE) 72 @Charizardite G
+121 159 Leader Drayden at -1,-1 style 0 NO FACE speech Druddigon 51 @Rocky Helmet; Flygon 51 @Choice Scarf; Goodra 51 @Leftovers; Kommo-o (NO PICTURE) 52 @Lum Berry; Drampa (NO PICTURE) 52 @Drampanite; Haxorus 53 @Yache Berry
+121 770 Leader Drayden at -1,-1 style 0 NO FACE speech Druddigon 51 @Rocky Helmet; Flygon 51 @Choice Scarf; Goodra 51 @Leftovers; Kommo-o (NO PICTURE) 52 @Lum Berry; Drampa (NO PICTURE) 52 @Drampanite; Haxorus 53 @Yache Berry
+255 177 Gentleman Stonewall at -1,-1 style 0 face speech Klefki 49 @Light Clay; Durant 49 @Life Orb; Conkeldurr 49 @Flame Orb; Aegislash (NO PICTURE) 50 @Leftovers; Lucario 50 @Expert Belt; Barbaracle (NO PICTURE) 51 @Barbaracite
+255 336 Youngster Karl at 21,49 style 0 face speech Rhydon (NO PICTURE) 48; Sandslash 49
+255 338 Artist Gough at 62,17 style 0 face speech Smeargle 48; Sunflora 49
+255 349 Fisherman Dean at 46,43 style 0 face speech Golisopod 48; Overqwil 48; Basculin 49
+255 726 Hoopster Derrick at 21,13 style 2 NO FACE speech Pawmot 49; Electabuzz 49; Electabuzz 49; Electivire 50
+255 727 Smasher Lizzy at 82,54 style 0 NO FACE speech Jumpluff 49; Ribombee 49; Whimsicott 50
+255 728 Smasher Amy at 72,48 style 0 NO FACE speech Bellossom 49; Eldegoss 49; Lilligant (NO PICTURE) 50
+255 729 Hoopster Nicolas at 22,10 style 2 NO FACE speech Cinderace (NO PICTURE) 49; Magmar 49; Magmar 49; Magmortar 50
+257 335 Baker Chris at -1,-1 style 0 face speech Slurpuff 48; Dachsbun 48; Heatmor 49
+365 303 ⒆⒇ Breeder Magnolia at 492,173 style 0 face speech Dedenne 49; Emolga 49; Altaria 50
+365 304 ⒆⒇ Ranger Thalia at 496,165 style 0 face speech Ambipom 65 @Silk Scarf; Simisage 65 @Salac Berry; Simipour 66 @Lansat Berry; Simisear 67 @Petaya Berry
+365 305 ⒆⒇ Ranger Crofton at 485,178 style 0 face speech Gastrodon 49; Toxicroak 49; Bellibolt 49; Seismitoad 50
+368 291 Backers Cleo & Rio at 599,183 style 1 face speech Plusle 48; Minun 48; Roserade 49; Roserade 49
+368 291 Backers Cleo & Rio at 599,184 style 1 face speech Plusle 48; Minun 48; Roserade 49; Roserade 49
+368 300 Black Belt Jeriel at 605,169 style 0 NO FACE speech Breloom 48; Medicham (NO PICTURE) 48; Heracross (NO PICTURE) 49
+368 301 Battle Girl Azra at 624,167 style 0 NO FACE speech Flamigo 48; Primeape (NO PICTURE) 48; Mienfoo 48; Gurdurr 49
+== items
+406 ball 7144 634,167 flag 1244 Timer Ball 1 
+411 ball 7141 9,4 flag 1241 Metronome 1 
+368 ball 7144 634,167 flag 1244 Timer Ball 1 
+368 ball 7145 614,163 flag 1245 PP Up 1 
+368 ball 7146 589,180 flag 1246 Max Potion 1 
+368 ball 7147 609,179 flag 1247 Green Shard 1 
+368 ball 7374 611,164 flag 1474 Yellow Shard 1 (was None)
+368 hidden 8167 623,174 flag 2 Rare Candy 1 
+368 hidden 8168 603,165 flag 2 Max Repel 1 
+368 hidden 8169 630,163 flag 2 Ultra Ball 1 
+255 ball 7148 23,45 flag 1248 Ultra Ball 1 
+255 ball 7149 43,44 flag 1249 Heart Scale 1 
+255 ball 7150 40,12 flag 1250 Reins of Unity 1 (was Big Pearl)
+255 ball 7151 73,43 flag 1251 Carbos 1 
+255 ball 7152 84,8 flag 1252 Rare Candy 1 
+255 ball 7153 28,11 flag 1253 Blue Shard 1 
+255 hidden 8125 4,11 flag 2 PP Up 1 
+255 hidden 8126 6,47 flag 2 Max Ether 1 
+255 hidden 8127 72,8 flag 2 Big Mushroom 1 
+365 ball 7154 500,166 flag 1254 Razor Fang 1 
+365 ball 7155 465,168 flag 1255 Zinc 1 
+365 ball 7156 460,179 flag 1256 Full Heal 1 
+365 hidden 8165 484,166 flag 2 HP Up 1 
+365 hidden 8166 456,168 flag 2 Max Potion 1 
+== looks not in extracted/sprites
+406 []
+407 []
+408 []
+409 []
+410 []
+411 []
+368 []
+255 ['150', '8617']
+256 []
+257 []
+258 []
+259 []
+260 []
+261 ['315']
+262 []
+605 []
+365 ['117']
+367 []
+120 ['162', '229', '322', '8603']
+121 ['229']
+122 []
+123 ['229']
+124 []
+125 []
+126 []
+127 []
+128 []
+129 []
+130 []
+131 []
+132 []
+133 []
+134 []
+135 []
+601 ['336', '337', '338']
+== sounds not in extracted/sound
+{'1021': ['music of 406', 'music of 408', 'music of 409'], '1050': ['music of 368', 'music of 365', 'music of 367'], '1051': ['music of 368', 'music of 365', 'music of 367'], '1052': ['music of 368', 'music of 365', 'music of 367'], '1053': ['music of 368', 'music of 365', 'music of 367'], '1058': ['music of 255', 'music of 256', 'music of 257'], 'cry1048': ['255 @dde'], 'cry640': ['365 @161', '365 @13c'], '1033': ['music of 120', 'music of 123', 'music of 124'], '1239': ['120 @1578', '120 @1146', '120 @158a'], '1241': ['120 @cf8'], '1222': ['music of 121']}
+== against the original
+406 Lacunosa Town pieces [83] | scripts; events: people 15 -> 15, signs 15 -> 15, doors 5 -> 5, triggers 5 -> 5 new or changed: [(13, 110, 17)]
+407 Lacunosa Town pieces [827] | scripts; words
+408 Lacunosa Town pieces [849] | the same
+409 Lacunosa Town pieces [849] | the same
+410 Lacunosa Town pieces [849] | the same
+411 Lacunosa Town pieces [849] | the same
+368 Route 12 pieces [81, 82] | scripts; events: people 9 -> 11, signs 20 -> 20, doors 1 -> 1, triggers 1 -> 1 new or changed: [(9, 110, 4), (10, 110, 5)]
+255 Village Bridge pieces [188, 189, 190, 191, 192, 193] | scripts; map scripts; words; events: people 24 -> 26, signs 21 -> 21, doors 9 -> 10, triggers 2 -> 2 new or changed: [(24, 8617, 18), (25, 110, 19)]; map pieces [193]
+256 Village Bridge pieces [846] | the same
+257 Village Bridge pieces [846] | the same
+258 Village Bridge pieces [846] | the same
+259 Village Bridge pieces [846] | the same
+260 Village Bridge pieces [846] | the same
+261 Village Bridge pieces [846] | the same
+262 Village Bridge pieces [846] | the same
+605 Village Bridge pieces [1041] | the same
+365 Route 11 pieces [72, 73] | scripts; events: people 9 -> 10, signs 24 -> 24, doors 3 -> 3, triggers 3 -> 3 new or changed: [(9, 110, 7)]
+367 Route 11 pieces [866] | the same
+120 Opelucid City pieces [74, 75, 76, 77] | scripts; map scripts; words; events: people 20 -> 21, signs 24 -> 24, doors 9 -> 10, triggers 10 -> 10 new or changed: [(20, 8603, 36)]; map pieces [76]
+121 Opelucid City pieces [867, 953] | scripts; words
+122 Opelucid City pieces [827] | the same
+123 Opelucid City pieces [869] | the same
+124 Opelucid City pieces [910] | the same
+125 Opelucid City pieces [869] | the same
+126 Opelucid City pieces [910] | the same
+127 Opelucid City pieces [869] | the same
+128 Opelucid City pieces [910] | the same
+129 Opelucid City pieces [869] | the same
+130 Opelucid City pieces [910] | the same
+131 Opelucid Gate pieces [852] | the same
+132 Opelucid Gate pieces [846] | the same
+133 Opelucid Gate pieces [852] | the same
+134 Opelucid City pieces [869] | the same
+135 Opelucid City pieces [910] | the same
+601 Opelucid City pieces [1045] | the same

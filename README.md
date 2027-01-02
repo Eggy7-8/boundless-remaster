@@ -2,7 +2,7 @@
 
 **Boundless Remaster** rebuilds *Pokémon Boundless Black 2* from the ground up as an HD-2D game: pixel-art characters in a real 3D world with low sun, long shadows, weather and water. Unova comes first. The goal is every main region in this one style, in one save.
 
-![60% of Black 2 done](notes/progress.svg)
+![62% of Black 2 done](notes/progress.svg)
 
 <picture><source media="(prefers-color-scheme: light)" srcset="art/readme/journey-light.svg"><img src="art/readme/journey-dark.svg" alt="Choose a region, choose a version, finish its story, become Champion, travel on" width="100%"></picture>
 
@@ -35,7 +35,7 @@ Playable now: from a new game in Aspertia City to the **fifth badge**. The perce
 | Part | Weight | Done | |
 |---|---:|---:|---|
 | Story | 25% | `█████████░░░░░░░░░░░` 45% | 5 of 11 parts of the story |
-| Places | 25% | `████░░░░░░░░░░░░░░░░` 19% | 164 of 880 zones |
+| Places | 25% | `█████░░░░░░░░░░░░░░░` 27% | 239 of 880 zones |
 | Battle rules | 15% | `██████████████████░░` 90% | 752 of 758, 262 of 326 moves and abilities |
 | Pokemon | 10% | `██████████░░░░░░░░░░` 51% | 699 of 1372 with their moving pictures |
 | Menus and systems | 15% | `████████████████████` 100% | 27 of 27 systems |

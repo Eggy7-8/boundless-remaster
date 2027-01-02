@@ -26,7 +26,10 @@ ROOMS = [428, 429, 430, 431, 432, 433, 434, CENTER, 436, 489, 438,    # homes, C
          329, 330, 383, 384, 253, 518,     # Route 5, its trailer, Route 16, the Driftveil Drawbridge, the inside of a Hidden Grotto
          *range(96, 107), *range(543, 551), 331, 332, 333, 336, 194,     # Driftveil City: Gym, market, Center, hotel, homes; Route 6 and its houses, the entrance of Chargestone Cave
          191, 192, 193, 552, 503, 504, 505, 506, 507, 603,     # the World Tournament, the Plasma Frigate, Relic Passage, Clay Tunnel
-         195, 196, 197, 607, 107, 108, 109, 110, 111, 112, 337, 338, 339, 340, 341, 342, 343, 344]     # Chargestone Cave, Mistralton City: itself, Gym, Center, homes, hangar; Route 7, Celestial Tower, the two houses there
+         195, 196, 197, 607, 107, 108, 109, 110, 111, 112, 337, 338, 339, 340, 341, 342, 343, 344,     # Chargestone Cave, Mistralton City: itself, Gym, Center, homes, hangar; Route 7, Celestial Tower, the two houses there
+         458, 459, 460, 608, 461, *range(531, 543), 462, *range(510, 515), *range(569, 573),     # Lentimas Town, Reversal Mountain (as Black 2 and as White 2), the Strange House
+         412, 413, 414, 415, 416, 417, 599, 240, 372, 370, 371, 373,     # Undella Town and Bay, its gate, Route 13
+         *range(406, 412), 368, *range(256, 263), 605, 366, 369, 365, 367, *range(120, 136), 601]     # Lacunosa Town, Route 12, Village Bridge (255, itself, needs its rails first), Route 11, Opelucid City
 HERO, CYCLING, SURFING, FISHING, SMASH, ROSA = 231, 232, 233, 239, 206, 240
 SEE = [(1, 21), (2, 21), (3, 21), (3, 20)]      # pieces of the world only seen from the city
 BACKDROPS = (442, 443)                           # the lookout's painted night sky and clouds, for a scene of the DS: here they would stand in the land
@@ -355,7 +358,7 @@ if __name__ == '__main__':
     effect_strip(9006, 77, ['kemuri.1', 'kemuri.2', 'hahen1', 'hahen2'], 32)
     # what the game shows must hold together, or the conversion is wrong
     for z, s in scenes.items():
-        for q in s['people'] + s['doors']: assert 0 <= q['x'] < s['w'] and 0 <= q['z'] < s['h'], (z, q)
+        for q in s['people'] + s['doors']: assert (0 <= q['x'] < s['w'] and 0 <= q['z'] < s['h']) or (z in ('406', '461') and q['x'] in (-1, -2, -6)), (z, q)      # those of Lacunosa and the mountain stand a step into the place beside them
     door = scenes[str(CITY)]['doors'][5]; assert door['to'] == CENTER and scenes[str(CENTER)]['doors'][0]['to'] == CITY
     city = scenes[str(CITY)]; own = [m['at'] for m in city['models'] if m.get('door')]    # doors stand where they are walked into (the school's has no model)
     assert sum(any(abs(x - q['x']) < 1.6 and abs(z - q['z'] - .5) < 1.1 for x, _, z in own) for q in city['doors']) == 5

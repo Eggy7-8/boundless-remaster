@@ -1,0 +1,287 @@
+== wild
+461 48 all_year grass rate 1 Vibrava 40-43, Grumpig 40-43, Camerupt 40-43, Hippowdon 40-43, Salazzle 40-43, Scovillain 40-43, Houndoom 40-43, Rapidash 40-43, Centskorch 40-43, Sandaconda 40-43, Flygon 40-43, Ninetales 40-43
+461 48 all_year dark_grass rate 4 Vibrava 42-45, Grumpig 42-45, Camerupt 42-45, Hippowdon 42-45, Salazzle 42-45, Scovillain 42-45, Houndoom 42-45, Rapidash 42-45, Centskorch 42-45, Sandaconda 42-45, Flygon 42-45, Ninetales 42-45
+461 48 all_year shaking_grass rate 1 Vibrava 40-43, Grumpig 40-43, Camerupt 40-43, Hippowdon 40-43, Salazzle 40-43, Scovillain 40-43, Houndoom 40-43, Rapidash 40-43, Centskorch 40-43, Sandaconda 40-43, Flygon 40-43, Ninetales 40-43
+   same as the original: False
+531 49 all_year grass rate 7 Drapion 41-44, Torkoal 41-44, Magcargo 41-44, Heatmor 41-44, Durant 41-44, Dugtrio/1 41-44, Arcanine 41-44, Klawf 41-44, Orthworm 41-44, Turtonator 41-44, Duraludon 41-44, Magmortar 41-44
+531 49 all_year shaking_grass rate 1 Drapion 41-44, Torkoal 41-44, Magcargo 41-44, Heatmor 41-44, Durant 41-44, Dugtrio/1 41-44, Arcanine 41-44, Klawf 41-44, Orthworm 41-44, Turtonator 41-44, Duraludon 41-44, Magmortar 41-44
+   same as the original: False
+532 50 all_year grass rate 7 Drapion 41-44, Torkoal 41-44, Magcargo 41-44, Heatmor 41-44, Durant 41-44, Dugtrio/1 41-44, Arcanine 41-44, Klawf 41-44, Orthworm 41-44, Turtonator 41-44, Duraludon 41-44, Magmortar 41-44
+532 50 all_year shaking_grass rate 1 Drapion 41-44, Torkoal 41-44, Magcargo 41-44, Heatmor 41-44, Durant 41-44, Dugtrio/1 41-44, Arcanine 41-44, Klawf 41-44, Orthworm 41-44, Turtonator 41-44, Duraludon 41-44, Magmortar 41-44
+   same as the original: False
+533 51 all_year grass rate 7 Drapion 41-44, Torkoal 41-44, Magcargo 41-44, Heatmor 41-44, Durant 41-44, Dugtrio/1 41-44, Arcanine 41-44, Klawf 41-44, Orthworm 41-44, Turtonator 41-44, Duraludon 41-44, Magmortar 41-44
+533 51 all_year shaking_grass rate 1 Drapion 41-44, Torkoal 41-44, Magcargo 41-44, Heatmor 41-44, Durant 41-44, Dugtrio/1 41-44, Arcanine 41-44, Klawf 41-44, Orthworm 41-44, Turtonator 41-44, Duraludon 41-44, Magmortar 41-44
+   same as the original: False
+534 52 all_year grass rate 7 Drapion 41-44, Torkoal 41-44, Magcargo 41-44, Heatmor 41-44, Durant 41-44, Dugtrio/1 41-44, Arcanine 41-44, Klawf 41-44, Orthworm 41-44, Turtonator 41-44, Duraludon 41-44, Magmortar 41-44
+534 52 all_year shaking_grass rate 1 Drapion 41-44, Torkoal 41-44, Magcargo 41-44, Heatmor 41-44, Durant 41-44, Dugtrio/1 41-44, Arcanine 41-44, Klawf 41-44, Orthworm 41-44, Turtonator 41-44, Duraludon 41-44, Magmortar 41-44
+   same as the original: False
+535 53 all_year grass rate 7 Drapion 41-44, Torkoal 41-44, Magcargo 41-44, Heatmor 41-44, Durant 41-44, Dugtrio/1 41-44, Arcanine 41-44, Klawf 41-44, Orthworm 41-44, Turtonator 41-44, Duraludon 41-44, Magmortar 41-44
+535 53 all_year shaking_grass rate 1 Drapion 41-44, Torkoal 41-44, Magcargo 41-44, Heatmor 41-44, Durant 41-44, Dugtrio/1 41-44, Arcanine 41-44, Klawf 41-44, Orthworm 41-44, Turtonator 41-44, Duraludon 41-44, Magmortar 41-44
+   same as the original: False
+536 54 all_year grass rate 7 Drapion 41-44, Torkoal 41-44, Magcargo 41-44, Heatmor 41-44, Durant 41-44, Dugtrio/1 41-44, Arcanine 41-44, Klawf 41-44, Orthworm 41-44, Turtonator 41-44, Duraludon 41-44, Magmortar 41-44
+536 54 all_year shaking_grass rate 1 Drapion 41-44, Torkoal 41-44, Magcargo 41-44, Heatmor 41-44, Durant 41-44, Dugtrio/1 41-44, Arcanine 41-44, Klawf 41-44, Orthworm 41-44, Turtonator 41-44, Duraludon 41-44, Magmortar 41-44
+   same as the original: False
+537 55 all_year grass rate 7 Spoink 31-31, Woobat 32-32, Boldore 32-32, Skorupi 33-33, Boldore 34-34, Woobat 34-34, Grumpig 35-35, Skorupi 35-35, Woobat 35-35, Boldore 35-35, Woobat 35-35, Boldore 35-35
+537 55 all_year shaking_grass rate 1 Excadrill 32-32, Excadrill 32-32, Excadrill 33-33, Excadrill 33-33, Excadrill 34-34, Excadrill 34-34, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35
+   same as the original: True
+538 56 all_year grass rate 7 Grumpig 35-35, Woobat 32-32, Boldore 32-32, Skorupi 33-33, Boldore 34-34, Woobat 34-34, Spoink 31-31, Skorupi 35-35, Woobat 35-35, Boldore 35-35, Woobat 35-35, Boldore 35-35
+538 56 all_year shaking_grass rate 1 Excadrill 32-32, Excadrill 32-32, Excadrill 33-33, Excadrill 33-33, Excadrill 34-34, Excadrill 34-34, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35
+   same as the original: True
+539 57 all_year grass rate 7 Spoink 31-31, Woobat 32-32, Boldore 32-32, Skorupi 33-33, Boldore 34-34, Woobat 34-34, Grumpig 35-35, Skorupi 35-35, Woobat 35-35, Boldore 35-35, Woobat 35-35, Boldore 35-35
+539 57 all_year shaking_grass rate 1 Excadrill 32-32, Excadrill 32-32, Excadrill 33-33, Excadrill 33-33, Excadrill 34-34, Excadrill 34-34, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35
+   same as the original: True
+540 58 all_year grass rate 7 Spoink 31-31, Woobat 32-32, Boldore 32-32, Skorupi 33-33, Boldore 34-34, Woobat 34-34, Grumpig 35-35, Skorupi 35-35, Woobat 35-35, Boldore 35-35, Woobat 35-35, Boldore 35-35
+540 58 all_year shaking_grass rate 1 Excadrill 32-32, Excadrill 32-32, Excadrill 33-33, Excadrill 33-33, Excadrill 34-34, Excadrill 34-34, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35
+   same as the original: True
+541 59 all_year grass rate 7 Spoink 31-31, Woobat 32-32, Boldore 32-32, Skorupi 33-33, Boldore 34-34, Woobat 34-34, Grumpig 35-35, Skorupi 35-35, Woobat 35-35, Boldore 35-35, Woobat 35-35, Boldore 35-35
+541 59 all_year shaking_grass rate 1 Excadrill 32-32, Excadrill 32-32, Excadrill 33-33, Excadrill 33-33, Excadrill 34-34, Excadrill 34-34, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35
+   same as the original: True
+542 60 all_year grass rate 7 Spoink 31-31, Woobat 32-32, Boldore 32-32, Skorupi 33-33, Boldore 34-34, Woobat 34-34, Grumpig 35-35, Skorupi 35-35, Woobat 35-35, Boldore 35-35, Woobat 35-35, Boldore 35-35
+542 60 all_year shaking_grass rate 1 Excadrill 32-32, Excadrill 32-32, Excadrill 33-33, Excadrill 33-33, Excadrill 34-34, Excadrill 34-34, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35, Excadrill 35-35
+   same as the original: True
+462 61 all_year grass rate 7 Haunter 41-44, Gothorita 41-44, Musharna 41-44, Hypno 41-44, Banette 41-44, Raticate/1 41-44, Mimikyu 41-44, Komala 41-44, Spiritomb 41-44, Kadabra 41-44, Gothitelle 41-44, Dreepy 41-44
+   same as the original: False
+510 62 all_year grass rate 7 Haunter 41-44, Gothorita 41-44, Musharna 41-44, Hypno 41-44, Banette 41-44, Raticate/1 41-44, Mimikyu 41-44, Komala 41-44, Spiritomb 41-44, Kadabra 41-44, Gothitelle 41-44, Dreepy 41-44
+   same as the original: False
+511 63 all_year grass rate 7 Haunter 41-44, Gothorita 41-44, Musharna 41-44, Hypno 41-44, Banette 41-44, Raticate/1 41-44, Mimikyu 41-44, Komala 41-44, Spiritomb 41-44, Kadabra 41-44, Gothitelle 41-44, Dreepy 41-44
+   same as the original: False
+512 64 all_year grass rate 7 Haunter 41-44, Gothorita 41-44, Musharna 41-44, Hypno 41-44, Banette 41-44, Raticate/1 41-44, Mimikyu 41-44, Komala 41-44, Spiritomb 41-44, Kadabra 41-44, Gothitelle 41-44, Dreepy 41-44
+   same as the original: False
+513 65 all_year grass rate 7 Haunter 41-44, Gothorita 41-44, Musharna 41-44, Hypno 41-44, Banette 41-44, Raticate/1 41-44, Mimikyu 41-44, Komala 41-44, Spiritomb 41-44, Kadabra 41-44, Gothitelle 41-44, Dreepy 41-44
+   same as the original: False
+514 66 all_year grass rate 7 Haunter 41-44, Gothorita 41-44, Musharna 41-44, Hypno 41-44, Banette 41-44, Raticate/1 41-44, Mimikyu 41-44, Komala 41-44, Spiritomb 41-44, Kadabra 41-44, Gothitelle 41-44, Dreepy 41-44
+   same as the original: False
+569 67 all_year grass rate 7 Haunter 41-44, Gothorita 41-44, Musharna 41-44, Hypno 41-44, Banette 41-44, Raticate/1 41-44, Mimikyu 41-44, Komala 41-44, Spiritomb 41-44, Kadabra 41-44, Gothitelle 41-44, Dreepy 41-44
+   same as the original: False
+570 68 all_year grass rate 7 Haunter 41-44, Gothorita 41-44, Musharna 41-44, Hypno 41-44, Banette 41-44, Raticate/1 41-44, Mimikyu 41-44, Komala 41-44, Spiritomb 41-44, Kadabra 41-44, Gothitelle 41-44, Dreepy 41-44
+   same as the original: False
+571 69 all_year grass rate 7 Haunter 41-44, Gothorita 41-44, Musharna 41-44, Hypno 41-44, Banette 41-44, Raticate/1 41-44, Mimikyu 41-44, Komala 41-44, Spiritomb 41-44, Kadabra 41-44, Gothitelle 41-44, Dreepy 41-44
+   same as the original: False
+572 70 all_year grass rate 7 Haunter 41-44, Gothorita 41-44, Musharna 41-44, Hypno 41-44, Banette 41-44, Raticate/1 41-44, Mimikyu 41-44, Komala 41-44, Spiritomb 41-44, Kadabra 41-44, Gothitelle 41-44, Dreepy 41-44
+   same as the original: False
+412 132 all_year surf rate 10 Starmie 41-45, Sharpedo 41-45, Corsola 41-45, Wishiwashi 41-45, Tatsugiri 41-45
+412 132 all_year rippling_surf rate 1 Starmie 41-45, Sharpedo 41-45, Corsola 41-45, Wishiwashi 41-45, Tatsugiri 41-45
+412 132 all_year fishing rate 50 Cloyster 45-60, Luvdisc 45-60, Wishiwashi 45-60, Corsola 45-60, Dondozo 45-60
+412 132 all_year rippling_fishing rate 1 Cloyster 45-60, Luvdisc 45-60, Wishiwashi 45-60, Corsola 45-60, Dondozo 45-60
+   same as the original: False
+240 43 spring surf rate 10 Tentacruel 41-45, Wailord 41-45, Mantine 41-45, Palafin 41-45, Lapras 41-45
+240 43 spring rippling_surf rate 1 Tentacruel 41-45, Wailord 41-45, Mantine 41-45, Palafin 41-45, Lapras 41-45
+240 43 spring fishing rate 50 Octillery 45-60, Lanturn 45-60, Clawitzer 45-60, Dragalge 45-60, Kingdra 45-60
+240 43 spring rippling_fishing rate 1 Octillery 45-60, Lanturn 45-60, Clawitzer 45-60, Dragalge 45-60, Kingdra 45-60
+240 43 summer surf rate 10 Tentacruel 41-45, Wailord 41-45, Mantine 41-45, Palafin 41-45, Lapras 41-45
+240 43 summer rippling_surf rate 1 Tentacruel 41-45, Wailord 41-45, Mantine 41-45, Palafin 41-45, Lapras 41-45
+240 43 summer fishing rate 50 Octillery 45-60, Lanturn 45-60, Clawitzer 45-60, Dragalge 45-60, Kingdra 45-60
+240 43 summer rippling_fishing rate 1 Octillery 45-60, Lanturn 45-60, Clawitzer 45-60, Dragalge 45-60, Kingdra 45-60
+240 43 autumn surf rate 10 Tentacruel 41-45, Wailord 41-45, Mantine 41-45, Palafin 41-45, Lapras 41-45
+240 43 autumn rippling_surf rate 1 Tentacruel 41-45, Wailord 41-45, Mantine 41-45, Palafin 41-45, Lapras 41-45
+240 43 autumn fishing rate 50 Octillery 45-60, Lanturn 45-60, Clawitzer 45-60, Dragalge 45-60, Kingdra 45-60
+240 43 autumn rippling_fishing rate 1 Octillery 45-60, Lanturn 45-60, Clawitzer 45-60, Dragalge 45-60, Kingdra 45-60
+240 43 winter surf rate 10 Tentacruel 41-45, Walrein 41-45, Dewgong 41-45, Palafin 41-45, Lapras 41-45
+240 43 winter rippling_surf rate 1 Tentacruel 41-45, Walrein 41-45, Dewgong 41-45, Palafin 41-45, Lapras 41-45
+240 43 winter fishing rate 50 Octillery 45-60, Lanturn 45-60, Clawitzer 45-60, Dragalge 45-60, Kingdra 45-60
+240 43 winter rippling_fishing rate 1 Octillery 45-60, Lanturn 45-60, Clawitzer 45-60, Dragalge 45-60, Kingdra 45-60
+   same as the original: False
+370 121 all_year grass rate 1 Exeggutor 43-46, Exeggutor/1 43-46, Tangela 43-46, Solrock 43-46, Lunatone 43-46, Furret 43-46, Oricorio 43-46, Xatu 43-46, Toucannon 43-46, Raichu/1 43-46, Absol 43-46, Kangaskhan 43-46
+370 121 all_year dark_grass rate 3 Exeggutor 45-48, Exeggutor/1 45-48, Tangela 45-48, Solrock 45-48, Lunatone 45-48, Furret 45-48, Oricorio 45-48, Xatu 45-48, Toucannon 45-48, Raichu/1 45-48, Absol 45-48, Kangaskhan 45-48
+370 121 all_year shaking_grass rate 1 Exeggutor 43-46, Exeggutor/1 43-46, Tangela 43-46, Solrock 43-46, Lunatone 43-46, Furret 43-46, Oricorio 43-46, Xatu 43-46, Toucannon 43-46, Raichu/1 43-46, Absol 43-46, Kangaskhan 43-46
+370 121 all_year surf rate 10 Cramorant 43-47, Slowbro 43-47, Veluza 43-47, Golduck 43-47, Slowking 43-47
+370 121 all_year rippling_surf rate 1 Cramorant 43-47, Slowbro 43-47, Veluza 43-47, Golduck 43-47, Slowking 43-47
+370 121 all_year fishing rate 50 Slowbro 46-61, Veluza 46-61, Crawdaunt 46-61, Kingler 46-61, Slowking 46-61
+370 121 all_year rippling_fishing rate 1 Slowbro 46-61, Veluza 46-61, Crawdaunt 46-61, Kingler 46-61, Slowking 46-61
+   same as the original: False
+== trainers
+240 313 Ace Trainer Summer at 787,305 style 0 face speech Greninja (NO PICTURE) 45; Pelipper 45; Starmie (NO PICTURE) 46
+240 314 Swimmer ⑭ Matt at 790,280 style 0 NO FACE speech Bruxish 44; Mantine 45
+240 315 Swimmer ⑭ Bart at 802,286 style 0 NO FACE speech Huntail (NO PICTURE) 44; Basculin 45
+240 316 Swimmer ⑭ Tim at 799,305 style 0 NO FACE speech Eiscue (NO PICTURE) 44; Walrein (NO PICTURE) 45
+240 317 Swimmer ⑮ Arissa at 789,271 style 0 NO FACE speech Lumineon 44; Gorebyss (NO PICTURE) 44; Alomomola 45
+240 318 Swimmer ⑮ Mitzi at 803,286 style 0 NO FACE speech Pyukumuku 44; Walrein (NO PICTURE) 44; Wailord 45
+370 133 Ace Trainer Angi at 684,222 style 0 face speech Florges 47; Lopunny 47; Chandelure 48
+370 134 Ace Trainer Miguel at 709,257 style 0 face speech Heliolisk 47; Electivire 47; Delcatty 47; Eelektross 48
+370 286 Fisherman Jones at 698,224 style 0 face speech Sharpedo (NO PICTURE) 46; Alomomola 47
+370 287 Fisherman Damon at 695,227 style 0 face speech Kingdra (NO PICTURE) 46; Basculin 46; Starmie (NO PICTURE) 47
+370 288 Fisherman Leroy at 756,266 style 0 face speech Whiscash 46; Vaporeon (NO PICTURE) 47
+370 289 Fisherman Vince at 727,236 style 0 face speech Politoed 46; Cloyster (NO PICTURE) 46; Golduck 47
+370 290 Parasol Lady Laura at 699,240 style 0 face speech Ninetales (NO PICTURE) 46; Abomasnow 46; Castform 47
+370 294 ⒆⒇ Ranger Daryl at 666,210 style 3 face speech Raichu/1 47; Jolteon 47; Galvantula 47; Probopass 48
+370 295 ⒆⒇ Ranger Dianne at 693,194 style 2 face speech Coalossal 47; Flareon 47; Larvesta (NO PICTURE) 47; Flygon 48
+370 730 Black Belt Wesley at 752,275 style 0 NO FACE speech Hitmonlee (NO PICTURE) 46; Hitmonchan (NO PICTURE) 46; Gurdurr 47
+370 731 Battle Girl Alize at 724,276 style 0 NO FACE speech Hitmontop 46; Scrafty 47
+412 378 ⒆⒇ Trainer Rival at -1,-1 style 0 face speech Unfezant 45 @Scope Lens; Simipour 45 @Mystic Water; Bouffalant 45 @Leftovers; Boltund 45 @Magnet; Scrafty 46 @Scraftinite; Emboar 47 @Charcoal
+412 379 ⒆⒇ Trainer Rival at -1,-1 style 0 face speech Unfezant 45 @Scope Lens; Simisage 45 @Miracle Seed; Bouffalant 45 @Leftovers; Boltund 45 @Magnet; Scrafty 46 @Scraftinite; Samurott 47 @Mystic Water
+412 380 ⒆⒇ Trainer Rival at -1,-1 style 0 face speech Unfezant 45 @Scope Lens; Simisear 45 @Charcoal; Bouffalant 45 @Leftovers; Boltund 45 @Magnet; Scrafty 46 @Scraftinite; Serperior 47 @Miracle Seed
+412 693 ⒆⒇ Trainer Rival at -1,-1 style 0 face speech Unfezant 72 @Scope Lens; Simipour 72 @Mystic Water; Bouffalant 72 @Choice Band; Boltund 72 @Life Orb; Scrafty 73 @Scraftinite; Emboar 74 @Charcoal
+412 694 ⒆⒇ Trainer Rival at -1,-1 style 0 face speech Unfezant 72 @Scope Lens; Simisage 72 @Miracle Seed; Bouffalant 72 @Choice Band; Boltund 72 @Life Orb; Scrafty 73 @Scraftinite; Samurott 74 @Mystic Water
+412 695 ⒆⒇ Trainer Rival at -1,-1 style 0 face speech Unfezant 72 @Scope Lens; Simisear 72 @Charcoal; Bouffalant 72 @Choice Band; Boltund 72 @Life Orb; Scrafty 73 @Scraftinite; Serperior 74 @Miracle Seed
+412 856 Leader Misty at -1,-1 style 0 NO FACE speech Politoed 48 @Damp Rock; Starmie (NO PICTURE) 48 @Life Orb; Barrskewda 48 @Choice Band; Primarina (NO PICTURE) 48 @Mystic Water; Quagsire 49 @Sitrus Berry; Gyarados 50 @Gyaradosite
+416 456 ⒆⒇ Trainer Cynthia at -1,-1 style 0 NO FACE speech Spiritomb (NO PICTURE) 84 @Leftovers; Milotic 84 @Flame Orb; Glaceon 84 @Choice Specs; Togekiss 85 @Leftovers; Lucario 85 @Life Orb; Garchomp 86 @Garchompite Z
+461 467 Cyclist Adelaide at 661,304 style 0 face speech Cyclizar 43; Unfezant 44
+461 468 Cyclist Jeremiah at 658,310 style 0 face speech Revavroom 43; Electrode/1 43; Zebstrika 44
+532 515 ⒆⒇ Ranger Lewis at 11,7 style 0 face speech Lycanroc 44; Watchog 44; Grumpig (NO PICTURE) 45
+533 513 Backpacker Kiyo at 4,44 style 0 face speech Pelipper 43; Crobat 43; Swanna 44
+533 517 ⒆⒇ Ranger Eliza at 19,57 style 0 face speech Toxapex 44; Grimmsnarl (NO PICTURE) 44; Banette 44; Golduck 45
+533 520 Ace Trainer Cora at 65,12 style 0 face speech Grumpig (NO PICTURE) 44; Gallade 44; Drifblim 45
+533 521 Hiker Jared at 38,13 style 0 face speech Garganacl 43; Boldore 43; Excadrill 44
+533 522 Hiker Markus at 11,44 style 0 face speech Sudowoodo (NO PICTURE) 43; Gurdurr 43; Crustle 44
+533 523 Black Belt Corey at 7,14 style 3 NO FACE speech Falinks 43; Hariyama (NO PICTURE) 43; Gurdurr 43; Scrafty 44
+533 524 Battle Girl Chan at 59,54 style 2 NO FACE speech Mienshao 43; Lucario 43; Gurdurr 43; Crabmnable (NO PICTURE) 44
+533 672 Doctor Derek at 43,54 style 0 face speech Blissey (NO PICTURE) 44; Swoobat 45
+533 786 Ace Trainer Ray at 65,6 style 0 face speech Druddigon 44; Camerupt 44; Flygon 45
+533 789 Backpacker Kumiko at 38,5 style 0 face speech Armarouge 43; Golbat 43; Darmanitan 44
+533 853 Team Galactic Grunt at 77,39 style 0 face speech Houndoom 78; Sneasler (NO PICTURE) 78
+538 518 ⒆⒇ Ranger Eliza at 13,12 style 0 face speech Krokorok 38; Arcanine 38
+539 514 Backpacker Kumiko at 71,42 style 0 face speech Golbat 37; Darmanitan 37
+539 516 ⒆⒇ Ranger Lewis at 14,57 style 0 face speech Watchog 38; Camerupt 38
+539 519 Ace Trainer Ray at 61,12 style 0 face speech Vibrava 39; Camerupt 39
+539 521 Hiker Jared at 68,37 style 0 face speech Garganacl 43; Boldore 43; Excadrill 44
+539 522 Hiker Markus at 10,36 style 0 face speech Sudowoodo (NO PICTURE) 43; Gurdurr 43; Crustle 44
+539 523 Black Belt Corey at 59,32 style 3 NO FACE speech Falinks 43; Hariyama (NO PICTURE) 43; Gurdurr 43; Scrafty 44
+539 524 Battle Girl Chan at 16,22 style 2 NO FACE speech Mienshao 43; Lucario 43; Gurdurr 43; Crabmnable (NO PICTURE) 44
+539 672 Doctor Derek at 43,54 style 0 face speech Blissey (NO PICTURE) 44; Swoobat 45
+539 787 Ace Trainer Cora at 69,12 style 0 face speech Grumpig (NO PICTURE) 39; Drifblim 39
+539 788 Backpacker Kiyo at 4,36 style 0 face speech Golbat 37; Swanna 37
+570 390 Backpacker Boone at 7,6 style 0 face speech Copperajah 44; Sigilyph 44; Camerupt 45
+571 391 Psychic Lynette at 7,6 style 0 face speech Medicham (NO PICTURE) 44; Grumpig (NO PICTURE) 44; Drifblim 44; Hatterene 45
+== items
+458 ball 7110 638,295 flag 1210 Fire Stone 1 
+461 ball 7116 653,300 flag 1216 Full Heal 1 
+461 ball 7115 681,300 flag 1215 TM30 1 
+461 ball 7117 664,308 flag 1217 Smoke Ball 1 
+461 ball 7110 638,295 flag 1210 Fire Stone 1 
+461 ball 7382 669,307 flag 1482 Escape Rope 1 (was None)
+531 ball 7118 15,15 flag 1218 Max Repel 1 
+532 ball 7124 12,8 flag 1224 Toxic Orb 1 
+532 hidden 8087 26,12 flag 2 Water Gem 1 
+533 ball 7119 71,28 flag 1219 Revive 1 
+533 ball 7121 39,17 flag 1221 PP Up 1 
+533 ball 7120 50,48 flag 1220 TM69 1 
+533 ball 7122 27,18 flag 1222 Nugget 1 
+533 ball 7123 17,42 flag 1223 Hyper Potion 1 
+533 hidden 8088 8,38 flag 2 Green Shard 1 
+533 hidden 8089 84,36 flag 2 Elixir 1 
+533 hidden 8090 89,57 flag 2 Star Piece 1 
+533 hidden 8091 51,19 flag 2 Calcium 1 
+533 hidden 8092 30,49 flag 2 Blue Shard 1 
+537 ball 7118 15,15 flag 1218 Max Repel 1 
+538 ball 7125 27,21 flag 1225 Flame Orb 1 
+538 hidden 8093 6,7 flag 2 Fire Gem 1 
+539 ball 7119 67,36 flag 1219 Revive 1 
+539 ball 7120 30,49 flag 1220 TM69 1 
+539 ball 7121 49,19 flag 1221 PP Up 1 
+539 ball 7122 80,17 flag 1222 Nugget 1 
+539 ball 7123 26,9 flag 1223 Hyper Potion 1 
+539 hidden 8094 27,18 flag 2 Elixir 1 
+539 hidden 8095 39,16 flag 2 Yellow Shard 1 
+539 hidden 8096 39,6 flag 2 Calcium 1 
+539 hidden 8097 57,32 flag 2 Star Piece 1 
+539 hidden 8098 87,57 flag 2 Red Shard 1 
+510 ball 7111 13,10 flag 1211 Spell Tag 1 
+510 ball 7113 23,13 flag 1213 Dusk Stone 1 
+512 ball 7113 23,13 flag 1213 Dusk Stone 1 
+569 ball 7114 3,10 flag 1214 Full Heal 1 
+571 ball 7384 12,2 flag 12497 Banettite 1 (was None)
+572 ball 7112 12,2 flag 1212 Rare Candy 1 
+412 ball 7126 709,310 flag 1226 Berry Juice 1 
+412 hidden 8201 709,290 flag 2 Shiny Stone 1 
+412 hidden 8202 733,307 flag 2 Heart Scale 1 
+412 hidden 8203 753,305 flag 2 Pearl 1 
+412 hidden 8204 719,317 flag 2 Pearl 1 
+240 ball 7127 790,309 flag 1227 Splash Plate 1 
+240 ball 7128 774,277 flag 1228 Draco Plate 1 
+240 hidden 8083 772,296 flag 2 Heart Scale 1 
+370 ball 7133 703,277 flag 1233 Max Repel 1 
+370 ball 7134 692,245 flag 1234 Red Shard 1 
+370 ball 7135 688,232 flag 1235 Star Piece 1 
+370 ball 7136 692,189 flag 1236 Max Ether 1 
+370 ball 7137 701,177 flag 1237 Hyper Potion 1 
+370 ball 7139 720,233 flag 1239 TM29 1 
+370 ball 7138 736,266 flag 1238 Ultra Ball 1 
+370 ball 7140 715,245 flag 1240 Luxury Ball 1 
+370 ball 7373 689,195 flag 1473 Blue Shard 1 (was None)
+370 hidden 8170 698,234 flag 2 Big Pearl 1 
+370 hidden 8171 680,266 flag 2 Zinc 1 
+370 hidden 8172 698,208 flag 2 Pearl 1 
+370 hidden 8173 732,265 flag 2 Heart Scale 1 
+370 hidden 8174 697,184 flag 2 Heart Scale 1 
+== looks not in extracted/sprites
+458 ['8621']
+459 []
+460 []
+608 []
+461 ['8356', '8580', '8593']
+531 []
+532 ['8578', '8579']
+533 []
+534 ['349']
+535 []
+536 []
+537 []
+538 []
+539 []
+540 ['349']
+541 []
+542 []
+462 []
+510 []
+511 []
+512 []
+513 ['8435']
+514 []
+569 []
+570 []
+571 []
+572 []
+412 ['192', '8600']
+413 []
+414 []
+415 []
+416 ['93', '96', '215']
+417 []
+599 ['331', '332']
+240 ['40', '41', '162']
+372 []
+370 ['115']
+371 ['4407']
+373 []
+== sounds not in extracted/sound
+{'1187': ['music of 458', 'music of 459', 'music of 608'], 'cry1016': ['458 @2d6'], '1185': ['music of 461'], '2458': ['461 @245'], 'cry146': ['461 @131'], '1192': ['music of 531', 'music of 532', 'music of 533'], 'cry483': ['532 @316', '532 @185', '532 @1c1'], 'cry485': ['534 @206', '534 @1c3', '540 @206'], '1191': ['music of 537', 'music of 538', 'music of 539'], '1193': ['music of 462', 'music of 510', 'music of 511'], 'cry491': ['513 @330'], '1024': ['music of 412', 'music of 415', 'music of 416'], '1025': ['music of 412', 'music of 415', 'music of 416'], '1022': ['music of 412', 'music of 415', 'music of 416'], '1023': ['music of 412', 'music of 415', 'music of 416'], '1160': ['416 @2d'], '1050': ['music of 240', 'music of 370', 'music of 371'], '1051': ['music of 240', 'music of 370', 'music of 371'], '1052': ['music of 240', 'music of 370', 'music of 371'], '1053': ['music of 240', 'music of 370', 'music of 371'], 'cry638': ['370 @102', '370 @d3']}
+== against the original
+458 Lentimas Town pieces [297] | scripts; map scripts; words; events: people 8 -> 10, signs 17 -> 17, doors 3 -> 3, triggers 1 -> 1 new or changed: [(8, 8621, 11), (9, 110, 12)]
+459 Lentimas Town pieces [979] | the same
+460 Lentimas Town pieces [827] | the same
+608 Lentimas Town pieces [979] | the same
+461 Reversal Mountain pieces [246, 298] | scripts; map scripts; words; events: people 7 -> 10, signs 13 -> 13, doors 7 -> 7, triggers 0 -> 1 new or changed: [(7, 8580, 6), (8, 8593, 7), (9, 8356, 0)]
+531 Reversal Mountain pieces [662] | the same
+532 Reversal Mountain pieces [664] | scripts; map scripts; words; events: people 2 -> 8, signs 9 -> 9, doors 1 -> 1, triggers 0 -> 1 new or changed: [(0, 36, 3515), (2, 8579, 0), (3, 8376, 0), (4, 8376, 0), (5, 250, 0), (6, 8578, 4), (7, 106, 0)]
+533 Reversal Mountain pieces [668, 669, 670, 671, 672, 673] | scripts; events: people 17 -> 20, signs 25 -> 25, doors 5 -> 5, triggers 3 -> 3 new or changed: [(17, 8376, 3853), (18, 110, 8), (19, 110, 9)]
+534 Reversal Mountain pieces [674] | scripts; events: people 1 -> 2, signs 0 -> 0, doors 1 -> 1, triggers 2 -> 2 new or changed: [(1, 110, 5)]
+535 Reversal Mountain pieces [675] | the same
+536 Reversal Mountain pieces [742] | scripts; events: people 1 -> 2, signs 0 -> 0, doors 2 -> 2, triggers 1 -> 1 new or changed: [(1, 110, 3)]
+537 Reversal Mountain pieces [738] | the same
+538 Reversal Mountain pieces [719] | the same
+539 Reversal Mountain pieces [723, 724, 725, 726, 727, 728] | the same
+540 Reversal Mountain pieces [739] | scripts; events: people 1 -> 2, signs 0 -> 0, doors 1 -> 1, triggers 2 -> 2 new or changed: [(1, 110, 5)]
+541 Reversal Mountain pieces [740] | the same
+542 Reversal Mountain pieces [741] | the same
+462 Strange House pieces [677, 678] | the same
+510 Strange House pieces [679] | the same
+511 Strange House pieces [680, 760] | the same
+512 Strange House pieces [681] | the same
+513 Strange House pieces [682] | scripts; map scripts; words; events: people 1 -> 3, signs 0 -> 0, doors 1 -> 1, triggers 0 -> 0 new or changed: [(1, 8435, 3), (2, 110, 4)]
+514 Strange House pieces [683, 684] | the same
+569 Strange House pieces [761] | scripts; events: people 1 -> 2, signs 20 -> 20, doors 1 -> 1, triggers 0 -> 0 new or changed: [(1, 110, 2)]
+570 Strange House pieces [762] | scripts; events: people 1 -> 2, signs 0 -> 0, doors 1 -> 1, triggers 0 -> 0 new or changed: [(1, 110, 2)]
+571 Strange House pieces [763] | events: people 1 -> 2, signs 0 -> 0, doors 1 -> 1, triggers 0 -> 0 new or changed: [(1, 110, 7384)]
+572 Strange House pieces [764] | the same
+412 Undella Town pieces [93, 94] | scripts; words; events: people 10 -> 13, signs 27 -> 27, doors 7 -> 7, triggers 5 -> 5 new or changed: [(10, 8600, 17), (11, 110, 18), (12, 110, 19)]
+413 Undella Town pieces [827] | the same
+414 Bridge Gate pieces [987] | the same
+415 Undella Town pieces [846] | the same
+416 Undella Town pieces [846] | scripts; words
+417 Undella Town pieces [846] | the same
+599 Undella Town pieces [1043] | the same
+240 Undella Bay pieces [247, 260, 263, 264] | scripts; events: people 9 -> 10, signs 11 -> 11, doors 1 -> 1, triggers 3 -> 3 new or changed: [(9, 110, 4)]
+372 Undella Gate pieces [826] | the same
+370 Route 13 pieces [85, 86, 87, 88, 89, 90, 91, 92] | scripts; events: people 27 -> 29, signs 29 -> 29, doors 3 -> 3, triggers 3 -> 3 new or changed: [(27, 110, 7), (28, 110, 8)]
+371 Route 13 pieces [849] | the same
+373 Route 13 pieces [849] | the same
