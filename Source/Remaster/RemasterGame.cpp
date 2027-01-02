@@ -1126,6 +1126,7 @@ void ARemasterGame::RunScript(float Seconds)
 		UE_LOG(LogRemaster, Display, TEXT("lesson test: first move %d, pending %d, confirming %d"), Team()[0].Moves[0].Move, Lesson, int(bLessonAsk));
 		return;
 	}
+	if (T == TEXT("V")) { if (Windy()) { Script.Insert(T, 0); if (Runner.On() || Pages.Num() || Staging) Script.Insert(TEXT("G"), 0); } return; } // until a blast of Mistralton Gym has just passed
 	if (T.StartsWith(TEXT("V:"))) { TArray<FString> P; T.Mid(2).ParseIntoArray(P, TEXT(",")); if (P.Num() == 3) { FilmName = P[0]; FilmStep = FCString::Atof(*P[1]); FilmLeft = FCString::Atoi(*P[2]); FilmAt = 0; FilmWait = 0; } return; }
 	if (T.StartsWith(TEXT("P:")))
 	{
@@ -1183,6 +1184,7 @@ void ARemasterGame::RunScript(float Seconds)
 		TArray<FString> P; T.Mid(5).ParseIntoArray(P, TEXT(",")); for (int i = 0; i < 20 && !StirUp(); i++) {}
 		if (P.Num() == 2) { Stir.At = Hero.At + FIntPoint(FCString::Atoi(*P[0]), FCString::Atoi(*P[1])); Stir.Kind = Stirs(Stir.At); Stir.bOn = Stir.Kind != 0; }
 	}
+	else if (T == TEXT("PreviewFlight")) Staging = FStaging::Flight(*this);
 	else if (T.StartsWith(TEXT("X:"))) Staging = FStaging::Award(*this, FCString::Atoi(*T.Mid(2))); // a badge's scene
 	else if (T.StartsWith(TEXT("Z:")) && !Fight && !bTitle && !Staging && !Runner.On())
 	{

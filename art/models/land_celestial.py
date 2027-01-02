@@ -126,19 +126,30 @@ def graves(land, slot, F):
                 c = lo.x + W*(i + .5)/n; w = min(1.30, W/n*.78); S = Matrix.Translation((c, lo.y + .16, z + H*.56)) @ Matrix.Rotation(-math.pi/2 + .10, 4, 'X'); h = D - .34; m.prism([(-w/2, 0), (w/2, 0), (w/2, h - .2), (w/2 - .16, h), (-w/2 + .16, h), (-w/2, h - .2)], 0, .24, T_(BLUE[0]), .035, M=S); m.prism([(-w*.40, h*.08), (w*.40, h*.08), (w*.40, h*.80), (w*.28, h*.92), (-w*.28, h*.92), (-w*.40, h*.80)], -.03, .05, T_(BLUE[2]), .015, M=S); face(S @ Matrix.Translation((0, -.03, h*.06)), w*.8, h*.86)
 def doorway(land, slot, F): inked(land, F, 'lamp__9fb0c4', glow=1)
 # ---- the roof
+SEA, STEP = -18.25, .25
+def cloud(land, px, py):
+    """One flat cloud, round heads over a flat foot, its edge in pixel steps: shade, body and light a little above each other."""
+    r, m = land.r, land.m; R = r.uniform(2.2, 4.6); j = r.choice((0, 0, 1, 1, 2)); z = SEA + .5 + j*.8 + r.uniform(0, .3)
+    E = [(px + t*R*1.5, py + h*R, R*w, R*w*.62) for t, h, w in [(-.75, 0, .62), (.75, -.02, .58), (r.uniform(-.25, .1), .22, .85), (r.uniform(.25, .5), .15, .6)]]; low = py - R*.22
+    for grow, dx, dy, up, c in zip((0, 0, -.28*R), (0, 0, -STEP), (-2*STEP, 0, STEP), (0, .06, .12), (('93add1', 'a3bada', 'b0c5e0'), ('9fb6d7', 'b2c6e1', 'c1d2e8'), ('aac0dd', 'bfd0e7', 'cedbed'))[j]):
+        bm = bmesh.new()
+        for i in range(math.floor((low - 1)/STEP), math.ceil((py + R)/STEP)):
+            y = i*STEP; X = [(x - h, x + h) for x, yy, rx, ry in E for q in [1 - ((y + STEP/2 - yy)/(ry + grow))**2] if q > 0 for h in [(rx + grow)*math.sqrt(q)]]
+            if not X or y + STEP/2 < low - grow: continue
+            x0, x1 = (round(t/STEP)*STEP + dx for t in (min(x[0] for x in X), max(x[1] for x in X))); y += dy; bm.faces.new([bm.verts.new(q) for q in ((x0, y, z + up), (x1, y, z + up), (x1, y + STEP, z + up), (x0, y + STEP, z + up))])
+        m.add(bm, 'flat__' + c, smooth=False)
 def clouds(land, slot, F):
-    """A sea of cloud: the old sheet in one pale tone, heaped with long banks of round puffs, mauve below and cream on top."""
-    for f in F: f.low = [p - V((0, 0, .9 if math.hypot(p.x, p.y) > 1 else 0)) for p in f.p]
-    inked(land, [Face(f.low, f.uv, f.c) for f in F], 'flat__b4a8b4', glow=1.25); r = land.r; m = land.m
+    """The sea of clouds far below: a calm blue sheet, on it flat clouds in three layers, paler the higher they lie."""
+    r = land.r; inked(land, [Face([V((p.x, p.y, SEA)) for p in f.p], f.uv, [(255,)*3]*len(f.c)) for f in F if f.n.z > .1], 'flat__86a0c6')
     for f in F:
-        if f.n.z < .4 or not f.area > .5: continue
-        for k in range(max(1, min(5, round(f.area/40)))):
-            a, b, c = f.p[0], *r.choice([(f.p[i], f.p[i+1]) for i in range(1, len(f.p) - 1)]); u, v = sorted((r.random(), r.random())); p = a*u + b*(v - u) + c*(1 - v)
-            if math.hypot(p.x, p.y) < 1: continue
-            R = r.uniform(1.5, 2.8); n = r.randint(4, 6)
-            for q in range(n):
-                x = (q - (n - 1)/2)/n*2; s = R*(1 - .55*abs(x))*r.uniform(.75, 1.1); at = (p.x + x*R*1.7, p.y + r.uniform(-.5, .5)*R*.5, p.z - s*.12); i0 = len(m.bm.verts); m.ball(at, s, 'flat__ffffff', (1.15, .9, .62), n=2, smooth=True); m.bm.verts.ensure_lookup_table()
-                for i in range(i0, len(m.bm.verts)): t = max(0, min(1, (m.bm.verts[i].co.z - p.z)/(R*.55))); m.bent[i] = (None, (.58 + .17*t, .52 + .20*t, .58 + .15*t))
+        if f.n.z < .4: continue
+        for k in range(int(f.area/48 + r.random())): a, b, c = f.p[0], *r.choice([(f.p[i], f.p[i+1]) for i in range(1, len(f.p) - 1)]); u, v = sorted((r.random(), r.random())); p = a*u + b*(v - u) + c*(1 - v); cloud(land, p.x, p.y)
+def beyond(land):
+    """The same sea past the old sheet's edge, so that no picture shows where it ends."""
+    land.m.quad([(-130, -60, SEA - .05), (130, -60, SEA - .05), (130, 160, SEA - .05), (-130, 160, SEA - .05)], 'flat__86a0c6')
+    for i in range(190):
+        x, y = land.r.uniform(-100, 100), land.r.uniform(-40, 125)
+        if abs(x) > 38 or not -16 < y < 54: cloud(land, x, y)
 def frame(land):
     """The bell's frame: two white posts that lean in, blue panels, a dark green beam. It stands where o22_290 stands in zone 342."""
     m = land.m; T = Matrix.Translation((.5, 6.5, 7)); pale, blue, dark = (tinted('plaster', c) for c in ('e4e6ea', '5a9ade', '4e6a5a'))
@@ -150,7 +161,7 @@ def frame(land):
     m.box((-1.04, -.86, 3.16), (1.04, -.66, 3.36), dark, .03, M=T); m.prism([(-.62, 3.34), (.62, 3.34), (.48, 3.60), (-.48, 3.60)], -.84, -.68, dark, .025, M=T)
 def paving(land, slot, F):
     inked(land, F, tinted('tower_zigzag', '7888c0'), (.5, .5), 1.2)
-    if land.name == 'map521_8' and frame not in land.late: land.late.append(frame)
+    if land.name == 'map521_8' and frame not in land.late: land.late += [frame, beyond]
 wood = ('planks', 'a8906c')
 RULES = [(r'in42_fl01', laid(tinted('tower_cobble', 'a8acc4'), (.5, .5))), (r'in42_fl02', laid(tinted('tower_cobble', '70748e'), (.5, .25))), (r'in42_light_[ab]', drop), (r'in42_win01', doorway), (r'in42_wl01', arcade), (r'in42_slop01', turning), (r'in42_slop02', parapet),
     (r'd17_slope_a', laid(tinted('tower_block', '80829a'))), (r'tomb02', graves), (r'o23_cloud_a', clouds), (r'o23_kumo_a', drop), (r'o23_hole', lambda l, s, F: None if s.endswith('g') else l.faces(F, 'flat__0c0e14')),

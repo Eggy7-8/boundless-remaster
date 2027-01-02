@@ -325,6 +325,7 @@ def scene(zone, more=()):
     triggers = [dict(script=v[0], value=v[1], var=v[2], **dict(zip('xzwh', rails.box(*v[5:10]) if v[4] else (floor(v[5] - x0, v[9]//16), v[6] - z0, *v[7:9])))) for v in (struct.unpack_from('<11H', e, p + i*22) for i in range(d))]
     if H[14] >> 9 not in (0, 24) and (area(zone)[2] or zone == castelia.GYM): extra['pitch'] = 20.75 if zone == 28 else lenses[H[14] >> 9][0]      # the harbour road's own camera is one of its rails'
     if zone == nimbasa.AVENUE: extra['pitch'] = lenses[H[14] >> 9][0]; models = [dict(m, shadeless=1) for m in models]      # under a roof of glass and steel: it would be dark
+    if zone in (108, 338, 339, 340, 341): models = [dict(m, shadeless=1) if m['mesh'].startswith('map') else m for m in models]      # the Tower's and the hangar's high walls would shut the light out
     if zone in (nimbasa.AVENUE, nimbasa.BRIDGE): extra['away'] = lenses[H[14] >> 9][1]      # below the beams overhead
     if zone in range(495, 500): extra['pitch'] = lenses[0][0]      # the sewers' walls would hide who walks behind them, seen as flat as other rooms are here
     for look in follow(N['scripts'][H[3]], driftveil.own(H[3])): sprite(look)

@@ -137,10 +137,10 @@ struct FCrossing : FStaging // from the open sea into the harbour, on the harbou
 		Ship = NewObject<UStaticMeshComponent>(G.Stage); Ship->SetMobility(EComponentMobility::Movable); Ship->SetupAttachment(G.Stage->GetRootComponent()); Ship->SetStaticMesh(Hull); Ship->SetCollisionEnabled(ECollisionEnabled::NoCollision); Ship->bCastShadowAsTwoSided = true; Ship->RegisterComponent();
 		G.Sparks.Reset(); G.Fade = 1; G.FadeTo = 0; UE_LOG(LogRemasterCastelia, Display, TEXT("the %s sets out"), Model);
 		for (auto* C : TInlineComponentArray<UStaticMeshComponent*>(G.Stage)) if (C != Ship && C->GetStaticMesh() && (C->GetStaticMesh() == Hull || (bSea && C->GetStaticMesh()->GetName().EndsWith(TEXT("_far"))))) C->SetVisibility(false); // skies painted on boards, for the streets; and the one that stands there
-		if (!bSea) return true;
 		auto* Sea = NewObject<UProceduralMeshComponent>(G.Stage); Sea->SetMobility(EComponentMobility::Movable); Sea->SetupAttachment(G.Stage->GetRootComponent()); Sea->SetCollisionEnabled(ECollisionEnabled::NoCollision); Sea->SetCastShadow(false); Sea->RegisterComponent();
-		TArray<FVector> Corners; TArray<FVector2D> Uvs; TArray<FVector> Up; for (int i = 0; i < 4; i++) { const FVector2D P(i & 1 ? 6000 : -6000, i >> 1 ? 500 : -9000); Corners.Add(FVector(P, SEA) * TILE); Uvs.Add(P / 4); Up.Add(FVector::UpVector); } // to the horizon: the land's own sea ends in sight of its road
+		TArray<FVector> Corners; TArray<FVector2D> Uvs; TArray<FVector> Up; for (int i = 0; i < 4; i++) { const FVector2D P(i & 1 ? 6000 : -6000, i >> 1 ? 500 : -9000); Corners.Add(FVector(P, bSea ? SEA : -4) * TILE); Uvs.Add(P / 4); Up.Add(FVector::UpVector); } // to the horizon: the land's own sea ends in sight of its road
 		Sea->CreateMeshSection(0, Corners, { 0, 2, 1, 1, 2, 3 }, Up, Uvs, {}, {}, false); Sea->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boundless/materials/MI_t18_sea_mizu1_3o.MI_t18_sea_mizu1_3o")));
+		if (!bSea) { auto* Woods = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")), G.Stage); Woods->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.025f, 0.170f, 0.045f)); Sea->SetMaterial(0, Woods); } // from the air: woods to the horizon
 		return true;
 	}
 	virtual bool Tick(float Seconds) override
@@ -172,13 +172,13 @@ struct FCrossing : FStaging // from the open sea into the harbour, on the harbou
 struct FFlight : FCrossing // down Mistralton's runway to the north, and up
 {
 	using FCrossing::FCrossing;
-	float Along() const { return 84 - 0.95f * Clock * Clock; } float High() const { const float T = FMath::Max(0.f, Clock - 3.8f); return 0.42f * T * T; }
+	float Along() const { return 72 - 0.85f * Clock * Clock; } float High() const { const float T = FMath::Max(0.f, Clock - 3.8f); return 0.42f * T * T; }
 	virtual void Steer() override { const float Up = FMath::SmoothStep(3.4f, 5.5f, Clock); Ship->SetRelativeLocationAndRotation(FVector(15, Along(), High() + 0.02f * FMath::Sin(Clock * 40) * (1 - Up)) * TILE, (FRotator(14 * Up, -90, 1.5f * Up * FMath::Sin(Clock * 1.7f)).Quaternion() * FRotator(0, TURN + 90, 0).Quaternion()).Rotator()); }
-	static constexpr float TURN = 0; // the model's own
+	static constexpr float TURN = 180; // the model's nose points south
 	virtual void Look(float Seconds) override // low beside the runway while it gathers speed, then behind it as the land falls away
 	{
-		const float Up = FMath::SmoothStep(3.f, 7.f, Time); const FVector At(FMath::Lerp(29.f, 15.f, Up), Along() + FMath::Lerp(9.f, 17.f, Up), High() + FMath::Lerp(3.f, 7.f, Up));
-		G.Frame(At * TILE, FMath::Lerp(4.f, 14.f, Up), 2600, 4, FMath::Lerp(58.f, 0.f, Up));
+		const float Up = FMath::SmoothStep(3.f, 7.f, Time); const FVector At(FMath::Lerp(16.5f, 15.f, Up), Along() + FMath::Lerp(8.f, 17.f, Up), High() + FMath::Lerp(1.f, 7.f, Up));
+		G.Frame(At * TILE, FMath::Lerp(8.f, 12.f, Up), 2600, 4, FMath::Lerp(8.f, 0.f, Up));
 	}
 };
 TUniquePtr<FStaging> FStaging::Flight(ARemasterGame& G) { TUniquePtr<FFlight> O = MakeUnique<FFlight>(G); if (!O->Begin(TEXT("o9_331"), TEXT("107"), false)) return nullptr; return O; }

@@ -184,7 +184,8 @@ void ARemasterHUD::DrawDex(const ARemasterGame& G, int S, float X0, float Y0)
 bool ARemasterGame::HasHabitats() const { return Zukan && (Story.Flags.Contains(HABITATS) || Story.Vars.FindRef(0x4153) >= 2); } // the second: Bianca added it before we kept note of that
 
 // Places the Town Map shows as one, but where other kinds live in each part: the list has a line for each. A spot is the area + 1000 * the part.
-static const struct { int Zone, Part; const TCHAR* Name; } PARTS[] = { { 157, 1, TEXT("Desert Resort, entry") }, { 158, 2, TEXT("Desert Resort") }, { 456, 1, TEXT("Virbank Complex outer") }, { 457, 2, TEXT("Virbank Complex inner") }, { 503, 1, TEXT("Relic Passage, east") }, { 504, 2, TEXT("Relic Passage, west") }, { 505, 2, TEXT("Relic Passage, west") } };
+static const struct { int Zone, Part; const TCHAR* Name; } PARTS[] = { { 157, 1, TEXT("Desert Resort, entry") }, { 158, 2, TEXT("Desert Resort") }, { 456, 1, TEXT("Virbank Complex outer") }, { 457, 2, TEXT("Virbank Complex inner") }, { 503, 1, TEXT("Relic Passage, east") }, { 504, 2, TEXT("Relic Passage, west") }, { 505, 2, TEXT("Relic Passage, west") },
+	{ 195, 1, TEXT("Chargestone Cave, 1F") }, { 196, 2, TEXT("Chargestone Cave, below") }, { 197, 2, TEXT("Chargestone Cave, below") }, { 339, 1, TEXT("Celestial Tower, 2F") }, { 340, 2, TEXT("Celestial Tower, 3F") }, { 341, 3, TEXT("Celestial Tower, 4F") }, { 342, 4, TEXT("Celestial Tower, 5F") } };
 int ARemasterGame::SpotOf(int Of) const { const int I = AreaOf(Of); if (I >= 0) for (const auto& P : PARTS) if (P.Zone == Of) return I + 1000 * P.Part; return I; }
 FString ARemasterGame::PartName(int Spot) const { for (const auto& P : PARTS) if (SpotOf(P.Zone) == Spot) return P.Name; return FString(); }
 

@@ -15,8 +15,8 @@ using FModels = TArray<UStaticMeshComponent*>; FModels Models(AActor* Stage, con
 
 namespace
 {
-constexpr float TILE = 100, RATE = 60, RISES = 60, BLOWS = 120, LASTS = 60 / RATE, PACE = 14;                   // the clock's pictures a second (at 60 only a runner gets through the hall, at the ROM's 30 a walker too: -WindCheck), when the wind rises and blows; seconds of a blast, tiles a second in flight
-constexpr int GYM = 108, HATCH_ROW = 8, DOORSTEP = 50, WINDS = 13;                                          // the tile before Skyla's stage blows one out of the door; the guide falls so many tiles south of where he stood, less 3
+constexpr float TILE = 100, RATE = 30, RISES = 60, BLOWS = 120, LASTS = 60 / RATE, PACE = 14;                   // the clock's pictures a second, as the field of the ROM: a walker gets through the hall too (-WindCheck), when the wind rises and blows; seconds of a blast, tiles a second in flight
+constexpr int GYM = 108, HATCH_ROW = 8, DOORSTEP = 50, FALLS = 9;                                           // the tile before Skyla's stage blows one out of the door; the guide falls so many tiles south of where he stood: the script then walks the player up to him
 constexpr int SE_FLY = 2072, SE_HUM = 2073, SE_AGAINST = 2074, SE_BLAST = 2076, SE_CRATE = 2077, SE_GUST = 2078, SE_LAND = 2079;
 const TCHAR OPEN = '.', START = '2', OUTWARD = '3', STILL = '4';
 }
@@ -54,7 +54,7 @@ void ARemasterGame::Propellers() { if (Gale) Gale->bHum = true; } // 0x2BB
 float ARemasterGame::Gust(int Id) // 0x28E: a blast for the story; how long the script waits
 {
 	const FFigure* F = Id == 255 ? &Hero : Who(Id); if (!Gale || !F) return 0; auto& W = *Gale;
-	W.Id = Id; W.To = F->At + FIntPoint(0, WINDS - 3); W.Lift = 0.9f; W.bFlies = W.bOver = true; W.bAgainst = W.bOut = W.bDown = false; W.Blast = 0; W.Ends = W.Lift + (WINDS - 3) / PACE + 0.5f; // as the ROM: straight on, whatever is there
+	W.Id = Id; W.To = F->At + FIntPoint(0, FALLS); W.Lift = 0.9f; W.bFlies = W.bOver = true; W.bAgainst = W.bOut = W.bDown = false; W.Blast = 0; W.Ends = W.Lift + FALLS / PACE + 0.5f; // as the ROM: straight on, whatever is there
 	if (Speaker) Speaker->Play(SE_GUST, false, 0.9f);
 	return W.Ends;
 }
@@ -75,6 +75,8 @@ bool ARemasterGame::Blown() // at the end of a step and while standing: does the
 	if (Speaker) { Speaker->Play(SE_GUST, false, 0.5f); Speaker->Play(SE_BLAST, false, W.Ends); }
 	UE_LOG(LogRemasterWind, Verbose, TEXT("blast at %d,%d, to %d,%d"), Hero.At.X, Hero.At.Y, W.To.X, W.To.Y); return true;
 }
+
+bool ARemasterGame::Windy() const { return Gale && Gale->bOn && (Gale->Blast >= 0 || Gale->Clock > RATE / 10); } // no: a blast has just passed, a whole round to run
 
 void ARemasterGame::PlayWind(float Seconds)
 {
@@ -122,7 +124,7 @@ void ARemasterGame::PlayWind(float Seconds)
 	if (W.bHum && ((W.HumLeft -= Seconds) <= 0 || Force != W.Heard)) { const float Loud[] = { 0.3f, 0.55f, 0.9f }; W.Heard = Force; W.HumLeft = 1; if (Speaker) Speaker->Play(SE_HUM, false, 1.1f, Loud[Force]); } // shortcut: louder, not higher as in the ROM; when the speaker can bend a pitch
 	// the air: thin lines and dust just over the open floor, longer and closer together until it blows
 	const float Grows = Force == 2 ? 1 : Force ? 0.15f + 0.45f * (W.Clock - RISES) / (BLOWS - RISES) : 0; const bool bDust = !Grows;
-	for (W.Streaks += Seconds * (bDust ? 8 : 520 * Grows); W.Streaks >= 1; W.Streaks--)
+	for (W.Streaks += Seconds * (bDust ? 20 : 1500 * Grows); W.Streaks >= 1; W.Streaks--)
 	{
 		const FIntPoint T = Hero.At + FIntPoint(L.RandRange(-17, 17), L.RandRange(-15, 8)); int Clear = 0; while (Clear < 9 && W.On(T + FIntPoint(0, Clear)) == OPEN && Open(Ground(T + FIntPoint(0, Clear)))) Clear++;
 		if (Clear < 2 || Sparks.Num() > 260) continue; // the last tile before a wall is half hidden behind nothing, the lines are drawn over everything
@@ -155,7 +157,8 @@ void ARemasterGame::CheckWind()
 	Stands({ 11, HATCH_ROW }, 0); Blown(); Check(Gale->To == FIntPoint(11, DOORSTEP) && Open(Ground(Gale->To)), TEXT("from 11,8 out of the door")); Gale->Blast = -1;
 
 	// every step with its time, or waiting as long; a state is a tile and the clock
-	int Last = 0; const auto Goes = [&](float Pace) { Last = int(BLOWS) / FMath::CeilToInt(RATE / Pace); }; using FAt = TTuple<FIntPoint, int>; TMap<FIntPoint, FIntPoint> Falls; TSet<FIntPoint> Landed; const FIntPoint Ways[] = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 }, { 0, 0 } };
+	int Last = 0; const auto Goes = [&](float Pace, float Late) { Last = FMath::CeilToInt((BLOWS - Late * RATE) * Pace / RATE); }; // Late: seconds one needs to set off after a blast
+	using FAt = TTuple<FIntPoint, int>; TMap<FIntPoint, FIntPoint> Falls; TSet<FIntPoint> Landed; const FIntPoint Ways[] = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 }, { 0, 0 } };
 	const auto Way = [&](FIntPoint From, FIntPoint Goal) // how many steps, -1 none
 	{
 		TMap<FAt, int> Far; TArray<FAt> Todo; Far.Add({ From, 0 }, 0); Todo.Add({ From, 0 });
@@ -172,8 +175,8 @@ void ARemasterGame::CheckWind()
 		}
 		return -1;
 	};
-	const FIntPoint Door(11, 49), Skyla(11, 3); Goes(4); n = Way(Door, Skyla); UE_LOG(LogRemasterWind, Display, TEXT("files of the wind: a walker reaches Skyla: %s, %d steps"), n > 0 ? TEXT("yes") : TEXT("no"), n);
-	Goes(8); Landed.Reset(); Way(Door, { -1, -1 }); n = Way(Door, Skyla); Check(n > 0, FString::Printf(TEXT("from the door to Skyla in %d steps, running"), n));
+	const FIntPoint Door(11, 49), Skyla(11, 3); Goes(4, 0.3f); n = Way(Door, Skyla); UE_LOG(LogRemasterWind, Display, TEXT("files of the wind: a walker reaches Skyla: %s, %d steps"), n > 0 ? TEXT("yes") : TEXT("no"), n);
+	Goes(8, 0.3f); Landed.Reset(); Way(Door, { -1, -1 }); n = Way(Door, Skyla); Check(n > 0, FString::Printf(TEXT("from the door to Skyla in %d steps, running and 0.3 s late after every blast"), n));
 	int Stuck = 0, Shut = 0; const TSet<FIntPoint> All = Landed; for (const FIntPoint T : All) { Shut += !Open(Ground(T)); if (Way(T, Door) < 0 || Way(T, Skyla) < 0) { Stuck++; UE_LOG(LogRemasterWind, Error, TEXT("wind check: stuck at %d,%d"), T.X, T.Y); } }
 	Check(!Stuck && !Shut && All.Num() > 10, FString::Printf(TEXT("%d places where one lands, %d without a way on, %d blocked"), All.Num(), Stuck, Shut));
 	UE_LOG(LogRemasterWind, Display, TEXT("wind check: %d wrong"), Wrong);

@@ -277,7 +277,7 @@ private:
 	bool Climb(FIntPoint T); bool Slide(); void Rush(float Seconds);
 	TSharedPtr<struct FCoaster> Coaster; TOptional<FVector> Seat; void ReadCoaster(const FObj& S); void PressSwitch(int Which); bool BoardCart(FIntPoint T); bool Rides(); void PlayCoaster(float Seconds); // Nimbasa.cpp; Seat: where the player sits in a cart
 	TSharedPtr<struct FMine> Pit; void ReadMine(const FObj& S); bool RideBelt(); float RunLift(int What, int Which, int Up); void PlayMine(float Seconds); // Clay's Gym: Driftveil.cpp
-	TSharedPtr<struct FGale> Gale; void ReadWind(); bool Blown(); void PlayWind(float Seconds); float Gust(int Id); void Propellers(); void CheckWind(); // Skyla's Gym: Wind.cpp
+	TSharedPtr<struct FGale> Gale; void ReadWind(); bool Blown(); bool Windy() const; void PlayWind(float Seconds); float Gust(int Id); void Propellers(); void CheckWind(); // Skyla's Gym: Wind.cpp
 	TSharedPtr<struct FCup> Cup; int CupTune = 0; bool bCupAsked = false; void CountCup(); // the World Tournament: Tournament.cpp
 	TSharedPtr<struct FRunway> Runway; float FilmTilt = 0; void ReadRunway(const FObj& S); void Perform(int What, int A, int B, int C); void PlayRunway(float Seconds); // FilmTilt: how far down a film of the Gym looks
 	float Height(FIntPoint T) const;

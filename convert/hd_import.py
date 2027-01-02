@@ -17,7 +17,7 @@ def texture(name, normal=False):
     lib.set_metadata_tag(x, 'Source', mark); return x
 
 # ---- the materials
-VERSION = '8'
+VERSION = '9'
 def master(name, kind):
     path = f'{TO}/{name}'; mark = VERSION + md5(os.path.abspath(__file__) if '__file__' in globals() else ROOT + '/convert/hd_import.py')
     if lib.does_asset_exist(path):

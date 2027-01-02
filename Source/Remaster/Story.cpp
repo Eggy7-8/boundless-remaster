@@ -545,6 +545,8 @@ void FRunner::Step()
 	case 0xC7: Game.PlayCutFx(); return;
 	case 0x19C: Game.PlayCutIn(A[0]); return;
 	case 0x17C: Game.PressSwitch(A[0]); return;
+	case 0x28E: if (bNow) return; return Pause(Game.Gust(A[0])); // the wind of Mistralton Gym, and its propellers: Wind.cpp
+	case 0x2BB: Game.Propellers(); return;
 	case 0x186: case 0x187: case 0x18C: case 0x18D: case 0x18E: if (bNow) return; return Pause(Game.RunLift(Op, A[0], C->Form.Len() > 1 ? A[1] : 0));
 	case 0x13: Var(A[0]) |= A[1]; return;
 	case 0xDA: Var(0x4031 + A[0]) = A[1] != 0; return;        // what has changed the map, seen when it is next come to

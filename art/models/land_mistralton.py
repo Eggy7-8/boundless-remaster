@@ -21,7 +21,7 @@ def skid(land, slot, F):
     """Tyre marks: two long ones, and short slanting ones, each of some thin streaks."""
     for g, lo, hi in groups(F, .02):
         P = [p for f in g for p in f.p]; c = (lo + hi)/2; d = V(((hi - lo).x, (hi - lo).y)); a = max(P, key=lambda p: (p - c).xy.length); d = (a - c).xy.normalized(); s = V((-d.y, d.x)); L = max((p - c).xy.dot(d) for p in P); W = max(abs((p - c).xy.dot(s)) for p in P)
-        if hi.y - lo.y > 20: d, s, L, W = V((0, 1)), V((1, 0)), (hi.y - lo.y)/2, .5
+        if hi.y - lo.y > 20: d, s, L, W = V((0, 1)), V((-1, 0)), (hi.y - lo.y)/2, .5
         for k, t, q in ((-.34, .92, .07), (-.1, .74, .05), (.12, .96, .08), (.36, .66, .05)):
             o = c.xy + s*k*min(W, .6); land.m.quad([(*(o + d*x*L*t + s*y*q), lo.z - .114) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))], 'asphalt__c2c4c9')
 def soil(land, slot, F): land.faces(F, tinted('dirt_path', '7a5c40'))

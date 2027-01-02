@@ -20,7 +20,7 @@ def stone(n):
     bm = bmesh.new(); hull(bm, waist + ring(.27, .58, .1) + [(-.02, .02, .30)]); m.add(bm, GEM + '__5a78b8', bevel=.025)
     for a, z, s, lean in ((-2.1, .86, .30, .2), (-.9, .74, .22, .5), (.5, .90, .27, .1), (2.2, .80, .27, .3)):
         T = Matrix.Translation((.38*math.cos(a), .38*math.sin(a), z)) @ Matrix.Rotation(a, 4, 'Z') @ Matrix.Rotation(lean, 4, 'Y'); bm = bmesh.new(); hull(bm, [T @ V((x*s*.55, y*s*r.uniform(.8, 1.1), q*s*r.uniform(.8, 1.1))) for x, y, q in ((-.6, -.9, -.6), (-.6, .9, -.7), (-.6, .8, .8), (-.6, -.7, .9), (.5, -.5, -.3), (.5, .5, -.4), (.6, .4, .5), (.6, -.4, .5))]); m.add(bm, tinted('plaster', '7f93b4'), bevel=.02)
-    m.lathe([(.40, .012), (0, .012)], (0, 0, 0), 'clear__060c1c', 20, sway=lambda p: 1); m.save(ao=.6, floor=0)
+    n = len(m.bm.verts); m.lathe([(.40, .012), (0, .012)], (0, 0, 0), 'flat__1c2c46', 20, sway=lambda p: 1); m.bent.update((i, (None, (1, 1, 1))) for i in range(n, len(m.bm.verts))); m.save(ao=.6, floor=0)
 ALL = dict(i11_110=crystal, stone=stone)
 if __name__ == '__main__':
     for n in sys.argv[sys.argv.index('--') + 1:] or ALL: clear(); ALL[n](n)

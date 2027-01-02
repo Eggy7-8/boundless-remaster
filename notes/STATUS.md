@@ -1,5 +1,11 @@
 # Where it stands (1 Jan 2027)
 
+## 1 January 2027: chapter 1, Chargestone Cave to the sixth badge (M1 in PLAN.md)
+- **17 new zones**: 195-197 cave, 107-112 Mistralton, 337 Route 7, 338-342 Celestial Tower, 343/344 houses. Facts from the ROM and the order of the story: `notes/chapters/1/`. Story pieces 30-36 in `convert/story.ps1`.
+- New: floating stones (`Stones.cpp`, `convert/stones.py`), the Gym's wind (`Wind.cpp`, `convert/wind.py`), the bell (commands 0x127-0x12A), the flight (`FFlight` in `Castelia.cpp`, test word `PreviewFlight`), pages of the PC for other games' boxes, the port's desk (`Port.cpp`, stand-in region only).
+- After the flight the way ends with a message: Lentimas Town is chapter 2.
+- **Grey surfaces at random**: `unreal_import.py` gave MPC_FieldWind new ids at every import, and the HD materials kept the old ones; the shader cache hid it in some starts. Now the collection is left as it is. If its parameters ever change, raise `VERSION` in `hd_import.py`. Look for "Failed to compile Material" in a game's log.
+
 ## 1 January 2027: groundwork for more than one game (M0 in PLAN.md)
 - **One game's files** (`Games.h`, `Games.cpp`): `ReadGame(Game)` reads scenes, story and `game.json` from `extracted/<folder>`; all of them, or nothing changes. Numbers are block x 100,000 + the game's own (`Mine`, people `Ours`); Unova's sequels are block 0. What else a game owns (trainers, wild tables, town map, shops) still comes from Unova: to do with Black.
 - **Save version 15**: `Parked` (whole saves of other games) and `Home` of each Pokemon. A parked save that is broken is kept and only closes its region. Files of the saved game missing: no Continue, and nothing is written.

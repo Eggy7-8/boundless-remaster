@@ -198,6 +198,7 @@ def reflect_master():
 def wind_collection():
     path = TO + '/MPC_FieldWind'
     m = u.load_asset(path) if lib.does_asset_exist(path) else tools.create_asset('MPC_FieldWind', TO, u.MaterialParameterCollection, u.MaterialParameterCollectionFactoryNew())
+    if [str(s.get_editor_property('parameter_name')) for s in m.get_editor_property('scalar_parameters')] == ['Wetness'] and len(m.get_editor_property('vector_parameters')) == 4: return m      # new ones get new ids, and every HD material that holds the old ids turns grey
     values = []
     for i in range(4):
         v = u.CollectionVectorParameter()

@@ -154,4 +154,4 @@ Never: smooth "AI" models, glare, sounds on menu moves, a hero other than the ch
 
 ## 10. Next
 
-M0 steps 1 to 4, then chapter 1 of M1: Chargestone Cave, Mistralton, Celestial Tower, the sixth badge.
+M0 is done (1 January 2027). Chapter 1 of M1 is built: the user plays it, its notes come first, then chapter 2 (Lentimas to the seventh badge).
