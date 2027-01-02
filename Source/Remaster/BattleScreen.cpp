@@ -36,10 +36,11 @@ const FDex::FPicture& PictureOf(const FDex& Dex, int Index, int Who)
 FLinearColor Colour(const TCHAR* Hex) { return FLinearColor(FColor::FromHex(Hex)); }
 float Any(float Low, float High) { return FMath::FRand() * (High - Low) + Low; } // for the looks only: the rules have their own luck
 FQuat Upright(float Tilt = 0) { return FRotationMatrix::MakeFromXZ(FVector(FMath::Cos(Tilt), 0, FMath::Sin(Tilt)), FVector(0, 1, 0)).ToQuat(); }
-enum class EBattleStage { Clearing, Street, Ranch, Gym, Cave, Harbour, Club, Room, Water, Desert, Fairground, Lostlorn, Bridge, Mine, Marsh };
-const TCHAR* const STAGE_MESHES[] = { TEXT("clearing"), TEXT("street"), TEXT("ranch"), TEXT("gym"), TEXT("cave"), TEXT("harbour"), TEXT("club"), TEXT("room"), TEXT("water"), TEXT("desert"), TEXT("fairground"), TEXT("lostlorn"), TEXT("bridge"), TEXT("mine"), TEXT("marsh") };
-const TCHAR* const STAGE_STANDS[] = { TEXT("stand"), TEXT("stand_street"), TEXT("stand"), TEXT("stand_gym"), TEXT("stand_cave"), TEXT("stand_street"), TEXT("stand_club"), TEXT("stand_room"), TEXT("stand_water"), TEXT("stand_desert"), TEXT("stand_street"), TEXT("stand_lostlorn"), TEXT("stand_bridge"), TEXT("stand_mine"), TEXT("stand_marsh") };
-bool StageOutside(EBattleStage K) { return K != EBattleStage::Cave && K != EBattleStage::Club && K != EBattleStage::Room && K != EBattleStage::Mine; }
+enum class EBattleStage { Clearing, Street, Ranch, Gym, Cave, Harbour, Club, Room, Water, Desert, Fairground, Lostlorn, Bridge, Mine, Marsh, CaveRed, Volcano };
+const TCHAR* const STAGE_MESHES[] = { TEXT("clearing"), TEXT("street"), TEXT("ranch"), TEXT("gym"), TEXT("cave"), TEXT("harbour"), TEXT("club"), TEXT("room"), TEXT("water"), TEXT("desert"), TEXT("fairground"), TEXT("lostlorn"), TEXT("bridge"), TEXT("mine"), TEXT("marsh"), TEXT("cave_red"), TEXT("volcano") };
+const TCHAR* const STAGE_STANDS[] = { TEXT("stand"), TEXT("stand_street"), TEXT("stand"), TEXT("stand_gym"), TEXT("stand_cave"), TEXT("stand_street"), TEXT("stand_club"), TEXT("stand_room"), TEXT("stand_water"), TEXT("stand_desert"), TEXT("stand_street"), TEXT("stand_lostlorn"), TEXT("stand_bridge"), TEXT("stand_mine"), TEXT("stand_marsh"), TEXT("stand_cave_red"), TEXT("stand_volcano") };
+bool InACave(EBattleStage K) { return K == EBattleStage::Cave || K == EBattleStage::CaveRed; }
+bool StageOutside(EBattleStage K) { return !InACave(K) && K != EBattleStage::Club && K != EBattleStage::Room && K != EBattleStage::Mine; }
 EBattleStage StageFor(int Zone, bool bFieldOutside = true, bool bOnWater = false, const FDex* Dex = nullptr)
 {
 	static const int Wanted = [] { int N = -1; FParse::Value(FCommandLine::Get(), TEXT("-Arena="), N); return N; }(); // for tests: a place by its number above
@@ -55,7 +56,7 @@ EBattleStage StageFor(int Zone, bool bFieldOutside = true, bool bOnWater = false
 		{ 495, EBattleStage::Cave }, { 496, EBattleStage::Cave }, { 497, EBattleStage::Cave }, { 498, EBattleStage::Cave }, { 499, EBattleStage::Cave }, { 501, EBattleStage::Street },
 		{ 490, EBattleStage::Street }, { 63, EBattleStage::Gym }, { 585, EBattleStage::Gym },
 		{ 455, EBattleStage::Club }, { 502, EBattleStage::Club },
-		{ 326, EBattleStage::Desert },
+		{ 326, EBattleStage::Desert }, { 458, EBattleStage::Volcano }, { 461, EBattleStage::Volcano },
 		{ 62, EBattleStage::Fairground }, { 64, EBattleStage::Fairground }, { 289, EBattleStage::Fairground },
 		{ 249, EBattleStage::Bridge }, { 253, EBattleStage::Bridge }, { 254, EBattleStage::Bridge }, { 263, EBattleStage::Bridge },
 		{ 97, EBattleStage::Mine }, { 98, EBattleStage::Mine }, { 192, EBattleStage::Gym }, { 193, EBattleStage::Gym }, { 552, EBattleStage::Harbour }, { 503, EBattleStage::Mine }, { 504, EBattleStage::Mine }, { 505, EBattleStage::Mine },
@@ -66,6 +67,7 @@ EBattleStage StageFor(int Zone, bool bFieldOutside = true, bool bOnWater = false
 		{ 463, EBattleStage::Water }, { 465, EBattleStage::Water }, { 474, EBattleStage::Water },
 		{ 1053, EBattleStage::Water }, { 1061, EBattleStage::Water }, { 1080, EBattleStage::Water },
 	};
+	if (Zone >= 531 && Zone <= 542) return EBattleStage::CaveRed; // inside Reversal Mountain
 	for (const auto& Entry : Table) if (Entry.Key == Zone) return Entry.Value;
 	if (Dex && Dex->Arenas.IsValidIndex(Zone))
 	{
@@ -128,7 +130,7 @@ UStaticMeshComponent* ARemasterGame::Figure(const FString& Name)
 
 int CallRoom(int Zone, bool bOutside, const FDex& Dex) // what is behind the player in a call: a room, a cave, town, woods, hills, the sea, desert
 {
-	switch (StageFor(Zone, bOutside, false, &Dex)) { case EBattleStage::Cave: case EBattleStage::Mine: return 1; case EBattleStage::Street: case EBattleStage::Fairground: return bOutside ? 2 : 0; case EBattleStage::Clearing: case EBattleStage::Lostlorn: case EBattleStage::Marsh: return 3; case EBattleStage::Ranch: case EBattleStage::Bridge: return 4; case EBattleStage::Harbour: case EBattleStage::Water: return 5; case EBattleStage::Desert: return 6; default: return 0; }
+	switch (StageFor(Zone, bOutside, false, &Dex)) { case EBattleStage::Cave: case EBattleStage::CaveRed: case EBattleStage::Mine: return 1; case EBattleStage::Street: case EBattleStage::Fairground: return bOutside ? 2 : 0; case EBattleStage::Clearing: case EBattleStage::Lostlorn: case EBattleStage::Marsh: return 3; case EBattleStage::Ranch: case EBattleStage::Bridge: case EBattleStage::Volcano: return 4; case EBattleStage::Harbour: case EBattleStage::Water: return 5; case EBattleStage::Desert: return 6; default: return 0; }
 }
 const TCHAR* StandFor(int Zone, bool bFieldOutside, const FDex& Dex) { return STAGE_STANDS[(int)StageFor(Zone, bFieldOutside, false, &Dex)]; } // the ground under a Pokemon there
 
@@ -184,10 +186,19 @@ void ARemasterGame::Clearing() // the battle's own stage; the zone's waits, hidd
 	Fill->SetIntensity(Kind == EBattleStage::Club ? 4800 : Kind == EBattleStage::Mine ? 9500 : 7000); Fill->SetCastShadows(false);
 	Fill->SetLightColor(Kind == EBattleStage::Club ? FLinearColor(0.88f, 0.84f, 1.f) : Kind == EBattleStage::Mine ? FLinearColor(0.95f, 0.85f, 0.72f) : Kind == EBattleStage::Cave ? FLinearColor(0.86f, 0.90f, 1.f) : FLinearColor(1.f, 0.96f, 0.92f));
 	Fill->RegisterComponent();
-	if (Kind == EBattleStage::Cave) for (const float Side : { -1.f, 1.f }) // the glow of the crystals
+	if (InACave(Kind))
 	{
-		auto* Gem = NewObject<UPointLightComponent>(Stage); Gem->SetMobility(EComponentMobility::Movable); Gem->SetupAttachment(Stage->GetRootComponent()); Gem->SetRelativeLocation(ARENA + FVector(Side * 1160, -1500, 90)); Gem->SetIntensityUnits(ELightUnits::Unitless);
-		Gem->SetAttenuationRadius(900); Gem->SetIntensity(2600); Gem->SetLightColor(FLinearColor(0.2f, 0.85f, 0.9f)); Gem->SetCastShadows(false); Gem->RegisterComponent();
+		const bool bRed = Kind == EBattleStage::CaveRed; Sun->SetIntensity(bRed ? 2.5f : 2.6f);
+		if (auto* Overhead = Stage->FindComponentByClass<UPointLightComponent>()) { Overhead->SetRelativeLocation(ARENA + FVector(0, -300, 540)); Overhead->SetIntensity(bRed ? 12000 : 13000); Overhead->SetLightColor(bRed ? FLinearColor(1, 0.82f, 0.66f) : FLinearColor(0.8f, 0.86f, 1)); }
+		Fill->SetIntensity(9000); if (bRed) { Sun->SetLightColor(FLinearColor(1, 0.88f, 0.78f)); Fill->SetLightColor(FLinearColor(1, 0.9f, 0.82f)); }
+		const struct { FVector At; float Power, Reach; FLinearColor Ink; } Glows[2][3] = { // the passage's end; the crystals or the embers
+			{ { FVector(1040, -3600, 240), 6000, 1500, FLinearColor(0.5f, 0.8f, 1) }, { FVector(-700, -1300, 70), 500, 500, FLinearColor(0.25f, 0.8f, 0.9f) }, { FVector(870, -1160, 70), 500, 500, FLinearColor(0.3f, 0.65f, 1) } },
+			{ { FVector(900, -3500, 200), 5000, 1400, FLinearColor(1, 0.42f, 0.18f) }, { FVector(-700, -1000, 50), 700, 500, FLinearColor(1, 0.36f, 0.12f) }, { FVector(860, -1100, 50), 700, 500, FLinearColor(1, 0.36f, 0.12f) } } };
+		for (const auto& G : Glows[bRed])
+		{
+			auto* Glow = NewObject<UPointLightComponent>(Stage); Glow->SetMobility(EComponentMobility::Movable); Glow->SetupAttachment(Stage->GetRootComponent()); Glow->SetRelativeLocation(ARENA + G.At); Glow->SetIntensityUnits(ELightUnits::Unitless);
+			Glow->SetAttenuationRadius(G.Reach); Glow->SetIntensity(G.Power); Glow->SetLightColor(G.Ink); Glow->SetCastShadows(false); Glow->RegisterComponent();
+		}
 	}
 	if (Kind == EBattleStage::Mine) for (const float Side : { -1.f, 1.f }) // warm mine lanterns on timber posts
 	{
@@ -237,7 +248,7 @@ void ARemasterGame::Open()
 	if (int Kind = 0; FParse::Value(FCommandLine::Get(), TEXT("-Wild="), Kind)) { Met = Dex.Make(Kind, 20, Luck); bMet = true; } // for tests
 	Fight = Pairing(Seed, Outside); if (!Fight) Fight = Foe ? MakeUnique<FBattle>(Dex, Team(), Foe, Seed, Outside) : MakeUnique<FBattle>(Dex, Team(), bMet ? Met : Dex.Meet(Luck, Zone, WildKind), Seed, Outside); bMet = false; WeatherOnStage.Reset();
 	if (Outside != ECombatWeather::Clear) { WeatherOnStage = Outside; FMemory::Memzero(WeatherMix); WeatherMix[Outside == ECombatWeather::Rain ? (int)EWeather::Rain : Outside == ECombatWeather::Hail ? (int)EWeather::Snow : (int)EWeather::Sand] = 0.75f; }
-	Fight->Place = Where == EBattleStage::Cave || Where == EBattleStage::Mine ? FBattle::InCave : Where == EBattleStage::Water ? FBattle::OnWater : Where == EBattleStage::Marsh ? FBattle::InPuddle : Where == EBattleStage::Desert ? FBattle::OnPlain : Where == EBattleStage::Clearing || Where == EBattleStage::Ranch || Where == EBattleStage::Lostlorn ? FBattle::InGrass : FBattle::InTown;
+	Fight->Place = InACave(Where) || Where == EBattleStage::Mine ? FBattle::InCave : Where == EBattleStage::Water ? FBattle::OnWater : Where == EBattleStage::Marsh ? FBattle::InPuddle : Where == EBattleStage::Desert || Where == EBattleStage::Volcano ? FBattle::OnPlain : Where == EBattleStage::Clearing || Where == EBattleStage::Ranch || Where == EBattleStage::Lostlorn ? FBattle::InGrass : FBattle::InTown;
 	Fight->bMegaRing = Dex.MegaRing > 0 && Bag().FindRef(Dex.MegaRing) > 0;
 	Fight->Owned = &Story.Caught; Fight->bNight = Night(); Fight->bDemo = bDemo; Fight->bSet = Options.bSet; bToName = false; Thrower[0] = bDemo ? 1000 : OwnBack(); Thrower[1] = Fight->Partner ? Backs(Fight->Partner) : -1; bDemo = false;
 	Levels.Reset(); for (const FMon& M : Story.Party) Levels.Add(M.Level);
@@ -622,7 +633,7 @@ void ARemasterHUD::Plate(const ARemasterGame& G, int Who, int S) // hangs over i
 {
 	if (G.Throwing()) return; const TGuardValue<bool> AsIs(bPlain, true);
 	const FFighter& F = G.Fighters[Who]; if (!F.Quad || F.Size < 0.9f || F.SunkTo > 0 || F.Came >= 0) return;
-	const FMon& M = F.Mon; const bool bIts = Who & 1, bAimed = G.Aimed(Who); const int W = bIts ? 116 : 118, H = bIts ? 32 : 45; FVector Head = Project(G.Spot(Who, G.Tall(Who) + (G.BattleFx && G.BattleFx->Confused(Who) ? 62 : 14)));
+	const FMon& M = F.Mon; const bool bIts = Who & 1, bAimed = G.Aimed(Who); const FString Level = FString::Printf(TEXT("Lv.%d"), M.Level); const int W = FMath::Max(bIts ? 116 : 118, 24 + (M.Gender < 2 ? 13 : 0) + Wide(G.Dex.Name(M)) + Wide(Level)), H = bIts ? 32 : 45; /* wider for a long name */ FVector Head = Project(G.Spot(Who, G.Tall(Who) + (G.BattleFx && G.BattleFx->Confused(Who) ? 62 : 14)));
 	if (G.Fight->bDouble) { const float Gap = Project(G.Mid(Who & 1, 0)).X - Head.X, Room = (W / 2 + 3) * S; if (FMath::Abs(Gap) < Room && G.Fighters[Who ^ 2].Quad) Head.X -= (Gap < 0 ? -1 : 1) * (Room - FMath::Abs(Gap)); } // never over the one beside it
 	const float Kick = F.Impact * F.Impact * (F.bCriticalTag ? 12.f : 4.f);
 	Head.X += S * Kick * FMath::Sin(F.Impact * 39);
@@ -651,7 +662,7 @@ void ARemasterHUD::Plate(const ARemasterGame& G, int Who, int S) // hangs over i
 		Slant(Mid - 38*S, Y - 19*S, 76*S, 18, S, 6, Colour(TEXT("133442")));
 		Write(TEXT("LEVEL UP!"), Mid - 29*S, Y - 18*S, S, 99, 1, true);
 	}
-	const FString Level = FString::Printf(TEXT("Lv.%d"), M.Level); float At = X + 8 * S; if (M.Gender < 2) { Icon(33 + M.Gender, At - 3 * S, Y + 3 * S, S); At += 13 * S; }
+	float At = X + 8 * S; if (M.Gender < 2) { Icon(33 + M.Gender, At - 3 * S, Y + 3 * S, S); At += 13 * S; }
 	Write(G.Dex.Name(M), At, Y + 4 * S, S, 99, 1); if (F.bMega) Shape(Mid - 4 * S, Y - 5 * S, 9, 9, S, FIntVector4(4, 4, 4, 4), Colour(TEXT("7948B7"))); Write(Level, X + (W - 8 - Wide(Level)) * S, Y + 4 * S, S, 99, 1);
 	const TCHAR* Ills[] = { TEXT("HP"), TEXT("PAR"), TEXT("SLP"), TEXT("FRZ"), TEXT("BRN"), TEXT("PSN") }; const TCHAR* Inks[] = { TEXT("1E7A6A"), TEXT("B08A10"), TEXT("6E6E8C"), TEXT("3A8FB0"), TEXT("C2501E"), TEXT("8A3A9A") };
 	const FString Tag = Ills[(int)M.Status]; const float Part = F.Hp / G.Dex.Most(M), Line = Y + 21 * S; DrawRect(Dark, X + 8 * S, Line, (W - 16) * S, 9 * S); // the bar, with its name in front

@@ -5,6 +5,7 @@ import re
 from terrain import *
 from land_relief import *
 import room_parts as rp
+from mathutils.bvhtree import BVHTree
 
 def srgb(c): return '%02x%02x%02x' % tuple(int(round(255*max(0, min(1, x*12.92 if x <= .0031308 else 1.055*x**(1/2.4) - .055)))) for x in c)
 def mean(slot, box=None):
@@ -15,52 +16,239 @@ def stone(m, at, r, mat, seed, flat=.7, turn=0):
     """A loose stone, a little sunk into the ground."""
     m.ball((0, 0, 0), r, mat, (1, .8, flat), n=2, rough=.35, seed=seed, M=Matrix.Translation(V(at) + V((0, 0, r*flat*.45))) @ Matrix.Rotation(turn, 4, 'Z'))
 
-# ---- rock
-GREEN = dict(top='8a9680', body='5c6a5e', foot='80684e', deep=1.0, big=1.0)      # caves: grey-green, earthy foot
-EARTH = dict(top='85746a', body='5e524c', foot='835a3c', deep=.8, big=1.35)       # the mine: brown rock
+# ---- rock: three things that differ at once. FLOOR light and calm, WALL of big hewn blocks with a lit rim, TOP dark and quiet, fading into the night
+def look_(wall, top, floor, night='0b0a0c', ember=None): return dict(wall=wall, top=top, floor=floor, night=night, ember=ember)
+GREEN = look_('748272', '39423e', 'a39c86', '0b0d10')      # caves: grey-green
+EARTH = look_('86664e', '40332b', 'a5886c', '0b0d10')       # the mine: brown rock
+ROCKY = r'd0gake_00[12]b?|d6gake_\w+|in65_gake01_\w+|in81_gake2?_\w+|d29cliff(ue)?'      # slots whose steep faces are walls
+def gather(land, kind, look, F, *more):
+    land.__dict__.setdefault('cave', []).append((kind, look, F, *more))
+    if cave not in land.late: land.late.append(cave)
 def rock_(look, part='body'):
-    """part: body, foot (the old picture shows earth below), ledge (earth on top of a step). What the old corners' colours leave in the dark stays dark."""
+    """Any rock of a cave: its steps become blocks, its wide flat tops the dark above."""
+    return lambda land, slot, F: gather(land, 'rock', look, F)
+def top_(look): return lambda land, slot, F: gather(land, 'top', look, F)
+def floor_(look, colour=None): return lambda land, slot, F: gather(land, 'floor', look, F, colour or look['floor'])
+def halves(f):
+    """A face two metres high is two steps."""
+    z0, z1 = min(p.z for p in f.p), max(p.z for p in f.p)
+    if z1 - z0 < 1.6 or not .15 < f.n.z < .74: return [f]
+    out = []; c = (z0 + z1)/2
+    for s in (-1, 1):
+        P = []
+        for a, b in zip(f.p, f.p[1:] + f.p[:1]):
+            if (a.z - c)*s >= 0: P.append(a)
+            if (a.z - c)*(b.z - c) < 0: P.append(a.lerp(b, (c - a.z)/(b.z - a.z)))
+        if len(P) > 2: out.append(Face(P, [(0, 0)]*len(P), [f.c[0]]*len(P)))
+    return out
+def risers(F):
+    """The feet of the rock's steps (each about a metre high): [start, end, way out, height of the foot], joined where they go on in one line."""
+    L = {}
+    for f in [g for f in F for g in halves(f)]:
+        if not .15 < f.n.z < .74: continue
+        z0, z1 = min(p.z for p in f.p), max(p.z for p in f.p); n = V((f.n.x, f.n.y, 0)).normalized(); t = V((-n.y, n.x, 0)); low = [p for p in f.p if p.z < z0 + .06]
+        if z1 - z0 < .4: continue
+        q = [p.dot(t) for p in (low if len(low) > 1 else f.p)]
+        if max(q) - min(q) > .15: L.setdefault((round(math.atan2(n.y, n.x), 1), round(z0*4)), []).append([min(q), max(q), low[0].dot(n), n, t, z0])
+    R = []
+    for G in L.values():
+        G.sort(key=lambda g: (round(g[2]*5), g[0])); run = None
+        for g in G:
+            if run and abs(run[2] - g[2]) < .12 and g[0] < run[1] + .1: run[1] = max(run[1], g[1])
+            else:
+                if run: R.append(run)
+                run = g
+        R.append(run)
+    return [(t*a + n*o + V((0, 0, z)), t*b + n*o + V((0, 0, z)), n, z) for a, b, o, n, t, z in R]
+def corners(R):
+    """Where two rows of blocks meet round an outer corner: (place, way out of the one, way out of the other, height)."""
+    for i, (a, b, n, z) in enumerate(R):
+        for c, d, m, y in R[:i]:
+            if abs(z - y) > .15 or not -.3 < n.dot(m) < .95: continue
+            for p, q in ((a, d), (b, c)):
+                if math.dist(p.xy, q.xy) < .55 and (c + d - 2*p).dot(n) < 0 and (a + b - 2*q).dot(m) < 0: yield (p + q)/2, n, m, z; break
+def around_(land):
+    """The risers of this piece and of those beside it, so that shade goes on over the seams."""
+    S = json.load(open(ROOT + '/extracted/game/scenes.json', encoding='utf8'))['scenes']; R = {}
+    for z in S.values():
+        for me in z['models']:
+            if me['mesh'] != land.name: continue
+            for m in z['models']:
+                d = [m['at'][i] - me['at'][i] for i in range(3)]; f = f"{ROOT}/extracted/meshes/{m['mesh']}.glb"
+                if m['mesh'] == land.name or not m['mesh'].startswith('map') or max(map(abs, d)) > 40 or m['yaw'] or not os.path.exists(f): continue
+                R[m['mesh']] = (V((d[0], -d[2], d[1])), f)
+    return [(a + d, b + d, n, z + d.z) for d, f in R.values() for a, b, n, z in risers([x for s, F in read(f).items() if re.fullmatch(ROCKY, key(s)) for x in F])]
+def ways(land):
+    """The tiles of this piece that one walks on: {(x, y): heights}, in its own metres."""
+    S = json.load(open(ROOT + '/extracted/game/scenes.json', encoding='utf8'))['scenes']; W = {}
+    for z in S.values():
+        for m in z['models']:
+            if m['mesh'] != land.name or m['yaw']: continue
+            ax, ay, az = m['at']
+            for b in z['models']:      # the brown boulders need their place too
+                if b['mesh'] in ('i50_39', 'i50_40'):
+                    k = 1 if b['mesh'] == 'i50_39' else .5
+                    for x in {math.floor(b['at'][0] - ax + q) for q in (.01 - k, k - .01)}:
+                        for y in {math.floor(az - b['at'][2] + q) for q in (.01 - k, .49)}: W.setdefault((x, y), set()).add(b['at'][1] - ay)
+            for j in range(max(0, int(az) - 24), min(z['h'], int(az) + 24)):
+                for i in range(max(0, int(ax) - 24), min(z['w'], int(ax) + 24)):
+                    if z['blocked'][j][i] not in '#~' and z['height'][j][i] is not None: W.setdefault((math.floor(i - ax + .01), math.floor(az - j - 1 + .01)), set()).add(z['height'][j][i] - ay)
+    return W
+def near(runs, p, high=9):
+    """How far p is from the nearest foot of a wall, seen from above."""
+    d = 99
+    for a, b, n, z in runs:
+        if abs(z - p.z) > high: continue
+        e = b - a; t = max(0, min(1, ((p.x - a.x)*e.x + (p.y - a.y)*e.y)/max(1e-6, e.x*e.x + e.y*e.y))); d = min(d, math.hypot(a.x + e.x*t - p.x, a.y + e.y*t - p.y))
+    return d
+def smooth_(a, b, x): x = max(0, min(1, (x - a)/(b - a))); return x*x*(3 - 2*x)
+def paint(land, bm, tex, colour, tone, line=None, room=1.35, up=None):
+    """Flat faces, each corner with its own shade: tone(place, normal) is how bright (1 = the colour itself). line: faces that are a drawn light edge; up: a calmer surface for what lies."""
+    bm.normal_update()
+    for lying in ((False, True) if up else (None,)):
+        F = [f for f in bm.faces if lying is None or (f.normal.z > .7 and not (line and f[line])) == lying]
+        if not F: continue
+        new = bmesh.new(); cols = [tone(v.co, f.normal)/room*(1.25 if line and f[line] else 1)*np.ones(3) for f in F for v in f.verts]; lit = [bool(line and f[line]) for f in F]
+        for f in F: new.faces.new([new.verts.new(v.co) for v in f.verts])
+        at, many = len(land.m.bm.verts), len(land.m.bm.faces); land.m.add(new, tinted(up if lying else tex, srgb(np.array(linear(colour))*room)), smooth=False); land.m.bm.faces.ensure_lookup_table()
+        for i, c in enumerate(cols): own(land, at + i, np.clip(c, 0, 1))
+        for i, on in enumerate(lit): land.m.bm.faces[many + i][land.m.line] = on
+    bm.free()
+def sheet(F, step):
+    """Faces as one skin, cut fine enough for shade."""
+    bm = bmesh.new()
+    for f in F:
+        try: bm.faces.new([bm.verts.new(p) for p in f.p])
+        except ValueError: pass
+    for _ in range(8):
+        long = [e for e in bm.edges if e.calc_length() > step*1.5]
+        if not long: break
+        bmesh.ops.subdivide_edges(bm, edges=long, cuts=1, use_grid_fill=True); bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    return bm
+def body(P, rim=.05):
+    """A closed stone: the hull of its points, its upper edges cut once (the lit rim)."""
+    bm = bmesh.new(); [bm.verts.new(p) for p in P]; r = bmesh.ops.convex_hull(bm, input=bm.verts[:]); bmesh.ops.delete(bm, geom=list({g for g in r['geom_interior'] + r['geom_unused'] if isinstance(g, bmesh.types.BMVert) and g.is_valid}), context='VERTS')
+    bmesh.ops.dissolve_limit(bm, angle_limit=.09, verts=bm.verts, edges=bm.edges); line = bm.faces.layers.int.new('line'); bm.normal_update()
+    if rim:
+        up = [e for e in bm.edges if len(e.link_faces) == 2 and max(f.normal.z for f in e.link_faces) > .72 and min(f.normal.z for f in e.link_faces) < .62]
+        if up:
+            r = bmesh.ops.bevel(bm, geom=up, offset=rim, offset_type='OFFSET', segments=1, profile=.5, affect='EDGES', clamp_overlap=True)
+            for f in r['faces']: f[line] = 1
+    return bm, line
+def rubble(land, look, p, r, tone=.9, flat=.75):
+    """One closed stone that stands on the ground."""
+    q = land.r; turn = q.uniform(0, 6.3); P = []
+    for k, (h, w) in enumerate(((-.15, .92), (.45, 1), (1, .55))):
+        for i in range(6): a = turn + k*.3 + 2*math.pi*(i + q.uniform(-.2, .2))/6; P.append((p[0] + math.cos(a)*r*w*q.uniform(.85, 1.1), p[1] + math.sin(a)*r*w*q.uniform(.75, 1), p[2] + h*r*flat*q.uniform(.9, 1.1)))
+    bm, line = body(P, r*.09 if r > .08 else 0); paint(land, bm, 'cave_wall', look['wall'], lambda c, n: tone*(.62 + .38*smooth_(0, r*.7, c.z - p[2]))*(1.14 if n.z > .7 else .96), line)
+def spire(land, look, lo, hi, z):
+    """A stone that grew out of the floor: three hewn storeys, leaning a little."""
+    q = land.r; c = (lo + hi)/2; r = max(.16, min(.9, max(hi.x - lo.x, hi.y - lo.y)/2)); h = hi.z - z; off = V((q.uniform(-.2, .2), q.uniform(-.1, .2), 0))*r
+    for a, b, w0, w1 in ((-.05, .34, 1, .72), (.28, .68, .66, .44), (.6, 1, .42, .10)):
+        P = [V((c.x + math.cos(t)*r*w, c.y + math.sin(t)*r*w, z + h*k)) + off*k*2 for k, w in ((a, w0), (b, w1)) for t in ((i + q.uniform(-.2, .2))*2*math.pi/6 + a for i in range(6))]; bm, line = body(P, .03); paint(land, bm, 'cave_wall', look['wall'], lambda p, n: (.58 + .46*smooth_(0, h*.8, p.z - z))*(1.1 if n.z > .7 else 1), line)
+def cave(land):
+    """Builds all rock, tops and floors of the piece together: the shade of each depends on the others."""
+    r = land.r; rocks = [(l, f) for k, l, F, *_ in land.cave if k == 'rock' for f in F]; beside = around_(land); all_ = risers([f for _, f in rocks]) + beside
+    G = [f for _, _, F, *_ in land.cave for f in F]; P = []; I = []
+    for f in G: I.append(range(len(P), len(P) + len(f.p))); P += f.p
+    solid_ = BVHTree.FromPolygons(P, [list(i) for i in I])
+    def high(x, y): h = solid_.ray_cast(V((x, y, 60)), V((0, 0, -1))); return h[0].z if h[0] else -99
+    way = ways(land)
+    def free(q, edge=.10):
+        x, y = math.floor(q.x), math.floor(q.y); return not (edge < q.x - x < 1 - edge and edge < q.y - y < 1 - edge and any(abs(h - q.z) < 1.9 for h in way.get((x, y), ()))) 
+    pools = [f for s, L in land.S.items() if re.search('miz[0-9_]|_miz$|_miz_|magu0[01]', s) for f in L if f.n.z > .5]; wet = lambda q: next((f.middle.z for f in pools if abs(f.middle.z - q.z) < 1.3 and inside(f, q.x, q.y)), None)
+    def stands(bm):
+        """Does the stone reach over the ground one walks on?"""
+        t = BVHTree.FromBMesh(bm); X, Y = ([v.co[i] for v in bm.verts] for i in (0, 1))
+        for x in range(math.floor(min(X)), math.floor(max(X)) + 1):
+            for y in range(math.floor(min(Y)), math.floor(max(Y)) + 1):
+                for h in way.get((x, y), ()):
+                    for u, v in ((.5, .5), (.2, .5), (.8, .5), (.5, .2), (.5, .8)):
+                        q = t.ray_cast(V((x + u, y + v, h + 1.9)), V((0, 0, -1)), 1.63)
+                        if q[0]: return True
+        return False
+    def stone_(P, core, rim):
+        for _ in range(4):
+            bm, line = body(P, rim)
+            if not stands(bm): built.append(BVHTree.FromBMesh(bm)); return bm, line
+            bm.free(); P = [core + V(((q - core).x*.8, (q - core).y*.8, (q - core).z)) for q in P]
+        return None, None
+    built = []
+    for look in {id(l): l for l, _ in rocks}.values():
+        lit = look.get('lit') or (lambda land, p: 1)
+        F = [f for l, f in rocks if l is look]; ground_ = min((z for *_, z in all_), default=-99) - .3; lying = [f for f in F if f.n.z > .97]; wide = [f for g, lo, hi in groups(lying, .02) if sum(f.area for f in g) > 6 and lo.z > ground_ + .7 for f in g] if lying else []
+        if wide: land.cave.append(('top', look, wide))
+        skin = [f for f in F if f not in wide]
+        if skin: paint(land, sheet(skin, 2.5), 'cave_wall', look['wall'], lambda p, n: (.46 + .22*max(0, n.z))*lit(land, p))      # behind the blocks; shows in the cracks and where the rock is small
+        feet = risers(F); R_ = []
+        for a, b, n, z in feet:
+            g = (a + b)/2 + n*.5; g = high(g.x, g.y); drop_ = z - g if .1 < z - g < .6 else 0; z -= drop_; a, b = (q + n*drop_*1.1 - V((0, 0, drop_)) for q in (a, b)); R_.append((a, b, n, z))      # the painted foot below the riser
+            t = (b - a).normalized(); L = (b - a).length; x = 0 if L > .35 else L; away = n.y > .35      # away: looks north, so nothing may rise before the player
+            while x < L - .05:
+                w = min(L - x, r.uniform(1.1, 2.9)); w = L - x if L - x - w < .7 else w; c = a + t*(x + w/2); deep = 1.35
+                poor = lambda q: high(*(c + t*w*q - n*deep).xy) < z + .6 or wet(c + t*w*q - n*deep) is not None
+                while deep > .35 and poor(0): deep -= .2
+                slim = .42 if poor(-.42) or poor(.42) else 1; pool_ = next((h for q in (-.35, 0, .35) for d in (.3, .7, 1.1, 1.5) for h in [wet(c + t*w*q - n*d)] if h is not None), None)
+                back = high(*(c - n*1.55).xy); roof = .70 if back < z + 1.3 else .84; tall = 1 + (r.uniform(.75, 1.15) if back > z + 1.3 and not away and w > .9 and r.random() < .30 else r.uniform(.03, .10) if back > z + 1.3 or away else r.uniform(.05, .42)); tall = max(.3, min(tall, pool_ - z + .1)) if pool_ is not None else tall; tone = r.uniform(.88, 1.1); e = r.uniform(.05, .13); m = r.uniform(-.22, .22); P = []
+                for k, out in ((-.12, .05), (.16, .07), (.66*tall, -.05), (tall, -.20 - .10*r.random())):      # foot, plinth, shoulder, rim
+                    for s, d in ((-.5, -e), (-.5 + .20, 0), (m, .03 + r.uniform(0, .05)), (.5 - .20, 0), (.5, -e)): P.append(c + t*(s*w) + n*(out + d) + V((0, 0, k - (0 if k < .5 else r.uniform(0, .07)))))
+                P += [c + t*(s*w) - n*deep + V((0, 0, k)) for s in (-.5*slim, .5*slim) for k in (-.12, tall + .04)]; core = c - n*min(deep, .75)
+                if not free(core + V((0, 0, .5))): x += w; continue      # one walks there
+                for q in P:
+                    if not free(q):      # straight across the wall first, then along it, so that a block keeps its square form
+                        N_, T_ = n*(-1 if (q - core).dot(n) > 0 else 1), t*(-1 if (q - core).dot(t) > 0 else 1)
+                        q += next((v for v in [N_*(.06*i) for i in range(1, 15)] + [T_*(.06*i) for i in range(1, 9)] + [N_*(.12*i) + T_*(.12*j) for i in range(1, 7) for j in range(1, 5)] if free(q + v)), V((0, 0, 0)))
+                    for _ in range(12):
+                        if free(q): break
+                        q.x += (core.x - q.x)*.15; q.y += (core.y - q.y)*.15
+                bm, line = stone_(P, core, .055)
+                if not bm: x += w; continue
+                here = lit(land, c + n*.1 + V((0, 0, .4)))
+                paint(land, bm, 'cave_wall', look['wall'], lambda p, N: here*tone*(roof if N.z > .7 else (.50 + .52*smooth_(-.05, .85*tall, p.z - z))*(1 + .10*N.x)), line, up='cave_top'); x += w
+                if look['ember'] and not away and x < L - .3 and r.random() < .14: land.m.add(strip_(a + t*x + n*.035, t, r, r.uniform(.5, .8)), 'lamp__' + look['ember'], smooth=False)
+                for _ in range(r.choice((0, 0, 0, 0, 3) if len(feet) > 220 else (0, 0, 3, 5))):      # scree: small flat bits that lie out from the foot
+                    s = r.uniform(.035, .075); q = c + t*w*r.uniform(-.5, .5) + n*(.12 + .5*r.random()**2); g = high(q.x, q.y); abs(g - z) < .4 and rubble(land, look, (q.x, q.y, g), s, here*.95, .5)
+                if r.random() < .5:
+                    for _ in range(r.choice((1, 1, 2, 3))): s = r.uniform(.08, .2); q = c + t*w*r.uniform(-.45, .45) + n*r.uniform(.04, .16); g = high(*(q + n*.1).xy); free(V((q.x, q.y, z)), .2) and rubble(land, look, (q.x, q.y, g if abs(g - z) < .4 else z), s)
+        for p, n, m_, z in corners(R_):      # a post of its own closes the corner between two rows
+            o = (n + m_).normalized(); e = r.uniform(.90, .99); P = [p + q*k + V((0, 0, h)) for h, s in ((-.12, .10), (.62*e, .0), (e, -.20)) for q, k in ((n, s), (m_, s), (o, s + .04), (n, -.75), (m_, -.75), (o, -.9))]; core = p - o*.45
+            for q in P:
+                for _ in range(12):
+                    if free(q): break
+                    q.x += (core.x - q.x)*.15; q.y += (core.y - q.y)*.15
+            bm, line = stone_(P, core, .05); here = lit(land, p + V((0, 0, .4)))
+            if bm: paint(land, bm, 'cave_wall', look['wall'], lambda q, N: here*(.78 if N.z > .7 else .50 + .50*smooth_(-.05, .85, q.z - z)), line, up='cave_top')
+        for g, lo, hi in groups([f for f in lying if f not in wide], .02):      # flat bits of rock that no block covers get a low cap of their own
+            for i in range(math.floor(lo.x + .01), math.ceil(hi.x - .01)):
+                for j in range(math.floor(lo.y + .01), math.ceil(hi.y - .01)):
+                    Q = [V((i + u, j + v, lo.z)) for u in (.15, .5, .85) for v in (.15, .5, .85)]; Q = [q for q in Q if any(inside(f, q.x, q.y) for f in g)]; bare = [q for q in Q if not any(t_.ray_cast(q + V((0, 0, 3)), V((0, 0, -1)), 3.0)[0] for t_ in built)]
+                    if len(bare) < 3 or (i, j) in way and any(abs(h - lo.z) < .5 for h in way[i, j]): continue
+                    x0, x1, y0, y1 = min(q.x for q in bare) - .15, max(q.x for q in bare) + .15, min(q.y for q in bare) - .15, max(q.y for q in bare) + .15; h = r.uniform(.12, .26); k = .09; bm, line = stone_([V((x, y, lo.z - .1)) for x in (x0, x1) for y in (y0, y1)] + [V((x + (k if x == x0 else -k), y + (k if y == y0 else -k), lo.z + h + r.uniform(-.03, .03))) for x in (x0, x1) for y in (y0, y1)], V(((x0 + x1)/2, (y0 + y1)/2, lo.z)), .045); here = lit(land, V((x0, y0, lo.z)))
+                    if bm: paint(land, bm, 'cave_wall', look['wall'], lambda q, N: here*(.74 if N.z > .7 else .62), line, up='cave_top')
+    m = land.m; lo, hi = ([g(p[i] for f in G for p in f.p) for i in range(3)] for g in (min, max)); k = 16 if beside else 99; lo, hi = ([v + (0 if beside else e) for v in q] for q, e in ((lo, -8), (hi, 8))); lo[2] += 0 if beside else 8      # night under the whole piece: no gap shows the sky
+    m.quad([(max(lo[0], -k), max(lo[1], -k), lo[2] - .3), (min(hi[0], k), max(lo[1], -k), lo[2] - .3), (min(hi[0], k), min(hi[1], k), lo[2] - .3), (max(lo[0], -k), min(hi[1], k), lo[2] - .3)], 'flat__0b0a0c')
+    for kind, look, F, *more in land.cave:
+        if kind == 'top': paint(land, sheet([f for f in F], 1.5), 'cave_top', look['top'], lambda p, n: max(.02, 1 - smooth_(.6, 6.5, near(all_, p)))**1.4*look.get('lit', lambda *_: 1)(land, p))
+        if kind == 'floor' and callable(more[0]): more[0](land, F, all_)
+        elif kind == 'floor': paint(land, sheet(F, .9), 'cave_floor', more[0], lambda p, n: trod(land, all_, p))
+def trod(land, all_, p):
+    """The ground's shade: dark at the foot of a wall, lightest where one walks, far from it, with slow drifts that never repeat (they go on over the seams)."""
+    if not hasattr(land, 'at'): S = json.load(open(ROOT + '/extracted/game/scenes.json', encoding='utf8'))['scenes']; a = next((m['at'] for z in S.values() for m in z['models'] if m['mesh'] == land.name), (0, 0, 0)); land.at = V((a[0], -a[2], 0))
+    d = near(all_, p, .7); q = p + land.at; drift = noise.noise(V((q.x*.21, q.y*.21, 3))) + .5*noise.noise(V((q.x*.5, q.y*.5, 8))); return .60 + .38*smooth_(0, 1.5, d) + .07*smooth_(1.2, 2.6, d + drift*.9) + .035*drift
+def strip_(p, t, r, h):
+    """A thin crooked line upward: fire deep in a crack."""
+    bm = bmesh.new(); rows = [(bm.verts.new(p + t*(x - w) + V((0, 0, z))), bm.verts.new(p + t*(x + w) + V((0, 0, z)))) for z, w, x in ((.04, .022, 0), (h*.35, .042, r.uniform(-.04, .04)), (h*.7, .030, r.uniform(-.04, .04)), (h, .005, 0))]
+    for a, b in zip(rows, rows[1:]): bm.faces.new((a[0], a[1], b[1], b[0]))
+    return bm
+def crags_(look):
+    """Big rocks at the cave's rim that were torn sheets: closed, dark, three hewn columns each, standing on the rock."""
     def rule(land, slot, F):
-        land.__dict__.setdefault('rocks', {}).setdefault(id(look), (look, []))[1].extend((f, part) for f in F)
-        if boulders not in land.late: land.late.append(boulders)
+        r = land.r
+        for g, lo, hi in groups(F, .05):
+            w, d = hi.x - lo.x, hi.y - lo.y; n = max(1, min(4, round(max(w, d)/1.6)))
+            for i in range(n):
+                k = (i + .5)/n; c = V((lo.x + w*(k if w > d else .5), lo.y + d*(.5 if w > d else k), lo.z - .3)); R = max(.5, min(1.3, max(w, d)/n*.62)); h = min(hi.z - lo.z, 2.2)*r.uniform(.4, 1) + .3; turn = r.uniform(0, 6); P = [c + V((math.cos(a)*R*q*r.uniform(.85, 1.1), math.sin(a)*R*q*r.uniform(.8, 1), h*z)) for z, q in ((0, 1), (.72, .9), (1, .66)) for a in (2*math.pi*(j + r.uniform(-.22, .22))/5 + turn for j in range(5))]; P = [q_ + V((0, 0, r.uniform(-.16, .1)*h)) for q_ in P]; bm, line = body(P, .05); paint(land, bm, 'cave_wall', look['wall'], lambda p, N: .30 + .26*smooth_(0, h, p.z - c.z), line)
     return rule
-def boulders(land):
-    tex = 'rock_grey'; base_ = plain(tex); all_ = sum(f.area for _, G in land.rocks.values() for f, _ in G); size = max(.27, min(.60, math.sqrt(all_*3.7/56000)))      # one piece of land may have 150000 triangles
-    for look, G in land.rocks.values():
-        bm = bmesh.new(); foot = bm.verts.layers.float.new('foot'); ledge = bm.verts.layers.float.new('ledge'); lit = bm.verts.layers.float.new('lit'); full = np.percentile([max(c[:3]) for f, _ in G for c in f.c], 85) or 1; night = np.array(linear('0b0d10')); C = {k: np.array(linear(look[k])) for k in ('top', 'body', 'foot')}
-        for f, part in G:
-            for t in range(1, len(f.p) - 1):
-                P = (f.p[0], f.p[t], f.p[t+1])
-                if (P[1] - P[0]).cross(P[2] - P[0]).length < 1e-5: continue
-                vs = [bm.verts.new(p) for p in P]; bm.faces.new(vs)
-                for v, i in zip(vs, (0, t, t+1)): v[foot] = part == 'foot'; v[ledge] = part == 'ledge'; v[lit] = min(1, max(f.c[i][:3])/full)
-        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=.02)
-        for _ in range(9):
-            long = [e for e in bm.edges if e.calc_length() > size*1.45]
-            if not long: break
-            bmesh.ops.subdivide_edges(bm, edges=long, cuts=1, use_grid_fill=True)
-            bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 3])
-        bm.normal_update(); far = {v: 0 for v in bm.verts if v.is_boundary}; ring = list(far)
-        for k in range(1, 3):
-            nxt = []
-            for v in ring:
-                for e in v.link_edges:
-                    w = e.other_vert(v)
-                    if w not in far: far[w] = k; nxt.append(w)
-            ring = nxt
-        soft = {}      # broad normals: the boulders swell away from the wall as a whole, not from each old facet
-        for v in bm.verts: soft[v] = sum((e.other_vert(v).normal for e in v.link_edges), v.normal*1.0).normalized()
-        new = {}; g = look['big']
-        for v in bm.verts:
-            p = v.co; q = V((p.x/g*.72, p.y/g*.72, p.z/g*1.05 + .3*noise.noise(p*.45))) + V((11, 5, 2)); d, at = noise.voronoi(q); lump = min(1, (d[1] - d[0])*1.55); lump = math.sqrt(lump*(2 - lump)); own_ = noise.cell(at[0]*7.3 + V((.5, .5, .5))); fine = noise.noise(p*2.7); layer = noise.noise(V((p.x*.2, p.y*.2, p.z*1.7)))
-            t = min(1, far.get(v, 3)/2); n = soft[v]; n = V((n.x, n.y, n.z*.45)); move = n*look['deep']*((.40*lump + .12*layer + .05*fine - .20)*t*(1 - .75*v[ledge]))
-            up = max(0, min(1, (v.normal.z*.75 + .35*lump + .18*fine))); c = C['body'] + (C['top'] - C['body'])*(up*lump)**1.3; k = min(1, v[foot]*1.0*(.75 + .5*fine)); c = c + (C['foot'] - c)*min(1, max(0, k)*.8 + v[ledge]*.95)
-            c = c*(1 + .20*own_)*(1 - .62*(1 - lump)**1.35*(.35 + .65*t)*(1 - .7*max(0, v.normal.z)**2)); c = night + (c - night)*v[lit]**.7; new[v] = (move, c)
-        for v, (d, c) in new.items(): v.co += d
-        cols = [new[v][1] for v in bm.verts]; at0 = len(land.m.bm.verts); many = len(land.m.bm.faces); land.m.add(bm, tex); land.m.bm.faces.ensure_lookup_table()
-        for f in land.m.bm.faces[many:]:
-            for l in f.loops: l[land.m.uv].uv *= .6
-        for i, c in enumerate(cols): own(land, at0 + i, np.clip(c/base_, 0, 1))
 def dark(c='0b0d10', up=0):
     """The darkness around: one quiet surface."""
     return lambda land, slot, F: land.faces(F, 'flat__' + c, up=up)
@@ -140,18 +328,27 @@ def hole(c):
     def rule(land, slot, F): land.faces(F, 'flat__' + c)
     return rule
 def daylight(land, slot, F):
-    """The way out: pale sky in the mouth, a lighter patch on the ground before it."""
-    land.faces([f for f in F if f.n.z < .6], 'flat__b4c0c2'); land.faces([f for f in F if f.n.z >= .6], tinted('dirt_path', '9a8c78'))
+    """The way out: pale sky in the mouth."""
+    land.faces([f for f in F if f.n.z < .6], 'flat__b4c0c2'); sill(land, F)
+def sill(land, F):
+    """The ground in a mouth goes on as the floor before it."""
+    L = [x for x in land.cave if x[0] == 'floor'] if hasattr(land, 'cave') else []; look = L[0] if L else ('floor', GREEN if 'd29' not in str(list(land.S)) else EARTH, None, None); gather(land, 'floor', look[1], sunk_([f for f in F if f.n.z >= .6]), look[3] or look[1]['floor'])
+def sunk_(F):
+    """The picture lay a hand above the floor: now it ends just under it, so that no edge shows."""
+    low = lambda z: round(z - .115) - .01 if abs(z - .115 - round(z - .115)) < .07 else z - .115
+    return [Face([V((p.x, p.y, low(p.z))) for p in f.p], f.uv, f.c) for f in F]
 def wall_(land, slot, F):
     """The mine's walls; its flat tops are the darkness above."""
-    top = [f for f in F if f.n.z > .97 and max(max(c[:3]) for c in f.c) < .12]; land.faces(top, 'flat__0b0d10'); rock_(EARTH)(land, slot, [f for f in F if f not in top])
-def mouth(tint='7a7264'):
-    """The mouth's frame: a ring of boulders."""
+    top = [f for f in F if f.n.z > .97 and max(max(c[:3]) for c in f.c) < .12]; gather(land, 'top', EARTH, top); gather(land, 'rock', EARTH, [f for f in F if f not in top])
+def mouth(look=None):
+    """The mouth's frame: two hewn pillars and a lintel of closed stones."""
     def rule(land, slot, F):
+        k_ = look or GREEN; r = land.r
         for g, lo, hi in groups(F, .3):
-            n = sum((f.n*f.area for f in g), V()); n.z = 0; n = n.normalized() if n.length > .01 else V((0, -1, 0)); s = V((-n.y, n.x, 0)); P = [p for f in g for p in f.p]; b = [p.dot(s) for p in P]; mid, w = (min(b) + max(b))/2, (max(b) - min(b))/2; a = [p.dot(n) for p in P]; f0 = (min(a) + max(a))/2; h = hi.z - lo.z; r = land.r
-            for i in range(11):
-                t = math.pi*(i/10); q = s*(mid + math.cos(t)*(w*.80)) + n*(f0 + r.uniform(-.05, .12)); z = lo.z + .12 + (h*.86)*min(1, math.sin(t)*1.12); land.m.ball((0, 0, 0), r.uniform(.30, .40)*min(1.15, w*.8), tinted('rock_grey', rp.tone(tint, r.uniform(.85, 1.12))), (1, .95, .9), n=2, rough=.28, seed=i + int(lo.x*3), M=Matrix.Translation((q.x, q.y, z)) @ Matrix.Rotation(r.uniform(0, 6), 4, 'Z'))
+            n = sum((f.n*f.area for f in g), V()); n.z = 0; n = n.normalized() if n.length > .01 else V((0, -1, 0)); n = V((round(n.x), round(n.y), 0)).normalized() if max(abs(n.x), abs(n.y)) > .8 else n; s = V((-n.y, n.x, 0)); P = [p for f in g for p in f.p]; b = [p.dot(s) for p in P]; mid, w = (min(b) + max(b))/2, (max(b) - min(b))/2; a = [p.dot(n) for p in P]; f0 = max(a) - .55; h = hi.z - lo.z; o = s*mid + n*f0 + V((0, 0, lo.z))
+            bm, line = body([o + s*x + n*y + V((0, 0, z)) for x in (-w*.95, w*.95) for y, z in ((.05, h*.95), (.05, h*1.12), (-2.1, h*.95), (-2.0, h*1.18))], .05); paint(land, bm, 'cave_wall', k_['wall'], lambda p, N: .66, line, up='cave_top')      # the rock over the way out
+            for x0, x1, z0, z1 in ((-w, -w*.66, -.1, h*.55), (-w*.96, -w*.62, h*.5, h*.9), (w*.66, w, -.1, h*.6), (w*.62, w*.94, h*.55, h*.9), (-w*.92, w*.06, h*.84, h*1.16), (w*.0, w*.9, h*.84, h*1.10)):
+                e = r.uniform(.05, .1); q = [o + s*(x + (e if k else 0)*(1 if x == x0 else -1)) + n*y + V((0, 0, z + r.uniform(-.04, .04))) for x in (x0, x1) for z in (z0, z1) for k, y in ((1, .30 + r.uniform(-.06, .06)), (0, .12), (0, -.45))]; bm, line = body(q, .05); tone = r.uniform(.95, 1.12); paint(land, bm, 'cave_wall', k_['wall'], lambda p, N: tone*(.92 if N.z > .7 else .58 + .5*smooth_(0, h, p.z - lo.z)), line)
     return rule
 def pebbles(land, slot, F):
     """The flat stones painted on the floor."""
@@ -278,11 +475,11 @@ def hand_rail(c='b0a048', high=None):
 G, E_ = GREEN, EARTH
 RULES = [
     # caves
-    (r'd0gake_001b?|d0iwa_01|d0yuka_002', lambda l, s, F: rock_(G, 'foot' if key(s) == 'd0gake_001' else 'body')(l, s, F)), (r'd0gake_002', rock_(G, 'foot')), (r'd0gake_002b|d0mizu_gake', rock_(G)), (r'd0gake_heri', dark()), (r'd0gake_kai', dark('0b0d10')),
-    (r'd0yuka_001', ground('d0yuka_001', True)), (r'd0yuka_op1', patch()), (r'd0yuka_op2', pebbles), (r'd0koke01', moss), (r'd0kusa01', sprout), (r'd0sizuku|d0_miz2|d0_mizgiwa', drop), (r'd0_miz', pool),
+    (r'd0gake_00[12]b?|d0mizu_gake|d0yuka_002', rock_(G)), (r'd0iwa_01', crags_(G)), (r'd0gake_heri', top_(G)), (r'd0gake_kai', dark('0b0d10')),
+    (r'd0yuka_001', floor_(G)), (r'd0yuka_op1', drop), (r'd0yuka_op2', pebbles), (r'd0koke01', moss), (r'd0kusa01', sprout), (r'd0sizuku|d0_miz2|d0_mizgiwa', drop), (r'd0_miz', pool),
     (r'd0kaidan_01', steps('planks', 'planks__94805c')), (r'd0dan_001', steps('dirt_path')), (r'd0ana_001b?', mouth()), (r'd0ana_002', hole('0e1014')), (r'd0ana_002b', daylight),
     # the mine
-    (r'd29cliff', wall_), (r'd29cliffue', rock_(E_, 'ledge')), (r'd29gake_002', rock_(E_, 'foot')), (r'd29gake_kai', dark()), (r'd29bedrock', ground(tinted('dirt_path', '7a563c'))), (r'd29ana2', hole('14100e')), (r'd29anab2?', daylight),
+    (r'd29cliff', wall_), (r'd29cliffue|d29gake_002', rock_(E_)), (r'd29gake_kai', dark()), (r'd29bedrock', floor_(E_)), (r'd29ana2', hole('14100e')), (r'd29anab2?', daylight),
     (r'd29sen', rails('straight')), (r'd29sen_k', rails('broken')), (r'd29sen_m', rails('bend')), (r'd29sen_m2', rails('fork')), (r'd29torok', anew(cart, .3)), (r'd29wood1', solid('planks', .03)), (r'd29wood2|d29cave02|d29satirs3', solid('planks', .025)), (r'd29satirs', steps('planks', 'planks__b89860')),
     # the sewers
     (r'17kabe00', concrete()), (r'17kabe03', concrete('8a5a48')), (r'17kabe0[12]', fade('plaster__ffffff', 1.5)), (r'17miti01', fade('17miti00', 1.0)), (r'17suiro(01)?', fade('plaster__ffffff', 1.3)), (r'17simi0[0-3]|17sizuku0[01]|17hokori', drop),

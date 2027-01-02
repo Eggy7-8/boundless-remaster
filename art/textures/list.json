@@ -1,4 +1,7 @@
 {
+ "cave_wall": {"metres": 4, "rough": 0.93, "bump": 0, "cutout": false, "season": ["cave_wall", "cave_wall", "cave_wall", "cave_wall"]},
+ "cave_floor": {"metres": 16, "rough": 0.92, "bump": 0, "cutout": false, "season": ["cave_floor", "cave_floor", "cave_floor", "cave_floor"]},
+ "cave_top": {"metres": 8, "rough": 0.95, "bump": 0, "cutout": false, "season": ["cave_top", "cave_top", "cave_top", "cave_top"]},
  "asphalt": {"metres": 8, "rough": 0.92, "bump": 0, "cutout": false, "season": ["asphalt", "asphalt", "asphalt", "asphalt"]},
  "grass": {"metres": 8, "rough": 0.94, "bump": 0.014, "cutout": false, "season": ["grass", "grass", "grass", "grass"]},
  "dirt_path": {"metres": 8, "rough": 0.92, "bump": 0.016, "cutout": false, "season": ["dirt_path", "dirt_path", "dirt_path", "dirt_path"]},

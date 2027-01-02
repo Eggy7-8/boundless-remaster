@@ -53,9 +53,12 @@ class Stage:
             for k in range(across + 1): q = p + e*h*(2*k/across - 1); q.z = high(q.x, q.y) + up; P.append(q); C.append((*ink(q.x, q.y), 0))
             for side, k in ((0, 0), (1, across)): edge[side].append((P[-across - 1 + k].copy(), e*(1 if side == 0 else -1)))
         P = np.array(P); n = across + 1; a = np.array([i*n + k for i in range(len(L)-1) for k in range(across)]); I = np.stack([a, a+1, a+n+1, a, a+n+1, a+n], 1).ravel(); s.S.setdefault('HD_' + mat, []).append((P, np.tile((0., 0, 1), (len(P), 1)), P[:, :2]/w*(1, -1), np.array(C, float), I)); return edge
-    def flush(s, **k):
-        """What was built into s.m so far becomes part of the stage, shaded by itself."""
-        if s.m.bm.faces: s.add(part(s.m, **k))
+    def flush(s, ink=None, **k):
+        """What was built into s.m so far becomes part of the stage, shaded by itself. ink(x, y, z): the light and haze where it stands."""
+        if s.m.bm.faces:
+            p = part(s.m, **k)
+            for P, N, q, C, I in p.values() if ink else (): C[:, :3] *= np.array([ink(*a) for a in P])
+            s.add(p)
         s.m = Model(s.name + '_own')
     def sky(s): wide, h = 160, 50; q = 2*wide/(h*3.2); s.S['clearing_sky'] = [(np.array([(-wide, 100, -4), (wide, 100, -4), (wide, 100, h - 4), (-wide, 100, h - 4)], float), np.tile((0., -1, 0), (4, 1)), np.array([(0, 1), (q, 1), (q, 0), (0, 0)], float), np.array([(.72, .72, .72, 1)]*4), np.array([0, 1, 2, 0, 2, 3]))]
     def fewer(s):
@@ -180,6 +183,68 @@ def spike(name, seed, h, r, mat, hang=False, sides=10):
     b = bmesh.new(); R = [[b.verts.new((math.cos(a)*x*(1 + .16*num(V((math.cos(a)*2, math.sin(a)*2, z*1.2 + seed)))) + .10*r*math.sin(z*1.7 + seed), math.sin(a)*x*(1 + .16*num(V((math.cos(a)*2 + 5, math.sin(a)*2, z*1.2 + seed)))), -z if hang else z)) for a in (2*math.pi*k/sides for k in range(sides))] for x, z in prof[:-1]]; tip = b.verts.new((0, 0, -h if hang else h))
     for x, y in zip(R, R[1:]): [b.faces.new((x[i], x[(i+1) % sides], y[(i+1) % sides], y[i])) for i in range(sides)]
     [b.faces.new((R[-1][i], R[-1][(i+1) % sides], tip)) for i in range(sides)]; bmesh.ops.recalc_face_normals(b, faces=b.faces); m.add(b, mat); return part(m, ao=0)
+def hewn(s, mat):
+    """The sheet laid last, in flat facets."""
+    P, N, q, C, I = s.S['HD_' + mat][-1]; T = I.reshape(-1, 3); n = np.cross(P[T[:, 1]] - P[T[:, 0]], P[T[:, 2]] - P[T[:, 0]]); n /= np.maximum(1e-9, np.linalg.norm(n, axis=1, keepdims=True)); s.S['HD_' + mat][-1] = (P[I], np.repeat(n, 3, 0), q[I], C[I], np.arange(len(I)))
+def slide(s, mat, u, v):
+    """Moves the picture on the sheet laid last, so that two stages do not show the same worn places."""
+    s.S['HD_' + mat][-1][2][:] += (u, v)
+def chunk(m, r, at, size, mat, yaw=0, tilt=0, roll=0, cuts=9, edge=.05, low=.60, high=.86):
+    """A hewn block: a box whose corners are struck off in flat planes, with a narrow bright cut along the edges. size: across, deep, high; at: its middle."""
+    h = [q/2 for q in size]; bm = bmesh.new(); bmesh.ops.create_cube(bm, size=2)
+    for _ in range(cuts):
+        n = V([r.choice((-1, 1))*r.uniform(.15, 1) for _ in range(3)]); n.normalize(); n *= 1/sum(abs(q) for q in n); bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], plane_co=n.normalized()*(r.uniform(low, high)/n.length), plane_no=n, clear_outer=True)
+        P = [v.co.copy() for v in bm.verts]; bm.free(); bm = bmesh.new(); [bm.verts.new(p) for p in P]; bmesh.ops.convex_hull(bm, input=bm.verts)      # closed again
+    for v in bm.verts: v.co = V(p*q for p, q in zip(v.co, h))
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=min(h)*.16); P = [v.co.copy() for v in bm.verts]; bm.free(); bm = bmesh.new(); [bm.verts.new(p) for p in P]; g = bmesh.ops.convex_hull(bm, input=bm.verts); bmesh.ops.delete(bm, geom=list({v for v in bm.verts if not v.link_faces}), context='VERTS'); bmesh.ops.dissolve_limit(bm, angle_limit=.14, verts=bm.verts, edges=bm.edges); bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    m.add(bm, mat, edge, angle=16, smooth=False, M=Matrix.Translation(at) @ Matrix.Rotation(math.radians(yaw), 4, 'Z') @ Matrix.Rotation(math.radians(tilt), 4, 'X') @ Matrix.Rotation(math.radians(roll), 4, 'Y'))
+def along(line):
+    """Walks along points (x, y): far -> place, the way it runs, and to the right of it (the side one looks at)."""
+    L = [V((*p, 0)) for p in line]; far = [0]
+    for a, b in zip(L, L[1:]): far.append(far[-1] + (b - a).length)
+    def at(u):
+        u = min(max(u, 0), far[-1]); i = next(i for i in range(1, len(L)) if u <= far[i] or i == len(L) - 1); d = (L[i] - L[i-1]).normalized(); return L[i-1].lerp(L[i], (u - far[i-1])/(far[i] - far[i-1])), d, V((d.y, -d.x, 0))
+    return at, far[-1]
+def rocks_up(s, line, base, top, mats, wide=(1.7, 3.1), tall=(1.3, 2.9), deep=2.4, lean=lambda z: 0, edge=.05, rough=.45, out=0):
+    """A wall of hewn blocks, pillar beside pillar, no joint going through; lean(z): how far it comes forward at a height."""
+    r = s.r; at, L = along(line); u = -.3
+    while u < L + .5:
+        w = r.uniform(*wide); p, d, o = at(u + w/2); z = base(p.x, p.y) - r.uniform(.2, 1.1); f = r.uniform(-rough, rough); yaw = math.degrees(math.atan2(d.y, d.x))
+        while z < top(p.x, p.y):
+            h = r.uniform(*tall); q = p + o*(out + f + lean(z + h/2) + r.uniform(-.22, .22)); chunk(s.m, r, (q.x, q.y, z + h/2), (w*1.32, deep, h*1.24), r.choice(mats), yaw + r.uniform(-10, 10), r.uniform(-5, 5), r.uniform(-4, 4), edge=edge); z += h
+        u += w
+def drip(m, r, at, h, wide, mat, hang=False, sides=7, tip=.05):
+    """Dripstone in steps, hewn like the walls, closed at both ends."""
+    n = 5; a0 = r.random()*6; bow = (r.uniform(-.12, .12)*wide, r.uniform(-.12, .12)*wide); bm = bmesh.new(); R = []; T = [0, .16, .40, .68, 1]; W = [1, .70, .46, .25, tip]; k = [r.uniform(.84, 1.14) for _ in range(sides)]
+    for t, w in zip(T, W):
+        z = h*t; R.append([bm.verts.new((bow[0]*t*3 + math.cos(a)*wide*w*q, bow[1]*t*3 + math.sin(a)*wide*w*q, -z if hang else z + r.uniform(-.03, .03)*h)) for q, a in ((k[i]*r.uniform(.92, 1.08), a0 + 2*math.pi*(i + .12*t)/sides) for i in range(sides))])
+    for x, y in zip(R, R[1:]): [bm.faces.new((x[i], x[(i+1) % sides], y[(i+1) % sides], y[i])) for i in range(sides)]
+    bm.faces.new(R[0]); bm.faces.new(R[-1]); bmesh.ops.recalc_face_normals(bm, faces=bm.faces); m.add(bm, mat, .022, angle=22, smooth=False, M=Matrix.Translation(at))
+def curtain(s, mat, line, z0, z1, ink):
+    """A bare wall behind the blocks: nothing is ever seen through a joint."""
+    L = np.array(line, float); n = len(L); w = np.cumsum([0, *np.linalg.norm(L[1:] - L[:-1], axis=1)])/4; P = np.array([(x, y, z) for z in (z0, z1) for x, y in L]); q = np.array([(u, -z/4) for z in (z0, z1) for u in w]); a = np.arange(n - 1); C = np.array([(*ink(*p), 0) for p in P], float); s.S.setdefault('HD_' + mat, []).append((P, np.tile((0., -1, 0), (2*n, 1)), q, C, np.stack([a, a + 1, a + n + 1, a, a + n + 1, a + n], 1).ravel()))
+def crack(s, pts, high, hot, wide=.10, rim='flat__140b09'):
+    """A split in the ground that runs out at both ends: a dark lip, and dull embers deep in it."""
+    r = s.r; L = [V((*pts[0], 0))]
+    for a, b in zip(pts, pts[1:]):
+        a, b = V((*a, 0)), V((*b, 0)); n = max(2, round((b - a).length/.42)); e = V((a.y - b.y, b.x - a.x, 0)).normalized()
+        for i in range(1, n + 1): L.append(a.lerp(b, i/n) + e*(r.uniform(-.13, .13) if i < n else 0))
+    N = len(L) - 1; W = [wide*(.25 + .75*math.sin(math.pi*min(1, max(0, i/N))))*r.uniform(.6, 1.25) for i in range(N + 1)]; W[0] = W[-1] = .006
+    for mat, k, up in ((rim, 1.15, .012), (hot, .30, .020)):
+        bm = bmesh.new(); rows = []
+        for i, p in enumerate(L):
+            d = (L[min(N, i + 1)] - L[max(0, i - 1)]).normalized(); e = V((-d.y, d.x, 0))*W[i]*k; rows.append([bm.verts.new((q.x, q.y, high(q.x, q.y) + up)) for q in (p - e, p + e)])
+        for x, y in zip(rows, rows[1:]): bm.faces.new((x[0], y[0], y[1], x[1]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        if sum(f.normal.z for f in bm.faces) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)
+        m = Model(s.name + '_crack'); m.add(bm, mat, smooth=False); s.add(part(m, ao=0))
+def shut(s, eyes=((0, -6.4, 2.3), (0, -9, 2.62)), wide=100, low=-28, top=45):
+    """True when every look from the battle's cameras meets rock: no gap, no end of the world."""
+    P, T, n = [], [], 0
+    for L in s.S.values():
+        for p, _, _, _, I in L: P.append(p); T.append(I.reshape(-1, 3) + n); n += len(p)
+    tree = BVHTree.FromPolygons(np.concatenate(P).tolist(), np.concatenate(T).tolist()); bad = [(e, a, b) for e in eyes for a in range(-wide, wide + 1, 2) for b in range(low, top + 1, 2) if tree.ray_cast(V(e), V((math.sin(math.radians(a))*math.cos(math.radians(b)), math.cos(math.radians(a))*math.cos(math.radians(b)), math.sin(math.radians(b)))))[0] is None]
+    return bad
 def strip(s, mat, pts, wide, z, light=1, closed=False):
     """A flat painted line on level ground."""
     L = [V((*p, z)) for p in pts]; L = L + L[:1] if closed else L; b = bmesh.new(); rows = []
@@ -189,13 +254,34 @@ def strip(s, mat, pts, wide, z, light=1, closed=False):
     m = Model(s.name + '_line'); m.add(b, mat); q = part(m, ao=0); s.add(q, light=light)
 
 # ---- a picture from the battle's camera
-def look_from(name, out, eye=(0, -6.4, 2.3), down=6, yaw=0, w=1376, h=576, sun=3.4):
-    clear(); bpy.ops.import_scene.gltf(filepath=f'{REAL}/{name}.glb'); sc = bpy.context.scene
+# As in ARemasterGame::Clearing(): sun (lux, colour), points (x, y, z, strength 'unitless', colour, reach). The stages inside throw no shadows in the game.
+def point(x, y, z, k, c, reach=48): return (x, y, z, k, c, reach)
+LIGHTS = {
+    'cave': ((2.6, (.88, .90, 1)), [point(0, 3, 5.4, 13000, (.80, .86, 1)), point(0, -4.2, 3.2, 9000, (.86, .90, 1)), point(10.4, 36, 2.4, 6000, (.50, .80, 1), 15), point(-7, 13, .7, 500, (.25, .80, .90), 5), point(8.7, 11.6, .7, 500, (.30, .65, 1), 5)]),
+    'cave_red': ((2.5, (1, .88, .78)), [point(0, 3, 5.4, 12000, (1, .82, .66)), point(0, -4.2, 3.2, 9000, (1, .90, .82)), point(9.0, 35, 2.0, 5000, (1, .42, .18), 14), point(-7, 10, .5, 700, (1, .36, .12), 5), point(8.6, 11, .5, 700, (1, .36, .12), 5)]),
+}
+def look_from(name, out, eye=(0, -6.4, 2.3), down=6, yaw=0, w=1376, h=576, sun=3.4, night=False, winter=False, stand=None):
+    clear(); bpy.ops.import_scene.gltf(filepath=name if name.endswith('.glb') else f'{REAL}/{name}.glb'); sc = bpy.context.scene; world = [o for o in sc.objects if o.type == 'MESH']; inside = LIGHTS.get(name)
     for m in bpy.data.materials:
         n = m.name.split('.')[0]
-        if n.startswith('HD_'): kit.look(m); continue
-        m.use_nodes = True; t = m.node_tree; t.nodes.clear(); e = t.nodes.new('ShaderNodeEmission'); o = t.nodes.new('ShaderNodeOutputMaterial'); i = t.nodes.new('ShaderNodeTexImage'); f = f'{ROOT}/art/world/sky/{n}.png'; i.image = bpy.data.images.load(f if os.path.exists(f) else f'{ROOT}/extracted/textures/{n}.png'); t.links.new(i.outputs[0], e.inputs[0]); c = t.nodes.new('ShaderNodeMixShader'); t.links.new(i.outputs[1], c.inputs[0]); t.links.new(t.nodes.new('ShaderNodeBsdfTransparent').outputs[0], c.inputs[1]); t.links.new(e.outputs[0], c.inputs[2]); t.links.new(c.outputs[0], o.inputs[0]); m.surface_render_method = 'BLENDED' if 'beam' in n else 'DITHERED'
+        if n.startswith('HD_'):
+            kit.look(m); t = m.node_tree; b = next(x for x in t.nodes if x.type == 'BSDF_PRINCIPLED')
+            if n.startswith('HD_lamp'): t.links.new(b.inputs['Base Color'].links[0].from_socket, b.inputs['Emission Color']); b.inputs['Emission Strength'].default_value = 1
+            elif not n.endswith('_ramp'):      # the cut edges are lighter, snow lies on what looks up: as M_HD does it
+                v = next(x for x in t.nodes if x.type == 'VERTEX_COLOR'); base = b.inputs['Base Color'].links[0].from_socket; g = t.nodes.new('ShaderNodeVectorMath'); g.operation = 'SCALE'; k = t.nodes.new('ShaderNodeMath'); k.operation = 'MULTIPLY_ADD'; k.inputs[1].default_value = .55; k.inputs[2].default_value = 1; t.links.new(v.outputs[1], k.inputs[0]); t.links.new(base, g.inputs[0]); t.links.new(k.outputs[0], g.inputs['Scale']); last = g.outputs[0]
+                if winter: q = t.nodes.new('ShaderNodeNewGeometry'); z = t.nodes.new('ShaderNodeSeparateXYZ'); t.links.new(q.outputs['Normal'], z.inputs[0]); c = t.nodes.new('ShaderNodeMath'); c.operation = 'GREATER_THAN'; c.inputs[1].default_value = .62; t.links.new(z.outputs[2], c.inputs[0]); x = t.nodes.new('ShaderNodeMix'); x.data_type = 'RGBA'; t.links.new(c.outputs[0], x.inputs[0]); t.links.new(last, x.inputs[6]); x.inputs[7].default_value = (.66, .76, .92, 1); last = x.outputs[2]
+                t.links.new(last, b.inputs['Base Color'])
+            continue
+        m.use_nodes = True; t = m.node_tree; t.nodes.clear(); e = t.nodes.new('ShaderNodeEmission'); o = t.nodes.new('ShaderNodeOutputMaterial'); i = t.nodes.new('ShaderNodeTexImage'); f = f'{ROOT}/art/world/sky/{n}.png'; f = f.replace('clearing_sky', 'clearing_night') if night and os.path.exists(f.replace('clearing_sky', 'clearing_night')) else f; i.image = bpy.data.images.load(f if os.path.exists(f) else f'{ROOT}/extracted/textures/{n}.png'); t.links.new(i.outputs[0], e.inputs[0]); c = t.nodes.new('ShaderNodeMixShader'); t.links.new(i.outputs[1], c.inputs[0]); t.links.new(t.nodes.new('ShaderNodeBsdfTransparent').outputs[0], c.inputs[1]); t.links.new(e.outputs[0], c.inputs[2]); t.links.new(c.outputs[0], o.inputs[0]); m.surface_render_method = 'BLENDED' if 'beam' in n else 'DITHERED'
     c = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(c); sc.camera = c; c.location = eye; c.rotation_euler = (math.radians(90 - down), 0, math.radians(-yaw)); c.data.sensor_fit = 'VERTICAL'; c.data.angle_y = math.radians(35); c.data.clip_end = 400
-    l = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN')); sc.collection.objects.link(l); l.data.energy = sun; l.data.color = (1, .95, .87); l.data.angle = .02; l.rotation_euler = V((.62, .45, -.643)).to_track_quat('-Z', 'Y').to_euler(); W = bpy.data.worlds.new('w'); sc.world = W; W.use_nodes = True; W.node_tree.nodes['Background'].inputs[0].default_value = (.45, .62, .88, 1); W.node_tree.nodes['Background'].inputs[1].default_value = .75
-    for (x, y), high in ((SPOTS[0][0], 2.3), (SPOTS[1][0], 2.6)): b = bmesh.new(); bmesh.ops.create_icosphere(b, subdivisions=3, radius=1); me = bpy.data.meshes.new('p'); b.to_mesh(me); o = bpy.data.objects.new('p', me); o.scale = (.45, .3, high/2); o.location = (x, y, high/2); sc.collection.objects.link(o)      # where the two stand
+    l = bpy.data.objects.new('s', bpy.data.lights.new('s', 'SUN')); sc.collection.objects.link(l); W = bpy.data.worlds.new('w'); sc.world = W; W.use_nodes = True; back = W.node_tree.nodes['Background'].inputs; l.data.angle = .02
+    if inside:
+        (l.data.energy, l.data.color), P = inside; l.rotation_euler = V((.52, .378, -.766)).to_track_quat('-Z', 'Y').to_euler(); back[0].default_value = (.5, .55, .65, 1); back[1].default_value = .10
+        for o in world: o.visible_shadow = False
+        for x, y, z, k, col, reach in P: q = bpy.data.objects.new('p', bpy.data.lights.new('p', 'POINT')); sc.collection.objects.link(q); q.location = (x, y, z); q.data.energy = k/625*4*math.pi; q.data.color = col; q.data.use_shadow = False; q.data.shadow_soft_size = .1; q.data.use_custom_distance = True; q.data.cutoff_distance = reach
+    else: l.data.energy = .55 if night else sun; l.data.color = (.55, .68, 1) if night else (1, .95, .87); l.rotation_euler = V((.62, .45, -.643)).to_track_quat('-Z', 'Y').to_euler(); back[0].default_value = (.20, .30, .62, 1) if night else (.45, .62, .88, 1); back[1].default_value = .22 if night else .75
+    for (x, y), high, R in ((SPOTS[0][0], 2.3, 1.75), (SPOTS[1][0], 2.6, 1.55)):      # where the two stand
+        b = bmesh.new(); bmesh.ops.create_icosphere(b, subdivisions=3, radius=1); me = bpy.data.meshes.new('p'); b.to_mesh(me); o = bpy.data.objects.new('p', me); o.scale = (.45, .3, high/2); o.location = (x, y, high/2); sc.collection.objects.link(o)
+        if stand:
+            bpy.ops.mesh.primitive_plane_add(size=2*R, location=(x, y, .03)); p = bpy.context.object; m = bpy.data.materials.new('stand'); m.use_nodes = True; t = m.node_tree; i = t.nodes.new('ShaderNodeTexImage'); i.image = bpy.data.images.load(f'{ROOT}/art/world/stands/{stand}.png'); b = t.nodes['Principled BSDF']; b.inputs['Roughness'].default_value = 1; b.inputs['Specular IOR Level'].default_value = 0; t.links.new(i.outputs[0], b.inputs['Base Color']); t.links.new(i.outputs[1], b.inputs['Alpha']); p.data.materials.append(m)
     sc.render.engine = 'BLENDER_EEVEE'; sc.eevee.taa_render_samples = 16; sc.view_settings.view_transform = 'Standard'; sc.render.resolution_x = w; sc.render.resolution_y = h; sc.render.filepath = os.path.abspath(out); bpy.ops.render.render(write_still=True)

@@ -104,7 +104,7 @@ public:
 
 	// the menus: Menus.cpp. Cursor: in the party; Lifted: being moved there; InList, Top: in the Bag; Using: the item for whom is being chosen
 	EScreen OnShow = EScreen::None; float Wipe = 1; int Cursor = 0, Lifted = -1, Leaf = 0, Reading = 0, Pocket = 0, InList = 0, Top = 0, Using = 0; bool bGive = false;
-	float ListHeld = 0; FIntPoint PocketAt[5] = {}; bool bByName = false; bool CanLift() const { return !Fight && !Using && Picking <= 0 && !Lent.Num() && Story.Party.Num() > 1; } // ListHeld: seconds a direction is held; PocketAt: InList and Top of each pocket; bByName: how the Bag is sorted next
+	float ListHeld = 0; FIntPoint PocketAt[6] = {}; bool bByName = false; bool CanLift() const { return !Fight && !Using && Picking <= 0 && !Lent.Num() && Story.Party.Num() > 1; } // ListHeld: seconds a direction is held; PocketAt: InList and Top of each pocket; bByName: how the Bag is sorted next
 	FStory Story; int Zone = 0; double Played = 0;
 	// the PC's boxes: Boxes.cpp. BoxMode: -1 closed, else 0 deposit, 1 withdraw, 2 move; BoxAt: the cursor's place, -1 on the box's name; BoxHeld: the one being moved
 	int BoxMode = -1, BoxAt = 0, BoxHeld = -1; FString BoxSaid(const TCHAR* What) const; TArray<FString> Hints, OfferHints; // Hints: of the story's question, what each row is for
@@ -115,7 +115,7 @@ public:
 	struct { int Area = -1, Page = 0, Season = 0, Pick = 0; bool bIn = false, bFrom = false; int Only = 0; TArray<int> Areas; } Nature; /* Only: the kind that is looked for, and where it lives */ bool HasHabitats() const; TArray<int> Habitats() const; TArray<FDweller> Dwellers(int Area, int Page, int Season, bool* bSeasons = nullptr) const; // Page, Season: -1 for all of them
 	int Counted(const TArray<FDweller>& Some, bool bCaught) const; void OpenHabitats(int Only = 0); int Sought(const TArray<FDweller>& In) const; void Browse(int Way); void PlayHabitats(int Along, int Across, int Side); int AreaOf(int Of) const; int SpotOf(int Of) const; FString PartName(int Spot) const; FString AreaName(int I) const;
 	TSharedPtr<struct FCard> Card; int CardSide = 0, CardPick = 0; double CardTurned = -9, CardSince = 0; // the Trainer Card: Card.cpp. CardPick: the badge
-	TArray<int> Goods(int FromPocket = INDEX_NONE) const; // in this pocket
+	static constexpr int MEGA_POCKET = 5; TArray<int> Goods(int FromPocket = INDEX_NONE) const; // in this pocket; MEGA_POCKET is ours, in the ROM's numbers the stones lie among the Items
 	// FieldItems.cpp
 	struct FMachineBits { uint32 Word[4] = {}; }; TArray<FMachineBits> MachineWords;
 	int Bicycle = 0, RidingSprite = 0, RidingTune = -1;

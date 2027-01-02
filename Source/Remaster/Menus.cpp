@@ -476,7 +476,7 @@ const TMap<int, int>& ARemasterGame::Bag() const { return Lent.Num() ? LentBag :
 
 TArray<int> ARemasterGame::Goods(int FromPocket) const
 {
-	TArray<int> R; for (const auto& I : Bag()) if (I.Value > 0 && Dex.Goods.IsValidIndex(I.Key) && Dex.Goods[I.Key].Pocket == (FromPocket == INDEX_NONE ? Pocket : FromPocket)) R.Add(I.Key);
+	TArray<int> R; for (const auto& I : Bag()) if (I.Value > 0 && Dex.Goods.IsValidIndex(I.Key) && (Dex.MegaStones.Contains(I.Key) ? MEGA_POCKET : Dex.Goods[I.Key].Pocket) == (FromPocket == INDEX_NONE ? Pocket : FromPocket)) R.Add(I.Key);
 	if (Fight) R.Sort();
 	return R;
 }
@@ -621,7 +621,7 @@ void ARemasterGame::PlayScreen()
 	{
 		if (Across || Side) // each pocket keeps its place
 		{
-			PocketAt[Pocket] = FIntPoint(InList, Top); Pocket = (Pocket + (Across ? Across : Side) + 5) % 5; InList = PocketAt[Pocket].X; Top = PocketAt[Pocket].Y; Wipe = 0.6f;
+			PocketAt[Pocket] = FIntPoint(InList, Top); Pocket = (Pocket + (Across ? Across : Side) + 6) % 6; InList = PocketAt[Pocket].X; Top = PocketAt[Pocket].Y; Wipe = 0.6f;
 		}
 		if (!Fight && !Lent.Num() && Pressed(TEXT("Gamepad_FaceButton_Left"), TEXT("C"))) // by kind, then by name
 		{
@@ -893,14 +893,15 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 	}
 	else if (G.OnShow == EScreen::Bag)
 	{
-		const TCHAR* Pockets[] = { TEXT("Items"), TEXT("Medicine"), TEXT("TMs"), TEXT("Berries"), TEXT("Key Items") };
+		const TCHAR* Pockets[] = { TEXT("Items"), TEXT("Medicine"), TEXT("TMs"), TEXT("Berries"), TEXT("Key Items"), TEXT("Mega Stones") }; int Spare = 464 - 5 - 6 * 22; for (const TCHAR* Name : Pockets) Spare -= Wide(Name);
 		DrawTech(S, X0, Y0, DO_BAG, TEXT("BAG"), G.Pages.Num() ? FString() : G.Named(FString(TEXT("{btn:A} Choose   ")) + (G.Fight ? TEXT("") : TEXT("{btn:Y} Sort   ")) + TEXT("{btn:L}{btn:R} Pocket   {btn:B} Back")));
 		Ends(FString::Printf(TEXT("$%d"), G.Story.Money), 468, 6);
-		for (int i = 0; i < 5; i++)
+		for (int i = 0, Px = 8; i < 6; i++) // as wide as their names
 		{
-			const bool bOn = i == G.Pocket; const float Px = 8 + i * 93; Slant(X(Px), Y(33), 92 * S, 19, S, 8, bOn ? Lit : Sheet); DrawRect(bOn ? Aqua : Teal, X(Px), Y(52), 92 * S, (bOn ? 2 : 1) * S);
-			const int Left = FMath::FloorToInt((92 - (bOn ? 22 : 0) - Wide(Pockets[i])) / 2.f); if (bOn) Picture(TEXT("pockets"), TEXT("ui"), FIntRect(i * 24, 0, i * 24 + 24, 24), X(Px + Left - 2), Y(30), S);
-			Put(Pockets[i], Px + Left + (bOn ? 22 : 0), 34, true, bOn ? 1 : 0.6f);
+			const bool bOn = i == G.Pocket; const int Wd = Wide(Pockets[i]) + 22 + Spare / 6, Left = Px + Spare / 12; Slant(X(Px), Y(33), Wd * S, 19, S, 8, bOn ? Lit : Sheet); DrawRect(bOn ? Aqua : Teal, X(Px), Y(52), Wd * S, (bOn ? 2 : 1) * S);
+			const int Stone = 656; // its picture stands for them all
+			if (i == G.MEGA_POCKET) Picture(TEXT("items"), TEXT("ui"), FIntRect(0, 0, 24, 24) + FIntPoint(Stone % 32 * 32, Stone / 32 * 32), X(Left - 2), Y(30), S, bOn ? 1 : 0.5f); else Picture(TEXT("pockets"), TEXT("ui"), FIntRect(i * 24, 0, i * 24 + 24, 24), X(Left - 2), Y(30), S, bOn ? 1 : 0.5f);
+			Put(Pockets[i], Left + 22, 34, true, bOn ? 1 : 0.6f); Px += Wd + 1;
 		}
 		const TArray<int> L = G.Goods();
 		for (int i = 0; i < 8 && L.IsValidIndex(G.Top + i); i++)
@@ -915,7 +916,7 @@ void ARemasterHUD::DrawScreen(const ARemasterGame& G)
 		Panel(X(290), Y(58), 182, 180, S, FIntVector4(3, 14, 3, 14), Night, Teal);
 		if (L.IsValidIndex(G.InList))
 		{
-			const int I = L[G.InList]; Shape(X(349), Y(64), 64, 60, S, FIntVector4(12, 12, 12, 12), Sheet); Picture(TEXT("items"), TEXT("ui"), FIntRect(0, 0, 32, 32) + FIntPoint(I % 32 * 32, I / 32 * 32), X(349), Y(62), S * 2); Mid(Fit(Dex.Items[I], 170), 381, 127); DrawRect(Teal, X(300), Y(145), 162 * S, S);
+			const int I = L[G.InList]; Shape(X(349), Y(64), 64, 60, S, FIntVector4(12, 12, 12, 12), Sheet); Picture(TEXT("items"), TEXT("ui"), FIntRect(0, 0, 32, 32) + FIntPoint(I % 32 * 32, I / 32 * 32), X(357), Y(70), S * 2); Mid(Fit(Dex.Items[I], 170), 381, 127); DrawRect(Teal, X(300), Y(145), 162 * S, S);
 			const TArray<FString> Lines = Fold(Dex.ItemSaid[I], 164); for (int i = 0; i < Lines.Num() && i < 5; i++) Put(Lines[i], 299, 149 + i * 17);
 		}
 	}

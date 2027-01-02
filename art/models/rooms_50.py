@@ -36,8 +36,25 @@ def heap(m,big,palette,sea=False):
     w=1 if big else .5
     export(m,((-w,-w,.125),(w,.5,.125+height)),reach=.32)
 
+def crag(m,c,r,h,mat,seed):
+    """One closed, hewn stone that stands on the ground."""
+    rng=random.Random(seed); turn=rng.uniform(0,6)
+    hull(m,[(c[0]+r*w*cos(a)*rng.uniform(.9,1.06),c[1]+r*w*sin(a)*rng.uniform(.9,1.06),h*z*(rng.uniform(.9,1.06) if z else 1))
+            for z,w in ((0,.95),(.45,1),(.80,.80),(1,.46)) for a in (turn+2*pi*(i+rng.uniform(-.16,.16))/6 for i in range(6))],mat,.045 if h>.6 else .025)
+def heap_hewn(m,big):
+    """Brown rock that is in the way: one big stone, smaller ones leaning on it."""
+    k=1 if big else .5
+    for c,r,h,t,n in (((-.04,.08),.84,1.5,'6e5444',3),((.60,-.34),.44,.86,'64493c',12),((-.56,-.56),.30,.46,'775c4b',8)):
+        crag(m,(c[0]*k,c[1]*k),r*k,h*(k if big else .36),paint('cave_wall',t),n)
+    w=1 if big else .5
+    export(m,((-w,-w,.125),(w,.5,.125+(1.5 if big else .5))),reach=.32)
+def paint(tex,colour):
+    import terrain; from land_relief import tinted
+    return tinted(tex,colour)
+
 def boulder(m):
-    pebble(m,(0,.34,.5),(1.12,1.06,.98),'ffe099',38,4)
+    """The boulder one pushes with Strength: one whole, heavy stone. No cracks, those would promise Rock Smash."""
+    crag(m,(0,.34),1,1.28,paint('cave_wall','8a6a50'),38)
     export(m,((-.98,-.61,.06),(.98,1.29,1.31)))
 
 def ride(m):
@@ -53,7 +70,7 @@ def ride(m):
 
 def stair(m):
     rng=random.Random(83)
-    base='rock_grey__706841'
+    base=paint('cave_wall','56625a')
     m.prism([(-1.84,0),(1.875,0),(1.875,2.90),(-1.84,.08)],-1.43,1.43,base,.045,axis='x')
     for i in range(12):
         y=-1.84+i*3.715/12
@@ -61,13 +78,13 @@ def stair(m):
         x=rng.uniform(-.82,.82)
         for a,b in ((-1.405,x),(x,1.405)):
             m.box((a+.005,y,max(0,z-.54)),(b-.005,y+.322,z-.056),base,.022)
-            m.box((a+.005,y-.018,z-.09),(b-.005,y+.315,z),'rock_grey__'+rng.choice(['9d925c','978953','a49b64']),.03)
+            m.box((a+.005,y-.018,z-.09),(b-.005,y+.315,z),paint('cave_floor',rng.choice(['968f7a','8f8974','9d9680'])),.03)
     for s in (-1,1):
         for i in range(6):
             y=-1.80+i*.61
             z=.5*i
             hull(m,[(s*x,y+t,z+h) for x in (1.32,1.5)
-                    for t,h in [(0,0),(.61,0),(.61,.50),(.36,.54),(0,.26)]],'rock_grey__7c784f',.04)
+                    for t,h in [(0,0),(.61,0),(.61,.50),(.36,.54),(0,.26)]],paint('cave_wall','748272'),.04)
     export(m,((-1.50,-1.84,0),(1.50,1.875,3)))
 
 cave=('99654d','7e5339','694832')
@@ -78,6 +95,7 @@ def build(n):
     if n=='boulder':boulder(m)
     elif n=='hero_ride':ride(m)
     elif n=='i50_84':stair(m)
+    elif n in ('i50_39','i50_40'):heap_hewn(m,n=='i50_39')
     else:
         tag=n.split('_')[1]
         sea=tag in ('54','55')

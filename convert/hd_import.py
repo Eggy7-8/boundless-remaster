@@ -40,7 +40,7 @@ def master(name, kind):
     def tex(n, default, normal=False):
         t = new(u.MaterialExpressionTextureSampleParameter2D, -1000, 0); t.set_editor_property('parameter_name', n); t.set_editor_property('texture', u.load_asset(default)); t.set_editor_property('sampler_type', u.MaterialSamplerType.SAMPLERTYPE_NORMAL if normal else u.MaterialSamplerType.SAMPLERTYPE_COLOR); return t
     ink = (new(u.MaterialExpressionVertexColor, -1000, 300), ''); alpha = (ink[0], 'A'); where = (new(u.MaterialExpressionWorldPosition, -1400, 0), ''); time = (new(u.MaterialExpressionTime, -1400, 100), ''); up = (new(u.MaterialExpressionVertexNormalWS, -1400, 200), '')
-    pic = tex('Tex', '/Engine/EngineResources/WhiteSquareTexture'); bump = tex('Bump', '/Engine/EngineMaterials/DefaultNormal', True); wet = world('Wetness')
+    pic = tex('Tex', '/Engine/EngineResources/WhiteSquareTexture'); bump = tex('Bump', '/Engine/EngineMaterials/FlatNormal', True); wet = world('Wetness')
     NOISE = """struct F { float h(float2 p) { return frac(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
  float n(float2 p) { float2 i = floor(p), f = p - i; f = f*f*(3 - 2*f); return lerp(lerp(h(i), h(i + float2(1,0)), f.x), lerp(h(i + float2(0,1)), h(i + 1), f.x), f.y); } } q;
 """
@@ -87,7 +87,7 @@ def instance(asset, slot, tex):
     t = texture(tex); n = None if os.path.exists(f'{ROOT}/art/textures/px/{tex}.png') else texture(tex, True) if s.get('bump') else None      # pixel art has its light drawn in
     if t: mel.set_material_instance_texture_parameter_value(i, 'Tex', t)
     elif special == 'plain' and name not in ('flat', 'lamp', 'leaf_flat'): missing.add(name)
-    mel.set_material_instance_texture_parameter_value(i, 'Bump', n or u.load_asset('/Engine/EngineMaterials/DefaultNormal'))
+    mel.set_material_instance_texture_parameter_value(i, 'Bump', n or u.load_asset('/Engine/EngineMaterials/FlatNormal'))
     if tint or (special == 'plain' and not t): mel.set_material_instance_vector_parameter_value(i, 'Tint', u.LinearColor(*linear(tint or 'b0b0b0'), 1))
     V = dict(Rough=s.get('rough', .8))
     if special == 'leaf': V |= dict(Sway=4 if name != 'leaf_ramp' else 6, Bend=0 if name == 'leaf_ramp' else 1, Vary=.10, SnowOn=0)

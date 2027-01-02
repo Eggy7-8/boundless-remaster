@@ -212,10 +212,42 @@ def beach():
     for _ in range(90): s.dot(s.r.randrange(256), s.r.randrange(256), s.r.choice((2, 2, 5)))
     for _ in range(5): s.stamp(s.r.randrange(256), s.r.randrange(256), ['.66.', '6556', '1221'])
     return s
-DRAWN = dict(beach=beach, grass_path=speckle(97, 16, 0), bridge_pave=bridge_pave, bridge_slate=bridge_slate, bridge_cobble=stones(93, 100), lacu_cobble=stones(94, 36, 4), lacu_slab=courses(32, 32, 95, .3), lacu_block=courses(64, 32, 96, .2), villa_slab=villa(True), villa_tile=villa(False), asphalt=asphalt, crystal=crystal, tower_zigzag=zigzag, tower_cobble=cobbles(63), tower_block=courses(32, 16, 64, .35), grass=grass, dirt_path=dirt_path, sand=sand, planks=boards(16, 21), wood=boards(32, 22, False), plaster=plaster, brick=courses(16, 8, 23), roof_tiles=roof_tiles, cliff_rock=rocks(31, 26), cliff_sand=rocks(32, 26), rock_grey=rocks(33, 30), cliff_top=rocks(34, 30), stone_wall=rocks(35, 34), bark=bark, metal_painted=metal_painted, michi02b=pavers(16, 8, 41), **{n: speckle(50 + i) for i, n in enumerate(('michi01b', '17miti00', '17miti02', 'c3_yuka', 'c3bay_yuka1', 'c3bay_yuka1_2', 'c3bay_yuka3', 'gake_michi', 'd0yuka_001', 'd0yuka_002', 'in27yuka001', '17kabe01', 'c3_line'))}, **{n: sand for n in ('sabaku01', 'sabaku_e01', 'sabaku_el_1o')}, carpet=speckle(70, 60, 0))
-COLOUR = dict(beach=(217, 192, 148), grass_path=(134, 192, 84), bridge_pave=(164, 154, 124), bridge_slate=(104, 96, 74), bridge_cobble=(158, 160, 168), lacu_cobble=(142, 150, 156), lacu_slab=(198, 198, 180), lacu_block=(184, 184, 168), villa_slab=(196, 190, 178), villa_tile=(200, 194, 182), asphalt=(92, 95, 102), grass=(92, 158, 62), dirt_path=(206, 172, 110))
+def facets(s, seed, many, sx, sy, tones):
+    """Big angular planes, each in one tone: the cells of stretched points; gives the gap to the next plane."""
+    n = s.n; r = np.random.default_rng(seed); P = r.random((many, 2))*n; y, x = np.mgrid[0:n, 0:n]; D = []
+    for p in P: dy = np.abs((y - p[0] + n/2) % n - n/2)/sy; dx = np.abs((x - p[1] + n/2) % n - n/2)/sx; D.append(np.maximum(dx + dy*.35, dy + dx*.25))
+    D = np.array(D); o = np.argsort(D, 0); k = o[0]; s.a = r.choice(tones, many)[k]; return k, np.take_along_axis(D, o[1:2], 0)[0] - np.take_along_axis(D, o[:1], 0)[0]
+def cave_wall():
+    """Rock face: tall hewn planes in few tones, upright cracks far apart, chips that have a lit side. 4 m before it repeats."""
+    s = Sheet(128, 101); k, gap = facets(s, 103, 17, 1, 2.3, [2, 3, 3, 4, 2]); t = s.a.copy(); s.a[(np.roll(k, 1, 1) != k) & (t < 4)] += 1; s.a[(np.roll(k, -1, 1) != k) & (t > 2)] -= 1
+    for x, y, h in ((18, 6, 74), (57, 50, 62), (93, 20, 50), (112, 84, 66)):
+        for q in range(h):
+            if q % 9 == 4: x += s.r.choice((-1, 0, 1))
+            s.dot(x, y + q, 0 if h*.15 < q < h*.8 else 1); s.dot(x + 1, y + q, 5 if q % 11 < 7 else 4)
+            if h*.3 < q < h*.6: s.dot(x - 1, y + q, 1)
+    for _ in range(14): x, y, w = s.r.randrange(128), s.r.randrange(128), s.r.choice((3, 4, 6)); s.row(x, y, w, 4); s.row(x + 1, y + 1, w - 1, 2)
+    return s
+def cave_floor():
+    """Packed earth: one calm tone, grit in loose drifts, a few pebbles and hair cracks. No patches: the land's own shade makes the worn path. 16 m before it repeats."""
+    n = 512; s = Sheet(n, 105); drift = noise(n, 64, 106)*.7 + noise(n, 16, 107)*.3; r = np.random.default_rng(108)
+    for _ in range(5200):
+        x, y = int(r.integers(n)), int(r.integers(n))
+        if r.random() < (drift[y, x] - .3)*1.8: s.row(x, y, int(r.choice((1, 2, 2, 3))), int(r.choice((2, 4, 4))))
+    for _ in range(64): s.stamp(s.r.randrange(n), s.r.randrange(n), s.r.choice((['.55.', '5444', '.222'], ['55', '22'], ['.5.', '544', '.22'])))
+    for _ in range(11):
+        x, y = s.r.randrange(n), s.r.randrange(n); d = s.r.choice((-1, 1))
+        for q in range(s.r.randrange(16, 40)): s.dot(x, y, 1); s.dot(x, y + 1, 4); x += s.r.choice((0, 1, 1)); y += d*s.r.choice((0, 0, 1)) + (q % 7 == 3)*s.r.choice((-1, 1))
+    return s
+def cave_top():
+    """Rock seen from above, in the dark: nearly nothing, a few wide planes one tone apart. 8 m before it repeats."""
+    s = Sheet(256, 109); facets(s, 110, 20, 1, 1, [3, 3, 3, 4, 2])
+    for _ in range(14): x, y, w = s.r.randrange(256), s.r.randrange(256), s.r.choice((4, 6, 9)); s.row(x, y, w, 2)
+    return s
+DRAWN = dict(cave_wall=cave_wall, cave_floor=cave_floor, cave_top=cave_top, beach=beach, grass_path=speckle(97, 16, 0), bridge_pave=bridge_pave, bridge_slate=bridge_slate, bridge_cobble=stones(93, 100), lacu_cobble=stones(94, 36, 4), lacu_slab=courses(32, 32, 95, .3), lacu_block=courses(64, 32, 96, .2), villa_slab=villa(True), villa_tile=villa(False), asphalt=asphalt, crystal=crystal, tower_zigzag=zigzag, tower_cobble=cobbles(63), tower_block=courses(32, 16, 64, .35), grass=grass, dirt_path=dirt_path, sand=sand, planks=boards(16, 21), wood=boards(32, 22, False), plaster=plaster, brick=courses(16, 8, 23), roof_tiles=roof_tiles, cliff_rock=rocks(31, 26), cliff_sand=rocks(32, 26), rock_grey=rocks(33, 30), cliff_top=rocks(34, 30), stone_wall=rocks(35, 34), bark=bark, metal_painted=metal_painted, michi02b=pavers(16, 8, 41), **{n: speckle(50 + i) for i, n in enumerate(('michi01b', '17miti00', '17miti02', 'c3_yuka', 'c3bay_yuka1', 'c3bay_yuka1_2', 'c3bay_yuka3', 'gake_michi', 'd0yuka_001', 'd0yuka_002', 'in27yuka001', '17kabe01', 'c3_line'))}, **{n: sand for n in ('sabaku01', 'sabaku_e01', 'sabaku_el_1o')}, carpet=speckle(70, 60, 0))
+COLOUR = dict(cave_wall=(186, 178, 170), cave_floor=(206, 198, 186), cave_top=(176, 170, 166), beach=(217, 192, 148), grass_path=(134, 192, 84), bridge_pave=(164, 154, 124), bridge_slate=(104, 96, 74), bridge_cobble=(158, 160, 168), lacu_cobble=(142, 150, 156), lacu_slab=(198, 198, 180), lacu_block=(184, 184, 168), villa_slab=(196, 190, 178), villa_tile=(200, 194, 182), asphalt=(92, 95, 102), grass=(92, 158, 62), dirt_path=(206, 172, 110))
 def drawn(name):
-    s = DRAWN[name](); R = ramp(COLOUR.get(name) or mean(name)); k = dict(beach=(.6, 1.12), grass_path=(.7, 1.12), bridge_pave=(.5, 1.16), bridge_slate=(.5, 1.18), bridge_cobble=(.56, 1.16), lacu_cobble=(.62, 1.14), lacu_slab=(.62, 1.1), lacu_block=(.66, 1.1), villa_slab=(.66, 1.1), villa_tile=(.66, 1.1), asphalt=(.82, 1.16), tower_cobble=(.5, 1.14), tower_block=(.5, 1.1), grass=(.62, 1.45), plaster=(.55, 1.16), roof_tiles=(.45, 1.16), cliff_rock=(.56, 1.3), cliff_top=(.56, 1.25), dirt_path=(.5, 1.16), planks=(.42, 1.14), wood=(.5, 1.12), michi02b=(.62, 1.16), metal_painted=(.55, 1.12), carpet=(.7, 1.1), stone_wall=(.5, 1.2), c3_yuka=(.6, 1.25), c3bay_yuka1=(.6, 1.25), c3bay_yuka1_2=(.6, 1.25)).get(name); R = ramp(COLOUR.get(name) or mean(name), 7, *k) if k else R
+    s = DRAWN[name](); R = ramp(COLOUR.get(name) or mean(name)); k = dict(cave_wall=(.52, 1.22), cave_floor=(.80, 1.08), cave_top=(.82, 1.07), beach=(.6, 1.12), grass_path=(.7, 1.12), bridge_pave=(.5, 1.16), bridge_slate=(.5, 1.18), bridge_cobble=(.56, 1.16), lacu_cobble=(.62, 1.14), lacu_slab=(.62, 1.1), lacu_block=(.66, 1.1), villa_slab=(.66, 1.1), villa_tile=(.66, 1.1), asphalt=(.82, 1.16), tower_cobble=(.5, 1.14), tower_block=(.5, 1.1), grass=(.62, 1.45), plaster=(.55, 1.16), roof_tiles=(.45, 1.16), cliff_rock=(.56, 1.3), cliff_top=(.56, 1.25), dirt_path=(.5, 1.16), planks=(.42, 1.14), wood=(.5, 1.12), michi02b=(.62, 1.16), metal_painted=(.55, 1.12), carpet=(.7, 1.1), stone_wall=(.5, 1.2), c3_yuka=(.6, 1.25), c3bay_yuka1=(.6, 1.25), c3bay_yuka1_2=(.6, 1.25)).get(name); R = ramp(COLOUR.get(name) or mean(name), 7, *k) if k else R
+    if name == 'cave_floor': R = np.outer(R.mean(1)/R[3].mean(), R[3])      # earth stays earth in its shade, no blue
     return R[np.clip(s.a, 0, 6)]
 def joints(m):
     """Broken lines become whole, single specks go."""

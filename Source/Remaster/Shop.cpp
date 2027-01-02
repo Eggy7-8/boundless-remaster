@@ -177,7 +177,7 @@ void ARemasterGame::PlayShop(int Along, int Across)
 	if (Cancel()) { bShopLeaving = true; ShopWipe = Now; return; }
 	if (bShopSell && Across)
 	{
-		ShopPocket = (ShopPocket + Across + 5) % 5;
+		ShopPocket = (ShopPocket + Across + 6) % 6;
 		ShopRow = ShopTop = 0;
 		ShopWord.Reset(); ShopListed = Now;
 	}
@@ -355,7 +355,7 @@ void ARemasterHUD::DrawShop(const ARemasterGame& G, int S, float X0, float Y0)
 		Write(TEXT("SHOP"), X(391) - Wide(TEXT("SHOP")) * S / 2, Y(1), 2 * S, 99, 1, true);
 		if (G.bShopSell)
 		{
-			const TCHAR* Pockets[] = { TEXT("Items"), TEXT("Medicine"), TEXT("TMs"), TEXT("Berries"), TEXT("Key Items") };
+			const TCHAR* Pockets[] = { TEXT("Items"), TEXT("Medicine"), TEXT("TMs"), TEXT("Berries"), TEXT("Key Items"), TEXT("Mega Stones") };
 			Mid(FString::Printf(TEXT("<  %s  >"), Pockets[G.ShopPocket]), 290, 6);
 		}
 		DrawRect(Ink(TEXT("2A2C33")), 0, Y(249), W, H - Y(249));

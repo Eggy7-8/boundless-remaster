@@ -289,3 +289,12 @@ Not done: doors and moving signs don't move, and Running Shoes don't matter yet 
   Swap: pause menu, Debug, VERSION; and a man in Aspertia's Pokemon Center once the story is done (flag 61697, set by the Hall of Fame; `-Set=F61697:1`).
   Left out on purpose: White 2's own Route 4, frigate doors and the seasonal market rooms (Black 2's are used, see `notes/black-white/versions/README.md`), Basculin's stripes, the title's Kyurem. White 2 fights Boundless's Black 2 trainers, as Boundless never changed White 2's.
 - **Plans, nothing built:** Black/White before the sequel (`notes/black-white/`), and travel, story and data for the other regions (`notes/regions/`). The user's rules: every region works like Boundless with all Pokemon, legendaries only in their own region; global access comes from becoming Champion.
+
+## 2 January 2027: play notes of chapter 2
+
+- **Name plate** in battle grows with a long name (`Plate`). **Bag**: item picture centred, sixth tab Mega Stones (`MEGA_POCKET`, computed from `megas.json`; the ROM's pocket numbers are untouched), also in the shop's selling list (not looked at there).
+- **Caves**: new rock rules (`land_caves.py`, `land_reversal.py`, `land_charge.py`; surfaces `cave_wall`, `cave_floor`, `cave_top`): calm floor, big faceted rock, dark tops. In the game: 195-197, 333, 503-507, 531-542. Behind a cave's rock it is plain black.
+- **Battle stages**: `cave` new, `cave_red` (531-542), `volcano` (458, 461). `-Arena=4`, `15`, `16`. New grounds under a Pokemon get their material in `convert/sky_hd.py`, which now runs by itself after a whole import.
+- Surfaces without relief had Unreal's `DefaultNormal`, a slab pattern; now `FlatNormal` (`hd_import.py`).
+- Frozen Opelucid has its Center again; Village Bridge's lamps light the road, still weakly.
+- **Left, begun but not finished** (scripts `land_caves.py`, `land_charge.py`, `land_reversal.py`, `rooms_50.py` were edited after the last import; build and look before importing): pale strips outside the cave in 196, flat bright lava edge in 540, old round breakable rock in 333 and 505. Not looked at: White 2's Opelucid, frame rate in the big caves.

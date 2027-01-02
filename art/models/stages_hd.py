@@ -140,30 +140,120 @@ def cavern(s, mat, wall, tone, deep_tone, W=21, B=19, H=12, open_=0):
     k = lambda x, y, z, c: tuple(t*c*(1 - .5*smooth(4, H, z)) for t in wall)
     for a in (-1, 1): line = [(a*(W + 3), -14), (a*(W + 1), -4), (a*W, 5), (a*(W - 2), 12), (a*(W - 6), B - 1), (a*max(open_, .01), B + 1)]; crag(s, line if a < 0 else line[::-1], low, lambda x, y: H + .5, 'rock_grey', .75, 2.4, 2.6, .10, 1, k, seed=3 + a)
     roof(s, 'rock_grey', list(np.arange(-32, 33, 1.6)), list(np.arange(-14, 52, 1.6)), lambda x, y: H - 1.4*smooth(6, 24, abs(x)) + 1.6*wave(x, y, .16) + .9*wave(x, y, .45, 2), lambda x, y: tuple(t*.42*(1 + .5*wave(x, y, .4, 2)) for t in wall)); return floor
+def grotto(name, seed, mats, tones, mouth, way, hang=40):
+    """A closed cave of hewn blocks: the hall, a mouth (x, half as wide, high) in its back wall, behind it a passage along way (x, y) to where light falls in.
+    tones: floor, rock, far, light, as they are mixed into the pictures. Returns the stage, the ground's height, the roof's, and the rock's ink."""
+    s = Stage(name, seed); r = s.r; floor_, rock_, far_, light_ = tones; mx, mw, mh = mouth; ex, ey = way[-1]; mid = lambda y: float(np.interp(y, [p[1] for p in way], [p[0] for p in way]))
+    def H(x, y): return 8.0 - 1.3*smooth(5, 15, y) - 1.5*smooth(15, 20, y) - .9*smooth(5, 13, abs(x))*smooth(24, 18, y) - .3*smooth(21, 30, y)      # the roof comes down towards the back
+    def rise(x, y): return max(smooth(8.4, 13, abs(x))*smooth(22, 17, y), smooth(mw - .3, mw + 1.2, abs(x - mid(y)))*smooth(17.5, 20.5, y))
+    def high(x, y): e = rise(x, y); return .8*e + .16*wave(x, y, .5)*smooth(.02, .4, e) + .05*wave(x, y, .7, 2)*smooth(8, 12, math.hypot(x*.8, y - 4))
+    def glow(x, y, z): return math.exp(-((x - ex)/3.2)**2 - ((y - ey)/8)**2 - (max(0, z)/4.5)**2)
+    def ink(x, y, z):
+        d = smooth(10, 27, y); k = (1 - .40*smooth(2.6, 7, z))*(.58 + .42*smooth(-.1, 1.3, z))*(1 - .40*smooth(8, 15, abs(x))*smooth(13, 4, y)); g = glow(x, y, z); return tuple(min(1, q*k*(1 - .35*d) + .8*g*l) for q, l in zip(mix(rock_, far_, d), light_))
+    def ground(x, y):
+        q = .93 + .22*wave(x, y, .17) + .08*wave(x, y, .45, 2); g = max(.30, 1 - math.hypot((x - .6)/17, (y - 4)/19)**2*.62)*shade_of(s.feet, x, y); d = smooth(13, 36, y); return tuple(min(1, a*q*g*(1 - .2*d) + .9*glow(x, y, 0)*l) for a, l in zip(mix(floor_, far_, d*.75), light_))
+    west = [(-14.5, -6), (-13.8, 3), (-13, 10), (-11.3, 16), (-7.6, 19.6), (mx - mw - 1.2, 20.6)]; east = [(mx + mw + 1.5, 20.7), (max(10.4, mx + mw + 2.3), 18.6), (12, 14.6), (13.4, 8), (14, 2), (14.5, -6)]; left = [(x - mw - 1.3, y) for x, y in way]; right = [(x + mw + 1.3, y) for x, y in way][::-1]
+    dark = lambda x, y, z: tuple(.20*q for q in ink(x, y, z))
+    def behind(L, k): at, far = along(L); return [tuple((p - o*k)[:2]) for p, d, o in (at(far*i/24) for i in range(25))]
+    w, e, l_, r_ = (behind(L, 1.0) for L in (west, east, left, right)); curtain(s, 'cave_wall', [(0, -22), (-15, -18), *w, *l_, (ex, ey + 5), *r_, *e, (15, -18), (0, -22)], -1.5, 13, dark)
+    roof(s, 'cave_top', list(np.arange(-26, 30, 1.5)), list(np.arange(-26, 56, 1.5)), lambda x, y: H(x, y) + 1.0, lambda x, y: tuple(.30*q for q in ink(x, y, 7)))
+    lean = lambda z: .8*smooth(2.6, 6.5, z) + .35*smooth(1.2, 0, z); top = lambda x, y: H(x, y) + .2
+    for L in (west, east): rocks_up(s, L, lambda x, y: 0, top, mats, (2.1, 3.7), (1.7, 3.5), lean=lean)
+    for L in (left, right): rocks_up(s, L, lambda x, y: 0, top, mats, (1.8, 3.0), (1.4, 2.6), lean=lambda z: 1.1*smooth(1.8, 5, z), rough=.55)
+    u = mx - mw - 1.4
+    while u < mx + mw + 1.4: q = r.uniform(1.6, 2.4); chunk(s.m, r, (u + q/2, 20.3 + r.uniform(-.25, .25), mh + 1.0 + .5*abs(u + q/2 - mx)/-mw + r.uniform(-.1, .2)), (q*1.35, 2.4, 2.1), r.choice(mats), r.uniform(-10, 10), r.uniform(-8, 8), (u + q/2 - mx)/mw*9); u += q      # the lintel
+    for a, b, k in ((mx, 20.2, 1), (ex, ey + .6, .95)):      # its corners: an arch, no door
+        for q in (-1, 1): chunk(s.m, r, (a + q*mw*.98*k, b, mh*k - .25), (2.3, 2.2, 1.7), r.choice(mats), r.uniform(-8, 8), 0, q*r.uniform(36, 46), cuts=6)
+    for y in np.arange(4, ey + 3, 2.1):      # the roof, block beside block
+        A, B = (-14, 14) if y < 20 else (mid(y) - mw - 1.5, mid(y) + mw + 1.5); x = A + r.random()
+        while x < B: q = r.uniform(2.0, 3.4); chunk(s.m, r, (x + q/2, y + r.uniform(-.5, .5), H(x + q/2, y) + .75 + r.uniform(-.25, .35)), (q*1.3, 3.0, r.uniform(1.3, 2.0)), r.choice(mats), r.uniform(-25, 25), r.uniform(-9, 9), r.uniform(-9, 9), cuts=7); x += q
+    for _ in range(hang):      # dripstone in groups, never over the two
+        x, y = r.uniform(-11, 11), r.uniform(12.5, 19.5)
+        if wave(x, y, .33, 7) > -.05:
+            for k in range(r.choice((1, 2, 3))): a = (x + r.uniform(-.7, .7)*k, y + r.uniform(-.5, .5)*k); h = r.uniform(.5, 1.5)*(1 if k else 1.25); drip(s.m, r, (*a, H(*a) + .1), h + .25, .13 + .13*h, r.choice(mats), True)
+    return s, high, H, ink, ground
+def boulders(s, L, high, mats, edge=.035):
+    """Fallen blocks at places (x, y, size)."""
+    for x, y, k in L: chunk(s.m, s.r, (x, y, high(x, y) + k*.26), (k*s.r.uniform(1.0, 1.35), k*s.r.uniform(.85, 1.1), k*s.r.uniform(.72, .95)), s.r.choice(mats), s.r.uniform(0, 360), s.r.uniform(-12, 12), s.r.uniform(-12, 12), edge=min(edge, k*.06)); s.feet.append((x, y, k*1.15))
+def grit(s, high, mats, n, x1=13, y1=17, big=.13, light=1):
+    """Chips on the ground: few, in groups, none where the two stand."""
+    kinds = []
+    for i in range(5): m = Model(f'chip{i}'); chunk(m, s.r, (0, 0, .28), (1.3, 1, .7), mats[i % len(mats)], edge=.07, cuts=5); kinds.append(part(m, floor=0))
+    for _ in range(n):
+        x, y = s.r.uniform(-x1, x1), s.r.uniform(-4, y1)
+        for _ in range(s.r.choice((1, 1, 2, 3))):
+            if free(x, y, .2): s.add(s.r.choice(kinds), (x, y, high(x, y) - .01), s.r.uniform(0, 360), s.r.uniform(.03, big)*s.r.uniform(.5, 1), light=light)
+            x += s.r.uniform(-.5, .5); y += s.r.uniform(-.4, .4)
+def dusk_end(s, x, y, c, wide=2.6, tall=3.0):
+    """Where the passage ends: soft light, brightest low in the middle, nothing one could look into."""
+    n = 14; X, Z = np.meshgrid(np.linspace(-1, 1, n), np.linspace(0, 1, n)); P = np.column_stack([x + X.ravel()*wide*1.4, np.full(n*n, y), Z.ravel()*tall*1.5 - .2]); k = np.clip(1.0 - .95*np.hypot(X*1.15, (Z - .22)*1.35).ravel()**1.1, .10, 1); i = np.arange(n*n).reshape(n, n); a, b, c_, d = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel(); s.S.setdefault('HD_lamp__' + c, []).append((P, np.tile((0., -1, 0), (n*n, 1)), np.zeros((n*n, 2)), np.column_stack([k, k, k, np.zeros(n*n)]), np.stack([a, b, c_, a, c_, d], 1).ravel()))
+def closed(s): bad = shut(s); assert not bad, f'{s.name}: {len(bad)} looks meet nothing, such as {bad[:3]}'
+
 @stage
 def cave():
-    """A cavern of dripstone, open at the back into a hall of blue mist, with shining crystals."""
-    s = Stage('cave', 53); r = s.r; wall, mist = (.66, .60, .60), (.16, .30, .42)
-    up = [spike(f'up{i}', i, (1.5, 2.4, 3.6, 1.0)[i], (.5, .7, .95, .5)[i], 'rock_grey__c8b8b0') for i in range(4)]; down = [spike(f'down{i}', i + 5, (1.6, 2.6, 3.8, 1.1)[i], (.42, .55, .8, .4)[i], 'rock_grey__c0b0ac', True) for i in range(4)]; stones = [rock(f'stone{i}', i + 1, 'rock_grey__cabab0') for i in range(3)]
-    def gem(n, seed, c):
-        m = Model(n); q = random.Random(seed)
-        for i in range(6): a = q.uniform(0, 6.28); t = q.uniform(.05, .5) if i else .05; h = q.uniform(.6, 1.2)*(1.5 if not i else 1); R = .16*h**.6; m.lathe([(R*.8, -.1), (R, .08), (R*.95, h*.75), (0, h)], (0, 0, 0), c, 6, smooth=False, M=Matrix.Translation((math.cos(a)*.3*min(i, 1), math.sin(a)*.3*min(i, 1), 0)) @ Matrix.Rotation(t, 4, V((-math.sin(a), math.cos(a), 0))))
-        p = part(m, floor=0); [x[3].__setitem__((slice(None), slice(0, 3)), x[3][:, :3]*(.45 + .55*np.clip(x[1] @ np.array((-.5, -.4, .77)), 0, 1))[:, None]) for x in p.values()]; return p
-    gems = [gem('gem0', 1, 'lamp__48dce8'), gem('gem1', 4, 'lamp__6cb0f4'), gem('gem2', 7, 'lamp__58e8c8')]
-    for x, y, i in ((-10.6, 15.6, 2), (-14.8, 15.4, 2), (10.8, 16, 2), (15.6, 14.5, 2), (-8.4, 16.4, 0), (8.0, 16.8, 1), (-17, 11, 1), (17, 10.5, 1), (-12.4, 12.2, 3), (13, 11.6, 0), (-15.8, 6, 0), (16.6, 5, 3), (-5.6, 24, 1), (6.4, 26, 2), (-9, 32, 2), (11, 34, 2), (1.5, 36, 1)): k = r.uniform(.9, 1.2); s.add(up[i], (x, y, -.12), r.uniform(0, 360), k, tint=mix((.95, .92, .92), (.30, .50, .66), smooth(16, 40, y))); s.feet.append((x, y, 1.3*k))
-    for x, y, i, k in ((-11.6, 14.4, 0, 1.0), (11.6, 14.6, 1, 1.1), (-17.5, 14.2, 1, 1.4), (18, 13, 0, 1.3), (-7.2, 25, 2, 1.2), (8.6, 24, 0, 1.2), (-14.4, 8.8, 2, .8), (14.6, 8, 2, .8), (-4, 38, 1, 1.6), (6, 41, 0, 1.7)): s.add(gems[i], (x, y, -.02), r.uniform(0, 360), k)
-    for x, y, k in ((-9.6, 13.4, .7), (9.4, 13.8, .8), (-13, 10.2, .9), (12.8, 9.6, .7), (-15, 3.6, 1.0), (15.4, 2.4, 1.1), (-7.0, 17.4, .5), (6.6, 18.2, .5), (-10.4, 6.2, .3), (10.2, 5.8, .32)): s.add(r.choice(stones), (x, y, -.06), r.uniform(0, 360), k); s.feet.append((x, y, k*1.7))
-    for _ in range(60): x, y = r.uniform(-17, 17), r.uniform(7, 30); s.add(r.choice(down), (x, y, 11.6 - 1.4*smooth(6, 24, abs(x))), r.uniform(0, 360), r.uniform(.8, 1.7), light=.62)
-    cavern(s, 'rock_grey', wall, (.80, .70, .62), mist, open_=7.5)
-    crag(s, [(-34, 40), (-14, 46), (14, 46), (34, 40)], lambda x, y: -.5, lambda x, y: 14, 'rock_grey', 1.2, 3, 4, .05, 1, lambda x, y, z, c: tuple(q*(.30 + .75*c)*(.55 + .75*math.exp(-((x - 1)/11)**2 - ((z - 3.5)/5)**2)) for q in (.34, .72, .92)), seed=9)
-    for x, y, k, d in ((-5.2, 30, 1.2, .5), (6.6, 32, 1.3, .55), (-1.5, 40, 1.1, .8), (10.4, 38, 1.4, .75), (-10, 37, 1.4, .7), (3.6, 43, .9, .95)):      # columns grown together from below and above
-        c = mix((.52, .54, .60), (.30, .58, .74), d); s.add(up[2], (x, y, -.3), x*40, k*1.3, k*2.1, tint=c); s.add(down[2], (x, y, 12.4), x*70, k*1.2, k*1.7, tint=c)
-    for a in (-1, 1): line = [(a*7.5, 19.5), (a*11, 27), (a*15, 38), (a*24, 46)]; crag(s, line if a > 0 else line[::-1], lambda x, y: -.4, lambda x, y: 13, 'rock_grey', 1.0, 2.6, 3, .02, 1, lambda x, y, z, c: tuple(c*q for q in mix((.40, .42, .48), (.20, .38, .52), smooth(20, 44, y))), seed=12 + a)
-    pebble = rock('pebble', 4, 'rock_grey__cabab0', 1, lumps=1)
-    for _ in range(110):
-        x, y = r.uniform(-14, 14), r.uniform(-4, 17)
-        if free(x, y, .2): s.add(pebble, (x, y, -.01), r.uniform(0, 360), r.uniform(.03, .13), light=.85)
-    s.save()
+    """A hall of big grey-violet blocks; at the back a passage into blue dusk, where light falls in."""
+    mats = ['cave_wall', 'cave_wall__e6e2e4', 'cave_wall__d2d4de', 'cave_wall__f4ead8']; s, high, H, ink, ground = grotto('cave', 53, mats, ((.66, .60, .58), (.60, .62, .76), (.09, .25, .44), (.34, .56, .68)), (6.4, 2.3, 3.7), [(6.4, 20), (7.3, 25), (8.9, 31), (10.6, 37), (12.0, 42)]); r = s.r
+    boulders(s, [(-9.6, 13.6, 1.5), (-8.2, 12.9, .7), (-11, 8.6, 1.2), (-10.3, 7.7, .5), (9.9, 13.2, 1.3), (11.4, 9.6, 1.6), (10.5, 8.6, .6), (-11.6, 2.6, 1.5), (11.9, 3.0, 1.3), (-4.6, 18.3, .9), (-5.6, 17.6, .5), (2.9, 18.6, .8), (9.3, 21.5, .6), (5.6, 27, .7), (10.4, 30.5, .8)], high, mats)
+    for x, y, h, k in ((-7.0, 16.4, 2.3, .62), (-7.9, 15.5, 1.1, .42), (-10.9, 11.6, 1.8, .58), (-1.9, 18.6, 1.5, .45), (-1.1, 18.1, .7, .28), (10.9, 11.9, 2.1, .60), (11.7, 11.2, .9, .36), (3.3, 17.6, .8, .30), (-12.1, 5.6, 1.5, .55), (12.6, 5.6, 1.6, .5), (6.0, 24, .9, .3), (9.9, 27, 1.3, .36)): drip(s.m, r, (x, y, high(x, y) - .12), h, k, r.choice(mats)); s.feet.append((x, y, k*2.4))
+    drip(s.m, r, (-4.4, 18.9, -.1), 3.0, .70, mats[1], tip=.34); drip(s.m, r, (-4.4, 18.9, H(-4.4, 18.9) + .2), 3.0, .62, mats[1], True, tip=.40); s.feet.append((-4.4, 18.9, 1.5))      # grown together: a pillar
+    s.flush(ink, floor=0, reach=1.1)
+    for i, (x, y, k) in enumerate(((-7.0, 13.9, .66), (8.7, 12.5, .58), (9.6, 24.5, .7))):
+        m = Model(f'gem{i}'); q = random.Random(i + 2)
+        for j in range(5): a = q.uniform(0, 6.28); w = q.uniform(.15, .5) if j else .06; h = q.uniform(.5, 1)*(1.45 if not j else 1); R = .13*h**.5; m.lathe([(R*.8, -.15), (R, .06), (R*.9, h*.72), (0, h)], (0, 0, 0), ('lamp__3f9fae', 'lamp__4a86b8', 'lamp__3f9fae')[i], 6, smooth=False, M=Matrix.Translation((math.cos(a)*.2*min(j, 1), math.sin(a)*.2*min(j, 1), 0)) @ Matrix.Rotation(w, 4, V((-math.sin(a), math.cos(a), 0))))
+        p = part(m, floor=0); [x_[3].__setitem__((slice(None), slice(0, 3)), x_[3][:, :3]*(.35 + .65*np.clip(x_[1] @ np.array((-.5, -.4, .77)), 0, 1))[:, None]) for x_ in p.values()]; s.add(p, (x, y, high(x, y) - .02), i*70, k)
+    grit(s, high, mats, 46, light=.62); s.sheet('cave_floor', spread((-14, 14), (-26, 30), .5), spread((-5, 22), (-24, 50), .5), high, ground); dusk_end(s, 12.3, 44.5, '86b2c6'); closed(s); s.save()
+
+@stage
+def cave_red():
+    """Inside Reversal Mountain: warm dark rock, a few splits in the ground with embers deep in them."""
+    mats = ['cave_wall', 'cave_wall__ecd8cc', 'cave_wall__d8c8c6', 'cave_wall__f6dcc0']; s, high, H, ink, ground = grotto('cave_red', 88, mats, ((.50, .315, .235), (.60, .35, .27), (.20, .085, .10), (.50, .20, .09)), (4.9, 2.9, 3.4), [(4.9, 20), (5.4, 25), (6.9, 31), (9.0, 36), (10.6, 41)], 30); r = s.r
+    boulders(s, [(-9.9, 12.2, 1.9), (-8.3, 12.9, .8), (-8.9, 11.0, .5), (-11.6, 6.4, 1.3), (10.6, 12.6, 1.8), (9.2, 13.4, .7), (11.9, 7.2, 1.4), (-11.9, 1.6, 1.3), (12.1, 1.4, 1.6), (-3.2, 18.4, 1.3), (-1.9, 18.0, .6), (1.3, 18.9, .7), (-6.8, 16.6, 1.0), (7.9, 22.5, .8), (3.6, 26, .7), (8.9, 30, .9)], high, mats)
+    for x, y, h, k in ((-7.9, 15.0, 1.5, .62), (-5.0, 18.4, 2.0, .6), (10.9, 10.4, 1.3, .5), (8.6, 17.0, 1.7, .5), (-12.2, 9.2, 1.7, .6), (12.6, 4.4, 1.2, .5)): drip(s.m, r, (x, y, high(x, y) - .12), h, k, r.choice(mats), tip=.14); s.feet.append((x, y, k*2.4))
+    s.flush(ink, floor=0, reach=1.1); cracks = [([(-9.4, 9.6), (-8.0, 10.3), (-6.9, 10.1), (-5.6, 11.4), (-4.4, 11.6)], .13), ([(-6.9, 10.1), (-6.5, 9.0), (-5.9, 8.5)], .07), ([(7.2, 9.9), (8.3, 10.5), (9.0, 11.8), (10.2, 12.0)], .11), ([(-2.6, 15.6), (-1.2, 14.9), (.4, 15.6), (1.5, 15.2)], .10), ([(7.4, 3.6), (8.6, 4.3), (9.6, 4.2), (10.9, 5.3)], .10), ([(-9.9, 3.0), (-8.9, 2.6), (-8.2, 3.1)], .07), ([(5.3, 21.5), (4.6, 24), (5.9, 26.5), (6.1, 29)], .16)]
+    def warm(x, y):      # the ground beside a split takes a little of its colour
+        c = ground(x, y); d = min(math.hypot(x - a, y - b) for L, _ in lines for a, b in L); g = .10*math.exp(-(d/.55)**2); return (min(1, c[0] + g), c[1] + g*.30, c[2] + g*.08)
+    lines = [([tuple(V(a).lerp(V(b), i/4)) for a, b in zip(L, L[1:]) for i in range(5)], w) for L, w in cracks]
+    for L, w in cracks: crack(s, L, high, 'lamp__74290c', 1.5*w)
+    grit(s, high, [f'{q.partition("__")[0]}__c09a84' for q in mats], 52, light=.62); s.sheet('cave_floor', spread((-14, 14), (-26, 30), .4), spread((-5, 22), (-24, 50), .4), high, warm); slide(s, 'cave_floor', .37, .55); dusk_end(s, 10.8, 43.5, '9a4a30', 2.8, 2.8); closed(s); s.save()
+
+@stage
+def volcano():
+    """Dry land at the foot of Reversal Mountain: red soil, low ledges, cliffs in layers on both sides, the mountain behind."""
+    s = Stage('volcano', 31); r = s.r; rock_ = ['cave_wall__b0694e', 'cave_wall__a25c44', 'cave_wall__be7c5c', 'cave_wall__92503e']; ash = ['cave_wall__8c8684', 'cave_wall__7c7676', 'cave_wall__9c948e']
+    Lx = lambda y: float(np.interp(y, [4, 9, 14, 21, 32, 50], [-30, -19, -11.6, -9.6, -12.5, -26])); Rx = lambda y: float(np.interp(y, [2, 8, 13, 19, 30, 48], [30, 19.5, 13.2, 11.0, 14.5, 30])); way = [(-2.6 + 2.0*math.sin(t*3.2) + 3.4*t, 15 + 44*t) for t in np.linspace(0, 1, 50)]; at = lambda y: way[min(49, max(0, round((y - 15)/44*49)))][0]
+    def ledge(x, y): return min(y - 15.2 - 1.2*math.sin(x*.35 + 1), x + 9.5, 2.6 - x - .2*(y - 15))      # a low step in the plain
+    def mountain(x, y):
+        """An old cone with a broken rim, worn into steps."""
+        d = math.hypot(x - 17, (y - 88)*1.35); a = math.atan2(y - 88, x - 17); h = 26*max(0, 1 - d/62)**1.5*(1 + .09*math.sin(a*7 + 1) + .07*math.sin(a*13)) + .9*wave(x, y, .10, 5); rim = 17.4 + 1.6*wave(x, 0, .22, 6) + 2.2*math.exp(-((x - 11)/2.6)**2) - 2.6*math.exp(-((x - 19.5)/3.2)**2) + 1.0*math.exp(-((x - 27)/3)**2); h = min(h, rim); far = 8.5*max(0, 1 - math.hypot(x + 46, (y - 90)*1.3)/38)**.8 + 5.5*max(0, 1 - math.hypot(x - 84, (y - 90)*1.3)/34)**.8; h = max(h, far); q = 2.7; k = h/q + .22*wave(x, y, .07, 9); f = k - math.floor(k); return q*(math.floor(k) + .22*f + .78*smooth(.58, .84, f))*smooth(44, 58, y)
+    def high(x, y):
+        h = .10*wave(x, y, .30)*smooth(6, 11, math.hypot(x*.8, y - 4)) + .5*smooth(20, 44, y) + .50*smooth(0, .25, ledge(x, y)); return h + 4.3*smooth(1.0, 2.0, Lx(y) - x) + 3.2*smooth(1.0, 2.0, x - Rx(y))
+    def strata(edge, sign, layers, y0, y1):
+        """A cliff in layers, each set back from the one below, its slabs longer than high."""
+        z = -.25
+        for i, h in enumerate(layers):
+            L = [(edge(y) + sign*(.15 + .55*i), y) for y in np.arange(y0, y1, 1.0)]; L = L if sign < 0 else L[::-1]; p_, far = along(L); u = -r.random()*2
+            while u < far: w = r.uniform(2.0, 4.6); p, d, o = p_(u + w/2); q = p + o*r.uniform(-.18, .30); chunk(s.m, r, (q.x, q.y, z + h/2 + (.5 if q.y > 30 else 0)), (w*1.18, 2.6, h*1.20), rock_[(i + r.choice((0, 0, 1))) % 4], math.degrees(math.atan2(d.y, d.x)) + r.uniform(-7, 7), r.uniform(-3, 3), r.uniform(-2, 2), cuts=7, edge=.05, low=.72, high=.92); u += w
+            z += h
+    strata(Lx, -1, (1.5, .8, 1.3, .95), 5, 42); strata(Rx, 1, (1.1, 1.3, .9), 3, 40)
+    x = -9.3
+    while x < 2.2: w = r.uniform(1.0, 2.2); y = 15.1 + 1.2*math.sin((x + w/2)*.35 + 1); chunk(s.m, r, (x + w/2, y + .35, .22), (w*1.2, 1.0, .68), r.choice(rock_[:3]), math.degrees(math.atan(.42*math.cos((x + w/2)*.35 + 1))) + r.uniform(-6, 6), cuts=6, edge=.035, low=.74, high=.94); x += w
+    boulders(s, [(-8.9, 11.9, 1.5), (-7.6, 12.6, .6), (-10.6, 8.4, .9), (10.4, 11.2, 1.3), (9.3, 11.9, .55), (11.9, 6.8, 1.0), (4.2, 18.4, .9), (5.1, 17.9, .45), (-5.2, 20.5, .8), (7.6, 24, 1.2), (-10.9, 2.2, .7), (11.4, 1.6, .8)], high, ash); boulders(s, [(-9.9, 12.9, 1.1), (11.3, 12.4, 1.0), (-7.9, 9.3, .35), (8.6, 8.9, .4), (-6, 27, 1.1), (8.8, 29, 1.4)], high, rock_)
+    boulders(s, [(-10.5, -9.5, 5.5), (-15.5, -6, 6), (12.5, -9, 5)], lambda x, y: 0, rock_)      # behind the camera: their shadows lie in front
+    haze = lambda y: smooth(26, 95, y)*.62; air = (.50, .45, .52); s.flush(lambda x, y, z: mix((1, 1, 1), air, haze(y)*.8), floor=0, reach=1.0)
+    def soil(x, y):
+        k = .92 + .24*wave(x, y, .15) + .10*wave(x, y, .42, 2); c = mix((.66, .50, .78), (.53, .40, .66), smooth(-.25, .35, wave(x, y, .10, 4))); q = shade_of(s.feet, x, y); return mix(tuple(a*k*q for a in c), air, haze(y))
+    s.sheet('dirt_path', spread((-20, 20), (-110, 110), .42), spread((-7, 24), (-14, 60), .42), high, soil)
+    s.ribbon('dirt_path', way, lambda t: 2.3 + .5*math.sin(t*11), high, lambda x, y: tuple(.78*q for q in soil(x, y)), up=.03)
+    def face(x, y): h = mountain(x, y); k = (.80, 1.08, .92, 1.16, .84)[int(h/2.7 + 9) % 5] + .10*wave(x, y, .12, 8); return mix(tuple(k*q for q in (.66, .29, .18)), air, haze(y))
+    s.sheet('cave_top', list(np.arange(-112, 113, 1.5)), list(np.arange(44, 99.5, 1.0)), lambda x, y: mountain(x, y) - .2 + .6*smooth(44, 47, y), face); hewn(s, 'cave_top')
+    grit(s, high, [rock_[0], ash[0], rock_[2]], 60, y1=20, big=.15); s.tuft = [fern(f'tuft{i}', i + 9, (.24, .17, .32)[i], (9, 8, 10)[i], 'leaf_flat__c8a860', .34, .035, .13) for i in range(3)]; straw = (1, .96, .86)
+    for x, y, n in ((-8.3, 10.9, 7), (-10.2, 7.3, 6), (8.3, 10.6, 6), (10.9, 9.4, 7), (-6.3, 14.4, 5), (3.6, 17.4, 6), (-7.2, 3.2, 5), (8.0, 3.6, 5), (-6.6, 5.4, 3), (6.2, 13.6, 4), (-9, .2, 4), (10, -.4, 4), (0, 16.9, 4), (-2.8, 20, 5)):
+        for _ in range(n): p = (x + r.gauss(0, .42), y + r.gauss(0, .30)); free(*p) and s.add(r.choice(s.tuft), (*p, high(*p) - .015), r.uniform(0, 360), r.uniform(.7, 1.5), tint=straw)
+    for (x, y), R in SPOTS:
+        for i in range(9): a = r.uniform(0, 6.28); s.add(r.choice(s.tuft), (x + math.cos(a)*R*1.08, y + math.sin(a)*R*1.05, -.01), r.uniform(0, 360), r.uniform(.5, .9), tint=straw)
+    dry = [read(f'{REAL}/hd_dry_{k}.glb') for k in 'abc']
+    for x, y, k in ((-9.4, 10.3, 1.9), (-8.5, 9.9, .9), (-6.9, 13.9, 1.1), (9.9, 9.6, 1.7), (-11.9, 5.0, 1.5), (12.9, 4.0, 1.9), (12.1, 4.6, .9), (-3.7, 17.3, 1.2), (6.2, 21, 1.5), (-7.4, 24, 1.4)): s.add(r.choice(dry), (x, y, high(x, y) - .02), r.uniform(0, 360), k)
+    s.sky(); s.save()
 
 @stage
 def water():
@@ -419,6 +509,6 @@ if __name__ == '__main__':
     for n in [x for x in a if x[0] != '-'] or list(ALL):
         try:
             if not only: ALL[n]()
-            if see or only: look_from(n, f'{ROOT}/pictures/draft/bs_{n}_b.png')
+            if see or only: look_from(n, f'{ROOT}/pictures/draft/bs_{n}_b.png', stand='stand_' + n if os.path.exists(f'{ROOT}/art/world/stands/stand_{n}.png') else None)
         except Exception: import traceback; traceback.print_exc(); bad.append(n)      # one with a fault does not stop the others
     if bad: print('FAILED', *bad, flush=True); sys.exit(1)

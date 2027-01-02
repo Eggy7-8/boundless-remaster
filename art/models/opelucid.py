@@ -77,7 +77,7 @@ def dome(m, s=STEEL):
     A, B, C = G12(), G12(.855), G12(.62); s.foot(m, A, .25); shell(m, A, .5, B, 1.25, s.pale); belt(m, B, 1.18, 1.32, .05, s.trim); shell(m, B, 1.3, A, 3.0, [s.deep, s.deep, S_('3f6f8e')]); ribs(m, B, 1.3, A, 2.95, .09, s.wall)
     belt(m, A, 2.92, 3.06, .07, s.trim); belt(m, A, 3.06, 3.11, .03, LINE, 0); shell(m, A, 3.05, A, 4.7, s.wall); ribs(m, A, 3.05, A, 4.7, .13, s.pale)
     for M, w, _, h in sides(A, 3.1, A, 4.7):
-        for x in spread(w, max(1, round(w/.9))): m.box((x - .36, -.05, .36), (x + .36, .0, 1.24), s.pale, .02, M=M); s.window(m, M, x, .80, .44, .42)
+        for x in spread(w, max(1, round(w/.9))): m.box((x - .36, -.015, .36), (x + .36, .0, 1.24), s.pale, 0, M=M); s.window(m, M, x, .80, .44, .42)
     belt(m, A, 4.66, 4.84, .10, s.trim); shell(m, A, 4.84, C, 6.25, [S_('48a4cc'), S_('68bcdc'), S_('8cd0e8')]); ribs(m, A, 4.84, C, 6.25, .11, s.trim)
     for t in (1/3, 2/3): belt(m, mix(A, C, t), 4.84 + 1.41*t - .025, 4.84 + 1.41*t + .035, .015, s.pale, 0)
     belt(m, C, 6.2, 6.34, .06, s.trim); shell(m, C, 6.34, G12(.24), 6.62, S_('bcd4e4')); belt(m, G12(.24), 6.58, 6.72, .04, s.pale); belt(m, G12(.18), 6.7, 6.75, 0, LINE, 0)
@@ -121,7 +121,7 @@ def hexa(m, s):
     s.cornice(m, A, 2.60, 2.90); shell(m, A, 2.9, A, 5.1, s.wall); ribs(m, A, 2.9, A, 5.1, .14, s.trim); s.door(m, .5, -1.44, -.92, -.96)
     for M, w, _, h in sides(A, 2.9, A, 5.1):
         for x in spread(w - .16, 2 if w > 1.9 else 2):
-            if s is STEEL: m.box((x - .42, -.04, .36), (x + .42, 0, 1.84), s.pale, .02, M=M); [s.window(m, M, x, z, .50, .17) for z in (.68, 1.10, 1.52)]
+            if s is STEEL: m.box((x - .42, -.015, .36), (x + .42, 0, 1.84), s.pale, 0, M=M); [s.window(m, M, x, z, .50, .17) for z in (.68, 1.10, 1.52)]
             else: s.window(m, M, x, 1.10, .50, 1.06)
     if s is STONE:
         for M, w, _, h in list(sides(A, .5, A, 2.7))[2:]: [s.window(m, M, x, 1.15, .36, .72) for x in spread(w - .2, 2)]

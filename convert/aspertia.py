@@ -38,7 +38,7 @@ UNIT = 16                                        # DS units to a tile; a tile is
 rom = Rom(sys.argv[1]); N = {k: rom.narc(v) for k, v in dict(zones='a/0/1/2', land='a/0/0/8', matrix='a/0/0/9', sets='a/0/1/4', people='a/1/2/6',
     story='a/0/0/3', scripts='a/0/5/6', actors='a/0/4/7', sprites='a/0/4/8', effects='a/0/7/4', out_props='a/2/2/5', in_props='a/2/2/6', out_tex='a/1/7/4', in_tex='a/1/7/5').items()}
 areas = rom.file('a/0/1/3'); lenses = castelia.cameras(rom)
-materials = {}; season_mats = {}; done = {}; lamps = {}; sprites = {}
+materials = {}; season_mats = {}; done = {}; lamps = {'o15_286': [[x, 2.6, z] for x in (0, 15) for z in (0, 7)], 'o15_303': [[0, 2.6, 0]]}; sprites = {}      # lamps: Village Bridge's have no painted glow that tells where their light is
 
 def height_tables():
     """The game's own ground slopes and heights, found in its code by how they start."""
@@ -190,10 +190,12 @@ def piece(file, zone, ox, oz, seen=None):
     models += [dict(models[0], mesh=m) for m in done[models[0]['mesh']]]
     if models[0]['mesh'] in lamps: models[0]['lamps'] = lamps[models[0]['mesh']]
     if models[0]['mesh'] + '_far' in done: models.append(dict(models[0], mesh=models[0]['mesh'] + '_far'))
+    iced = Bundle({266: 66, 270: 67}[driftveil.ICE[file]], True) if file in driftveil.ICE else B      # the frozen city has an area of its own, whose Center is another
     for i in range(U32(placed, 0)):
         x, y, z = (v/4096/UNIT for v in struct.unpack_from('<3i', placed, 4 + i*16)); yaw = U16(placed, 16 + i*16)*360/65536; n = struct.unpack_from('>H', placed, 18 + i*16)[0]
         if outdoor and n in BACKDROPS: continue
         if n in B.info: models += B.place(n, cx + x, y, cz - z, yaw, T)    # north is plus here, unlike everywhere else
+        elif n in iced.info: models += iced.place(n, cx + x, y, cz - z, yaw, T)
         else: print('  prop', n, 'is not in bundle', B.tag)
     if not grounds: return models, 0, 0, []
     w, h, tiles = tiles_of(grounds[0]); return models, w, h, tiles
