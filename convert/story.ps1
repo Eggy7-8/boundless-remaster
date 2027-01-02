@@ -45,9 +45,12 @@ $pieces = @(    # what it should reach, and the way there
     @(412, '+: rN:36,57 W1 G rN:z536 W1 G +: rN:26,25 W1 G rN:z412 W1 G'),
     @(370, '+:P430:80 rN:48,11 W1 G W1 G +: rN:z372 W1 G rN:z370 W1 G'),
     @(406, '+: rN:z406 W1 G'),
-    @(406, '+:P430:80 rN:27,11 W1 G W2 G W2 G +: rN:9,26 W1 G W2 G'),   # the tale of the Giant Chasm, then Hugh at the hero's side against Zinzolin
-    @(255, '+: rN:z368 W1 G rN:z255 W1 G rN:60,32 W1 G W1 G'),   # Stonewall on the Village Bridge
-    @(120, '+: rN:z365 W1 G rN:z120 W1 G rN:56,45 W1 G W2 G')
+    @(406, '+:P430:80 rN:27,11 W1 G W2 G W2 G +: rN:z406 W1 G W1 G +: rN:9,26 W1 G W2 G'),   # the tale of the Giant Chasm, then Hugh at the hero's side against Zinzolin
+    @(255, '+: rN:z368 W1 G +: rN:z369 W1 G rN:z255 W1 G rN:60,32 W1 G W1 G'),   # Stonewall on the Village Bridge
+    @(120, '+: rN:z366 W1 G rN:z365 W1 G +: rN:z133 W1 G rN:z120 W1 G rN:56,45 W1 G W2 G'),
+    @(120, '+:P430:80 rN:z121 W1 G rN:23,52 W1 G W2 G rN:p1 A W1 G W2 G rN:15,28 W1 G rN:15,27 W1 G +: rN:10,20 W1 G rN:p2 A W1 G W2 G rN:5,16 W1 G rN:11,19 W1 G +: rN:16,25 W1 G rN:p5 A W1 G W2 G rN:10,21 W1 G rN:17,24 W1 G +:P445:80 rN:p6 A W1 G W2 G rN:15,22 W1 G rN:17,26 W1 G rN:11,21 W1 G rN:z120 W1 G W2 G'),   # Opelucid's Gym: the left side of both levels; arrows 15,27 north, 10,20 and 16,25 west, and so back. Drayden waits outside
+    @(120, '+: rN:34,43 W1 G W1 G +: rN:34,35 W1 G W1 G +: rN:z123 W1 G W14 G W2 G W2 G'),   # Drayden's house, and the city under ice
+    @(120, '+:P430:80 rN:p2 A W1 G rN:p3 A W1 G +: rN:p4 A W1 G W2 G +: rN:p1 A W1 G W2 G +: rN:56,45 W1 G W3 G W2 G')   # three Grunts, Zinzolin, the Shadow Triad; chapter 2 ends
 )
 if ($Only) # one piece, with a save of its own so that several can run side by side
 {

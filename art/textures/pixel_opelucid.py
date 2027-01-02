@@ -1,6 +1,6 @@
 """Opelucid City's surfaces as pixel art, 32 pixels a metre -> art/textures/px/op_*.png. Each is the old picture's pattern drawn anew, so it lies where the old one lay.
   python art/textures/pixel_opelucid.py
-op_plate, op_road, op_kerb: Black 2's steel plates, dark road, kerb with a line of light; op_slab, op_cobble, op_coping, op_wall: White 2's old stone; *_ice: the same under frost; op_ice: the sheet of ice, op_gem: the crystals."""
+op_plate, op_road, op_kerb: Black 2's steel plates, dark road, kerb with a line of light; op_slab, op_cobble, op_coping, op_wall: White 2's old stone; *_ice: the same under frost; op_ice: the sheet of ice, op_snow: the snow on it, op_gym: the Gym's walls, op_gem: the crystals."""
 import os, sys; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pixel import HERE, Image, Sheet, math, noise, np, ramp, random
 H = lambda *c: np.array([[int(x[i:i+2], 16) for i in (0, 2, 4)] for x in c], float)
@@ -74,6 +74,11 @@ def ice():
         x, y, l = r.randrange(n), r.randrange(n), r.randrange(4, 13)
         for i in range(l): a[(y - i) % n, (x + i) % n] = 5; a[(y - i + 1) % n, (x + i) % n] = 5 if l > 9 else a[(y - i + 1) % n, (x + i) % n]
     return a
+def snow():
+    """Two metres of wind-packed snow: soft steps of blue shade, a few glints."""
+    a = np.full((64, 64), 2); g = noise(64, 32, 21)*.6 + noise(64, 16, 22)*.4; a[g < .40] = 1; a[g > .58] = 3; a[g < .28] = 0; r = random.Random(5)
+    for _ in range(18): a[r.randrange(64), r.randrange(64)] = 4
+    return a
 def gem():
     """Two metres of crystal: calm, a few slanting planes of light inside, hair cracks."""
     a = np.full((64, 64), 3); r = random.Random(6)
@@ -84,13 +89,27 @@ def gem():
         x, y = r.randrange(64), r.randrange(64)
         for i in range(r.randrange(5, 12)): a[y % 64, x % 64] = 5; y -= 1; x += r.choice((0, 1, 1))
     return a
+def gym():
+    """The Gym's shaft: four by four carved tiles of 2.2 m, worn, in two heights; plain grooves for a pattern."""
+    a = np.full((256, 256), 1); r = random.Random(8)
+    for j in range(4):
+        for i in range(4):
+            X, Y = i*64, j*64; t = 4 if (i + j*3) % 4 in (1, 2) else 3; q = np.full((64, 64), t); q[:3] = 0; q[:, :3] = 0; q[3:5, 3:] = t + 2; q[3:, 3:5] = t + 1; q[61:, 3:] = 1; q[3:, 62:] = 1; q[10:12, 10:56] = t - 1; q[54:56, 10:56] = t + 1; q[10:56, 10:12] = t - 1; q[10:56, 54:56] = t + 1
+            if (i + j*2) % 4 < 2:      # every second pair of tiles has a stepped diamond cut into it
+                for y in range(18, 47, 2):
+                    for x in range(18, 47, 2):
+                        d = abs(x - 32) + abs(y - 32)
+                        if d in (12, 14) or d <= 2: q[y:y + 2, x:x + 2] = t - 2 if y < 32 else t + 1
+            for _ in range(3): x, y, n = r.randrange(6, 52), r.randrange(6, 56), r.randrange(4, 9); [q.__setitem__((min(63, y + k//2), x + k), 1) for k in range(n)]
+            a[Y:Y + 64, X:X + 64] = q
+    return a
 def frost(a, R, seed, much=.50):
     """The same under frost: paler and bluer, white where it lies thick (its border in steps of two pixels)."""
     n = len(a); g = noise(n//2, n//8, seed)*.6 + noise(n//2, n//16, seed + 1)*.4; g = np.kron(g, np.ones((2, 2))); C = R[a]; grey = C.mean(-1, keepdims=True); C = (grey*.5 + C*.5)*.50 + np.array([196, 216, 234])*.50; C[g > much] = C[g > much]*.68 + np.array([232, 242, 250])*.32; return C
 if __name__ == '__main__':
-    K = H('2fb4bc', '1d6a76', '3f7f88', '7fa4a6', '93b6b4', 'a2c4c0', 'b8d6d0', '54646f', '5a6876', '6b7a88')      # light, groove, its side, ... plate; 7-9: the road's rim
+    K = H('3a9ca6', '1d6a76', '3f7f88', '7fa4a6', '93b6b4', 'a2c4c0', 'b8d6d0', '54646f', '5a6876', '6b7a88')      # light, groove, its side, ... plate; 7-9: the road's rim
     ROAD = H('748494', '56636f', '5f6d7b', '64727f', '586571'); STONE = H('5a5440', '7c7454', 'a4956a', 'b8a878', 'c6b688', 'd4c698', '6f9050', '86a860'); GREY = H('565448', '6e6c5c', '8c8672', '9e9884', 'aca692', 'bcb6a0', '5f8a58', '7aa06c'); WALL = H('3e3a34', '4c473e', '68614f', '777060', '857e6c', '948c78')
     sheets = dict(plate=(plate(), K), road=(road(), ROAD), kerb=(kerb(), K), slab=(slab(), STONE), cobble=(cobble(), GREY), coping=(coping(), GREY), wall=(wall(), WALL))
     for i, (n, (a, R)) in enumerate(sheets.items()): save('op_' + n, a, R); Image.fromarray(np.clip(frost(a, R, 20 + 2*i, .58 if len(a) > 32 else 9), 0, 255).astype('uint8')).save(f'{HERE}/px/op_{n}_ice.png')
-    save('op_ice', ice(), H('5a8cb8', '6c9fc8', '86b6d8', '98c4e0', 'a8d0e8', 'bcdcee', 'dceef6')); save('op_gem', gem(), H('3c78b0', '5494c8', '6caed8', '80c0e4', '94cdea', 'bce2f4', 'dcf0f8'))
+    save('op_gym', gym(), H('1c1e24', '2c2e36', '42454f', '5a5d68', '6c707c', '7f8390', '949aa6')); save('op_snow', snow(), H('b0c8e0', 'bfd4e8', 'cddeec', 'd8e6f1', 'e8f2f8')); save('op_ice', ice(), H('5a8cb8', '6c9fc8', '86b6d8', '98c4e0', 'a8d0e8', 'bcdcee', 'dceef6')); save('op_gem', gem(), H('3c78b0', '5494c8', '6caed8', '80c0e4', '94cdea', 'bce2f4', 'dcf0f8'))
     a = plate(); assert (a[0] == 0).any() and (a[31:33, 31:33] == 0).all(), 'the grooves meet in the middle'      # where the old picture's gap was

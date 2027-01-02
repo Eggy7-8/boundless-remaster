@@ -118,8 +118,10 @@
  "op_cobble_ice": {"metres": 1, "rough": 0.9, "bump": 0, "cutout": false, "season": ["op_cobble_ice", "op_cobble_ice", "op_cobble_ice", "op_cobble_ice"], "values": {"SnowOn": 0}},
  "op_coping": {"metres": 1, "rough": 0.9, "bump": 0, "cutout": false, "season": ["op_coping", "op_coping", "op_coping", "op_coping"]},
  "op_coping_ice": {"metres": 1, "rough": 0.9, "bump": 0, "cutout": false, "season": ["op_coping_ice", "op_coping_ice", "op_coping_ice", "op_coping_ice"], "values": {"SnowOn": 0}},
+ "op_gym": {"metres": 9, "rough": 0.9, "bump": 0, "cutout": false, "season": ["op_gym", "op_gym", "op_gym", "op_gym"]},
  "op_wall": {"metres": 1, "rough": 0.9, "bump": 0, "cutout": false, "season": ["op_wall", "op_wall", "op_wall", "op_wall"]},
  "op_wall_ice": {"metres": 1, "rough": 0.9, "bump": 0, "cutout": false, "season": ["op_wall_ice", "op_wall_ice", "op_wall_ice", "op_wall_ice"], "values": {"SnowOn": 0}},
+ "op_snow": {"metres": 2, "rough": 0.95, "bump": 0, "cutout": false, "values": {"Shine": 0, "SnowOn": 0, "Vary": 0}, "season": ["op_snow", "op_snow", "op_snow", "op_snow"]},
  "op_ice": {"metres": 4, "rough": 0.45, "bump": 0, "cutout": false, "values": {"Shine": 0.18, "SnowOn": 0, "Vary": 0}, "season": ["op_ice", "op_ice", "op_ice", "op_ice"]},
  "op_gem": {"metres": 2, "rough": 0.45, "bump": 0, "cutout": false, "values": {"Glow": 0.10, "Shine": 0.25, "SnowOn": 0, "Vary": 0}, "season": ["op_gem", "op_gem", "op_gem", "op_gem"]}
 }

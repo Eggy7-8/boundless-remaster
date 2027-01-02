@@ -1,5 +1,5 @@
 """The new assets into the game:  python -X utf8 convert/hd.py [model names]   (all that changed, when none are named)"""
-import hashlib, json, os, re, struct, subprocess, sys, time
+import hashlib, json, msvcrt, os, re, struct, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import numpy as np
@@ -13,12 +13,10 @@ def normal(name, s):
     dx = (roll(-1, 1) - roll(1, 1))/(2*px); dy = (roll(-1, 0) - roll(1, 0))/(2*px); n = np.dstack([-dx, -dy, np.ones_like(h)]); n /= np.linalg.norm(n, axis=2, keepdims=True); Image.fromarray(((n*.5 + .5)*255).round().astype('uint8')).save(b)
 for n, s in json.load(open(ROOT / 'art/textures/list.json', encoding='utf8')).items():
     if s.get('bump'): normal(n, s)
-lock = HD / 'importing'      # one import at a time: they write the same materials
+lock = open(HD / 'importing.lock', 'w')      # one import at a time: they write the same materials; Windows frees it when this one is killed
 while True:
-    try: lock.mkdir(); break
-    except FileExistsError:
-        if time.time() - lock.stat().st_mtime > 3600: lock.rmdir()
-        time.sleep(2)
+    try: msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1); break
+    except OSError: time.sleep(2)
 def unreal(k, **env):
     """One Unreal without a window; its lines that matter."""
     log = ROOT / f'Saved/Logs/hd{k}.log'
@@ -41,5 +39,5 @@ try:
     with ThreadPoolExecutor(3) as pool:
         for L in pool.map(lambda i: unreal(i//size, HD_WANT=part[i:i+size]), range(0, len(part), size)): out += L; print('\n'.join(l[:400] for l in L), flush=True)
     print('\n'.join(l[:400] for l in out if '!!' in l or 'rror' in l) or 'no errors')
-finally: lock.rmdir()
+finally: lock.close()
 print(f'{time.time() - began:.0f} s'); sys.exit(any('!!' in l for l in out))

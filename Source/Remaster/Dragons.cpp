@@ -8,6 +8,7 @@
 #include "Misc/Paths.h"
 #include "Misc/ScopeExit.h"
 #include "ProceduralMeshComponent.h"
+#include "UObject/StrongObjectPtr.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -22,7 +23,7 @@ const FIntPoint NEXT[] = { { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
 
 struct FSkin // a dragon, or a part of the other one: corners on bones
 {
-	struct FPart { int First, Count, Arrow; UMaterialInterface* Paint[2] = {}; }; TArray<FPart> Parts; UProceduralMeshComponent* Mesh = nullptr; FVector At; int Bones = 0, Corners = 0, ShownA = -1, ShownB = -1; float ShownT = 0; const float *Body = nullptr, *Moves = nullptr;
+	struct FPart { int First, Count, Arrow; TStrongObjectPtr<UMaterialInterface> Paint[2]; /* held: the one not shown would be cleared away after a battle */ }; TArray<FPart> Parts; UProceduralMeshComponent* Mesh = nullptr; FVector At; int Bones = 0, Corners = 0, ShownA = -1, ShownB = -1; float ShownT = 0; const float *Body = nullptr, *Moves = nullptr;
 	const float* Of(int Frame) const { return Moves + Frame * Bones * 12; }
 	bool Same(int A, int B) const { return A == B || (A >= 0 && B >= 0 && !FMemory::Memcmp(Of(A), Of(B), Bones * 48)); }
 	void Fill(const FPart& P, int A, int B, float T, TArray<FVector>& Places, TArray<FVector>& Normals) const
@@ -79,10 +80,10 @@ void ARemasterGame::ReadDragons()
 		for (const auto& Q : O->GetArrayField(TEXT("sections")))
 		{
 			const FObj P = Q->AsObject(); FSkin::FPart Part{ int(P->GetIntegerField(TEXT("first"))), int(P->GetIntegerField(TEXT("count"))), int(P->GetIntegerField(TEXT("arrow"))) };
-			const auto& Paints = P->GetArrayField(TEXT("paint")); for (int i = 0; i < 2; i++) { const FString Name = Paints[FMath::Min(i, Paints.Num() - 1)]->AsString(); Part.Paint[i] = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Boundless/materials/MI_%s.MI_%s"), *Name, *Name)); }
+			const auto& Paints = P->GetArrayField(TEXT("paint")); for (int i = 0; i < 2; i++) { const FString Name = Paints[FMath::Min(i, Paints.Num() - 1)]->AsString(); Part.Paint[i].Reset(LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Boundless/materials/MI_%s.MI_%s"), *Name, *Name))); }
 			TArray<FVector> Places, Normals; TArray<FVector2D> Uvs; TArray<FColor> Inks; TArray<int32> Corners; S.Fill(Part, 0, 0, 0, Places, Normals);
 			for (int i = Part.First; i < Part.First + Part.Count; i++) { Uvs.Add({ S.Body[i * 9 + 7], S.Body[i * 9 + 8] }); Inks.Add(FColor(Ink[i * 4], Ink[i * 4 + 1], Ink[i * 4 + 2])); }
-			Corners.Append(Order + P->GetIntegerField(TEXT("tri")), P->GetIntegerField(TEXT("tris"))); const int N = S.Parts.Num(); S.Mesh->CreateMeshSection(N, Places, Corners, Normals, Uvs, Inks, {}, false); S.Mesh->SetMaterial(N, Part.Paint[0]); S.Parts.Add(Part);
+			Corners.Append(Order + P->GetIntegerField(TEXT("tri")), P->GetIntegerField(TEXT("tris"))); const int N = S.Parts.Num(); S.Mesh->CreateMeshSection(N, Places, Corners, Normals, Uvs, Inks, {}, false); S.Mesh->SetMaterial(N, Part.Paint[0].Get()); S.Parts.Add(Part);
 		}
 	}
 }
@@ -157,7 +158,7 @@ void ARemasterGame::PlayDragons(float Seconds)
 	}
 	if (!W.Skins.Num()) return;
 	int Now = 0; for (int w = 0; w < 4; w++) if (W.Lamp >= 0 ? w == NORTH ? W.Burns < 4 || int(W.Burns / 2) % 2 : W.Lamp > 0 && W.Rides[On][w].From >= 0 : W.Way < 0 && Story.Vars.FindRef(LIT + w)) Now |= 1 << w;
-	for (FSkin& S : W.Skins) { S.Show(W.Frame, W.Ways[0].Num() - 1); if (Now != W.Painted) for (int i = 0; i < S.Parts.Num(); i++) if (S.Parts[i].Arrow >= 0) S.Mesh->SetMaterial(i, S.Parts[i].Paint[Now >> S.Parts[i].Arrow & 1]); }
+	for (FSkin& S : W.Skins) { S.Show(W.Frame, W.Ways[0].Num() - 1); if (Now != W.Painted) for (int i = 0; i < S.Parts.Num(); i++) if (S.Parts[i].Arrow >= 0) S.Mesh->SetMaterial(i, S.Parts[i].Paint[Now >> S.Parts[i].Arrow & 1].Get()); }
 	W.Painted = Now;
 }
 

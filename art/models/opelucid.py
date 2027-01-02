@@ -10,13 +10,13 @@ S_, f_ = (lambda c: 'metal_painted__' + c), (lambda c: 'flat__' + c); LINE = 'la
 # ---- shapes
 def rct(x0, y0, x1, y1): return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
 def mix(P, Q, t): return [(a + (c - a)*t, b + (d - b)*t) for (a, b), (c, d) in zip(P, Q)]
-def shell(m, P, z0, Q, z1, mat):
+def shell(m, P, z0, Q, z1, mat, skip=None):
     """Walls from the outline P (counter-clockwise) at z0 to Q at z1. mat: one, or a list of bands from below to above."""
     mats = [mat] if isinstance(mat, str) else mat; n = len(mats)
     for k, c in enumerate(mats):
         A, B = mix(P, Q, k/n), mix(P, Q, (k + 1)/n); a, b = z0 + (z1 - z0)*k/n, z0 + (z1 - z0)*(k + 1)/n
         for i in range(len(P)):
-            if math.dist(A[i-1], A[i]) + math.dist(B[i-1], B[i]) > .02: m.quad([(*A[i-1], a), (*A[i], a), (*B[i], b), (*B[i-1], b)], c, smooth=False)
+            if i != skip and math.dist(A[i-1], A[i]) + math.dist(B[i-1], B[i]) > .02: m.quad([(*A[i-1], a), (*A[i], a), (*B[i], b), (*B[i-1], b)], c, smooth=False)
 def belt(m, P, z0, z1, out, mat, bevel=.025): slab(m, grow(P, out), z0, z1, mat, bevel)
 def ribs(m, P, z0, Q, z1, w, mat, out=.02, pick=None):
     for i, (p, q) in enumerate(zip(P, Q)):
@@ -46,10 +46,10 @@ class Steel:
         c = min(w, h)*.28; O = [(x - w/2 - .09, z - h/2 + c - .05), (x - w/2 + c - .05, z - h/2 - .09), (x + w/2 - c + .05, z - h/2 - .09), (x + w/2 + .09, z - h/2 + c - .05), (x + w/2 + .09, z + h/2 - c + .05), (x + w/2 - c + .05, z + h/2 + .09), (x - w/2 + c - .05, z + h/2 + .09), (x - w/2 - .09, z + h/2 - c + .05)]
         N = [(x - w/2, z - h/2 + c), (x - w/2 + c, z - h/2), (x + w/2 - c, z - h/2), (x + w/2, z - h/2 + c), (x + w/2, z + h/2 - c), (x + w/2 - c, z + h/2), (x - w/2 + c, z + h/2), (x - w/2, z + h/2 - c)]
         m.prism(O, -.03, .02, s.deep, 0, M=M); m.prism(N, -.045, .02, 'window', 0, M=M); ring(m, M, O + O[:1], N + N[:1], -.11, .0, s.trim, 0)
-    def door(s, m, x, y, back):
+    def door(s, m, x, y, back, dark):
         """The porch: a five-cornered arch; dark behind the door."""
         M = place(x, 0); O = [(-.88, .25), (-1.0, 1.25), (-.81, 2.19), (0, 2.5), (.81, 2.19), (1.0, 1.25), (.88, .25)]; N = [(-.52, .25), (-.60, 1.25), (-.42, 1.98), (0, 2.04), (.42, 1.98), (.60, 1.25), (.52, .25)]
-        m.prism(N, y + .17, back, BLACK, 0, M=M); ring(m, M, O, N, y, back, s.pale, .03); g = lambda k: [(a[0] + (b[0] - a[0])*k, a[1] + (b[1] - a[1])*k) for a, b in zip(O, N)]; ring(m, M, g(.30), g(.42), y - .02, y + .05, LINE, 0); m.box((x - .9, y - .02, .2), (x + .9, back, .262), s.trim, .01)
+        m.prism(N, dark, back + .02, BLACK, 0, M=M); ring(m, M, O, N, y, back, s.pale, .03); g = lambda k: [(a[0] + (b[0] - a[0])*k, a[1] + (b[1] - a[1])*k) for a, b in zip(O, N)]; ring(m, M, g(.30), g(.42), y - .02, y + .05, LINE, 0); m.box((x - .9, y - .02, .2), (x + .9, back, .262), s.trim, .01)
 class Stone:
     wall, deep, pale, trim, teal, roof = 'lacu_block__c8c0a8', 'lacu_block__a09880', 'lacu_block__d8d0b8', 'plaster__aca48e', 'plaster__8a8470', 'roof_tiles__a07c70'
     def foot(s, m, P, z):
@@ -64,8 +64,8 @@ class Stone:
     def window(s, m, M, x, z, w, h):
         """A round-headed window in a stone frame, a sill below."""
         O, N = [[(x + a, z - h/2 + b) for a, b in arch(p, q)] for p, q in ((w + .22, h + .11), (w, h))]; m.prism(N, -.035, .02, 'window', 0, M=M); ring(m, M, O, N, -.12, .0, s.trim, .01); m.box((x - w/2 - .16, -.16, z - h/2 - .10), (x + w/2 + .16, 0, z - h/2), s.pale, .015, M=M); m.box((x - .05, -.145, z + h/2 - .02), (x + .05, 0, z + h/2 + .17), s.pale, .01, M=M)
-    def door(s, m, x, y, back):
-        m.box((x - .62, y + .17, .25), (x + .62, back, 2.1), BLACK, 0)
+    def door(s, m, x, y, back, dark):
+        m.box((x - .62, dark, .25), (x + .62, back + .02, 2.1), BLACK, 0)
         for k in (-1, 1): m.box((x + k*.79 - .23, y, .25), (x + k*.79 + .23, back, 2.10), s.wall, .03); m.box((x + k*.79 - .28, y - .05, .25), (x + k*.79 + .28, back, .55), s.trim, .025); m.box((x + k*.79 - .28, y - .05, 1.92), (x + k*.79 + .28, back, 2.12), s.trim, .025)
         m.box((x - 1.1, y - .03, 2.10), (x + 1.1, back, 2.38), s.pale, .03); m.box((x - 1.16, y - .08, 2.36), (x + 1.16, back, 2.5), s.trim, .03); m.box((x - .16, y - .07, 2.08), (x + .16, back, 2.40), s.trim, .02); m.box((x - .9, y - .02, .2), (x + .9, back, .262), s.trim, .01); s.moss(m, rct(x - 1.16, y - .08, x + 1.16, back), 2.5, 3, .9)
 STEEL, STONE = Steel(), Stone()
@@ -78,13 +78,13 @@ def dome(m, s=STEEL):
     belt(m, A, 2.92, 3.06, .07, s.trim); belt(m, A, 3.06, 3.11, .03, LINE, 0); shell(m, A, 3.05, A, 4.7, s.wall); ribs(m, A, 3.05, A, 4.7, .13, s.pale)
     for M, w, _, h in sides(A, 3.1, A, 4.7):
         for x in spread(w, max(1, round(w/.9))): m.box((x - .36, -.05, .36), (x + .36, .0, 1.24), s.pale, .02, M=M); s.window(m, M, x, .80, .44, .42)
-    belt(m, A, 4.66, 4.84, .10, s.trim); shell(m, A, 4.84, C, 6.25, [S_('5cacbe'), S_('7cc0c8'), S_('9cd0d0')]); ribs(m, A, 4.84, C, 6.25, .11, s.trim)
+    belt(m, A, 4.66, 4.84, .10, s.trim); shell(m, A, 4.84, C, 6.25, [S_('48a4cc'), S_('68bcdc'), S_('8cd0e8')]); ribs(m, A, 4.84, C, 6.25, .11, s.trim)
     for t in (1/3, 2/3): belt(m, mix(A, C, t), 4.84 + 1.41*t - .025, 4.84 + 1.41*t + .035, .015, s.pale, 0)
-    belt(m, C, 6.2, 6.34, .06, s.trim); shell(m, C, 6.34, G12(.24), 6.62, S_('c4cccc')); belt(m, G12(.24), 6.58, 6.72, .04, s.pale); belt(m, G12(.18), 6.7, 6.75, 0, LINE, 0)
+    belt(m, C, 6.2, 6.34, .06, s.trim); shell(m, C, 6.34, G12(.24), 6.62, S_('bcd4e4')); belt(m, G12(.24), 6.58, 6.72, .04, s.pale); belt(m, G12(.18), 6.7, 6.75, 0, LINE, 0)
 def tower(m, s):
     """The stepped house: four corner blocks round a hall, two storeys of windows, a head that grows wider, a glass (or tiled) roof."""
     P = [(-2.5, -3), (-.75, -3), (-.5, -2.5), (1.5, -2.5), (1.75, -3), (3.5, -3), (3.5, -1.25), (3, -1), (3, 1), (3.5, 1.25), (3.5, 3), (1.75, 3), (1.5, 2.5), (-.5, 2.5), (-.75, 3), (-2.5, 3), (-2.5, 1.25), (-2, 1), (-2, -1), (-2.5, -1.25)]
-    s.foot(m, P, .25); shell(m, P, .5, P, 3.0, [s.deep, s.wall, s.wall, s.wall]); belt(m, P, 1.02, 1.12, .035, s.teal); s.cornice(m, P, 2.88, 3.25); s.door(m, .5, -2.94, -2.44)
+    s.foot(m, P, .25); shell(m, P, .5, P, 3.0, [s.deep, s.wall, s.wall, s.wall]); belt(m, P, 1.02, 1.12, .035, s.teal); s.cornice(m, P, 2.88, 3.25); s.door(m, .5, -2.94, -2.44, -2.56)
     for M, w, _, h in sides(P, .25, P, 3.0, 1.6):
         if abs(w - 2) < .05 and M.translation.y < -2: continue      # the hall's front is the door's
         if s is STEEL: s.window(m, M, 0, 1.72, .78, .34)
@@ -102,7 +102,7 @@ def tower(m, s):
     else: m.ball((.5, 0, 7.62), .30, s.pale, (1, 1, .48), n=2, smooth=False)
 def hat(m, s):
     """A house with a broad, heavy upper storey over a waist."""
-    A, B = rct(-3, -2.69, 3, 3.19), rct(-2.36, -2.34, 2.36, 2.97); s.foot(m, A, .25); A1 = mix(A, B, .09); shell(m, A1, .5, B, 2.72, [s.deep, s.wall, s.wall]); belt(m, mix(A, B, .36), 1.18, 1.27, .03, s.teal); s.cornice(m, B, 2.66, 3.0); s.door(m, 0, -2.94, -2.3)
+    A, B = rct(-3, -2.69, 3, 3.19), rct(-2.36, -2.34, 2.36, 2.97); s.foot(m, A, .25); A1 = mix(A, B, .09); shell(m, A1, .5, B, 2.72, [s.deep, s.wall, s.wall]); belt(m, mix(A, B, .36), 1.18, 1.27, .03, s.teal); s.cornice(m, B, 2.66, 3.0); s.door(m, 0, -2.94, -2.3, -2.62)
     for M, w, w1, h in sides(A1, .5, B, 2.72):
         front = M.translation.y < -2
         for x in ((-1.72, 1.72) if front else spread(w - .8, 3)): s.window(m, M, x, 1.25, *((.70, .32) if s is STEEL else (.46, .86)))
@@ -117,8 +117,8 @@ def hat(m, s):
     s.cornice(m, H, 6.10, 6.38); I = rct(-2.1, -1.91, 2.1, 2.29); belt(m, I, 6.36, 6.40, 0, s.deep, 0); belt(m, rct(-1.9, -1.71, 1.9, 2.09), 6.38, 6.42, 0, s.roof if s is STEEL else 'op_cobble__e0dcd0', 0)
 def hexa(m, s):
     """The small six-sided house."""
-    A = [(-.75, -1.19), (1.75, -1.19), (2.5, .69), (1.5, 2.19), (-.5, 2.19), (-1.5, .69)]; top = lambda k: [(.5 + (x - .5)*k, .44 + (y - .44)*k) for x, y in A]; s.foot(m, A, .25); shell(m, A, .5, A, 2.7, [s.deep, s.wall, s.wall] if s is STONE else [s.deep, s.deep, s.wall]); belt(m, A, 2.02, 2.12, .03, s.teal) if s is STEEL else None
-    s.cornice(m, A, 2.60, 2.90); shell(m, A, 2.9, A, 5.1, s.wall); ribs(m, A, 2.9, A, 5.1, .14, s.trim); s.door(m, .5, -1.44, -1.0)
+    A = [(-.75, -1.19), (1.75, -1.19), (2.5, .69), (1.5, 2.19), (-.5, 2.19), (-1.5, .69)]; top = lambda k: [(.5 + (x - .5)*k, .44 + (y - .44)*k) for x, y in A]; s.foot(m, A, .25); shell(m, A, .5, A, 2.7, [s.deep, s.wall, s.wall] if s is STONE else [s.deep, s.deep, s.wall], skip=1); m.box((-.75, -1.19, .3), (-.12, -.9, 2.7), s.wall, 0); m.box((1.12, -1.19, .3), (1.75, -.9, 2.7), s.wall, 0); m.box((-.13, -1.19, 2.04), (1.13, -.9, 2.7), s.wall, 0); belt(m, A, 2.02, 2.12, .03, s.teal) if s is STEEL else None
+    s.cornice(m, A, 2.60, 2.90); shell(m, A, 2.9, A, 5.1, s.wall); ribs(m, A, 2.9, A, 5.1, .14, s.trim); s.door(m, .5, -1.44, -.92, -.96)
     for M, w, _, h in sides(A, 2.9, A, 5.1):
         for x in spread(w - .16, 2 if w > 1.9 else 2):
             if s is STEEL: m.box((x - .42, -.04, .36), (x + .42, 0, 1.84), s.pale, .02, M=M); [s.window(m, M, x, z, .50, .17) for z in (.68, 1.10, 1.52)]
@@ -126,7 +126,7 @@ def hexa(m, s):
     if s is STONE:
         for M, w, _, h in list(sides(A, .5, A, 2.7))[2:]: [s.window(m, M, x, 1.15, .36, .72) for x in spread(w - .2, 2)]
     s.cornice(m, A, 5.02, 5.34)
-    for k, (a, b) in enumerate(((1, .70), (.70, .40), (.40, .12))): z = 5.34 + k*.36; shell(m, top(a), z, top(b), z + .36, (s.roof if s is STONE and k else s.pale) if s is STONE else [s.teal, s.pale, S_('9cd0d0')][k]); belt(m, top(b), z + .31, z + .40, .03, s.trim)
+    for k, (a, b) in enumerate(((1, .70), (.70, .40), (.40, .12))): z = 5.34 + k*.36; shell(m, top(a), z, top(b), z + .36, (s.roof if s is STONE and k else s.pale) if s is STONE else [s.teal, s.pale, S_('8cd0e8')][k]); belt(m, top(b), z + .31, z + .40, .03, s.trim)
     belt(m, top(.12), 6.38, 6.5, .02, LINE if s is STEEL else s.pale, 0); ribs(m, top(1), 5.36, top(.40), 6.08, .09, s.trim)
 class Plain:
     """A Model whose boxes and shapes have sharp edges."""
@@ -156,8 +156,8 @@ def blocks(m, s, dz=0):
             if s is STEEL: belt(m, grow(P, -.55), z1, z1 + .016, 0, s.wall, 0); [m.box((Q[0][0] + .5, y - .09, z1), (Q[1][0] - .5, y + .09, z1 + .05), S_('84c4c8'), .01) for y in (-.9, -.3, .3, .9)]
             else: s.moss(m, grow(P, .06), z1, 8)
 def leaf_door(m):
-    """The sliding door: pale glass with a blue band. The same cut as the arch; hinge and place as before."""
-    P = [(-.44, .25), (.44, .25), (.56, 1.25), (.38, 1.94), (-.38, 1.94), (-.56, 1.25)]; c = (0, 1.1); g = lambda k: [(x*k, c[1] + (z - c[1])*k) for x, z in P]
+    """The sliding door: pale glass with a blue band. The same cut as the arch; 10 cm further out, before the houses' walls."""
+    m = On(m, Matrix.Translation((0, -.10, 0))); P = [(-.44, .25), (.44, .25), (.56, 1.25), (.38, 1.94), (-.38, 1.94), (-.56, 1.25)]; c = (0, 1.1); g = lambda k: [(x*k, c[1] + (z - c[1])*k) for x, z in P]
     m.prism(P, -.06, -.0, S_('6ab4d4'), .012); m.prism(g(.82), -.075, -.04, S_('9cd4e8'), .008); m.box((-.50, -.085, .88), (.50, -.03, 1.08), S_('1c8cb8'), .01); m.box((-.012, -.09, .27), (.012, -.03, 1.92), S_('2c5c78'), 0)
 
 # ---- the Gym: an old tower with two stone dragons grown out of it
@@ -242,7 +242,7 @@ def mall(m):
     m.box((-.58, 1.80, 7.3), (.58, 3.54, 8.07), GR, .03)
 
 # ---- ice, laid over the same houses
-ICE = ('op_gem__ffffff', 'op_gem__d4ecff', 'op_gem__a4d0f0', 'op_gem__7cb0dc'); RIM, SNOW, FROST = 'flat__e4f4fc', 'op_ice__ffffff', 'op_ice__d4e8f4'; SUN = V((-.45, -.55, .70)).normalized()
+ICE = ('op_gem__ffffff', 'op_gem__d4ecff', 'op_gem__a4d0f0', 'op_gem__7cb0dc'); RIM, SNOW, FROST = 'flat__e4f4fc', 'op_snow__ffffff', 'op_ice__d4e8f4'; SUN = V((-.45, -.55, .70)).normalized()
 def crystal(m, base, tip, r, n=6, cut=.30, rim=True, turn=.3):
     """A clear six-sided stem with an oblique point: every face one flat tone, pale edges where the light comes from."""
     a, b = V(base), V(tip); d = (b - a).normalized(); x = d.cross(V((.2, 1, .1))).normalized(); y = d.cross(x); L = (b - a).length; h = L*(1 - cut); at = lambda i, q, z: a + d*z + (x*math.cos(turn + 2*math.pi*i/n) + y*math.sin(turn + 2*math.pi*i/n))*q
@@ -276,11 +276,11 @@ def cap(m, P, z, seed, thick=.10, out=.10, long=.45): belt(m, P, z, z + thick, o
 def pane(m, x, y0, y1, z0, z1, w=.56): m.box((x - w, y0, z0), (x + w, y1, z1), ICE[1], .06); [beam(m, (x + a, y0 - .01, z0 + b), (x + c, y0 - .01, z0 + d), .03, RIM, bevel=0) for a, b, c, d in ((-.4, .3, .1, 1.0), (.1, 1.0, -.1, 1.5), (.1, 1.0, .42, 1.2))]
 def raised(m, dz): return On(m, Matrix.Translation((0, 0, dz)))
 def ice_dome(m):
-    dome(raised(m, .125)); A = G12(); frost(m, A, .6); cap(m, A, 4.92, 3, .09, .12); belt(m, G12(.64), 6.44, 6.55, .03, SNOW); cap(m, mix(A, G12(.62), 1/3), 5.42, 4, .07, .04, .3)
+    dome(raised(m, .125)); A = G12(); frost(m, A, .6); cap(m, A, 4.92, 3, .09, .12); shell(m, G12(.655), 6.44, G12(.25), 6.80, SNOW); A2, B2 = grow(A, .05), grow(G12(.855), .05); shell(m, A2, .62, mix(A2, B2, .8), 1.28, SNOW); cap(m, mix(A, G12(.62), 1/3), 5.42, 4, .07, .04, .3)
     cluster(m, (-2.5, -1.7, 4.3), (-1.0, -.7, 2.2), .40, 1, 4); cluster(m, (2.4, -1.0, 4.9), (1.3, -.7, 2.7), .46, 2, 5); cluster(m, (-1.9, -3.1, .1), (-.5, -.6, 1.5), .30, 3, 4); cluster(m, (3.1, -1.6, .1), (.6, -.4, 1.3), .28, 4, 3)
 def ice_tower(s):
     def build(m):
-        tower(m, s); P = rct(-2.5, -3, 3.5, 3); frost(m, P, .55); cap(m, rct(-2.5, -2.5, 3.5, 2.5), 3.25, 5, .07, .13); cap(m, rct(-1.5, -2, 2.5, 2), 6.84, 6, .08, .14, .6); pane(m, .5, -2.80, -2.5, .25, 2.06, .58)
+        tower(m, s); P = rct(-2.5, -3, 3.5, 3); frost(m, P, .55); cap(m, rct(-2.5, -2.5, 3.5, 2.5), 3.25, 5, .07, .13); cap(m, rct(-1.5, -2, 2.5, 2), 6.84, 6, .08, .14, .6); e, t = rct(-1.34, -1.84, 2.34, 1.84), rct(-.04, -.54, 1.04, .54); shell(m, e, 6.94, mix(e, t, .62), 7.36, SNOW); shell(m, rct(-2.06, -2.56, 3.06, 2.56), 3.30, mix(rct(-2.06, -2.56, 3.06, 2.56), rct(-1.56, -2.06, 2.56, 2.06), .7), 3.66, SNOW); pane(m, .5, -2.87, -2.5, .25, 2.06, .58)
         cluster(m, (1.9, -2.6, 1.6), (1.0, -.5, 2.3), .44, 7, 5); cluster(m, (2.6, 2.0, 2.4), (1.5, 1.2, 1.9), .40, 8, 3); cluster(m, (-2.3, -2.9, .1), (-.5, -.5, 1.6), .30, 9, 4)
     return build
 def ice_hat(s):

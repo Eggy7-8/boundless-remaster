@@ -108,6 +108,8 @@ Overlay 99, models `a/1/6/0`. Hall at the bottom (z 49-57), everything else is o
 - Camera: 2 north changes to camera kind 42 from frame 30 until 80 before the end. Sounds: 2182 at frame 5, 2183 at 10, 2184/2186 on landing with a shake, 2185 at 70 before the end of the last ride.
 - **The ROM's tile grid only has levels 0 and 1** (heights 6 and 22). Levels 2 and 3 are floors laid by the overlay (3x3, corner or centre not read): 16,23; 24,19; 8,19 at 46; 14,19 at 57; narrow strips lead on to the trainers and Drayden. The converter must add them by hand. 0x2A6 = light the arrows anew; 0x2A8/0x2A9 free and make the memory round a battle: nothing to do.
 
+- **Corrections after building it:** files 15-20 are the hero dragon's animations, the arrows are part of model 14; file 21 is the rider, 22-26 the carried people; camera 42 runs from 80 to 30 frames before the end of the last ride; only rail file 4 joins the hall to the first head, a stair at x 15, z 45 to 31.
+
 ## 4. The frozen city
 
 - **Pieces** change by `a/0/1/0` (16-byte rows: matrix, kind, values): kind 0 season, 1 version, 3+n event n of 0xDA (the C++ keeps V4031+n). Event 0:

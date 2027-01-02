@@ -92,13 +92,14 @@ def sheer(im):
     count = im.convert('RGBA').getchannel('A').histogram(); soft = sum(count[1:255]); return soft > 0 and not (count[255] > .7*sum(count) and soft < .12*sum(count))
 
 
-def save_model(name, data, outdoor, *banks, moved={}):
+def save_model(name, data, outdoor, *banks, moved={}, drop=()):
     """One .glb, with its textures; returns its name."""
     if name in done: return name
     m = Model(data); parts = {}; far = {}; own = Textures(data)
     for mat, bill, tris in m.parts:
         M = m.materials[mat]
         if not M['alpha'] and M['mode'] != 3 and M['tex'] is None: continue
+        if M['tex'] and M['tex'].startswith(drop): continue
         if M['name'] in moved: tris = [tuple((v[0], tuple(a + b - c for a, b, c in zip(v[1], M['move'], moved[M['name']])), *v[2:]) for v in t) for t in tris]
         bank = next((b for b in (own, *banks) if has_tex(b, M['tex'])), None)
         if M['tex'] and not bank: print('  no texture', M['tex'], 'for', name); continue

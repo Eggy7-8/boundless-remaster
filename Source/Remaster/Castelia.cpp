@@ -133,6 +133,13 @@ struct FCrossing : FStaging // from the open sea into the harbour, on the harbou
 	{
 		Ship = NewObject<UStaticMeshComponent>(G.Stage); Ship->SetMobility(EComponentMobility::Movable); Ship->SetupAttachment(G.Stage->GetRootComponent()); Ship->SetStaticMesh(Hull); Ship->SetCollisionEnabled(ECollisionEnabled::NoCollision); Ship->bCastShadowAsTwoSided = true; Ship->RegisterComponent();
 	}
+	void Widen(bool bSea, bool bDry) // water or land to the horizon
+	{
+		auto* Sea = NewObject<UProceduralMeshComponent>(G.Stage); Sea->SetMobility(EComponentMobility::Movable); Sea->SetupAttachment(G.Stage->GetRootComponent()); Sea->SetCollisionEnabled(ECollisionEnabled::NoCollision); Sea->SetCastShadow(false); Sea->RegisterComponent();
+		TArray<FVector> Corners; TArray<FVector2D> Uvs; TArray<FVector> Up; for (int i = 0; i < 4; i++) { const FVector2D P(i & 1 ? 6000 : -6000, i >> 1 ? 500 : -9000); Corners.Add(FVector(P, bSea ? SEA : -4) * TILE); Uvs.Add(P / 4); Up.Add(FVector::UpVector); } // to the horizon: the land's own sea ends in sight of its road
+		Sea->CreateMeshSection(0, Corners, { 0, 2, 1, 1, 2, 3 }, Up, Uvs, {}, {}, false); Sea->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boundless/materials/MI_t18_sea_mizu1_3o.MI_t18_sea_mizu1_3o")));
+		if (!bSea) { auto* Woods = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")), G.Stage); Woods->SetVectorParameterValue(TEXT("Color"), bDry ? FLinearColor(0.20f, 0.085f, 0.045f) : FLinearColor(0.025f, 0.170f, 0.045f)); Sea->SetMaterial(0, Woods); } // from the air: woods to the horizon, or Lentimas's dry earth
+	}
 	bool Begin(const TCHAR* Model = TEXT("ship"), const TCHAR* Land = TEXT("28"), bool bSea = true)
 	{
 		const FObj* S; UStaticMesh* Hull = LoadObject<UStaticMesh>(nullptr, *ModelPath(Model)); if (!Hull || !G.Data->GetObjectField(TEXT("scenes"))->TryGetObjectField(Land, S)) return false;
@@ -141,10 +148,7 @@ struct FCrossing : FStaging // from the open sea into the harbour, on the harbou
 		Launch(Hull);
 		G.Sparks.Reset(); G.Fade = 1; G.FadeTo = 0; UE_LOG(LogRemasterCastelia, Display, TEXT("the %s sets out"), Model);
 		for (auto* C : TInlineComponentArray<UStaticMeshComponent*>(G.Stage)) if (C != Ship && C->GetStaticMesh() && (C->GetStaticMesh() == Hull || C->GetStaticMesh()->GetName() == TEXT("o56_331") || (bSea && C->GetStaticMesh()->GetName().EndsWith(TEXT("_far"))))) C->SetVisibility(false); // skies painted on boards, for the streets; and the one that stands there
-		auto* Sea = NewObject<UProceduralMeshComponent>(G.Stage); Sea->SetMobility(EComponentMobility::Movable); Sea->SetupAttachment(G.Stage->GetRootComponent()); Sea->SetCollisionEnabled(ECollisionEnabled::NoCollision); Sea->SetCastShadow(false); Sea->RegisterComponent();
-		TArray<FVector> Corners; TArray<FVector2D> Uvs; TArray<FVector> Up; for (int i = 0; i < 4; i++) { const FVector2D P(i & 1 ? 6000 : -6000, i >> 1 ? 500 : -9000); Corners.Add(FVector(P, bSea ? SEA : -4) * TILE); Uvs.Add(P / 4); Up.Add(FVector::UpVector); } // to the horizon: the land's own sea ends in sight of its road
-		Sea->CreateMeshSection(0, Corners, { 0, 2, 1, 1, 2, 3 }, Up, Uvs, {}, {}, false); Sea->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boundless/materials/MI_t18_sea_mizu1_3o.MI_t18_sea_mizu1_3o")));
-		if (!bSea) { auto* Woods = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")), G.Stage); Woods->SetVectorParameterValue(TEXT("Color"), FCString::Atoi(Land) == 458 ? FLinearColor(0.20f, 0.085f, 0.045f) : FLinearColor(0.025f, 0.170f, 0.045f)); Sea->SetMaterial(0, Woods); } // from the air: woods to the horizon, or Lentimas's dry earth
+		Widen(bSea, FCString::Atoi(Land) == 458);
 		return true;
 	}
 	virtual bool Tick(float Seconds) override
@@ -200,21 +204,22 @@ struct FIce : FCrossing // Team Plasma's frigate comes over Opelucid City, and b
 		if (Was) Event = Was; else G.Story.Vars.Remove(EVENT); Iced = G.Stage; Iced->SetActorHiddenInGame(true); Cold = MoveTemp(G.Lamps); G.Lamps = MoveTemp(Lit); G.Stage = Warm; G.Speaker->Music(-1); return true;
 	}
 	virtual float Long() const override { return ENDS; }
-	FVector Where() const { const float In = 1 - FMath::Pow(1 - FMath::Clamp(Clock / COMES, 0.f, 1.f), 3.f); return FVector(FMath::Lerp(-70.f, 46.f, In), 22, 21 + 0.35f * FMath::Sin(Clock * 1.3f)); }
+	FVector Where() const { const float In = 1 - FMath::Pow(1 - FMath::Clamp(Clock / COMES, 0.f, 1.f), 3.f); return FVector(FMath::Lerp(-70.f, 36.f, In), 22, 17 + 0.35f * FMath::Sin(Clock * 1.3f)); } // the middle of its hull
+	static constexpr float GROWN = 5; // as the film shows it
 	virtual void Steer() override
 	{
-		Ship->SetRelativeLocationAndRotation(Where() * TILE, FRotator(0, 0, 1.2f * FMath::Sin(Clock * 0.9f)));
-		const FVector Belly = (Where() + FVector(-16, 0, -6)) * TILE; const auto R = [](float A, float B) { return FMath::FRandRange(A, B); };
-		if (Time > COMES && Time < FIRES) for (int i = 0; i < 2; i++) { const FVector Off(R(-500, 500), 0, R(-400, 400)); G.Sparks.Add({ Belly + Off, -Off * 2.2f, 0.45f, 0.45f, 22, 0, FLinearColor(0.55f, 0.85f, 1, 0.8f), 0 }); } // it gathers
+		const FRotator Heads(0, 90, 1.2f * FMath::Sin(Clock * 0.9f)); Ship->SetRelativeScale3D(FVector(GROWN)); Ship->SetRelativeLocationAndRotation((Where() - Heads.RotateVector(FVector(2.05f, 1.1f, 0) * GROWN)) * TILE, Heads); // the model's bow points north, and its middle is not at its root
+		const FVector Belly = (Where() + FVector(4, 0, -6)) * TILE; const auto R = [](float A, float B) { return FMath::FRandRange(A, B); };
+		if (Time > COMES && Time < FIRES) for (int i = 0; i < 2; i++) { const FVector Off(R(-500, 500), 0, R(-400, 400)); G.Sparks.Add({ Belly + Off, -Off * 2.2f, 0.45f, 0.45f, 70, 0, FLinearColor(0.55f, 0.85f, 1, 0.8f), 0 }); } // it gathers
 		if (!bIced && Time > FIRES + Shots * SHOT && Time < TURNS)
 		{
 			const FVector To(R(10, 54) * TILE, R(14, 46) * TILE, 60); const float Falls = 0.5f; Shots++; G.Jolt = 0.55f; if (Shots % 3 == 1) G.Speaker->Play(VOLLEY);
-			for (int i = 0; i < 14; i++) G.Sparks.Add({ FMath::Lerp(Belly, To, i / 40.f), (To - Belly) / Falls * R(0.9f, 1.05f), Falls, Falls, R(14, 34), 0, FLinearColor(0.70f, 0.92f, 1, 0.9f), 0 });
-			for (int i = 0; i < 12; i++) G.Sparks.Add({ To, FVector(R(-420, 420), R(-200, 200), R(200, 900)), 0.9f, 0.9f, R(10, 26), 1500, FLinearColor(0.80f, 0.95f, 1, 0.85f), 0 });
+			for (int i = 0; i < 14; i++) G.Sparks.Add({ FMath::Lerp(Belly, To, i / 40.f), (To - Belly) / Falls * R(0.9f, 1.05f), Falls, Falls, R(45, 110), 0, FLinearColor(0.70f, 0.92f, 1, 0.9f), 0 });
+			for (int i = 0; i < 12; i++) G.Sparks.Add({ To, FVector(R(-420, 420), R(-200, 200), R(200, 900)), 0.9f, 0.9f, R(40, 90), 1500, FLinearColor(0.80f, 0.95f, 1, 0.85f), 0 });
 		}
 		if (!bIced && Time >= TURNS)
 		{
-			bIced = true; UStaticMesh* Hull = Ship->GetStaticMesh(); G.Stage->Destroy(); G.Stage = Iced; Iced = nullptr; G.Stage->SetActorHiddenInGame(false); G.Lamps = MoveTemp(Cold); G.LitFor = -1; Launch(Hull); UE_LOG(LogRemasterCastelia, Display, TEXT("Opelucid lies under the ice")); Steer(); return;
+			bIced = true; UStaticMesh* Hull = Ship->GetStaticMesh(); G.Stage->Destroy(); G.Stage = Iced; Iced = nullptr; G.Stage->SetActorHiddenInGame(false); G.Lamps = MoveTemp(Cold); G.LitFor = -1; Launch(Hull); Widen(false, false); UE_LOG(LogRemasterCastelia, Display, TEXT("Opelucid lies under the ice")); Steer(); return;
 		}
 		if (bIced) G.Sparks.Add({ FVector(R(4, 60) * TILE, R(20, 62) * TILE, R(8, 18) * TILE), FVector(R(-60, 60), 0, -160), 3, 3, R(5, 11), 0, FLinearColor(0.9f, 0.97f, 1, 0.8f), 0 });
 	}

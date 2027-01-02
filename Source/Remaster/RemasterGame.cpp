@@ -403,8 +403,9 @@ FFigure* ARemasterGame::Who(int Id) { return Id == 255 ? &Hero : People.FindByPr
 
 void ARemasterGame::Appear(const FObj& O)
 {
-	const int Id = O->GetIntegerField(TEXT("id")); const auto* To = Placed.Find(Id); int Look = 0; Appear(Id, O->TryGetNumberField(TEXT("look"), Look) && Story.Vars.FindRef(Look) ? Ours(Story.Vars[Look]) : O->GetIntegerField(TEXT("sprite")), To ? To->Key : Tile(O), To ? To->Value : O->GetIntegerField(TEXT("facing")));
+	const int Id = O->GetIntegerField(TEXT("id")); const auto* To = Placed.Find(Id); int Look = 0; O->TryGetNumberField(TEXT("look"), Look); const bool bMe = Look == 0x4021 && Zone == 120; /* stands in for the hero */ Appear(Id, bMe ? int(Data->GetIntegerField(TEXT("hero"))) : Look && Story.Vars.FindRef(Look) ? Ours(Story.Vars[Look]) : O->GetIntegerField(TEXT("sprite")), To ? To->Key : Tile(O), To ? To->Value : O->GetIntegerField(TEXT("facing")));
 	FFigure* F = Who(Id); if (!F) return;
+	if (bMe && F->Look) if (UTexture2D* Skin = AvatarArt(F->Sprite)) F->Look->SetTextureParameterValue(TEXT("Tex"), Skin); // in what the player chose
 	F->bScenePerson = true;
 	for (const auto& W : O->GetArrayField(TEXT("ways"))) F->Ways.Add((int)W->AsNumber());
 	const auto& Area = O->GetArrayField(TEXT("area")); F->Area = { (int)Area[0]->AsNumber(), (int)Area[1]->AsNumber() }; F->bWalks = O->GetBoolField(TEXT("walks")); F->Sight = O->GetIntegerField(TEXT("sight")); F->Script = O->GetIntegerField(TEXT("script")); if (!To && O->HasField(TEXT("over")) && Bridges.Contains(F->At)) { F->Known = F->At; F->bOver = true; } // stands on Village Bridge, not below it
@@ -1309,8 +1310,8 @@ void ARemasterHUD::DrawHUD()
 	if (G->Turning == 1 && G->Versus >= 0) DrawVersus(*G, S);
 	if (G->Turning == 1 && G->Versus < 0) DrawClosing(G->Fade); else if (G->Fade > 0) DrawRect(FLinearColor(0, 0, 0, FMath::Min(1.f, G->Fade)), 0, 0, W, H);
 	if (G->Fight || G->bTitle) return;
-	DrawSparks(*G, S); if (G->Banner >= 0 && G->OnShow == EScreen::None && !G->bMenu) DrawPlace(*G, S);
-	if (G->SeasonBanner >= 0 && G->OnShow == EScreen::None && !G->bMenu) DrawSeason(*G, S);
+	DrawSparks(*G, S); if (G->Banner >= 0 && G->OnShow == EScreen::None && !G->bMenu && !G->Field) DrawPlace(*G, S);
+	if (G->SeasonBanner >= 0 && G->OnShow == EScreen::None && !G->bMenu && !G->Field) DrawSeason(*G, S);
 	if (G->OnShow != EScreen::None) DrawScreen(*G);
 	const bool bHigh = !G->Staging && G->OnShow == EScreen::None && Project(G->Feet()).Y > H * 0.6f; // the talk goes to the top when it would cover the player
 	FVector At; int Face = 0; if (G->Feels(At, Face)) if (const FVector P = Project(At); P.Z > 0) Picture(TEXT("emotes"), TEXT("ui"), FIntRect(Face * 16, 0, Face * 16 + 16, 16), P.X - 16 * S, P.Y - 32 * S, 2 * S);

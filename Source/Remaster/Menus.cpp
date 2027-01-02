@@ -229,7 +229,7 @@ bool Unpack(const TArray<uint8>& D, FSaved& G, const FObj& Data, const FDex& Dex
 		if (!Between(P.Id, 0, 254) || Seen.Contains(P.Id) || !Sprite(P.Sprite) || !TileIn(*Here, P.At, 32) || !TileIn(*Here, P.Start, 32) || !Facing(P.Facing) || !Facing(P.Home)) return Bad(__LINE__);
 		Seen.Add(P.Id);
 		if (P.Id == 254 && (P.bScenePerson || P.Sprite != S.Friend.Sprite)) return Bad(__LINE__);
-		if (P.bScenePerson && !(*Here)->GetArrayField(TEXT("people")).ContainsByPredicate([&](const auto& V) { const FObj O = V->AsObject(); return O->GetIntegerField(TEXT("id")) == P.Id && O->GetIntegerField(TEXT("sprite")) == P.Sprite; })) return Bad(__LINE__);
+		if (P.bScenePerson && !(*Here)->GetArrayField(TEXT("people")).ContainsByPredicate([&](const auto& V) { const FObj O = V->AsObject(); return O->GetIntegerField(TEXT("id")) == P.Id && (O->HasField(TEXT("look")) /* a variable tells it */ || O->GetIntegerField(TEXT("sprite")) == P.Sprite); })) return Bad(__LINE__);
 	}
 	return true;
 }

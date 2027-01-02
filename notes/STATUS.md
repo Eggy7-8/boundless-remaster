@@ -1,5 +1,12 @@
 # Where it stands (1 Jan 2027)
 
+## 1 January 2027, night: chapter 2, Lentimas Town to the frozen Opelucid City (M1 in PLAN.md)
+- **New zones**: Lentimas, Reversal Mountain, Strange House, Undella, Marine Tunnel's gate, Route 13, Lacunosa, Routes 12 and 11, Village Bridge, Opelucid and its Gym. Facts: `notes/chapters/2/`. Story pieces 36-46 in `convert/story.ps1`, each run and right. Piece 43 found that Opelucid and Route 7's trade house could not be saved in (people whose look a variable tells): mended in `Menus.cpp`.
+- New: the flight back, the frigate's film over Opelucid (`FIce` in `Castelia.cpp`, `convert/frigate.py`), the city before and after the ice (`only`, `white` and `changed` in scenes.json), the Gym's dragon heads (`Dragons.cpp`, `-DragonCheck`), Village Bridge as a second floor, friends who heal, boulders into holes, Mega Evolution (`BattleMega.cpp`, `convert/megas.json`, `-MegaCheck`; no Mega pictures or cries exist in our files, the usual ones stay).
+- All these places have new models (`art/models/land_*.py`, `opelucid.py`, `strange.py`, `undella.py`, `lentimas_town.py`, `village_bridge.py`).
+- **Not yet**: triple and rotation battles (fought as single ones), voices of Village Bridge's music (0xA3-0xA5), White 2's houses in Opelucid and its Black City, tune of the frozen city when one comes back, cry 1495, light of the bridge's lamps on the ground, map84 (Route 13's edge at Lacunosa) still old, firs green in winter. Not played: White 2's side of the chapter, the Gym's right side.
+- One import or game killed by a time limit no longer stops the others (`hd.py` holds a file lock that Windows frees).
+
 ## 1 January 2027: chapter 1, Chargestone Cave to the sixth badge (M1 in PLAN.md)
 - **17 new zones**: 195-197 cave, 107-112 Mistralton, 337 Route 7, 338-342 Celestial Tower, 343/344 houses. Facts from the ROM and the order of the story: `notes/chapters/1/`. Story pieces 30-36 in `convert/story.ps1`.
 - New: floating stones (`Stones.cpp`, `convert/stones.py`), the Gym's wind (`Wind.cpp`, `convert/wind.py`), the bell (commands 0x127-0x12A), the flight (`FFlight` in `Castelia.cpp`, test word `PreviewFlight`), pages of the PC for other games' boxes, the port's desk (`Port.cpp`, stand-in region only).

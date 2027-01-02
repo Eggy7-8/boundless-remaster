@@ -64,8 +64,22 @@ def rail_panels(land, slot, F):
                 for out, at in ((posts, lambda t: (i + .28, j + .28 + t*.018)), (bars, lambda t: (i + t*.025, j + .26))):
                     T = [t for t in range(41) if f.holds(*at(t))]
                     if len(T) > 2: out.append([f.at(*at(T[0])), f.at(*at(T[-1]))])
+    posts, bars = merged(posts), merged(bars)
+    for q in posts if land.name in ('map189', 'map192') else ():      # the stays beside the mast (its middle at x -1): on to the rail, the mast or the deck they point at
+        for k in (0, 1):
+            p = q[k]; d = (p - q[1-k]).normalized(); hit = []
+            for a, b in bars:
+                e = b - a; det = d.x*-e.z + e.x*d.z
+                if abs(det) < 1e-4: continue
+                r = a - p; t, u = (r.x*-e.z + e.x*r.z)/det, (d.x*r.z - d.z*r.x)/det
+                if -.02 < u < 1.02 and t > -.15: hit.append(t)
+            for x in (-1.5, -.5):
+                if d.x and (x - p.x)/d.x > -.15: hit.append((x - p.x)/d.x)
+            if d.z < -.05: hit.append((6.06 - p.z)/d.z)
+            t = min(hit, default=9)
+            if .05 < t < 2.2: q[k] = p + d*t
     for L, c, t, h in ((posts, BEAM2, .10, .07), (bars, BEAM, .10, .16)):
-        for a, b in merged(L):
+        for a, b in L:
             if (b - a).length > .12: d = (b - a).normalized()*.03; beam(land.m, a - d, b + d, t, c, h)
 def timber(land, slot, F):
     """The handrails, masts and stays: the old bodies with cut edges, in dark wood; their iron caps stay pale."""
