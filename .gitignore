@@ -4,6 +4,9 @@
 # The player's saved games
 /saves/
 /roms/
+*.3ds
+# The copy that is played
+/play/
 *.nds
 *.gba
 *.sav
