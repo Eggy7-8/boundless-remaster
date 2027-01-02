@@ -14,7 +14,7 @@ const int ByNature[] = { ATTACK, DEFENSE, SPEED, SPATTACK, SPDEFENSE };
 bool FBattle::Stuck(int Who) // it belongs to this one, and stays
 {
 	const int I = Mon(Who).Item; const auto In = [&](int A, int B) { return I >= A && I <= B; }; const bool bPlate = In(298, 313) || I == 798;
-	return In(137, 148) || In(534, 535) || In(639, 742) || In(774, 779) || I == 880 || (bPlate && Has(Who, TEXT("Multitype"))) || (In(781, 797) && Has(Who, TEXT("RKS System"))) || (I == 112 && Dex.Kinds[Mon(Who).Index].Name == TEXT("Giratina")) || (In(116, 119) && Dex.Kinds[Mon(Who).Index].Name == TEXT("Genesect")); // mail, orbs, Mega Stones, masks
+	return In(137, 148) || In(534, 535) || In(731, 742) || In(774, 779) || Dex.MegaStone(Mon(Who)) || (bPlate && Has(Who, TEXT("Multitype"))) || (In(781, 797) && Has(Who, TEXT("RKS System"))) || (I == 112 && Dex.Kinds[Mon(Who).Index].Name == TEXT("Giratina")) || (In(116, 119) && Dex.Kinds[Mon(Who).Index].Name == TEXT("Genesect")); // mail, orbs, Mega Stones, masks
 }
 
 bool FBattle::CanTake(int Who) { return Mon(Who).Item && !Stuck(Who) && (Down(Who) || !Guards(Who, { TEXT("Sticky Hold") })); }

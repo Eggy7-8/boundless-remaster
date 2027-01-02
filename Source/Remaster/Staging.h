@@ -26,7 +26,8 @@ struct FStaging
 	static TUniquePtr<FStaging> Opening(ARemasterGame& G); // nothing when convert/opening.py was not run
 	static TUniquePtr<FStaging> Starters(ARemasterGame& G);
 	static TUniquePtr<FStaging> Crossing(ARemasterGame& G); // Castelia.cpp: the ship comes into Castelia's harbour
-	static TUniquePtr<FStaging> Flight(ARemasterGame& G); // Castelia.cpp: Skyla's plane leaves Mistralton
+	static TUniquePtr<FStaging> Flight(ARemasterGame& G, bool bBack = false); // Castelia.cpp: Skyla's plane leaves Mistralton, or Lentimas on its way back
+	static TUniquePtr<FStaging> Ice(ARemasterGame& G); // Castelia.cpp: Team Plasma's frigate over Opelucid
 	static TUniquePtr<FStaging> Sailing(ARemasterGame& G); // Port.cpp: to another region, and the desk there
 	static TUniquePtr<FStaging> Call(ARemasterGame& G, int Number); // Call.cpp: someone calls on the Xtransceiver
 	static TUniquePtr<FStaging> Award(ARemasterGame& G, int Badge); // Card.cpp: a badge is won

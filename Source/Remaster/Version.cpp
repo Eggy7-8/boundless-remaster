@@ -28,7 +28,7 @@ void FDex::Versions(bool bWhite) // the tables are Boundless Black 2's; White 2 
 		FString Text; FObj D; if (FFileHelper::LoadFileToString(Text, *(FPaths::ProjectDir() / TEXT("convert/white2_wild.json")))) FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), D);
 		if (!D) { UE_LOG(LogRemasterVersion, Error, TEXT("no list of White 2's wild Pokemon")); return; }
 		for (const auto& P : D->GetObjectField(TEXT("map"))->Values) if (const int To = P.Value->AsNumber(); Kinds.IsValidIndex(To) && Pictures.Contains(To)) Turns.Add(FCString::Atoi(*FString(P.Key)), To);
-		for (int i = 0; i < 6; i++) Black[i] = *Tables[i];
+		for (int i = 0; i < 6; i++) { Black[i] = *Tables[i]; for (int Cave = 537; Cave <= 542; Cave++) if (const FGrass* Same = Black[i].Find(Cave - 6)) { const FGrass Copy = *Same; Black[i].Add(Cave, Copy); } } // Reversal Mountain as in White 2: Boundless left its caves at the old game's levels
 	}
 	int Changed = 0; for (int i = 0; i < 6; i++) { *Tables[i] = Black[i]; if (bWhite) for (auto& Z : *Tables[i]) for (auto& Pool : Z.Value.Seasons) for (FMeet& M : Pool.Slots) if (const int* To = Turns.Find(M.Index)) { M.Index = *To; Changed++; } }
 	UE_LOG(LogRemasterVersion, Display, TEXT("wild Pokemon of %s, %d places changed"), bWhite ? TEXT("White 2") : TEXT("Black 2"), Changed);

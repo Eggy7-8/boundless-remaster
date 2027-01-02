@@ -25,7 +25,7 @@ struct FFigure
 	float Nudge = 0; // cm nearer: two in one plane would paint their empty pixels over each other
 	float Moving = 0, Speed = 0; // tiles left in this step, tiles a second
 	FVector2D Size = FVector2D(2, 2); // in tiles
-	TArray<TPair<int, int>> Queue; float Pause = 0, Hop = 0, HopFor = 0, Raise = 0; bool bLocked = false, bStill = false; TCHAR Bubble = 0; float BubbleLeft = 0; // what a script makes them do: movement code, times
+	TArray<TPair<int, int>> Queue; float Pause = 0, Hop = 0, HopFor = 0, Raise = 0; bool bLocked = false, bStill = false; TOptional<FVector> Borne; /* carried there, whatever the floor: Dragons.cpp */ TCHAR Bubble = 0; float BubbleLeft = 0; // what a script makes them do: movement code, times
 	bool Busy() const { return Moving > 0 || Pause > 0 || Queue.Num(); }
 	int Sight = 0; // of a trainer, in tiles
 	TArray<int> Ways; bool bWalks = false, bScenePerson = false; FIntPoint Goal = FIntPoint(-1, -1); /* where a walk of the story leads, when that is known */ FIntPoint Start = FIntPoint::ZeroValue, Area = FIntPoint::ZeroValue; float Wait = 1; // turns or walks by itself
@@ -38,7 +38,7 @@ struct FFighter
 	float Impact = 0, Recovery = 0, Promotion = 0;
 	bool bCriticalTag = false;
 	FMon Mon; float Hp = 0, Exp = 0, ExpTo = 0; // what the bars show
-	float Size = 0, SizeTo = 0, Sunk = 0, SunkTo = 0, Act = 0, Hurt = 0; int Category = 0, Effect = -1, Shape = 0; int Seen() const { return Shape ? Shape : Mon.Index; } float EffectTime = 0; // Effect: row of notes/gemini/effects/effects.json; Act, Hurt: what is left of a move, of a blow
+	float Size = 0, SizeTo = 0, Sunk = 0, SunkTo = 0, Act = 0, Hurt = 0; bool bMega = false; int Category = 0, Effect = -1, Shape = 0, Mega = 0; int Seen() const { return Shape ? Shape : Mega ? Mega : Mon.Index; } float EffectTime = 0; // Effect: row of notes/gemini/effects/effects.json; Act, Hurt: what is left of a move, of a blow
 	UStaticMeshComponent* Quad = nullptr; UStaticMeshComponent* Earth = nullptr; UMaterialInstanceDynamic* Look = nullptr; float Time = 0; // Earth: the patch it stands on
 	float Dodge = 0; float Came = -1, Lunge = 0, LungeTo = 0, Stayed = 0; bool bDown = false; int Whom = 0; // Whom: at whom it jumps; Dodge: what is left of its leap out of a move's way; Came: seconds since its Ball was thrown, -1 when it stands; Lunge: how far it has jumped at the other one
 };
@@ -80,7 +80,7 @@ UCLASS()
 class ARemasterGame : public AGameModeBase
 {
 	GENERATED_BODY()
-	friend class FRunner; friend class ARemasterHUD; friend struct FNameBoard; friend struct FStaging; friend struct FOpening; friend struct FStarters; friend struct FCrossing; friend struct FFlight; friend struct FAward; friend struct FBattleFieldFx; friend struct FBoardShow; friend struct FCall; friend struct FCup; friend struct FSailing;
+	friend class FRunner; friend class ARemasterHUD; friend struct FNameBoard; friend struct FStaging; friend struct FOpening; friend struct FStarters; friend struct FCrossing; friend struct FFlight; friend struct FAward; friend struct FBattleFieldFx; friend struct FBoardShow; friend struct FCall; friend struct FCup; friend struct FSailing; friend struct FIce;
 public:
 	ARemasterGame();
 	virtual void BeginPlay() override;
@@ -167,7 +167,7 @@ public:
 	TArray<FCell> LessonCells() const;
 
 	// a battle: BattleScreen.cpp
-	FDex Dex; TUniquePtr<FBattle> Fight; FFighter Fighters[4]; TSharedPtr<struct FBattleFieldFx> BattleFx; EBoard Board = EBoard::None; bool bMoveCard = false; int LastItem = 0, LastFor = 0; void UseInBattle(int Item); void UseLast(); int LastLeft() const; bool Shortcuts(); // the last item used in a battle, on whom, how many are left
+	FDex Dex; TUniquePtr<FBattle> Fight; FFighter Fighters[4]; TSharedPtr<struct FBattleFieldFx> BattleFx; EBoard Board = EBoard::None; bool bMoveCard = false; int LastItem = 0, LastFor = 0; void UseInBattle(int Item); void UseLast(); int LastLeft() const; bool Shortcuts(); bool MegaChoice() const; bool bMegaArmed = false; // the last item used in a battle, on whom, how many are left
 	TArray<FCell> Cells() const; // what can be chosen, two in a row
 	const TArray<FMon>& Mine() const { return Lent.Num() ? Lent : Story.Party; }
 	float CmOf(int Kind, int Who) const; float Cm(int Who) const { return CmOf(Fighters[Who].Seen(), Who); } float Tall(int Who) const; // of a kind on that side, of the one that is out: cm to a pixel of its picture, by its height in the Pokedex; how high it stands
@@ -197,7 +197,7 @@ private:
 	int Foe = 0, Spotter = -1; FMon Met; bool bMet = false; // Foe: the trainer to fight, or 0; Met: a Pokemon the story wants met; Spotter: the trainer who has seen the player and comes
 	UStaticMeshComponent* Face[2] = {}; float FaceAt[2] = {}, FaceTo[2] = {}, FaceTime = 0; // the trainers' pictures: 0 in its Pokemon's place, 1 behind it, 2 out of sight
 	bool Seen(); int Tune() const; void Settle(); void Wake();
-	void Seek(); void Open(); void Close(); void Play(float Seconds); void Show(const FShow& S); void Choose(); void Stand(float Seconds); void Aim();
+	void Seek(); void Open(); void Close(); void Play(float Seconds); void Show(const FShow& S); void DressFighter(int Who); void RevealMega(); int MegaWho = -1, MegaTo = 0; void CheckMega(); void Choose(); void Stand(float Seconds); void Aim();
 	TArray<FMon>& Team() { return Lent.Num() ? Lent : Story.Party; }
 	TArray<int> CandyLessons;
 	void ReadOptions(); void WriteOptions() const; void ShowWindow() const; float Reads() const; void PlayOptions(int Along, int Across); void PlayDebug(int Along, int Across); bool OpenMap(); void PlayMap(); // Reads: letters a second
@@ -253,7 +253,7 @@ private:
 	struct FFishingState { EFishPhase Phase = EFishPhase::None; int Rod = 0; float Timer = 0, Window = 0; FIntPoint Spot = FIntPoint::ZeroValue; bool bBite = false; } Fish;
 	float SurfTime = 0, SurfRippleLeft = 0;
 	bool TalkFieldMove(); void AnswerFieldMove(); void TickFieldMove(float Seconds);
-	bool TryPushBoulder(FIntPoint To, int Way);
+	bool TryPushBoulder(FIntPoint To, int Way); void FillHoles();
 	TMap<int, float> Shaking; TSet<int> Flying; void PutStones(); void DressStone(FFigure& F); bool TryPushStone(FIntPoint To, int Way); void TickStones(float Seconds); void CheckStones(); float Balanced = 0; bool OnBeam(const FFigure& F) const; void Balance(float Seconds); // Stones.cpp, by person. Shaking: seconds left; Balanced: seconds without a step on a walkway
 	void MountSurf(int PartyIdx, FIntPoint To); void DismountSurf(FIntPoint To);
 	bool UseRod(int Item); void TickFishing(float Seconds);
@@ -278,6 +278,7 @@ private:
 	TSharedPtr<struct FCoaster> Coaster; TOptional<FVector> Seat; void ReadCoaster(const FObj& S); void PressSwitch(int Which); bool BoardCart(FIntPoint T); bool Rides(); void PlayCoaster(float Seconds); // Nimbasa.cpp; Seat: where the player sits in a cart
 	TSharedPtr<struct FMine> Pit; void ReadMine(const FObj& S); bool RideBelt(); float RunLift(int What, int Which, int Up); void PlayMine(float Seconds); // Clay's Gym: Driftveil.cpp
 	TSharedPtr<struct FGale> Gale; void ReadWind(); bool Blown(); bool Windy() const; void PlayWind(float Seconds); float Gust(int Id); void Propellers(); void CheckWind(); // Skyla's Gym: Wind.cpp
+	TSharedPtr<struct FDragons> Heads; void ReadDragons(); void ResetHead(); bool Aloft() const; float HeadTilt() const; bool OnHead(const FTrigger& T) const; void LightArrows(); float LightGate(int Gate); float RideHead(int Way); void PlayDragons(float Seconds); void CheckDragons(); void KeepVictors(int Badge); TArray<FString> Victors(int Badge) const; // Drayden's Gym: Dragons.cpp; Victors: who won a badge
 	TSharedPtr<struct FCup> Cup; int CupTune = 0; bool bCupAsked = false; void CountCup(); // the World Tournament: Tournament.cpp
 	TSharedPtr<struct FRunway> Runway; float FilmTilt = 0; void ReadRunway(const FObj& S); void Perform(int What, int A, int B, int C); void PlayRunway(float Seconds); // FilmTilt: how far down a film of the Gym looks
 	float Height(FIntPoint T) const;
@@ -345,7 +346,7 @@ public:
 	static bool bWhite; bool bPlain = false; FLinearColor Dye(FLinearColor In) const; void DrawRect(FLinearColor Ink, float X, float Y, float W, float H) { Super::DrawRect(Dye(Ink), X, Y, W, H); } // Version.cpp. bPlain: pictures and lights, which look the same in both
 	EScreen Covers = EScreen::None; // the screen that hid the whole world in the last picture
 private:
-	friend struct FNameBoard; friend struct FOpening; friend struct FStarters; friend struct FAward; friend struct FBattleFieldFx; friend struct FBoardShow; friend struct FCall; friend struct FSailing;
+	friend struct FNameBoard; friend struct FOpening; friend struct FStarters; friend struct FAward; friend struct FBattleFieldFx; friend struct FBoardShow; friend struct FCall; friend struct FSailing; friend struct FIce;
 	UCanvas* HudCanvas() const { return Canvas; }
 	// drawn in pixels as big as the letters'; Cuts: how much of the corners is cut off, from the upper left one clockwise
 	void Shape(float X, float Y, int W, int H, int S, FIntVector4 Cuts, FLinearColor Ink);
@@ -356,7 +357,7 @@ private:
 	void List(float X, float Y, int W, int S, const FString& Title, const TArray<FCell>& Cells, int Row, float Alpha, bool bIcons = false);
 	void Bar(float X, float Y, float W, float H, int S, float Part, FLinearColor Ink);
 	void Plate(const ARemasterGame& G, int Who, int S);
-	void DrawFight(const ARemasterGame& G, int S);
+	void DrawFight(const ARemasterGame& G, int S); void DrawMega(const ARemasterGame& G, int S);
 	void DrawTitle(const ARemasterGame& G, int S);
 	bool DrawFieldSpark(const FSpark& P, FVector At, float Cm, float Rest, FLinearColor Ink, int S); void DrawWeather(const ARemasterGame& G, int S); void DrawBoot(const ARemasterGame& G); void DrawSparks(const ARemasterGame& G, int S); void DrawParade(const ARemasterGame& G, int S); void DrawVersus(const ARemasterGame& G, int S); void DrawClosing(float Part); void DrawPlace(const ARemasterGame& G, int S); void DrawSeason(const ARemasterGame& G, int S);
 	void DrawMoveShow(const ARemasterGame& G); bool DrawEvolve(const ARemasterGame& G, int S);

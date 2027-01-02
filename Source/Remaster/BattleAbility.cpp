@@ -166,7 +166,7 @@ bool FBattle::Blocks(int Who, const FMove& V, bool bPreview) // whether the foe'
 
 int FBattle::Boost(int Who, const FMove& V)
 {
-	const int Foe = Facing(Who), F = V.Flags; const FMon& M = Mon(Who); const FMon& T = Mon(Foe); const ECombatWeather W = Weather(); const auto Sum = [&](const FMon& X) { int N = 0; for (int S : Dex.Kinds[X.Index].Stats) N += S; return N; };
+	const int Foe = Facing(Who), F = V.Flags; const FMon& M = Mon(Who); const FMon& T = Mon(Foe); const ECombatWeather W = Weather(); const auto Sum = [&](int At) { int N = 0; const int Form = MegaForm(At); for (int S : Dex.Kinds[Form ? Form : Mon(At).Index].Stats) N += S; return N; };
 	const bool bRecoil = (V.Drain < 0 && V.Number != No::Struggle) || V.Effect == Fx::Crash; const int Fallen[] = { 4096, 4506, 4915, 5325, 5734, 6144 }; FFactor R;
 	const auto If = [&](bool bIf, int By, std::initializer_list<const TCHAR*> Names) { if (bIf && Any(Who, Names)) R.Mul(By); };
 	If(M.Gender < 2 && T.Gender < 2, M.Gender == T.Gender ? 5120 : 3072, { TEXT("Rivalry") });
@@ -178,7 +178,7 @@ int FBattle::Boost(int Who, const FMove& V)
 	If(OneOf(V.Number, Jaws), 6144, { TEXT("Strong Jaw") }); If(OneOf(V.Number, Pulses), 6144, { TEXT("Mega Launcher") }); If(OneOf(V.Number, Slices), 6144, { TEXT("Sharpness") });
 	If(F & CONTACT, 5325, { TEXT("Tough Claws"), TEXT("One Blow") }); If(F & SOUND, 5325, { TEXT("Punk Rock"), TEXT("Stun Shock") });
 	If(true, Fallen[FMath::Min(5, Faints(Who))], { TEXT("Supreme Overlord") }); If(V.Type == Steel, 6144, { TEXT("Steely Spirit") });
-	If(Sum(T) > Sum(M), 5325, { TEXT("Underdog") }); If(W == ECombatWeather::Rain && (V.Type == Water || V.Type == Dragon), 5325, { TEXT("Storm Commander") });
+	If(Sum(Foe) > Sum(Who), 5325, { TEXT("Underdog") }); If(W == ECombatWeather::Rain && (V.Type == Water || V.Type == Dragon), 5325, { TEXT("Storm Commander") });
 	if (V.bTurned) R.Mul(4915);
 	if (V.Type == Fire && Guards(Foe, { TEXT("Heatproof") })) R.Mul(2048);
 	if (V.Type == Fire && Guards(Foe, { TEXT("Dry Skin") })) R.Mul(5120);

@@ -98,10 +98,10 @@ void ARemasterGame::TickBuddy(float Seconds)
 {
 	if (!Walker) return;
 	FWalkTalk& T = *Walker; const FMon* M = Lead(); int* State = Story.Vars.Find(OUT_STATE); if (State && (*State == 1 || *State == 3) && !Runner.On() && Going < 0 && Hero.Moving > 0) *State = 0; // the scene that put it away is over
-	const bool bBattle = Fight || Evolving || Staging, bWanted = M && T.Sizes.Contains(M->Index) && Stage && !bTitle && !bRiding && !bSurfing && !Story.Friend.bOn && (!State || *State == 0 || *State == 2);
+	const bool bBattle = Fight || Evolving || Staging, bWanted = M && T.Sizes.Contains(M->Index) && Stage && !bTitle && !bRiding && !bSurfing && !(Heads && Seat) && !Story.Friend.bOn && (!State || *State == 0 || *State == 2);
 	if (Buddy.Quad && !bBattle && (!bWanted || Buddy.Sprite != M->Index || Buddy.bShiny != M->bShiny)) { Buddy.Quad->DestroyComponent(); if (Buddy.Reflect) Buddy.Reflect->DestroyComponent(); Buddy = FFigure(); T.Answer = -1; T.Popped = -1; }
 	if (bBattle) { if (Buddy.Quad) Buddy.Quad->SetHiddenInGame(true); T.FeelingLeft = 0; return; }
-	if (M && (bRiding || bSurfing)) bBuddyPops = true; // out of its Ball again afterwards
+	if (M && (bRiding || bSurfing || (Heads && Seat))) bBuddyPops = true; // out of its Ball again afterwards
 	if (!bWanted || Going >= 0) return;
 	if (!Buddy.Quad)
 	{

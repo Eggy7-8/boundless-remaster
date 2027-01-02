@@ -9,7 +9,8 @@ RAILS = {28: (11, [([1, 2, 3, 5, 4], 4, (123, 9))], None),
          30: (12, [([11, 0, 13, 1], 3, (4, 18)), ([2, 14, 3], 3, (12, 21)), ([4, 15, 5], 3, (20, 21)), ([12, 6, 16, 7], 3, (29, 18))], None),
          66: (2, [([1, 3, 2, 0], 3, (6, 2)), ([5, 4, 6], 4, (19, 34))], None),      # Gear Station. shortcut: a closed ring, cut open in the north; when its trains are made
          36: (1, [([1, 0], 3, (16, 0))], 13.3),
-         338: (20, [([1, 0], 4, (27, 25))], None), 339: (21, [([2, 1, 0], 2, (14, 8))], None), 340: (22, [([2, 1, 0], 4, (22, 22))], None), 341: (23, [([1, 0, 2], 2, (13, 10))], None)}      # the last: how far the camera is turned there, where it does not follow the way. 338 to 341: Celestial Tower's round stairs
+         338: (20, [([1, 0], 4, (27, 25))], None), 339: (21, [([2, 1, 0], 2, (14, 8))], None), 340: (22, [([2, 1, 0], 4, (22, 22))], None), 341: (23, [([1, 0, 2], 2, (13, 10))], None),
+         255: (18, [([2, 1, 3, 4, 5, 6, 14, 16, 15, 7, 8, 9, 10, 11, 12, 13, 0], 2, (1, 32))], None)}      # Village Bridge: dead straight, so it lies on the map's own tiles (`lay`). The last: how far the camera is turned there, where it does not follow the way. 338 to 341: Celestial Tower's round stairs
 WEST = {338: 12, 340: 5}      # tiles a place gets on its left, for stairs that go on that way
 
 CROWD = (52, 53)      # who fills the avenues
@@ -42,7 +43,13 @@ class Rails:
                         s.at[l, f, side] = tile; free = not kinds[f*w + i] >> 16 & 1
                         if tile not in s.cells or free: s.cells[tile] = (round(x - dz*side, 3), round(z + dx*side, 3), round(yaw, 2), round(a[1] + (b[1] - a[1])*t, 3), free, l, f, i)
                     step += 1
-        s.way = way
+        s.way = way; s.high = {}
+        if zone == 255: s.lay()
+    def lay(s):
+        """A second floor in place of bends: its steps counted over to the map's tiles, as stairs take three for two. high: tile -> (height, free)."""
+        there = {t: (math.floor(c[0]), math.floor(c[1])) for t, c in s.cells.items()}; s.at = {k: there[t] for k, t in s.at.items()}; on = {}
+        for t, c in s.cells.items(): on.setdefault(there[t], []).append(c)
+        s.high = {t: (round(sum(c[3] for c in v)/len(v)), all(c[4] for c in v)) for t, v in on.items()}; s.cells = {}
     def tile(s, line, front, side): return s.at[line, front, (side ^ 0x8000) - 0x8000]
     def box(s, line, front, side, along, across):
         """x, z, width and depth of a door or trigger."""

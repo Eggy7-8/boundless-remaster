@@ -1,4 +1,4 @@
-# Plays the story by itself, from "New game" to the sixth badge and the plane to Lentimas Town, and says where it got stuck. Saves are its own (saves\story*.sav), never the player's.
+# Plays the story by itself, from "New game" to the sixth badge, the plane to Lentimas Town and on to Lacunosa Town, and says where it got stuck. Saves are its own (saves\story*.sav), never the player's.
 #   .\convert\story.ps1            three pieces side by side, each from the save the last good run left before it (about 6 minutes)
 #   .\convert\story.ps1 -InOrder   one unbroken run, needed when a piece or the start of the story has changed (about 20)     -From 5: from that piece on
 param([int]$From = 1, [int]$Only = 0, [switch]$InOrder)
@@ -40,7 +40,14 @@ $pieces = @(    # what it should reach, and the way there
     @(342, '+: rN:z339 W1 G +: rN:z340 W1 G +: rN:z341 W1 G +: rN:z342 W1 G rN:16,11 U1 A W1 G W4 G'),
     @(108, '+:P430:80 rN:z341 W1 G rN:z340 W1 G rN:z339 W1 G rN:z338 W1 G rN:z337 W1 G +: rN:z107 W1 G rN:z108 W1 G rN:11,48 W1 G W2 G +:'),
     @(107, "$strong rN:13,37 V rN:18,33 V rN:19,24 V rN:15,28 V rN:9,31 V rN:6,36 V rN:3,33 V rN:4,27 V rN:2,21 V rN:10,19 V rN:12,16 V rN:3,12 V rN:15,12 V rN:20,17 V +: rN:p3 A W1 G W2 G rN:11,8 W3 rN:z107 W1 G W2 G"),   # Skyla's Gym: each stretch is run between two blasts (V waits for one), and the wind itself carries one out
-    @(111, '+: rN:z111 W1 G rN:p4 A W1 G W3 G W12 G')
+    @(458, '+: rN:z111 W1 G rN:p4 A W1 G W3 G W14 G W2 G'),
+    @(533, '+:P430:80 rN:z461 W1 G rN:20,8 W1 G rN:19,8 W1 G W2 G +: rN:z531 W1 G rN:z533 W1 G W1 G'),   # Snorlax asleep before Reversal Mountain; then Bianca comes along
+    @(412, '+: rN:36,57 W1 G rN:z536 W1 G +: rN:26,25 W1 G rN:z412 W1 G'),
+    @(370, '+:P430:80 rN:48,11 W1 G W1 G +: rN:z372 W1 G rN:z370 W1 G'),
+    @(406, '+: rN:z406 W1 G'),
+    @(406, '+:P430:80 rN:27,11 W1 G W2 G W2 G +: rN:9,26 W1 G W2 G'),   # the tale of the Giant Chasm, then Hugh at the hero's side against Zinzolin
+    @(255, '+: rN:z368 W1 G rN:z255 W1 G rN:60,32 W1 G W1 G'),   # Stonewall on the Village Bridge
+    @(120, '+: rN:z365 W1 G rN:z120 W1 G rN:56,45 W1 G W2 G')
 )
 if ($Only) # one piece, with a save of its own so that several can run side by side
 {

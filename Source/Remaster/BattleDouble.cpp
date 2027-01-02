@@ -55,7 +55,7 @@ void FBattle::Turn(const FOrder& First, const FOrder& Then)
 	FMemory::Memzero(Pending);
 	if (Flees >= 0)
 	{
-		int Its = 1; for (int W : Foes(0)) Its = FMath::Max(Its, Dex.Stat(Mon(W), SPEED)); const int Own = Dex.Stat(Mon(Flees), SPEED); Tries++;
+		int Its = 1; for (int W : Foes(0)) Its = FMath::Max(Its, Dex.Stat(Mon(W), SPEED, MegaForm(W))); const int Own = Dex.Stat(Mon(Flees), SPEED, MegaForm(Flees)); Tries++;
 		if (Sure >= 0 || Own >= Its || Below(256) < Own * 128 / Its + 30 * Tries) { Ends(EEnd::Away); return Say(Dex.Said[TEXT("away")]); }
 		Say(Dex.Said[TEXT("stuck")]); for (int W : Mine) Plan[W] = {};
 	}
@@ -73,6 +73,7 @@ void FBattle::Turn(const FOrder& First, const FOrder& Then)
 		if (Plan[W].What == FOrder::Good && !Treat(Plan[W].A, Plan[W].B, false)) Say(Dex.Said[TEXT("no_effect")]);
 		if (Plan[W].What == FOrder::Ball && !Trainer && Lone() && !Over() && Toss(Plan[W].A)) return;
 	}
+	int MegaMask = 0; for (int W : Queue) if (Member(W) < 0 || Plan[W].bMega) MegaMask |= 1 << W; Megas(MegaMask);
 	int By[4], Tie[4]; for (int W : Queue) { By[W] = Hurry(W); Tie[W] = Below(65536); } const FSpots Order = Paced();
 	int Paces[4] = {}; for (int W : Queue) Paces[W] = Pace(W) * (Rooms[Twisted] ? -1 : 1);
 	Queue.Sort([&](int A, int B) { return By[A] != By[B] ? By[A] > By[B] : Paces[A] != Paces[B] ? Paces[A] > Paces[B] : Tie[A] < Tie[B]; });

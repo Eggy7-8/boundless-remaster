@@ -29,7 +29,7 @@ ROOMS = [428, 429, 430, 431, 432, 433, 434, CENTER, 436, 489, 438,    # homes, C
          195, 196, 197, 607, 107, 108, 109, 110, 111, 112, 337, 338, 339, 340, 341, 342, 343, 344,     # Chargestone Cave, Mistralton City: itself, Gym, Center, homes, hangar; Route 7, Celestial Tower, the two houses there
          458, 459, 460, 608, 461, *range(531, 543), 462, *range(510, 515), *range(569, 573),     # Lentimas Town, Reversal Mountain (as Black 2 and as White 2), the Strange House
          412, 413, 414, 415, 416, 417, 599, 240, 372, 370, 371, 373,     # Undella Town and Bay, its gate, Route 13
-         *range(406, 412), 368, *range(256, 263), 605, 366, 369, 365, 367, *range(120, 136), 601]     # Lacunosa Town, Route 12, Village Bridge (255, itself, needs its rails first), Route 11, Opelucid City
+         *range(406, 412), 368, *range(255, 263), 605, 366, 369, 365, 367, *range(120, 136), 601]     # Lacunosa Town, Route 12, Village Bridge, Route 11, Opelucid City
 HERO, CYCLING, SURFING, FISHING, SMASH, ROSA = 231, 232, 233, 239, 206, 240
 SEE = [(1, 21), (2, 21), (3, 21), (3, 20)]      # pieces of the world only seen from the city
 BACKDROPS = (442, 443)                           # the lookout's painted night sky and clouds, for a scene of the DS: here they would stand in the land
@@ -156,7 +156,7 @@ def save_model(name, data, outdoor, *banks, moved={}):
     if far: glb(OUT / 'meshes' / (name + '_far.glb'), sorted(far.items()), UNIT); done[name + '_far'] = 1      # mountains: a model of their own, to go on past their piece
     done[name] = []
     if not parts: return name       # it was only paint
-    for i, part in enumerate(castelia.quarters(parts, UNIT) if name != 'ship' else [parts]):
+    for i, part in enumerate(castelia.quarters(parts, UNIT) if name not in ('ship', 'frigate') else [parts]):
         own = name + '_%d' % i*bool(i); glb(OUT / 'meshes' / (own + '.glb'), sorted(part.items()), UNIT); done[name] += [own]*bool(i)
     return name
 
@@ -178,11 +178,11 @@ class Bundle:
         return out
 
 PC = 214      # the tile the game's own code answers with script 10090, the PC (overlay 36's table of tiles)
-GROUND = {4: '"', 6: ':', 61: '~', 63: '~', 65: '~', 68: '~'}; LEDGES = {114: '>', 115: '<', 117: 'v'}
+GROUND = {4: '"', 6: ':', 61: '~', 63: '~', 65: '~', 67: '~', 68: '~'}; LEDGES = {114: '>', 115: '<', 117: 'v'}
 def piece(file, zone, ox, oz, seen=None):
     """A 32x32-tile map piece whose first tile is at (ox, oz): its models and its tiles (# blocked, P the PC, . free, " tall grass, : dark grass, ~ water, > < v ledges to jump down, "," a cave's floor or deep sand where wild Pokemon live; height)."""
     props, tex, outdoor = area(zone); seasonal = lambda z: areas[header(z)[1]*10 + 9] == 1
-    T = tex_bank(tex, outdoor and seasonal(zone)); B = Bundle(props, outdoor)
+    T = tex_bank(driftveil.ICE.get(file, tex), outdoor and seasonal(zone)); B = Bundle(props, outdoor)
     seen_z = seen or zone; other = area(seen_z)[1]; S = tex_bank(other, area(seen_z)[2] and seasonal(seen_z))      # where two zones meet, a piece also uses the other one's
     model, *grounds, placed = sections(N['land'][file]); cx, cz = ox + 16, oz + 16
     models = [dict(mesh=save_model('map%d' % file, model, outdoor, T, S, B.tex), at=[cx, 0, cz], yaw=0)]
@@ -283,23 +283,33 @@ def scene(zone, more=()):
     H = header(zone); m = N['matrix'][H[2]]; zoned, mw, mh = struct.unpack_from('<IHH', m); cells = struct.unpack_from('<%dI' % (mw*mh), m, 8)
     owner = struct.unpack_from('<%dI' % (mw*mh), m, 8 + 4*mw*mh) if zoned else [zone]*(mw*mh)
     mine = [(i % mw, i//mw) for i in range(mw*mh) if owner[i] == zone and cells[i] != 0xFFFFFFFF]
-    x0, z0 = min(c[0] for c in mine)*32 - castelia.WEST.get(zone, 0), min(c[1] for c in mine)*32; models = []; grid = {}
+    x0, z0 = min(c[0] for c in mine)*32 - castelia.WEST.get(zone, 0), min(c[1] for c in mine)*32; models = []; grid = {}; changed = []
     if zoned and zone != CITY: more = [(cx, cz) for cz in range(mh) for cx in range(mw) if (cx, cz) not in mine and cells[cz*mw + cx] != 0xFFFFFFFF and any(abs(cx - a) < 2 and abs(cz - b) < 2 for a, b in mine)]
     beside = [dict(to=owner[cz*mw + cx], x=cx*32 - x0, z=cz*32 - z0) for cx, cz in more if zone != CITY and owner[cz*mw + cx] in ALL and any(abs(cx - a) + abs(cz - b) == 1 for a, b in mine)]    # walked into without a door
     for cx, cz in mine + list(more):
         ms, w, h, tiles = piece(cells[cz*mw + cx], owner[cz*mw + cx] if owner[cz*mw + cx] < len(N['zones'][0])//48 else zone, cx*32 - x0, cz*32 - z0, zone); models += ms
-        if H[2] == 0 and cells[cz*mw + cx] in driftveil.CHANGES:      # another piece of map after something has happened; where one can walk is the same
-            event, other = driftveil.CHANGES[cells[cz*mw + cx]]; later, _, _, there = piece(other, owner[cz*mw + cx], cx*32 - x0, cz*32 - z0, zone); assert [t[0] in '.,' for t in there] == [t[0] in '.,' for t in tiles], other
-            for m in ms: m['only'] = [event, 0]
-            models += [dict(m, only=[event, 1]) for m in later]
+        base = cells[cz*mw + cx]; swaps = []      # other pieces of map in its place: in White 2, and after something has happened
+        if H[2] == 0:
+            if base in driftveil.WHITE: swaps.append((1, None, driftveil.WHITE[base]))
+            for white, own in ((0, base), (1, driftveil.WHITE.get(base))):
+                if own in driftveil.CHANGES: event, other = driftveil.CHANGES[own]; swaps.append((white if base in driftveil.WHITE else None, event, other))
+        for m in ms:
+            if base in driftveil.WHITE: m['white'] = 0
+            if any(event is not None for _, event, _ in swaps): m['only'] = [next(event for _, event, _ in swaps if event is not None), 0]
+        iced = {event for _, event, _ in swaps if event is not None}
+        for white, event, other in swaps:
+            later, _, _, there = piece(other, owner[cz*mw + cx], cx*32 - x0, cz*32 - z0, zone)
+            models += [dict(m, **({} if white is None else dict(white=white)), **(dict(only=[event, 1]) if event is not None else dict(only=[min(iced), 0]) if iced else {})) for m in later]
+            differ = [[cx*32 - x0 + i % w, cz*32 - z0 + i//w, *t] for i, (t, was) in enumerate(zip(there, tiles)) if t != was]
+            if differ and (cx, cz) in mine: changed.append([white, event, differ])
         if (cx, cz) in mine: grid.update({(cx*32 - x0 + i % w, cz*32 - z0 + i//w): t for i, t in enumerate(tiles)})
-    extra = {}; rails = None; bend = {}
+    extra = dict(changed=changed) if changed else {}; rails = None; bend = {}
     if zone == nimbasa.COASTER: extra['coaster'] = nimbasa.coaster(rom, save_model, done)
     if zone == nimbasa.RUNWAY: extra['runway'] = nimbasa.runway(rom, save_model, done)
     if zone in (driftveil.MINE, driftveil.LIFT): extra['mine'] = driftveil.mine(rom, zone, save_model, done)
     if zone in castelia.RAILS:
         rails = castelia.Rails(rom, zone); bend = {k: v for k, v in rails.cells.items() if min(k) >= 0 and (v[4] or grid.get(k, '#')[0] == '#')}; grid.update({k: ('.' if v[4] else '#', v[3]) for k, v in bend.items()})
-        extra['bend'] = [[*k, v[0] + castelia.WEST.get(zone, 0), *v[1:3], *v[5:]] for k, v in bend.items()]
+        if bend: extra['bend'] = [[*k, v[0] + castelia.WEST.get(zone, 0), *v[1:3], *v[5:]] for k, v in bend.items()]
     if zone == castelia.GYM:
         models += [dict(models[1], mesh=next(m['mesh'] for m in models if m['mesh'].endswith('_147')), at=at) for at in ([8, 0, 4.5], [25, 20, 15.5])]      # two that the ROM's code puts there: the way back from Burgh, and Jack's
         model, *grounds, _ = sections(N['land'][cells[0]]); props = [m['at'] for m in models if m['mesh'].split('_')[-1] in ('146', '147', '148')]; assert len(props) == 10
@@ -316,16 +326,16 @@ def scene(zone, more=()):
         if railed and s: x, z = rails.tile(*struct.unpack_from('<3H', e, p - 12))
         if s: signs.append(dict(x=x - x0, z=z - z0, script=s))
     for i in range(b):
-        v = [*struct.unpack_from('<18H', e, p)]; p += 36; picked = dict(look=0x4020 + v[1] - 162) if zone == 343 and v[1] in (162, 163) else {}; v[1] = 129 if picked else ROSA if v[1] == 162 else v[1]      # 162: whichever of the two heroes the player is not; in 343 the trade house's Pokemon, picked by its script
+        v = [*struct.unpack_from('<18H', e, p)]; p += 36; picked = dict(look=0x4020 + v[1] - 162) if zone in (343, 120, 240) and v[1] in (162, 163) else {}; v[1] = 129 if picked else ROSA if v[1] == 162 else v[1]      # 162: whichever of the two heroes the player is not; in 343 the trade house's Pokemon, picked by its script
         if sprite(v[1]) is None: print('  person', v[0], 'has no looks of their own'); continue
         x, z = rails.tile(*v[14:17]) if rails and v[12] else (floor(v[14] - x0, v[17]), v[15] - z0)
         people.append(dict(id=v[0], sprite=v[1], x=x, z=z, facing=v[6], ways=[int(w) for w in WAYS.get(v[2], '')], walks=v[2] in (3, 4, 5, 39, 40, 42), sight=v[7] if v[3] else 0, area=[99 if r == 0xFFFF else r for r in v[10:12]],
-                           script=v[5], hidden=v[4], **picked, **(dict(param=v[7]) if 10520 <= v[5] < 10530 else {})))       # not there while the story has the flag "hidden" set
+                           script=v[5], hidden=v[4], **picked, **(dict(over=1) if zone == 255 and v[12] else {}), **(dict(param=v[7]) if 10520 <= v[5] < 10530 else {})))       # not there while the story has the flag "hidden" set
     for i in range(c):
         v = struct.unpack_from('<4H3H3H', e, p); p += 20
         x, z, w, h = rails.box(*v[4:9]) if v[3] else (v[4]//16 - x0, v[6]//16 - z0, *v[7:9])
         doors.append(dict(to=v[0], door=v[1], way=v[2] & 255, x=x, z=z, w=w, h=h))      # walked through going 1 down, 2 up, 3 or 4 sideways
-    triggers = [dict(script=v[0], value=v[1], var=v[2], **dict(zip('xzwh', rails.box(*v[5:10]) if v[4] else (floor(v[5] - x0, v[9]//16), v[6] - z0, *v[7:9])))) for v in (struct.unpack_from('<11H', e, p + i*22) for i in range(d))]
+    triggers = [dict(script=v[0], value=v[1], var=v[2], **(dict(over=1) if zone == 255 and v[4] else {}), **dict(zip('xzwh', rails.box(*v[5:10]) if v[4] else (floor(v[5] - x0, v[9]//16), v[6] - z0, *v[7:9])))) for v in (struct.unpack_from('<11H', e, p + i*22) for i in range(d))]
     if H[14] >> 9 not in (0, 24) and (area(zone)[2] or zone == castelia.GYM): extra['pitch'] = 20.75 if zone == 28 else lenses[H[14] >> 9][0]      # the harbour road's own camera is one of its rails'
     if zone == nimbasa.AVENUE: extra['pitch'] = lenses[H[14] >> 9][0]; models = [dict(m, shadeless=1) for m in models]      # under a roof of glass and steel: it would be dark
     if zone in (108, 338, 339, 340, 341): models = [dict(m, shadeless=1) if m['mesh'].startswith('map') else m for m in models]      # the Tower's and the hangar's high walls would shut the light out

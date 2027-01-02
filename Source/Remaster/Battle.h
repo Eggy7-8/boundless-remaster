@@ -54,7 +54,9 @@ struct FDex
 	int Rolls = 1; bool Shines(FRandomStream& Luck) const { return Luck.RandHelper(8192) < Rolls; } // for a wild one; Rolls: three with the Shiny Charm
 	FMon Make(int Index, int Level, FRandomStream& Luck) const;
 	static int Odds(int Kind, int Slot); /* of 100; Kind: 1 surfing, 2 fishing, any other on land */ FMon Meet(FRandomStream& Luck, int Zone = 437, int Kind = 0) const; // out of a zone's grass, surf or fishing table
-	int Stat(const FMon& M, int Which) const;
+	int Stat(const FMon& M, int Which, int Form = 0) const;
+	int MegaRing = 0; TMap<int, TMap<int, int>> MegaStones; TMap<int, int> MegaAbilities;
+	void ReadMegas(); int MegaStone(const FMon& M) const { if (const auto* Forms = MegaStones.Find(M.Item)) return Forms->FindRef(M.Index); return 0; }
 	int Most(const FMon& M) const { return Stat(M, HP); }
 	void Heal(FMon& M) const;
 	FSaid Recovery(const FGood& G, FMon& M) const;
@@ -90,7 +92,7 @@ struct FBattleFieldSnap
 	bool operator==(const FBattleFieldSnap& O) const { return FMemory::Memcmp(this, &O, sizeof(O)) == 0; }
 	bool operator!=(const FBattleFieldSnap& O) const { return !(*this == O); }
 };
-enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Caught, Exp, Level, Stat, Beaten, Learn, Weather, Dex, Hide, Shape, Places, Field, Dodge }; // Beaten: the trainer, who comes back into the picture
+enum class EShow : uint8 { Say, Act, Hit, Hp, Status, Faint, Come, Leave, Ball, Caught, Exp, Level, Stat, Beaten, Learn, Weather, Dex, Hide, Shape, Places, Field, Dodge, Mega }; // Beaten: the trainer, who comes back into the picture
 struct FShow { EShow What; int Who = 0, A = 0, B = 0; FSaid Pages; FMon Mon; int Move = 0; }; // Who: 0 the player's, 1 the other one, two against two also 2 and 3 beside them; A of a Hit: how well it works, 16 is plain; A and B of Learn: party member and new move; A of Dex: whose page; A of Hide: gone into the air or the ground, or back; A of Shape: whose looks it takes; Places: Who and the one beside it change them; Move: of an Act, and which Ball it is; Mon: as it was then, for Come and Level
 
 class FBattle
@@ -101,12 +103,12 @@ public:
 	FBattle(const FDex& D, TArray<FMon>& P, int WithTrainer, int Seed, ECombatWeather Outside = ECombatWeather::Clear);
 	struct FTwo { FMon A, B; int Trainer = 0, Trainer2 = 0, Partner = 0; }; FBattle(const FDex& D, TArray<FMon>& P, const FTwo& T, int Seed, ECombatWeather Outside = ECombatWeather::Clear); // two against two: a wild pair, or a trainer with two out, or two trainers; Partner: the trainer beside the player. The rest of it is in BattleDouble.cpp
 	bool bDouble = false; int Active2 = -1, Trainer2 = 0, Partner = 0, Asks = 0; FMon Wild2, Helper; TArray<FMon> Others2, Helpers; // Active2: the party's other one that is out; Asks: the place that bMustSwitch asks for
-	struct FOrder { enum EWhat : uint8 { None, Move, Change, Good, Ball, Flee } What = None; int A = -1, B = -1; }; // Move: slot, target; Change: to; Good: item, party member; Ball: item
+	struct FOrder { enum EWhat : uint8 { None, Move, Change, Good, Ball, Flee } What = None; int A = -1, B = -1; bool bMega = false; }; // Move: slot, target; Change: to; Good: item, party member; Ball: item
 	void Turn(const FOrder& First, const FOrder& Next); bool Asked(int Who) { return Member(Who) >= 0 && !Down(Who) && !Goes(Who); } bool Helps(int Item, int For) { return Treat(Item, For, true); } // the orders for 0 and 2, where they are asked; whether an item would do anything
 	TArray<int, TInlineAllocator<4>> Targets(int Who, int Slot); FSaid Stays(int Who) { return Trapped(Who) ? Told(TEXT("cannot_switch"), Who) : FSaid(); } bool Lone() { return !bDouble || Down(1) || Down(3); } // whom the player may choose, none: nothing to choose; why it cannot be called back; whether a Ball can be aimed
 	int Member(int Who) const { return !Who ? Active : Who == 2 && !Partner ? Active2 : INDEX_NONE; } // of the player's party
 	const FTrainer& Boss(int Who) const { return Dex.Trainers[Who == 2 ? Partner : Who == 3 && Trainer2 ? Trainer2 : Trainer]; }
-	void Fight(int Slot); // its place among the moves; -1: none is left to use
+	bool CanMega(int Who); void Fight(int Slot, bool bMega = false); // its place among the moves; -1: none is left to use
 	const TSet<int>* Owned = nullptr; bool bNight = false; int Rate(int Ball) const; // Owned: the kinds caught before; Rate: how well this Ball holds the wild one, 4096 is plain
 	void Throw(int Ball); bool UseItem(int Item, int For, int& Left); void Switch(int To); void Run(); // To: -1 keeps the one that is out, when bOffers
 	FMon& Mon(int Who) { return Who == 1 ? Wild : Who == 3 ? Wild2 : Member(Who) < 0 ? Helper : Party[Member(Who)]; }
@@ -164,7 +166,10 @@ private:
 	int Hurry(int Who); FSpots Aims(int Who, const FMove& V); void Reach(int Who, const FMove& V, int Number, int Previous, bool bBounced); void Decide(int Who); void SettleTwo(); void SwapPlaces(int Who); bool Together(int Who, const FMove& V); bool Joins(int Who, FMove& V); void Joined(int Who, const FMove& V); // what else it adds to its priority; at whom a move goes; the move at one of them; a trainer's or a wild one's plan; moves with a partner, and the Pledges
 	bool Treat(int Item, int For, bool bAsks); bool Toss(int Ball); void Company(int Who); static int CheckDouble(const FDex& D, const FMon& Plain); // Company: Abilities that work on the partner when it comes in
 	int Below(int N) { return Luck.RandHelper(N); }
-	int Ability(int Who) { return Vol[Who].Ability >= 0 ? Vol[Who].Ability : Mon(Who).Ability; }
+	bool bMegaRing = false; int MegaBy[2] = { -1, -1 }, MegaAs[2] = {};
+	int MegaForm(int Who) { return MegaBy[Who & 1] == Key(Who) ? MegaAs[Who & 1] : 0; }
+	void Megas(int Mask); int MegaAbility(int Form) const { if (const int* A = Dex.MegaAbilities.Find(Form)) return *A; return Dex.Kinds[Form].Abilities[0]; }
+	int Ability(int Who) { if (Vol[Who].Ability >= 0) return Vol[Who].Ability; if (const int Form = MegaForm(Who)) return MegaAbility(Form); return Mon(Who).Ability; }
 	bool Has(int Who, const TCHAR* Name) { return Dex.Abilities.IsValidIndex(Ability(Who)) && Dex.Abilities[Ability(Who)] == Name; }
 	bool Any(int Who, std::initializer_list<const TCHAR*> Names) { for (const TCHAR* N : Names) if (Has(Who, N)) return true; return false; }
 	bool Broken(int Who) { return bPierces && Mover >= 0 && Mover != Who; } // the attack ignores this one's Ability
@@ -172,8 +177,9 @@ private:
 	int Item(int Who) { return Has(Who, TEXT("Klutz")) || Vol[Who].Embargoed || Rooms[Magical] ? 0 : Mon(Who).Item; }
 	bool Holds(int Who, int What) { return Item(Who) == What; }
 	bool HoldsNamed(int Who, const TCHAR* Name) { return Dex.Items[Item(Who)] == Name; }
-	const FKind& Kind(int Who) { return Dex.Kinds[Vol[Who].Shape ? Vol[Who].Shape : Mon(Who).Index]; }
-	int Base(int Who, int S, bool bRaw = false) { if (Rooms[Wondrous] && !bRaw) S = S == DEFENSE ? SPDEFENSE : S == SPDEFENSE ? DEFENSE : S; return Vol[Who].Stats[S] ? Vol[Who].Stats[S] : Dex.Stat(Mon(Who), S); } // before its stages
+	int KindIndex(int Who) { if (Vol[Who].Shape) return Vol[Who].Shape; if (const int Form = MegaForm(Who)) return Form; return Mon(Who).Index; }
+	const FKind& Kind(int Who) { return Dex.Kinds[KindIndex(Who)]; }
+	int Base(int Who, int S, bool bRaw = false) { if (Rooms[Wondrous] && !bRaw) S = S == DEFENSE ? SPDEFENSE : S == SPDEFENSE ? DEFENSE : S; return Vol[Who].Stats[S] ? Vol[Who].Stats[S] : Dex.Stat(Mon(Who), S, MegaForm(Who)); } // before its stages
 	const int (&Types(int Who))[2] { return Vol[Who].Types[0] >= 0 ? Vol[Who].Types : Kind(Who).Types; }
 	bool KindsType(int Who, int Type) { const int (&T)[2] = Types(Who); return T[0] == Type || T[1] == Type; }
 	bool Down(int Who) { return Mon(Who).Now <= 0; }
@@ -195,7 +201,7 @@ private:
 	void Follows(int Who, const FMove& V, bool bReached); void Unstock(int Who); TArray<int> Guises(int Who, const FMove& V); void Lifts(int Who, const FMove& V); void Frees(int Who); const int (&Around())[3]; void Lands(int Who); // after a hit; types it could turn into; Sky Drop's two halves; what the place gives: move, type, what else; Lands: on the ground, to stay
 	void Comes(int Who); void Expire(int Who); // at the end of a turn
 	// what they hold, in BattleItems.cpp
-	bool Stuck(int Who); bool CanTake(int Who); void Lose(int Who, bool bForGood = false); void Spend(int Who); void Gets(int Who, int What, bool bBack = false); void Return(); void Ends(EEnd How) { End = How; Return(); } // Return: the party has its own things again
+	bool Stuck(int Who); bool CanTake(int Who); void Lose(int Who, bool bForGood = false); void Spend(int Who); void Gets(int Who, int What, bool bBack = false); void Return(); void Ends(EEnd How) { End = How; MegaAs[0] = MegaAs[1] = 0; Return(); } // Return: the party has its own things again
 	bool Nervous(int Who) { for (int W : Foes(Who)) if (!Down(W) && Any(W, { TEXT("Unnerve"), TEXT("As One") })) return true; return false; } int Berry(int Who) { const int I = Item(Who); return Dex.Goods.IsValidIndex(I) && Dex.Goods[I].Pocket == 3 && !Nervous(Who) ? Dex.Goods[I].Hold : 0; } // what its Berry does
 	bool Taste(int Who, int What, bool bForced); void Eaten(int Who); bool Softens(int Who, const FMove& V, int Effect); void Relish(int Who, const FMove& V, int Effect); void Loots(int Who, const FMove& V); int HeldType(int Who, int Number);
 	int Choice(int Who) { const int I = Item(Who); return I == 220 || I == 287 || I == 297 ? Vol[Who].Choice : 0; } bool HeldBy(int Who, int What, std::initializer_list<const TCHAR*> Kinds); void Works(int Who); void Tends(int Who); void Lasts(int Who); void Pays(int Who, const FMove& V); void Shines(int Who, const FMove& V); int Jewel = 0, Landed = 0; // the move a Choice item keeps it to; a thing that helps only these kinds; "used its ..."; what helps when it is needed; what works at the end of each turn; what a move costs or gives; a Gem, Jewel: the type it lifts, plus one; Landed: the damage of this move so far

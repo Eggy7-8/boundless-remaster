@@ -77,6 +77,7 @@ void ARemasterGame::BeginPlay()
 	Bicycle = FMath::Max(0, Dex.Items.Find(FString(TEXT("Bicycle")))); ReadWalk();
 	if (FParse::Param(FCommandLine::Get(), TEXT("ShinyCheck"))) { CheckShiny(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("EggCheck"))) { CheckEggs(); CheckBreeding(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
+	if (FParse::Param(FCommandLine::Get(), TEXT("MegaCheck"))) { CheckMega(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("SaveCheck"))) { CheckSaves(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("TravelCheck"))) { CheckTravel(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("OwnCheck"))) { CheckWalk(); CheckOwn(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
@@ -110,6 +111,7 @@ void ARemasterGame::BeginPlay()
 	SeedEgg();
 	if (Bicycle && FParse::Param(FCommandLine::Get(), TEXT("Bike"))) Story.Bag.FindOrAdd(Bicycle) = 1;
 	if (FParse::Value(FCommandLine::Get(), TEXT("-At="), At, false)) { TArray<FString> P; At.ParseIntoArray(P, TEXT(",")); for (int i = 0; i < P.Num() && i < 3; i++) Start[i] = FCString::Atoi(*P[i]); }
+	if (FParse::Param(FCommandLine::Get(), TEXT("DragonCheck"))) { CheckDragons(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (FParse::Param(FCommandLine::Get(), TEXT("StoneCheck"))) { CheckStones(); return UKismetSystemLibrary::QuitGame(this, nullptr, EQuitPreference::Quit, false); }
 	if (bNew && (!Script.Num() || FParse::Param(FCommandLine::Get(), TEXT("Boot")))) { Boot = ScriptWait = 0; return; } // tests begin at the title, unless they ask for the logo
 	if (bNew) return Title();
@@ -189,6 +191,7 @@ void ARemasterGame::Build(const FObj& S) // a zone's ground and buildings, on a 
 		const FObj M = V->AsObject(); const FString Name = M->GetStringField(TEXT("mesh")); const auto& P = M->GetArrayField(TEXT("at"));
 		if (!M->HasField(TEXT("door"))) bFiller = Name.StartsWith(TEXT("o")) && Name.EndsWith(TEXT("_0")) && FMath::Fmod(P[0]->AsNumber(), 32.) == 16 && FMath::Abs(FMath::Fmod(P[2]->AsNumber(), 32.) - 16) <= 0.5; // the ROM's maps of open sea have an area's first model, a Center, left lying in their middle
 		if (bFiller) continue; // and the door that follows it
+		if (int White = 0; M->TryGetNumberField(TEXT("white"), White) && (Story.Game == WHITE2) != (White != 0)) continue;
 		if (const TArray<TSharedPtr<FJsonValue>>* Only; M->TryGetArrayField(TEXT("only"), Only) && (Story.Vars.FindRef(0x4031 + int((*Only)[0]->AsNumber())) != 0) != ((*Only)[1]->AsNumber() != 0)) continue; // a piece of map from before or after something has happened
 		FVector Placement(P[0]->AsNumber(),P[2]->AsNumber(),P[1]->AsNumber());
 		if (Shared)
@@ -275,6 +278,11 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 		for (int i = 0x4000; i < 0x4020; i++) Story.Vars.Remove(i);
 	}
 	for (const auto& R : S->GetArrayField(TEXT("height"))) { auto& Line = Heights.AddDefaulted_GetRef(); for (const auto& V : R->AsArray()) Line.Add(V->AsNumber()); }
+	if (const TArray<TSharedPtr<FJsonValue>>* Changed = nullptr; S->TryGetArrayField(TEXT("changed"), Changed)) for (const auto& V : *Changed) // where White 2, or what has happened, has other ground
+	{
+		const auto& C = V->AsArray(); if ((!C[0]->IsNull() && (Story.Game == WHITE2) != (C[0]->AsNumber() != 0)) || (!C[1]->IsNull() && !Story.Vars.FindRef(0x4031 + int(C[1]->AsNumber())))) continue;
+		for (const auto& Q : C[2]->AsArray()) { const auto& T = Q->AsArray(); const int X = T[0]->AsNumber(), Z = T[1]->AsNumber(); if (Blocked.IsValidIndex(Z) && Blocked[Z].IsValidIndex(X)) { Blocked[Z][X] = T[2]->AsString()[0]; Heights[Z][X] = T[3]->AsNumber(); } }
+	}
 
 	ReadOver();
 	for (const auto& V : S->GetArrayField(TEXT("signs"))) Signs.Add({ Tile(V->AsObject()), (int)V->AsObject()->GetIntegerField(TEXT("script")) });
@@ -301,7 +309,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 	}
 	if (LooksDown) Slope = LooksDown;
 	const FBox Box = Stage->GetComponentsBoundingBox(true); Room = FBox2D(FVector2D(Box.Min), FVector2D(Box.Max));
-	Hero.At = At; ReadWind(); // after the room's size, which the fans outside it would change
+	Hero.At = At; ReadWind(); ReadDragons(); // after the room's size, which the fans outside it would change
 	Buddy = FFigure(); Hero = FFigure(); Hero.At = Hero.From = At; Hero.Facing = Facing; Hero.Id = 255; Dress(Hero, FieldSprite());
 	if (bSurfing) { SurfMount = NewObject<UStaticMeshComponent>(Stage); SurfMount->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *ModelPath(TEXT("hero_ride")))); SurfMount->SetCollisionEnabled(ECollisionEnabled::NoCollision); SurfMount->SetMobility(EComponentMobility::Movable); SurfMount->RegisterComponent(); }
 	const auto Scripts = [&](const TCHAR* Key) { for (const auto& V : S->GetArrayField(Key)) AtOnce((int)V->AsNumber()); };
@@ -330,7 +338,7 @@ void ARemasterGame::Load(int NewZone, FIntPoint At, int Facing, const FSaved* Vi
 			if (Zone == 428 && Story.Vars.FindRef(0x40A0) == 1) if (FFigure* Mom = Who(0)) { Mom->At = Mom->From = { 8, 7 }; Pose(*Mom, false); }
 		}
 	}
-	PutClerk(); PutStones();
+	PutClerk(); PutStones(); FillHoles();
 	if (bOutside) for (const auto& D : Doors) if (D.W < 3 && D.H < 3) Lamp(Stage->GetRootComponent(), FVector(Bent(FVector2D(D.X + D.W / 2.f, D.Z + D.H + 0.3f)), Height({ D.X, D.Z }) + 2.8f)); // over the doorstep, where the way in is no road
 	if (bOutside) for (const FBeside& N : Beside) // the next zone's people, till it is walked into
 	{
@@ -399,7 +407,7 @@ void ARemasterGame::Appear(const FObj& O)
 	FFigure* F = Who(Id); if (!F) return;
 	F->bScenePerson = true;
 	for (const auto& W : O->GetArrayField(TEXT("ways"))) F->Ways.Add((int)W->AsNumber());
-	const auto& Area = O->GetArrayField(TEXT("area")); F->Area = { (int)Area[0]->AsNumber(), (int)Area[1]->AsNumber() }; F->bWalks = O->GetBoolField(TEXT("walks")); F->Sight = O->GetIntegerField(TEXT("sight")); F->Script = O->GetIntegerField(TEXT("script"));
+	const auto& Area = O->GetArrayField(TEXT("area")); F->Area = { (int)Area[0]->AsNumber(), (int)Area[1]->AsNumber() }; F->bWalks = O->GetBoolField(TEXT("walks")); F->Sight = O->GetIntegerField(TEXT("sight")); F->Script = O->GetIntegerField(TEXT("script")); if (!To && O->HasField(TEXT("over")) && Bridges.Contains(F->At)) { F->Known = F->At; F->bOver = true; } // stands on Village Bridge, not below it
 }
 
 void ARemasterGame::Appear(int Id)
@@ -478,6 +486,7 @@ void ARemasterGame::Act(FFigure& F, float Seconds)
 		else if (C == 160) F.Pause = 8 / 30.f;
 		else if (In(161, 164)) { Turn(C - 161); Walk(C - 161, 6); }
 		else if (In(165, 168)) { Turn(C - 165); Walk(C - 165, 12); }
+		else if (C == 182 || C == 183) { Puff(Base + Place(F), 60); F.Pause = 0.5f; } // the Shadow Triad comes, and goes
 	}
 	Pose(F, F.Moving > 0 && F.Speed > 5);
 }
@@ -489,7 +498,7 @@ void ARemasterGame::Ask(const TArray<FString>& What, const TArray<int>& Answers,
 
 bool ARemasterGame::Stepped()
 {
-	for (const FTrigger& T : Triggers) if (Hero.At.X >= T.X && Hero.At.X < T.X + T.W && Hero.At.Y >= T.Z && Hero.At.Y < T.Z + T.H && Story.Vars.FindRef(T.Var) == T.Value) return Begin(T.Script);
+	for (const FTrigger& T : Triggers) if ((Zone != 255 || Hero.bOver) && OnHead(T) && Hero.At.X >= T.X && Hero.At.X < T.X + T.W && Hero.At.Y >= T.Z && Hero.At.Y < T.Z + T.H && Story.Vars.FindRef(T.Var) == T.Value) return Begin(T.Script);
 	return Blown();
 }
 
@@ -582,7 +591,7 @@ void ARemasterGame::Light()
 	else
 	{
 		Sun->SetRelativeRotation(FRotator(-56, -52, 0)); Sun->SetIntensity(Zone == 29 ? 1.3f : Zone == 97 ? 0.7f : 1.9f); Sun->SetLightColor(FLinearColor(1, 0.90f, 0.72f)); Sun->LightSourceAngle = 3; Sun->RegisterComponent();
-		if (LooksDown || Zone == 97) { auto* Fill = Add<UDirectionalLightComponent>(Stage); Fill->SetRelativeRotation(FRotator(-35, -110, 0)); Fill->SetIntensity(Zone == 29 ? 0.2f : Zone == 97 ? 0.35f : 0.9f); Fill->SetLightColor(FLinearColor(0.85f, 0.92f, 1)); Fill->SetCastShadows(false); Fill->RegisterComponent(); } // halls and sewers whose own walls would keep them black
+		if (LooksDown || Zone == 97 || Zone == 121) { auto* Fill = Add<UDirectionalLightComponent>(Stage); Fill->SetRelativeRotation(FRotator(-35, -110, 0)); Fill->SetIntensity(Zone == 29 ? 0.2f : Zone == 97 ? 0.35f : Zone == 121 ? 1.8f : 0.9f); Fill->SetLightColor(FLinearColor(0.85f, 0.92f, 1)); Fill->SetCastShadows(false); Fill->RegisterComponent(); } // halls and sewers whose own walls would keep them black
 		UPointLightComponent* Lamp = Add<UPointLightComponent>(Stage); Lamp->SetRelativeLocation(FVector(7, 12, 6) * TILE); Lamp->SetIntensityUnits(ELightUnits::Unitless);
 		Lamp->SetIntensity(Zone == 97 ? 0 : 12000); Lamp->SetAttenuationRadius(1800); Lamp->SetLightColor(FLinearColor(1, 0.9f, 0.75f)); Lamp->SetCastShadows(false); Lamp->RegisterComponent();
 		UStaticMeshComponent* Floor = Add<UStaticMeshComponent>(Stage); Floor->SetStaticMesh(Plane); Floor->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Boundless/M_Around.M_Around")));
@@ -642,7 +651,7 @@ float ARemasterGame::Height(FIntPoint T) const { return Heights[FMath::Clamp(T.Y
 
 FVector ARemasterGame::Place(const FFigure& F) const
 {
-	if (Seat && &F == &Hero) return *Seat;
+	if (Seat && &F == &Hero) return *Seat; if (F.Borne) return *F.Borne;
 	const float Back = FMath::Clamp(F.Moving, 0.f, 1.f), Here = Floor(F).Value, There = Floor(F.From, F.bWasOver).Value; const FVector2D P = FVector2D(F.At) + FVector2D(F.From - F.At) * Back; float Z = FMath::Lerp(Here, There, Back);
 	if (F.Hop > 0) // thrown up and falling: over the edge first, and only then down
 	{
@@ -669,7 +678,7 @@ void ARemasterGame::Settle(FFigure& F) // on the floor nearest to the one it com
 	if (F.Known == F.At) return;
 	const bool bNew = F.Known.X == MIN_int32; const float Z = !bNew ? Floor(F.Known, F.bOver).Value : &F == &Buddy ? Floor(Hero).Value : 0; F.bWasOver = !bNew && F.From == F.Known && F.bOver; F.Known = F.At;
 	const auto* High = Bridges.Find(F.At); const TCHAR Low = Ground(F.At); if (!High) { F.bOver = false; return; }
-	F.bOver = !Open(Low) && Low != '~' ? true : bNew && &F != &Buddy ? &F == &Hero && bSurfing && High->Key == '~' : FMath::Abs(High->Value - Z) < FMath::Abs(Height(F.At) - Z);
+	F.bOver = !Open(Low) && Low != '~' ? true : bNew && &F != &Buddy ? &F == &Hero && (bSurfing ? High->Key == '~' : Zone == 255 || Aloft()) : FMath::Abs(High->Value - Z) < FMath::Abs(Height(F.At) - Z);
 }
 
 int ARemasterGame::Reach(const TPair<TCHAR, float>& From, FIntPoint To, bool bWater) const // onto which floor one step leads: 0 the ground, 1 the other one, -1 none, as it is taken, a wall or too high
@@ -769,7 +778,7 @@ void ARemasterGame::Talk()
 	if (Ground(T) == 'P') { Begin(10090); return; } // the PC: a tile, not a person or a sign
 	if (const FFigure* F = Who(SWAPPER); F && F->At == T) return AskVersion();
 	if (const FFigure* F = Zone == Info.Port.Zone ? Who(Info.Desk) : nullptr; F && F->At == T) return AskDesk();
-	for (const FFigure& F : People) if (F.At == T && F.Script) { Begin(F.Script, F.Id); return; }
+	for (const FFigure& F : People) if (F.At == T && F.Script && (!Heads || FMath::Abs(Floor(Hero).Value * TILE - Place(F).Z) < TILE)) { Begin(F.Script, F.Id); return; }
 	for (const FSign& S : Signs) if (S.At == T) { Begin(S.Script); return; }
 	// shortcut: over any blocked tile of a room, where the game asks if it is a counter; if someone ever talks through a wall
 	const auto InStall = [&] { TArray<FIntPoint> Room = { Behind }; for (int i = 0; i < Room.Num() && Room.Num() < 9; i++) for (const FIntPoint& S : STEP) if (Open(Ground(Room[i] + S))) Room.AddUnique(Room[i] + S); return Room.Num() < 9; }; // outdoors: only to somebody in a stall, a few tiles closed in all around
@@ -880,7 +889,7 @@ void ARemasterGame::Land(FFigure& F, float Seconds) // the time of a jump, and t
 
 float ARemasterGame::Steep() const // how far down the camera looks
 {
-	if (bAway && (Runway || Gale) && FilmTilt) return FilmTilt;
+	if (bAway && (Runway || Gale || Heads) && FilmTilt) return FilmTilt; if (const float Low = HeadTilt()) return Low;
 	if (LooksDown) return LooksDown;
 	if (!bOutside) return ROOM_PITCH;
 	return Zone == 427 && Hero.At.X < 8 && Hero.At.Y < 20 ? FMath::Lerp(VISTA, PITCH, FMath::SmoothStep(11.f, 19.f, float(Eyes.Y))) : PITCH; // Aspertia's lookout: up the stairs the land comes into view
@@ -1021,7 +1030,7 @@ void ARemasterGame::Tick(float Seconds)
 	else for (FFigure& F : People) Live(F, Seconds, !bMenu && !Pages.Num() && OnShow == EScreen::None && Spotter < 0 && FieldMove.Move == EFieldMove::None && Fish.Phase == EFishPhase::None);
 	UpdateSurfVisuals(Seconds); UpdateWaterEffects(Seconds);
 	if (bRush && !Staging && !Runner.On() && !bMenu && !Pages.Num() && OnShow == EScreen::None) Rush(Seconds);
-	PlayCoaster(Seconds); PlayRunway(Seconds); PlayMine(Seconds); PlayWind(Seconds); TickStones(Seconds); Look(Seconds);
+	PlayCoaster(Seconds); PlayRunway(Seconds); PlayMine(Seconds); PlayWind(Seconds); PlayDragons(Seconds); TickStones(Seconds); Look(Seconds);
 }
 
 // ---- tests: U/D/L/R<tiles>, r<way><tiles> running, A B M buttons, G through a whole scene and its battles, C<row> or CB answers the next question, W<seconds>, P:<text> picks the row of a menu or question that begins so, T waits for a battle's next choice (or its end), X fights it to the end with the first move, Y like G but only until the opening or the choice of a Pokemon begins, F frame rate, K:<name> any key of the keyboard, S:<name> picture, V:<name>,<seconds>,<count> pictures all the while, Z:<zone>,<x>,<z> goes there, Q quit ----

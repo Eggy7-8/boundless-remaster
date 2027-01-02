@@ -1,5 +1,6 @@
 // Field moves (Cut, Strength, Rock Smash, Flash check), Surfing, Fishing and still-water reflections.
 #include "RemasterGame.h"
+#include "Algo/Find.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
@@ -214,12 +215,31 @@ void ARemasterGame::TickFieldMove(float Seconds)
 	else if (DoneMove == EFieldMove::Surf) MountSurf(PartyIdx, Target);
 }
 
+// Route 13's holes in the floor, two tiles by two: where, who the boulder is, and the flag of our own that it lies in there
+struct FHole { int Zone; FIntPoint At; int Boulder, Flag; bool Has(FIntPoint T) const { return T.X >= At.X && T.X < At.X + 2 && T.Y >= At.Y && T.Y < At.Y + 2; } };
+static const FHole HOLES[] = { { 370, { 46, 14 }, 0, 0xF110 }, { 370, { 48, 91 }, 1, 0xF111 } };
+
+void ARemasterGame::FillHoles()
+{
+	for (const FHole& H : HOLES) if (H.Zone == Zone && Story.Flags.Contains(H.Flag))
+	{
+		Vanish(H.Boulder); for (int i = 0; i < 4; i++) Blocked[H.At.Y + i / 2][H.At.X + i % 2] = '.';
+		auto* Rock = NewObject<UStaticMeshComponent>(Stage); Rock->SetMobility(EComponentMobility::Movable); Rock->SetupAttachment(Stage->GetRootComponent()); Rock->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, *ModelPath(TEXT("boulder")))); Rock->SetCollisionEnabled(ECollisionEnabled::NoCollision); Rock->RegisterComponent(); if (!Rock->GetStaticMesh()) continue;
+		const FBox Box = Rock->GetStaticMesh()->GetBoundingBox(); const float Big = 1.95f * TILE / FMath::Max(1.f, float(Box.GetSize().X)); Rock->SetRelativeScale3D(FVector(Big, Big, Big * 0.5f));
+		Rock->SetRelativeLocation(FVector(H.At.X + 1, H.At.Y + 1, Height(H.At) + 0.06f) * TILE - FVector(Box.GetCenter().X, Box.GetCenter().Y, Box.Max.Z * 0.5f) * Big); // its top is the floor now
+	}
+}
+
 bool ARemasterGame::TryPushBoulder(FIntPoint To, int Way)
 {
 	if (!Story.Flags.Contains(STRENGTH_FLAG)) return false;
 	FFigure* B = People.FindByPredicate([&](const FFigure& F) { return F.At == To && IsBoulderTarget(F); });
 	if (!B || B->Busy()) return false;
 	const FIntPoint Next = To + STEP[Way];
+	if (const FHole* H = Algo::FindByPredicate(HOLES, [&](const FHole& Q) { return Q.Zone == Zone && Q.Has(Next) && !Story.Flags.Contains(Q.Flag); }))
+	{
+		Count(10031); Story.Flags.Add(H->Flag); FillHoles(); Hero.From = Hero.At; Hero.At = To; Hero.Speed = 4.5f; Hero.Moving = 1; Follow(Hero.From); Speaker->Play(SE_BUMP); Jolt = 0.4f; return true;
+	}
 	if (!Free(Next) || Hero.At == Next) return false;
 	Count(10031); B->From = B->At; B->At = Next; B->Speed = 4.5f; B->Moving = 1;
 	Hero.From = Hero.At; Hero.At = To; Hero.Speed = 4.5f; Hero.Moving = 1; Follow(Hero.From);

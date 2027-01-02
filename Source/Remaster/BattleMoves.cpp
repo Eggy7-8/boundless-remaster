@@ -242,10 +242,10 @@ int FBattle::Called(int Who, const FMove& V)
 bool FBattle::Becomes(int Who, bool bPreview)
 {
 	const int Foe = Facing(Who); FVolatile& B = Vol[Who]; FVolatile& T = Vol[Foe]; if (Down(Foe) || B.Shape || T.Shape || T.Doll) return false; if (bPreview) return true;
-	B.Shape = Mon(Foe).Index; B.Types[0] = Types(Foe)[0]; B.Types[1] = Types(Foe)[1]; B.Ability = Ability(Foe); B.bFocused = T.bFocused; B.MimicAt = -1; B.Disabled = 0;
+	B.Shape = KindIndex(Foe); B.Types[0] = Types(Foe)[0]; B.Types[1] = Types(Foe)[1]; B.Ability = Ability(Foe); B.bFocused = T.bFocused; B.MimicAt = -1; B.Disabled = 0;
 	for (int S = ATTACK; S <= SPEED; S++) B.Stats[S] = Base(Foe, S, true); FMemory::Memcpy(Stage[Who], Stage[Foe], sizeof(Stage[Who]));
 	B.Moves.Reset(); for (const FSlot* S : Slots(Foe)) B.Moves.Add({ S->Move, FMath::Min(5, Dex.Moves[S->Move].PP) });
-	Shows.Add({ EShow::Shape, Who, B.Shape }); Duo(TEXT("transforms"), Who); return true;
+	Shows.Add({ EShow::Shape, Who, B.Shape, Mon(Foe).Index }); Duo(TEXT("transforms"), Who); return true;
 }
 
 // ---- hiding, and coming and going in the middle of a turn ----
@@ -288,7 +288,7 @@ void FBattle::Trade(int Who, int To, bool bPass, bool bDragged)
 	else
 	{
 		FMon& M = Mon(Who); ::Swap(M, Rest(Who)[To]); Clear(Who); Vol[Who].Toxic = Toxic.Contains(Key(Who)); bFaintSeen[Who] = false; Meets(Who); const FTrainer& T = Boss(Who);
-		if (!bDragged) Say(Dex.Said[TEXT("sent")], { T.Kind, T.Name, Dex.Name(M) }); Shows.Add({ EShow::Come, Who, 0, 0, {}, M });
+		if (!bDragged) Say(Dex.Said[TEXT("sent")], { T.Kind, T.Name, Dex.Name(M) }); Shows.Add({ EShow::Come, Who, 0, MegaForm(Who), {}, M });
 	}
 	if (bDragged) Both(TEXT("dragged"), Who);
 	if (bPass)
@@ -305,7 +305,7 @@ void FBattle::Hunted(int Who) // Pursuit, by a foe that has not moved yet
 	for (int Foe : Foes(Who))
 	{
 		const int At = bDouble ? Plan[Foe].A : NextSlot; if (Down(Who) || (bDouble ? !Queue.Contains(Foe) || Chosen[Foe] != Who : NextUp != Foe) || At < 0 || Vol[Foe].Locked || Vol[Foe].bRest || Dex.Moves[Slots(Foe)[At]->Move].Effect != Fx::Pursuit) continue;
-		Drop(Foe); TGuardValue<bool> Hunts(bHunts, true); Use(Foe, At);
+		if (Member(Foe) < 0 || (bDouble && Plan[Foe].bMega)) Megas(1 << Foe); Drop(Foe); TGuardValue<bool> Hunts(bHunts, true); Use(Foe, At);
 	}
 }
 

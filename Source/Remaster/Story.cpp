@@ -386,7 +386,8 @@ void FRunner::Step()
 	case 0x65: Wait = EWait::Walk; return;
 	case 0x67: if (const FFigure* F = Game.Who(A[0])) { Var(A[1]) = F->At.X + Zero.X; Var(A[2]) = F->At.Y + Zero.Y; } return;
 	case 0x68: Var(A[0]) = Game.Hero.At.X + Zero.X; Var(A[1]) = Game.Hero.At.Y + Zero.Y; return;
-	case 0x71: case 0x72: if (const FFigure* F = Game.Who(Op == 0x71 ? HERO : A[0])) if (const auto* B = Game.Bend(F->At)) { const int i = Op - 0x71; Var(A[i]) = B->Line; Var(A[i + 1]) = B->Front; Var(A[i + 2]) = B->Index; } return;
+	case 0x71: case 0x72: if (const FFigure* F = Game.Who(Op == 0x71 ? HERO : A[0])) if (const auto* B = Game.Bend(F->At)) { const int i = Op - 0x71; Var(A[i]) = B->Line; Var(A[i + 1]) = B->Front; Var(A[i + 2]) = B->Index; } else if (F && Game.Zone == 255) { const int i = Op - 0x71; Var(A[i]) = 8; Var(A[i + 1]) = F->At.X - 55; Var(A[i + 2]) = F->At.Y - 23; } return; // Village Bridge lies on the map's own tiles (castelia.py). shortcut: told as if all of it were Stonewall's stretch, the only one asked about
+	case 0x7D: if (FFigure* F = Game.Zone == 255 ? Game.Who(A[0]) : nullptr) { F->Start = F->At = F->From = { 55 + A[2], 23 + A[3] }; F->bOver = true; F->Known = F->At; Game.Pose(*F, false); } return;
 	case 0x75: if (A[0] == 1 && Game.bRiding) Game.Dismount(); return;
 	case 0x78: Var(A[0]) = Game.bRiding; return;
 	case 0x134: Game.bRush = true; return;
@@ -476,7 +477,12 @@ void FRunner::Step()
 	case 0x155: if (!bNow && (Game.Staging = FStaging::Call(Game, A[0])).IsValid()) Wait = EWait::Film; return;
 	// films. 0x154 sets out for other places too, which are not made; 0x19B's first numbers are for a boy, 55 to 62 for a girl
 	case 0x13F: case 0x141: case 0x142: return;              // the camera is always at hand here
-	case 0x154: if (!bNow && (Game.Staging = A[0] == 24 ? FStaging::Flight(Game) : FStaging::Crossing(Game)).IsValid()) Wait = EWait::Film; return;
+	case 0x154: if (!bNow && (Game.Staging = A[0] == 24 || A[0] == 25 ? FStaging::Flight(Game, A[0] == 25) : A[0] == 14 || A[0] == 15 ? FStaging::Ice(Game) : FStaging::Crossing(Game)).IsValid()) Wait = EWait::Film; return;
+	// Haxorus comes out of its Ball, and goes back: 0 out, 1 in
+	case 0x20E: case 0x20F: if (!bNow) { const FIntPoint T = FIntPoint(A[1], A[3]) - Zero; Game.Speaker->Play(SE_OUT); Game.Puff(Game.Base + FVector(T.X + 0.5f, T.Y + 0.5f, Game.Height(T) + 0.05f) * 100, 60); } return;
+	case 0x210: case 0x211: if (!bNow) Pause(0.4f); return;
+	case 0x148: if (!bNow) Game.Jolt = 1; return;
+	case 0x22D: if (!bNow && A[0] == 628) Game.SoundLeft = Game.Speaker->Play(1780); return; // the DNA Splicers are brought out. shortcut: heard, not seen; when they have a picture
 	case 0x240: Game.Speaker->Dim(FMath::Max(A[0], 1) / 127.f, A[1] * FRAME); return;
 	case 0x241: Game.Speaker->Dim(1, A[0] * FRAME); return;
 	// a model of the place taken hold of by its tile, its movement, and the wait for it. shortcut: a swing about its top, as the Tower's bell has; when others move in another way
@@ -494,7 +500,7 @@ void FRunner::Step()
 		const bool bCan = S.Party.ContainsByPredicate([](const FMon& M) { return M.Now > 0; }), bTrainer = Op == 0x85 || Op == 0x86, bPartner = Op == 0x86; const int First = A[bPartner], Then = !bTrainer ? 0 : bPartner ? A[2] : A[1] != A[0] ? A[1] : 0;
 		if (!bCan || !(bTrainer ? Game.Dex.Shown(First) && (!Then || Game.Dex.Shown(Then)) && (!bPartner || (Game.Dex.Shown(A[0]) && Game.Dex.Faces.Contains(Game.Backs(A[0])))) : Game.Dex.Pictures.Contains(A[0]))) { Game.bWon = true; Game.bTook = false; UE_LOG(LogStory, Warning, TEXT("no pictures for the battle with %d"), First); Game.Say({ TEXT("(This battle is not made yet.\nIt counts as won.)") }); Wait = EWait::Message; return; }
 		if (bTrainer) { Game.Foe = First; Game.Foe2 = Then; Game.Ally = bPartner ? A[0] : 0; } else { Game.Met = Game.Dex.Make(A[0], A[1], Game.Luck); Game.Met.bShiny = Game.Dex.Shines(Game.Luck); Game.bMet = true; }
-		Game.Seek(); Wait = EWait::Battle; return;
+		Game.Seek(); Wait = EWait::Battle; return; // shortcut: Trainer 384's triple and 385's rotation battle are fought as single ones, until Battle.cpp knows three at once
 	}
 	// Bianca's catching lesson, and the PC's boxes (0 deposit, 1 withdraw, 2 move; 3 items and 4 the Battle Box are not made)
 	case 0x179: if (bNow) return; Game.Demonstrate(); Wait = EWait::Battle; return;
@@ -547,6 +553,13 @@ void FRunner::Step()
 	case 0x17C: Game.PressSwitch(A[0]); return;
 	case 0x28E: if (bNow) return; return Pause(Game.Gust(A[0])); // the wind of Mistralton Gym, and its propellers: Wind.cpp
 	case 0x2BB: Game.Propellers(); return;
+	case 0x2A4: Game.ResetHead(); return; // Opelucid Gym's dragons: Dragons.cpp
+	case 0x2A5: if (bNow) return; return Pause(Game.RideHead(A[0]));
+	case 0x2A6: Game.LightArrows(); return;
+	case 0x2A7: if (bNow) return; return Pause(Game.LightGate(A[0]));
+	case 0x2A8: case 0x2A9: return; // memory round a battle
+	case 0x11E: Game.KeepVictors(A[0]); return;
+	case 0x11F: { const TArray<FString> Won = Game.Victors(A[0]); for (int i = 0; i < Won.Num(); i++) Words.Add(i, Won[i]); Var(A[1]) = Won.Num(); return; }
 	case 0x186: case 0x187: case 0x18C: case 0x18D: case 0x18E: if (bNow) return; return Pause(Game.RunLift(Op, A[0], C->Form.Len() > 1 ? A[1] : 0));
 	case 0x13: Var(A[0]) |= A[1]; return;
 	case 0xDA: Var(0x4031 + A[0]) = A[1] != 0; return;        // what has changed the map, seen when it is next come to

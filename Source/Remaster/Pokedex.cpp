@@ -184,14 +184,16 @@ void ARemasterHUD::DrawDex(const ARemasterGame& G, int S, float X0, float Y0)
 bool ARemasterGame::HasHabitats() const { return Zukan && (Story.Flags.Contains(HABITATS) || Story.Vars.FindRef(0x4153) >= 2); } // the second: Bianca added it before we kept note of that
 
 // Places the Town Map shows as one, but where other kinds live in each part: the list has a line for each. A spot is the area + 1000 * the part.
+static const TCHAR* const INSIDE = TEXT("Reversal Mountain, inside");
 static const struct { int Zone, Part; const TCHAR* Name; } PARTS[] = { { 157, 1, TEXT("Desert Resort, entry") }, { 158, 2, TEXT("Desert Resort") }, { 456, 1, TEXT("Virbank Complex outer") }, { 457, 2, TEXT("Virbank Complex inner") }, { 503, 1, TEXT("Relic Passage, east") }, { 504, 2, TEXT("Relic Passage, west") }, { 505, 2, TEXT("Relic Passage, west") },
-	{ 195, 1, TEXT("Chargestone Cave, 1F") }, { 196, 2, TEXT("Chargestone Cave, below") }, { 197, 2, TEXT("Chargestone Cave, below") }, { 339, 1, TEXT("Celestial Tower, 2F") }, { 340, 2, TEXT("Celestial Tower, 3F") }, { 341, 3, TEXT("Celestial Tower, 4F") }, { 342, 4, TEXT("Celestial Tower, 5F") } };
+	{ 195, 1, TEXT("Chargestone Cave, 1F") }, { 196, 2, TEXT("Chargestone Cave, below") }, { 197, 2, TEXT("Chargestone Cave, below") }, { 339, 1, TEXT("Celestial Tower, 2F") }, { 340, 2, TEXT("Celestial Tower, 3F") }, { 341, 3, TEXT("Celestial Tower, 4F") }, { 342, 4, TEXT("Celestial Tower, 5F") },
+	{ 461, 1, TEXT("Reversal Mountain, outside") }, { 531, 2, INSIDE }, { 532, 2, INSIDE }, { 533, 2, INSIDE }, { 534, 2, INSIDE }, { 535, 2, INSIDE }, { 536, 2, INSIDE }, { 537, 2, INSIDE }, { 538, 2, INSIDE }, { 539, 2, INSIDE }, { 540, 2, INSIDE }, { 541, 2, INSIDE }, { 542, 2, INSIDE } };
 int ARemasterGame::SpotOf(int Of) const { const int I = AreaOf(Of); if (I >= 0) for (const auto& P : PARTS) if (P.Zone == Of) return I + 1000 * P.Part; return I; }
 FString ARemasterGame::PartName(int Spot) const { for (const auto& P : PARTS) if (SpotOf(P.Zone) == Spot) return P.Name; return FString(); }
 
 TArray<ARemasterGame::FDweller> ARemasterGame::Dwellers(int Area, int Way, int Season, bool* bSeasons) const
 {
-	TArray<FDweller> R; const TMap<int, FDex::FGrass>* Tables[] = { &Dex.Wild, &Dex.DarkWild, &Dex.Shaking, &Dex.SurfWild, &Dex.Rippling, &Dex.FishWild };
+	TArray<FDweller> R; bool bListed = false; const TMap<int, FDex::FGrass>* Tables[] = { &Dex.Wild, &Dex.DarkWild, &Dex.Shaking, &Dex.SurfWild, &Dex.Rippling, &Dex.FishWild };
 	for (int k = 0; k < 6; k++) if (Way < 0 || k == Way) for (const auto& Z : *Tables[k])
 	{
 		if ((Area < 1000 ? AreaOf(Z.Key) : SpotOf(Z.Key)) != Area) continue;
@@ -206,7 +208,9 @@ TArray<ARemasterGame::FDweller> ARemasterGame::Dwellers(int Area, int Way, int S
 				FDweller* D = Of(Here, M.Index); if (!D) D = &Here.Add_GetRef({ M.Index, 0, 0, M.Low, M.High });
 				D->Least = D->Most += FDex::Odds(k < 3 ? 0 : k < 5 ? 1 : 2, s); D->Low = FMath::Min(D->Low, M.Low); D->High = FMath::Max(D->High, M.High);
 			}
-			for (const FDweller& N : Here) if (FDweller* D = Of(R, N.Index)) *D = { N.Index, FMath::Min(D->Least, N.Least), FMath::Max(D->Most, N.Most), FMath::Min(D->Low, N.Low), FMath::Max(D->High, N.High) }; else R.Add(N);
+			for (FDweller& D : R) if (!Of(Here, D.Index)) D.Least = 0;
+			for (FDweller& N : Here) if (FDweller* D = Of(R, N.Index)) *D = { N.Index, FMath::Min(D->Least, N.Least), FMath::Max(D->Most, N.Most), FMath::Min(D->Low, N.Low), FMath::Max(D->High, N.High) }; else { if (bListed) N.Least = 0; R.Add(N); }
+			bListed = true;
 		}
 	}
 	return R;

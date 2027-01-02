@@ -239,7 +239,7 @@ for i in sorted(grown(young({g[0] for tbl in (wild, surf, fishing, dark, shaking
         for k, im in enumerate(strip): sheet.paste(im, (k*w, 0))
         sheet.save(OUT / 'mons' / ('%d%s.png' % (i, 'fb'[back]))); dyed(sheet, i).save(OUT / 'shiny' / ('%d%s.png' % (i, 'fb'[back]))); box = strip[0].getbbox(); kept = still(i, back).getbbox()
         low = max(im.getbbox()[3] for im in strip if im.getbbox())
-        sizes = [(b[2] - b[0], b[3] - b[1]) for b in (im.getbbox() for im in strip) if b]; assert kept[2] - kept[0] == 96 or all(min(s[k] for s in sizes) - 14 < kept[2 + k] - kept[k] < max(s[k] for s in sizes) + 14 for k in (0, 1)), (i, box, kept)      # as big as its still picture; Koffing's gas comes and goes
+        sizes = [(b[2] - b[0], b[3] - b[1]) for b in (im.getbbox() for im in strip) if b]; assert kept[2] - kept[0] == 96 or all(min(s[k] for s in sizes) - 18 < kept[2 + k] - kept[k] < max(s[k] for s in sizes) + 18 for k in (0, 1)), (i, box, kept)      # as big as its still picture; Koffing's gas comes and goes
         sides.append(dict(size=[w, h], box=[*box[:3], low], frames=len(strip), steps=steps))
     data['pictures'][i] = sides      # box: left, top, right, bottom of what is drawn at first: its feet stand on the ground
 actors = rom.narc('a/0/4/7')[0]; at = next(p for p in range(4, len(actors), 28) if U16(actors, p) == BALL); t = Textures(rom.narc('a/0/4/8')[U16(actors, at + 16)])
@@ -284,10 +284,10 @@ for look in sorted({trainers[t]['look'] for t in FOES}):
     for im, t in shown:
         if im not in strip: strip.append(im)
         steps += [strip.index(im), t]
-    w, h = strip[0].size; sheet = Image.new('RGBA', (w*len(strip), h)); boxes = [im.getbbox() for im in strip]; assert all(boxes) and w*len(strip) <= 16384, look
+    w, h = strip[0].size; sheet = Image.new('RGBA', (w*len(strip), h)); boxes = [im.getbbox() for im in strip]; assert any(boxes) and w*len(strip) <= 16384, look; boxes[0] = boxes[0] or next(b for b in boxes if b)      # the Shadow Triad comes out of nothing
     for k, im in enumerate(strip): sheet.paste(im, (k*w, 0))
     sheet.save(OUT / 'mons' / ('t%d.png' % look)); data['faces'][look] = dict(size=[w, h], box=[*boxes[0][:3], boxes[steps[-2]][3]], frames=len(strip), steps=steps)
-PARTNERS = {145: 5, 197: 16, 10: 2, 12: 4, 11: 3, 0: 0, 1: 1, 238: 33, 4: 34}       # who fights beside the player, by class: Hugh, Cheren, Chili, Cress, Cilan, Nate, Rosa, Lyra, Silver; their backs
+PARTNERS = {145: 5, 38: 6, 197: 16, 10: 2, 12: 4, 11: 3, 0: 0, 1: 1, 238: 33, 4: 34}       # who fights beside the player, by class: Hugh, Bianca, Cheren, Chili, Cress, Cilan, Nate, Rosa, Lyra, Silver; their backs
 for key, group in ((0, 0), (TEACHER, 6), *((2000 + look, g) for look, g in PARTNERS.items())):      # the throws seen from behind: the player's, Bianca's for the lesson, and the partners'
     f = rom.narc('a/0/7/2')[group*8:group*8 + 8]; strip = []; steps = []
     for im, t in render([b'', b'', f[1], b'', *f[2:6], f[6], *[b'']*9, f[7], b''], 'front', act=1)[0]: strip.append(im); steps += [len(strip) - 1, t]

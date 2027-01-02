@@ -1,7 +1,7 @@
 """Where one way goes over another (Virbank's pipes and bridges): the second floor of the ROM's pieces of map -> extracted/game/over.json, zone -> [[x, z, tile, height]].
 python convert/overpass.py <rom>      after aspertia.py"""
 import json, struct, sys
-import aspertia as A
+import aspertia as A, dragons
 
 def over(zone):
     H = A.header(zone); m = A.N['matrix'][H[2]]; zoned, mw, mh = struct.unpack_from('<IHH', m); cells = struct.unpack_from('<%dI' % (mw*mh), m, 8)
@@ -12,6 +12,8 @@ def over(zone):
         if len(floors) < 2: continue
         w, _, low = A.tiles_of(floors[0]); _, _, high = A.tiles_of(floors[1])
         out += [[(i % mw - x0)*32 + k % w, (i//mw - z0)*32 + k//w, *b] for k, (a, b) in enumerate(zip(low, high)) if b[0] not in '#P' and abs(a[1] - b[1]) > .6]      # at one height it is no second floor: the way out of Virbank Complex
+    if zone == 255: out = [[x, z, '.', y] for (x, z), (y, free) in sorted(A.castelia.Rails(A.rom, zone).high.items()) if free]      # Village Bridge
+    if zone == 121: out = dragons.floors(A.rom)      # Opelucid's Gym: the stair to the dragon and the floors of its upper levels
     return out
 
 if __name__ == '__main__':

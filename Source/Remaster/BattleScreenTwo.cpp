@@ -35,7 +35,7 @@ TArray<FCell> ARemasterGame::Marks() const
 	for (int Who : PLACES)
 	{
 		const FMon& M = Fight->Mon(Who); if (M.Now <= 0) { R.Add({ FString(), FString(), -1, FString(), true }); continue; }
-		const int E = V.Category && (Who & 1) ? Dex.Against(V.Type, M) : 16; R.Add({ Dex.Name(M), FString::Printf(TEXT("Lv.%d"), M.Level), -1, E == 16 ? TEXT("") : !E ? TEXT("No effect") : E > 16 ? TEXT("Super") : TEXT("Resist"), !Can.Contains(Who) });
+		const int E = V.Category && (Who & 1) ? Dex.Against(V.Type, Fight->Types(Who), false) : 16; R.Add({ Dex.Name(M), FString::Printf(TEXT("Lv.%d"), M.Level), -1, E == 16 ? TEXT("") : !E ? TEXT("No effect") : E > 16 ? TEXT("Super") : TEXT("Resist"), !Can.Contains(Who) });
 	}
 	return R;
 }
@@ -47,7 +47,7 @@ bool ARemasterGame::AskPair() // the first of the two that must be asked; when n
 
 void ARemasterGame::Order(FBattle::FOrder O)
 {
-	using FO = FBattle::FOrder; const int At = Asking / 2; Orders[At] = O; if (O.What == FO::Move) LastMove[At] = FMath::Max(0, O.A); else if (O.What == FO::Change) LastMove[At] = 0;
+	using FO = FBattle::FOrder; const int At = Asking / 2; O.bMega = O.What == FO::Move && bMegaArmed; bMegaArmed = false; Orders[At] = O; if (O.What == FO::Move) LastMove[At] = FMath::Max(0, O.A); else if (O.What == FO::Change) LastMove[At] = 0;
 	OnShow = EScreen::None; Using = 0; if (!At && O.What != FO::Flee && Fight->Asked(2)) { Asking = 2; Picked[(int)EBoard::Moves] = LastMove[1]; Board = EBoard::Commands; Row = 0; return; }
 	Fight->Turn(Orders[0], Orders[1]); Orders[0] = Orders[1] = {}; Asking = 0; Board = EBoard::None; FinishChoice();
 }
@@ -72,7 +72,7 @@ void ARemasterGame::ChooseTwo(const TArray<FCell>& All, int Was)
 	if (!Confirm()) return;
 	if (Board == EBoard::Commands)
 	{
-		if (Row == 0) { if (Fight->Usable(Asking)) return Go(EBoard::Moves); return Order({ FO::Move, -1 }); }
+		if (Row == 0) { if (Fight->Usable(Asking) || MegaChoice()) return Go(EBoard::Moves); return Order({ FO::Move, -1 }); }
 		if (Row == 2) { InList = Top = 0; return Turn(EScreen::Bag); }
 		if (Row == 3) { if (Foe) return BattleMessage(Dex.Said[TEXT("norun")]); return Order({ FO::Flee }); }
 		if (const FSaid No = Fight->Stays(Asking); No.Num()) return BattleMessage(No); return Go(EBoard::Party);
@@ -80,7 +80,7 @@ void ARemasterGame::ChooseTwo(const TArray<FCell>& All, int Was)
 	if (Board == EBoard::Moves)
 	{
 		if (All[Row].bOff) { const FSlot& S = *Fight->Slots(Asking)[Row]; return BattleMessage(S.PP > 0 ? Fight->Barred(Asking, S.Move) : Dex.Said[TEXT("empty")]); }
-		Picked[(int)EBoard::Moves] = Row; if (Fight->Targets(Asking, Row).Num()) return Go(EBoard::Target); return Order({ FO::Move, Row });
+		const int Slot = Fight->Usable(Asking) ? Row : -1; Picked[(int)EBoard::Moves] = Row; if (Fight->Targets(Asking, Slot).Num()) return Go(EBoard::Target); return Order({ FO::Move, Slot });
 	}
 	if (Board == EBoard::Target) { if (!All[Row].bOff) Order({ FO::Move, Picked[(int)EBoard::Moves], PLACES[Row] }); return; }
 	if (All[Row].bOff) return BattleMessage(Mine()[Row].Now <= 0 ? FSaid{ All[Row].Text + TEXT(" has no energy\nleft to battle!") } : FSaid{ Dex.Said[Row == Orders[0].A && Asking && Orders[0].What == FO::Change ? TEXT("selected") : TEXT("in_battle")][0].Replace(TEXT("{w0}"), *All[Row].Text) });

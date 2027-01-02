@@ -19,7 +19,7 @@ def main():
     for name, a, b in (('Route 9 west', 70, 401), ('Route 9 east', 71, 402), ('Route 11 west', 72, 403), ('Route 11 east', 73, 404)):
         a, b = tiles(a), tiles(b); print(name, [(i % 32, i//32, a[i][0] + b[i][0]) for i in range(1024) if (a[i][0] == '#') != (b[i][0] == '#')])
     N = g.rom.narc('a/0/7/8'); d = bytes(N[18]); o = struct.unpack_from('<6I', d, 4); t = bytes(N[18 + 25]); p = 4
-    spot = lambda i: tuple(round(v/65536/16, 1) for v in struct.unpack_from('<3i', d, o[1] + i*112 + 48))
+    spot = lambda i: tuple(round(v/65536, 1) for v in struct.unpack_from('<3i', d, o[1] + i*112 + 48))
     print('Village Bridge, rail 18: line, from, to (tiles x, height, z), side -n to n: # solid')
     for i in range((o[3] - o[2])//72):
         l = struct.unpack_from('<6I', d, o[2] + i*72); w, h = struct.unpack_from('<HH', t, p); k = struct.unpack_from('<%dI' % (w*h), t, p + 4); p += 4 + w*h*4
@@ -29,10 +29,10 @@ def main():
         for z in zones: t.update(groundA.ground(z)[0])
         solid = {(v[14], v[15]) for z in zones for v in groundA.stuff(z)[0] if v[5] in (10000, 10004)}
         for label, block in (('open', set()), ('scene tiles shut', set(shut))): print(name, 'surf' if water else 'foot', label + ':', bool(groundA.reach(t, start, solid | block, water) & set(end)))
-    west = [(x, z) for x in (583,) for z in range(172, 177)]
+    west = [(x, z) for x in (583, 584) for z in range(173, 177)]
     for w in (False, True):
-        way('Lacunosa home to Route 12 west', [406, 368], (652, 170), west, [(649, 186), (649, 187)], w)
-        way('Route 13 to Route 12 west', [406, 368, 370], (673, 171), west, [(667, 171), (667, 172), *((x, 183) for x in range(668, 672))], w)
+        way('Lacunosa home to Route 12 west', [406, 368], (652, 170), west, [(649, 185), (649, 186), (649, 187)], w)   # 185 is Hugh himself
+        way('Route 13 to Route 12 west', [406, 368, 370], (670, 172), west, [(667, 171), (667, 172), *((x, 183) for x in range(668, 672))], w)
         way('Opelucid gate 133 to the Gym', [120], (443, 175), [(405, 145)], [(440, z) for z in range(173, 178)], w)
         way('Village Bridge below, west to east', [255], (4, 31), [(x, 31) for x in range(88, 93)], [], w)
 

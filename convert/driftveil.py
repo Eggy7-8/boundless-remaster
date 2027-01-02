@@ -2,7 +2,9 @@
 import struct
 
 MINE, LIFT, FILES, UNIT = 97, 98, 'a/1/3/8', 16
-CHANGES = {338: (4, 406)}      # piece of map -> what has happened (a/0/1/0's own list, by the scripts' number for it), and the piece from then on: the frigate off Driftveil's coast
+CHANGES = {338: (4, 406), 74: (0, 356), 75: (0, 357), 76: (0, 358), 77: (0, 359), 200: (0, 352), 201: (0, 354), 202: (0, 353), 203: (0, 355), 70: (0, 401), 71: (0, 402), 72: (0, 403), 73: (0, 404)}      # piece of map -> what has happened (a/0/1/0's own list, by the scripts' number for it), and the piece from then on: the frigate off Driftveil's coast, Opelucid and the routes beside it under the ice
+WHITE = {74: 200, 75: 201, 76: 202, 77: 203}      # White 2's own Opelucid. shortcut: the list has more of them, the Black City's and the houses' insides in Opelucid (matrices 67, 160); when White 2 gets those
+ICE = {**{f: 270 for f in range(352, 356)}, **{f: 266 for f in (*range(356, 360), *range(401, 405))}}      # the textures of the frozen pieces
 def own(file): return 1000 if file in (384, 386, 1277, 1278, 1279) else 2000 if 1104 <= file <= 1167 else 0      # Story.cpp's OwnFrom
 
 def mine(rom, zone, save, done):

@@ -1,7 +1,7 @@
 """Every surface as pixel art at the figures' own scale: art/textures/NAME.png (the painting) -> art/textures/px/NAME.png, 32 pixels a metre.
   python art/textures/pixel.py [names]
 What matters most is drawn by hand below (DRAWN); the rest keeps its painting's pattern: reduced, few tones, joints as clean dark lines with a light edge."""
-import json, os, random, sys
+import json, math, os, random, sys
 import numpy as np
 from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__)); SETS = json.load(open(HERE + '/list.json', encoding='utf8')); DENSE = 32
@@ -154,10 +154,68 @@ def cobbles(seed):
                 s.col(x + 1, y + 2, 4, t + 1); x += w
         return s
     return f
-DRAWN = dict(asphalt=asphalt, crystal=crystal, tower_zigzag=zigzag, tower_cobble=cobbles(63), tower_block=courses(32, 16, 64, .35), grass=grass, dirt_path=dirt_path, sand=sand, planks=boards(16, 21), wood=boards(32, 22, False), plaster=plaster, brick=courses(16, 8, 23), roof_tiles=roof_tiles, cliff_rock=rocks(31, 26), cliff_sand=rocks(32, 26), rock_grey=rocks(33, 30), cliff_top=rocks(34, 30), stone_wall=rocks(35, 34), bark=bark, metal_painted=metal_painted, michi02b=pavers(16, 8, 41), **{n: speckle(50 + i) for i, n in enumerate(('michi01b', '17miti00', '17miti02', 'c3_yuka', 'c3bay_yuka1', 'c3bay_yuka1_2', 'c3bay_yuka3', 'gake_michi', 'd0yuka_001', 'd0yuka_002', 'in27yuka001', '17kabe01', 'c3_line'))}, **{n: sand for n in ('sabaku01', 'sabaku_e01', 'sabaku_el_1o')}, carpet=speckle(70, 60, 0))
-COLOUR = dict(asphalt=(92, 95, 102), grass=(92, 158, 62), dirt_path=(206, 172, 110))
+def villa(slant):
+    """Undella's terraces: square slabs with a lit and a shaded edge; slant: a groove from corner to corner, turned from slab to slab."""
+    def f():
+        s = Sheet(64, 71)
+        for i in (0, 32):
+            for j in (0, 32):
+                if s.r.random() < .3: s.a[j:j+32, i:i+32] = 4
+                if slant:
+                    for k in range(3, 30): x = i + (k if (i == j) else 32 - k); s.dot(x, j + k, 2); s.dot(x, j + k - 1, 4)
+                s.row(i, j, 32, 1); s.col(i, j, 32, 1); s.row(i + 1, j + 1, 31, 5); s.col(i + 1, j + 1, 31, 5); s.row(i + 1, j + 31, 31, 2); s.col(i + 31, j + 1, 31, 2)
+        for _ in range(12): s.row(s.r.randrange(64), s.r.randrange(64), 2, 2)
+        return s
+    return f
+def stones(seed, many, joint=1, n=128):
+    """Round stones of many sizes, close together: cobbles on a river bank, a street of big ones."""
+    def f():
+        s = Sheet(n, seed); q = np.random.default_rng(seed); G = int(round(many**.5)); c = n/G; y, x = np.mgrid[0:n, 0:n]; D = []
+        for i in range(G):
+            for j in range(G): px = (i + .5*(j % 2) + .5 + q.uniform(-.28, .28))*c; py = (j + .5 + q.uniform(-.28, .28))*c; D.append(np.hypot((x - px + n/2) % n - n/2, ((y - py + n/2) % n - n/2)*1.12)*q.uniform(.88, 1.14))
+        D = np.array(D); o = np.argsort(D, 0); d0, d1 = (np.take_along_axis(D, o[k:k+1], 0)[0] for k in (0, 1)); k = o[0]; gap = d1 - d0; t = q.choice([2, 3, 3, 3, 4], len(D))[k]; s.a = t.copy()
+        up = np.roll(k, 1, 0) != k; s.a[gap < 2.2] = joint; s.a[(gap >= 2.2) & (np.roll(gap, 1, 0) < 2.2)] = 5; s.a[(gap >= 2.2) & (np.roll(gap, -1, 0) < 2.2)] = np.maximum(1, t - 1)[(gap >= 2.2) & (np.roll(gap, -1, 0) < 2.2)]
+        return s
+    return f
+def bridge_pave():
+    """Village Bridge: worn flagstones in rows, no two alike, their corners broken off."""
+    s = Sheet(64, 91, 1)
+    for k, y in enumerate(range(0, 64, 16)):
+        x = (0, 11, 5, 17)[k]; end = x + 64
+        while x < end:
+            w = s.r.choice((17, 21, 25)); w = end - x if end - x < w + 13 else w; t = s.r.choice((3, 3, 4, 2)); a, b = s.r.randrange(1, 4), s.r.randrange(1, 4)
+            for j in range(2, 16): c = max(0, a + 2 - j, b + j - 15); s.row(x + 2 + c, y + j, w - 2 - 2*c, t + (1 if j == 2 else -1 if j == 15 else 0))
+            s.col(x + 2, y + 5, 8, t + 1)
+            for _ in range(2): s.row(x + s.r.randrange(4, w - 5), y + s.r.randrange(5, 13), s.r.randrange(2, 5), t - 1)
+            x += w
+    return s
+def bridge_slate():
+    """The bridge's sides: long flat stones in uneven layers."""
+    s = Sheet(128, 92, 1); y = 0
+    for k, h in enumerate((10, 7, 12, 8, 11, 6, 10, 9, 12, 7, 11, 9, 16)):
+        x = s.r.randrange(40); end = x + 128; h = min(h, 128 - y)
+        while x < end:
+            w = s.r.choice((26, 34, 44, 52)); w = end - x if end - x < w + 20 else w; t = s.r.choice((2, 3, 3, 4))
+            for j in range(1, h): c = 2 if j in (1, h - 1) else 0; s.row(x + 1 + c, y + j, w - 1 - 2*c, t + (1 if j == 1 else -1 if j == h - 1 else 0))
+            for _ in range(2): s.row(x + s.r.randrange(4, w - 12), y + s.r.randrange(2, max(3, h - 1)), s.r.randrange(5, 12), t - 1)
+            x += w
+        y += h
+    return s
+def beach():
+    """Sand of a wide beach: soft wind ripples in groups, shells far apart, eight metres before it repeats."""
+    s = Sheet(256, 73); n = noise(256, 64, 73); s.a[n > .74] = 4
+    for _ in range(26):
+        x, y, w = s.r.randrange(256), s.r.randrange(256), s.r.randrange(22, 58); p = s.r.random()*6
+        for k in range(s.r.choice((1, 2, 3))):
+            for i in range(4*k, w - 5*k):
+                if (i + 7*k) % 19 < 15: q = y + 6*k + round(1.6*math.sin(i*.16 + p)); s.dot(x + i, q, 2); s.dot(x + i + 1, q + 1, 4)
+    for _ in range(90): s.dot(s.r.randrange(256), s.r.randrange(256), s.r.choice((2, 2, 5)))
+    for _ in range(5): s.stamp(s.r.randrange(256), s.r.randrange(256), ['.66.', '6556', '1221'])
+    return s
+DRAWN = dict(beach=beach, grass_path=speckle(97, 16, 0), bridge_pave=bridge_pave, bridge_slate=bridge_slate, bridge_cobble=stones(93, 100), lacu_cobble=stones(94, 36, 4), lacu_slab=courses(32, 32, 95, .3), lacu_block=courses(64, 32, 96, .2), villa_slab=villa(True), villa_tile=villa(False), asphalt=asphalt, crystal=crystal, tower_zigzag=zigzag, tower_cobble=cobbles(63), tower_block=courses(32, 16, 64, .35), grass=grass, dirt_path=dirt_path, sand=sand, planks=boards(16, 21), wood=boards(32, 22, False), plaster=plaster, brick=courses(16, 8, 23), roof_tiles=roof_tiles, cliff_rock=rocks(31, 26), cliff_sand=rocks(32, 26), rock_grey=rocks(33, 30), cliff_top=rocks(34, 30), stone_wall=rocks(35, 34), bark=bark, metal_painted=metal_painted, michi02b=pavers(16, 8, 41), **{n: speckle(50 + i) for i, n in enumerate(('michi01b', '17miti00', '17miti02', 'c3_yuka', 'c3bay_yuka1', 'c3bay_yuka1_2', 'c3bay_yuka3', 'gake_michi', 'd0yuka_001', 'd0yuka_002', 'in27yuka001', '17kabe01', 'c3_line'))}, **{n: sand for n in ('sabaku01', 'sabaku_e01', 'sabaku_el_1o')}, carpet=speckle(70, 60, 0))
+COLOUR = dict(beach=(217, 192, 148), grass_path=(134, 192, 84), bridge_pave=(164, 154, 124), bridge_slate=(104, 96, 74), bridge_cobble=(158, 160, 168), lacu_cobble=(142, 150, 156), lacu_slab=(198, 198, 180), lacu_block=(184, 184, 168), villa_slab=(196, 190, 178), villa_tile=(200, 194, 182), asphalt=(92, 95, 102), grass=(92, 158, 62), dirt_path=(206, 172, 110))
 def drawn(name):
-    s = DRAWN[name](); R = ramp(COLOUR.get(name) or mean(name)); k = dict(asphalt=(.82, 1.16), tower_cobble=(.5, 1.14), tower_block=(.5, 1.1), grass=(.62, 1.45), plaster=(.55, 1.16), roof_tiles=(.45, 1.16), cliff_rock=(.56, 1.3), cliff_top=(.56, 1.25), dirt_path=(.5, 1.16), planks=(.42, 1.14), wood=(.5, 1.12), michi02b=(.62, 1.16), metal_painted=(.55, 1.12), carpet=(.7, 1.1), stone_wall=(.5, 1.2), c3_yuka=(.6, 1.25), c3bay_yuka1=(.6, 1.25), c3bay_yuka1_2=(.6, 1.25)).get(name); R = ramp(COLOUR.get(name) or mean(name), 7, *k) if k else R
+    s = DRAWN[name](); R = ramp(COLOUR.get(name) or mean(name)); k = dict(beach=(.6, 1.12), grass_path=(.7, 1.12), bridge_pave=(.5, 1.16), bridge_slate=(.5, 1.18), bridge_cobble=(.56, 1.16), lacu_cobble=(.62, 1.14), lacu_slab=(.62, 1.1), lacu_block=(.66, 1.1), villa_slab=(.66, 1.1), villa_tile=(.66, 1.1), asphalt=(.82, 1.16), tower_cobble=(.5, 1.14), tower_block=(.5, 1.1), grass=(.62, 1.45), plaster=(.55, 1.16), roof_tiles=(.45, 1.16), cliff_rock=(.56, 1.3), cliff_top=(.56, 1.25), dirt_path=(.5, 1.16), planks=(.42, 1.14), wood=(.5, 1.12), michi02b=(.62, 1.16), metal_painted=(.55, 1.12), carpet=(.7, 1.1), stone_wall=(.5, 1.2), c3_yuka=(.6, 1.25), c3bay_yuka1=(.6, 1.25), c3bay_yuka1_2=(.6, 1.25)).get(name); R = ramp(COLOUR.get(name) or mean(name), 7, *k) if k else R
     return R[np.clip(s.a, 0, 6)]
 def joints(m):
     """Broken lines become whole, single specks go."""
@@ -210,13 +268,24 @@ def blossoms(seed, *petals):
                     if c != '.': a[y + j, x + q] = 10 + 'abc'.index(c) + 3*(i % len(petals))
         return a, petals
     return f
-PLANTS = dict(leafskirt=leafskirt, kusa_px=blades(32, 24, 30, 3), kusa_px2=blades(32, 24, 26, 8), kusa_dark=blades(32, 32, 36, 5, .6), kusa_dark2=blades(32, 32, 32, 12, .6), tuft_px=blades(14, 9, 8, 4), bloom_a=blossoms(1, 'c85878 f79ab4 ffe48c', 'c8ccdc ffffff ffe48c'), bloom_b=blossoms(2, 'c8ccdc ffffff f8d048', 'd8a030 fce06c e89030'), bloom_c=blossoms(3, 'a02840 e8485c ffe48c', 'd07890 ffb8c8 fff0a0'), bloom_d=blossoms(4, '7a48a8 b878dc ffe48c', 'b8b0d8 f4ecff ffe48c'))
+def frond():
+    """A palm's leaf, its tip above: a light rib, leaflets that hang from it on both sides with gaps between."""
+    w, h = 24, 48; a = np.full((h, w), -1); r = random.Random(9)
+    for y in range(h):
+        k = 1 - y/h; W = 11.5*math.sin(math.pi*min(1, .10 + k*.96))**.6
+        for e in range(int(W) + 1):
+            j = (y + e//2) % 5      # every leaflet: lit above, dark below, then a gap near its end
+            if j == 4 and e > W*.35: continue
+            for x in (11 - e, 12 + e): a[y, x] = (5, 4, 3, 2, 1)[j] - (1 if x > 11 else 0) + (1 if k > .7 and j < 2 else 0)
+        a[y, 11] = 5 if k > .1 else 2
+    return a
+PLANTS = dict(palm_px=frond, leafskirt=leafskirt, kusa_px=blades(32, 24, 30, 3), kusa_px2=blades(32, 24, 26, 8), kusa_dark=blades(32, 32, 36, 5, .6), kusa_dark2=blades(32, 32, 32, 12, .6), tuft_px=blades(14, 9, 8, 4), bloom_a=blossoms(1, 'c85878 f79ab4 ffe48c', 'c8ccdc ffffff ffe48c'), bloom_b=blossoms(2, 'c8ccdc ffffff f8d048', 'd8a030 fce06c e89030'), bloom_c=blossoms(3, 'a02840 e8485c ffe48c', 'd07890 ffb8c8 fff0a0'), bloom_d=blossoms(4, '7a48a8 b878dc ffe48c', 'b8b0d8 f4ecff ffe48c'))
 MEADOW = dict(_autumn=tones('6e3420', '96501f', 'c07a26', 'dc9c34', 'eebc48', 'f8d66c', 'fff0a8'), _winter=tones('24506a', '34687c', '4c8490', '68a0a2', '88b8b4', 'a8ccc4', 'c8e0d8'))
 DARK = dict(_=tones('06202a', '0a3034', '10443e', '185844', '226c4a', '328252', '489a5c'), _autumn=tones('220c1c', '381424', '501e28', '6a2c2a', '843e2c', '9c5430', 'b46c36'), _winter=tones('081828', '0e2638', '163648', '204856', '2c5a64', '3c6e74', '508484'))
 def plant(name):
     a = PLANTS[name](); a, petals = a if isinstance(a, tuple) else (a, ())
     for season, R in GREEN.items():
-        grass = name != 'leafskirt'; dark = 'dark' in name; b = a.copy()
+        grass = name not in ('leafskirt', 'palm_px'); dark = 'dark' in name; b = a.copy()
         if grass: R = DARK.get(season, DARK['_']) if dark else MEADOW.get(season, R)
         if grass and season == '_winter':      # snow lies on the blades
             R = np.vstack([R, tones('5f7fae', '9fb8da', 'dfeaf8')]); r = random.Random(3); y = np.arange(len(a))[:, None]/len(a); end = np.array([(.26 if dark else .36) + r.choice((-.12, -.06, 0, .06, .12)) for _ in range(a.shape[1])]); top = (a >= 0) & (y < end); b[top] = np.where(a >= 10, a, 9)[top]; b[(a >= 0) & (y >= end) & (y < end + .07) & (a < 10)] = 8

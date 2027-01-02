@@ -57,7 +57,7 @@ but both scripts must run **before** a door can be touched, also after loading a
 | 0x154 with **25** | 458 s8 | [S] | Story.cpp:479 knows 24 only, every other number plays Castelia's ship. 25 = the flight back |
 | **Partner heals you** | 533-536 | [S] | The C++ has 0x250-253, F2406, the partner in wild and double battles (`Alongside()`), **but heals nowhere after a battle**. The shared script 817 (two trainers seen at once) heals only if your own party is down and the partner won. Bianca's words promise more; where the ROM does it was not found. Proposal: heal after every battle won while F2406 is on |
 | Partner over zones | 533↔534, 536 ... | [S] | she must still be there after a door and after saving and loading; 0x22E (A) only says "do not delete", harmless. To look at: bicycle and surfing beside her |
-| Bianca's pictures | trainer 4 | [S] | Musharna 45, Simisear... see `tablesA.py`/trainers.json (518, 508, 619). `Alongside()` gives 0, and **she silently does not fight**, if one picture or her back (2038) is missing: rerun battle.py |
+| Bianca's pictures | trainer 4 | [S] | Musharna 45, Stoutland 44, Mienfoo 44 have pictures; **her face (38) and back (2038) are missing in battle.json now**. Without them `Alongside()` gives 0 and she silently does not fight: battle.py |
 | **Boulder holes** | 370 | [O] | tiles of kind 29 (blocked). `TryPushBoulder` (Water.cpp) needs a free tile behind, so it only refuses. To make: the boulder falls in, the hole becomes floor, and this is kept |
 | **Mega Evolution** | 412 | [O] | Hugh's Scrafty (Scraftinite) and Misty's Gyarados (Gyaradosite) hold stones; the C++ has no Mega. Same gap as Skyla in chapter 1; without it they fight as they are |
 | Ground 67 | 240 | [S] if the bay is built | see above |
@@ -89,7 +89,7 @@ How many boulders fill a hole two tiles wide, and what the ROM saves, was not re
 - New: 533 Cameruptite 49,19 (F12654), TM192 90,57 (F12476); 536 TM174 28,7 (F12793). White 2's caves do not have them.
 
 **Strange House**
-- The girl (look 15, F898): 511 tiles 25,16-18, V4075==0 → 1; 514 tiles 17-19,19, V4075==1 → 2. Movement codes 61, 69, 70, 73 (float, appear, vanish): see that all four exist.
+- The girl (look 15, F898): 511 tiles 25,16-18, V4075==0 → 1; 514 tiles 17-19,19, V4075==1 → 2. She flickers in and out by movement codes 69/70 (hide, show), which are in the C++.
 - 513 s1: the ball at 7,5 (F899) is the **Lunar Wing** (453); the girl appears behind you; V4073=1. It wakes Cresselia on Marvelous Bridge (263), which is [L].
 - Balls: Spell Tag 510 13,10; Dusk Stone 512 23,13; TM177 569 9,1; Alakazite 570 1,10; Banettite 571 12,2; Rare Candy 572 12,2. 510 and 512 share the Dusk Stone (F1213). Wild Pokemon on the whole floor.
 
@@ -119,13 +119,13 @@ Hugh's second battle 693-695 with HM06 Dive, and Zinzolin, 412 (V418F). They are
 ## 6. Things to import
 
 - Zones: 414 is easily forgotten (its name is only "Bridge Gate", `left.py` does not count it). On 2027-01-01 someone was editing aspertia.py and 414 is in the list there; scenes.json had none of these zones yet.
-- Looks: 15, 38-41, 93, 96, 115 Cobalion, 192, 215, 249, 291, 331, 332, 349 Heatran, 4407 Wingull; the hack's 8356 Ethan, 8593 Snorlax, 8600 Misty, 8580; [L] 8435 8578 8579 8621. Which are missing: end of `tablesA.txt`.
+- Looks missing: 40, 41 swimmers, 115 Cobalion, 192 (412), 4407 Wingull, 323 and 324 Jellicent; the hack's 8356 Ethan, 8593 Snorlax, 8600 Misty; [L] 93 96 215 349 8435 8578 8579 8580 8621.
 - Music: 1187 Lentimas, 1185 foot of the mountain, **1192 mountain B2 / 1191 W2**, 1193 House, 1022-1025, 1050-1053, 2458 flute. 1237 is there. Cries 143, 638.
 - Faces missing: Swimmers 314-318, Black Belts and Battle Girls 523 524 730 731, Misty 856. Many Pokemon without a picture: rerun battle.py.
 - Changed by Boundless: scripts of 458 461 532 533 534 536 540 513 569 570 571 412 416 240 370. **No piece of map changed**, all others as in the original.
 
 **White 2**: other caves, music (1191), trainers and item places; 538 Flame Orb where 532 has Toxic Orb; Power Band; Jellicent; a few words in 458.
-**Its caves 537-542 kept the original's wild Pokemon, lv 31-35** (Boldore, Woobat, Spoink, Skorupi, Grumpig), while Black 2's have the hack's, lv 41-44. Boundless White 2 would be ten levels too low: a decision for the user (proposal: levels +10, as `white2_wild.json` does for its pairs).
+**Its caves 537-542 kept the original's wild Pokemon, lv 31-35** (Boldore, Woobat, Spoink, Skorupi, Grumpig), while Black 2's have the hack's, lv 41-44. White 2 would be ten levels too low here: a decision for the user (proposal: Black 2's tables, swapped by the pairs of `white2_wild.json`).
 
 ## 7. Work list
 
@@ -137,14 +137,14 @@ Run as `convert\test.ps1 "words" -At '..' -More '-Set=..'`. The values are made 
 | 2 | Landing | nothing new | `-At '458,9,17' -Set=40CB:1,F776:0,F777:0` |
 | 3 | **Snorlax and Ethan** | nothing new; flute 2458 | `-At '461,20,8' -Set=505E:0,F12638:0,F12639:1`, walk west |
 | 4 | Doors of both versions | nothing new | walk into 461's cave as Black 2: 531; as White 2: 537. Same from 412: `-At '412,6,11'` |
-| 5 | **Bianca as partner**, healing | Story.cpp, BattleScreen.cpp `Settle` side | `-At '533,10,9' -Set=4120:1,F427:0,F959:0`; then a wild battle: two of yours fight, all healed after |
+| 5 | **Bianca as partner**, healing | after the battle, BattleScreen.cpp:215 | `-At '533,10,9' -Set=4120:1,F427:0,F959:0`; then a wild battle: two of yours fight, all healed after |
 | 6 | The same over doors, save and load, blackout | | go on from 5 through 40,49 and back; save, load; lose once: she waits at 8,9 |
-| 7 | The lair | nothing new | go on from 5 to 40,55 (V4121 2), then the door 40,49, walk north over z 18 |
+| 7 | The lair | nothing new | go on from 5 over 36,56 (V4121 2), then the door 40,49, walk north over z 18 |
 | 8 | Parting | nothing new | from 5 to the door 91,9, in 536 over 26,25: No, then Yes; also back over 533 5,9 |
 | 9 | Hugh, three starters | nothing new | `-At '412,49,12' -Set=40CD:0,4030:0` (1, 2), walk north |
 | 10 | Gate and Route 13 to the north border | overpass.py | `-At '370,43,78'`, walk; bridges over and under |
 | 11 | Flight back | Story.cpp 0x154 25; film as FFlight the other way | `-At '458,9,16' -Set=40CB:2`, talk north |
-| 12 | Strange House | nothing new | `-At '462,17,30'`, walk all eleven rooms; girl `-At '511,24,17' -Set=4075:0,F898:1` east, `-At '514,18,20' -Set=4075:1,F898:1` north; wing `-At '513,7,6' -Set=F899:0`, talk north |
+| 12 | Strange House | nothing new | `-At '462,17,30'`, walk all ten rooms; girl `-At '511,24,17' -Set=4075:0,F898:1` east, `-At '514,18,20' -Set=4075:1,F898:1` north; wing `-At '513,7,6' -Set=F899:0`, talk north |
 | 13 | Cobalion | nothing new | `-At '370,43,34' -Set=40DB:0,F802:0,F302:0`, walk north |
 | 14 | **Boulder holes** | Water.cpp, saved state | `-At '370,49,15'` push west; `-At '370,48,95'` push north (Strength needed) |
 | 15 | Cleaner, Misty, Jellicent | nothing new | `-At '414,12,8' -Set=411E:0,F947:0` east; `-At '412,36,20' -Set=F12647:0` north; 240 on the right weekday |
